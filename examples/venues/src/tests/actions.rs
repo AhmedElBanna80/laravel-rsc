@@ -175,7 +175,7 @@ fn address(page: &str, action: &str) -> String {
 
 /// A call by the script, on the page `/calls`.
 fn request(app: &Application, action: &str, args: Value) -> TestRequest {
-    from_script(app.post(&address("/calls", action)))
+    from_script(app.post(address("/calls", action)))
         .header("Content-Type", CALL)
         .body(args.to_string())
 }
@@ -236,7 +236,7 @@ async fn call(app: &Application, action: &str, args: Value) -> TestResponse {
 
 #[laravel::test(app = debug_app)]
 async fn the_answer_has_the_result_the_page_and_its_slow_parts(app: Application) {
-    let response = from_script(app.post(&address("/calls?q=a%20b", "count")))
+    let response = from_script(app.post(address("/calls?q=a%20b", "count")))
         .header("Content-Type", CALL)
         .body("[]")
         .await;
@@ -270,7 +270,7 @@ async fn an_action_can_leave_the_page_as_it_is(app: Application) {
 /// The action may have signed the visitor out. The browser then asks for the page itself.
 #[laravel::test(app = debug_app)]
 async fn a_page_that_sends_the_visitor_away_is_left_out(app: Application) {
-    let request = from_script(app.post(&address("/members", "count")));
+    let request = from_script(app.post(address("/members", "count")));
     let response = request.header("Content-Type", CALL).body("[]").await;
     let Answer { head, .. } = answer(&response);
     assert_eq!(head, json!({ "result": 1, "page": false }));
@@ -287,7 +287,7 @@ async fn files_arrive_with_the_other_fields_of_the_form(app: Application) {
     };
     let send = |title| {
         multipart(
-            from_script(app.post(&address("/calls", "upload"))),
+            from_script(app.post(address("/calls", "upload"))),
             &fields(title),
         )
     };
@@ -407,7 +407,7 @@ async fn calls_from_elsewhere_are_refused(app: Application) {
     }
     assert_eq!(crate::actions::notes().len(), before);
     // Opening an address never calls anything.
-    app.get(&address("/calls", "count"))
+    app.get(address("/calls", "count"))
         .await
         .assert_ok()
         .assert_session_missing("calls");
@@ -450,7 +450,7 @@ async fn a_form_is_validated_with_laravels_rules(app: Application) {
         ];
         answer(
             &multipart(
-                from_script(app.post(&address("/calls", "add_note"))),
+                from_script(app.post(address("/calls", "add_note"))),
                 &fields,
             )
             .await,
@@ -548,7 +548,7 @@ async fn a_form_field_can_have_several_values(app: Application) {
         ("box", "b"),
         ("$args", r#"[{"$form":0}]"#),
     ];
-    let response = multipart(from_script(app.post(&address("/calls", "boxes"))), &fields).await;
+    let response = multipart(from_script(app.post(address("/calls", "boxes"))), &fields).await;
     assert_eq!(answer(&response).head["result"], json!(["a", "b"]));
 }
 
