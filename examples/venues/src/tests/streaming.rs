@@ -1,0 +1,300 @@
+//! What the middleware sends for each kind of request.
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use inertia_rsc::rust_rsc::{el, lazy, suspense, Node};
+use inertia_rsc::Rsc;
+use laravel::http::Response;
+use laravel::inertia::{self, props, Page};
+use laravel::testing::prelude::*;
+use laravel::testing::{TestRequest, TestResponse};
+use tokio::time::sleep;
+
+use super::{debug_app, production_app};
+
+pub fn routes(route: &mut Router) {
+    route.get("/one", one);
+    route.post("/one", one);
+    route.get("/two", two);
+    route.get("/at-once", at_once);
+    route.get("/nonce", nonce);
+    route.get("/cancelled", cancelled);
+    route.get("/moved", moved);
+    route.get("/slow-failing", slow_failing);
+    route.get("/deferred", deferred);
+}
+
+/// A part that arrives `ms` milliseconds later.
+fn slow(ms: u64, text: &'static str) -> Node {
+    suspense(el("i", (), "wait"), async move {
+        sleep(Duration::from_millis(ms)).await;
+        el("p", (), text)
+    })
+}
+
+async fn one(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc
+        .render(el("main", (), slow(20, "</script><b>late")))
+        .await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+async fn two(rsc: Rsc) -> laravel::Result<Page> {
+    let a = rsc.render(el("main", (), slow(60, "first prop"))).await?;
+    let plain = rsc.render(el("main", (), "nothing slow")).await?;
+    let b = rsc.render(el("aside", (), slow(20, "third prop"))).await?;
+    Ok(inertia::render(
+        "Venues",
+        props! { a => a, plain => plain, b => b },
+    ))
+}
+
+async fn at_once(rsc: Rsc) -> laravel::Result<Page> {
+    let node = suspense("wait", async { el("p", (), "from the cache") });
+    let content = rsc.render(el("main", (), node)).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+async fn nonce(rsc: Rsc) -> laravel::Result<Page> {
+    laravel::view::use_csp_nonce("n0nce");
+    one(rsc).await
+}
+
+static STARTED: AtomicUsize = AtomicUsize::new(0);
+static FINISHED: AtomicUsize = AtomicUsize::new(0);
+
+async fn cancelled(rsc: Rsc) -> laravel::Result<Page> {
+    let node = suspense("wait", async {
+        STARTED.fetch_add(1, Ordering::SeqCst);
+        sleep(Duration::from_millis(50)).await;
+        FINISHED.fetch_add(1, Ordering::SeqCst);
+        el("p", (), "never sent")
+    });
+    let content = rsc.render(el("main", (), node)).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+async fn moved(rsc: Rsc) -> laravel::Result<Response> {
+    rsc.render(el("main", (), slow(20, "never sent"))).await?;
+    Ok(Redirect::to("/one").into_response())
+}
+
+async fn slow_failing(rsc: Rsc) -> laravel::Result<Page> {
+    let node = suspense("wait", async {
+        // Laravel's helpers need the request's context.
+        let url = laravel::url::to("/venues");
+        sleep(Duration::from_millis(20)).await;
+        lazy(async move { Err::<Node, _>(format!("no reviews at {url}")) })
+    });
+    let content = rsc.render(el("main", (), node)).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+async fn deferred(rsc: Rsc) -> Page {
+    inertia::render(
+        "Venues",
+        props! {
+            later => inertia::defer(async move || {
+                rsc.render(el("main", (), slow(20, "deferred"))).await.expect("renders")
+            }),
+        },
+    )
+}
+
+/// The rows that arrive as inline scripts: `(prop number, row)`; `None` ends a prop.
+fn inline_rows(html: &str) -> Vec<(u64, Option<String>)> {
+    html.split("(self.__rsc=self.__rsc||[]).push(")
+        .skip(1)
+        .map(|rest| serde_json::from_str(rest.split(")</script>").next().unwrap()).unwrap())
+        .collect()
+}
+
+fn inertia_visit(app: &Application, url: &str) -> TestRequest {
+    // Inertia answers 409 unless the asset version matches.
+    app.get(url)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", version())
+}
+
+/// The version Inertia puts in every page, read once from a first visit.
+fn version() -> &'static str {
+    use std::sync::OnceLock;
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        std::thread::spawn(|| {
+            tokio::runtime::Runtime::new().unwrap().block_on(async {
+                let response = debug_app().get("/at-once").header("X-Inertia", "true").await;
+                match response.header("x-inertia-version") {
+                    Some(version) => version.to_owned(),
+                    None => String::new(),
+                }
+            })
+        })
+        .join()
+        .unwrap()
+    })
+}
+
+fn lines(response: &TestResponse) -> Vec<(u64, Option<String>)> {
+    response
+        .text()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_first_visit_sends_the_page_then_a_script_per_row(app: Application) {
+    let response = app.get("/one").await;
+    response
+        .assert_ok()
+        .assert_header("x-accel-buffering", "no")
+        .assert_header_missing("content-length");
+    let html = response.text();
+    let shell = html.find("__rsc_shell=1").expect("the shell marker");
+    let first = html.find("(self.__rsc=").expect("a row");
+    assert!(shell < first);
+    assert!(html[..shell].contains(r#""open":1"#) || html[..shell].contains("open&quot;:1"));
+    assert!(!html[..first].contains("late"));
+    assert!(html[first..].contains(r"\u003c/script>"), "{html}");
+    assert!(html.trim_end().ends_with("</html>"));
+
+    let rows = inline_rows(&html);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[0].1.as_ref().unwrap().contains("</script><b>late"));
+    assert_eq!(rows[1], (1, None));
+}
+
+#[laravel::test(app = debug_app)]
+async fn module_scripts_do_not_wait_for_the_whole_document(app: Application) {
+    let html = app.get("/one").await.text();
+    let scripts = html.matches(r#"<script type="module""#).count();
+    assert!(scripts > 0);
+    assert_eq!(html.matches(r#"<script type="module" async"#).count(), scripts);
+}
+
+#[laravel::test(app = debug_app)]
+async fn each_streaming_prop_has_its_own_number(app: Application) {
+    let rows = inline_rows(&app.get("/two").await.text());
+    let order: Vec<_> = rows.iter().map(|(n, row)| (*n, row.is_some())).collect();
+    assert_eq!(order, [(3, true), (3, false), (1, true), (1, false)]);
+    assert!(rows[0].1.as_ref().unwrap().contains("third prop"));
+    assert!(rows[2].1.as_ref().unwrap().contains("first prop"));
+}
+
+#[laravel::test(app = debug_app)]
+async fn content_without_slow_parts_does_not_stream(app: Application) {
+    let response = app.get("/at-once").await;
+    response.assert_ok().assert_see("from the cache");
+    let html = response.text();
+    assert!(!html.contains("__rsc"), "{html}");
+    assert!(!html.contains("async"), "{html}");
+}
+
+#[laravel::test(app = debug_app)]
+async fn inline_scripts_carry_the_csp_nonce(app: Application) {
+    let html = app.get("/nonce").await.text();
+    assert_eq!(inline_rows(&html).len(), 2);
+    assert!(html.contains(r#"<script nonce="n0nce">self.__rsc_shell=1"#), "{html}");
+    assert_eq!(html.matches(r#"<script nonce="n0nce">(self.__rsc="#).count(), 2);
+}
+
+#[laravel::test(app = debug_app)]
+async fn an_inertia_visit_gets_the_first_piece_as_json(app: Application) {
+    let response = inertia_visit(&app, "/one?q=a%20b").await;
+    response
+        .assert_ok()
+        .assert_json_path("props.content.open", 1)
+        .assert_json_path("props.content.url", "/one?q=a%20b");
+    let flight = response.json()["props"]["content"]["flight"].to_string();
+    assert!(flight.contains("wait") && !flight.contains("late"), "{flight}");
+}
+
+#[laravel::test(app = debug_app)]
+async fn an_inertia_visit_cancels_the_slow_work(app: Application) {
+    inertia_visit(&app, "/cancelled").await.assert_ok();
+    sleep(Duration::from_millis(120)).await;
+    assert_eq!(STARTED.load(Ordering::SeqCst), 1);
+    assert_eq!(FINISHED.load(Ordering::SeqCst), 0);
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_stream_request_gets_every_row_as_numbered_lines(app: Application) {
+    let response = inertia_visit(&app, "/two").header("X-Rsc-Stream", "1").await;
+    response
+        .assert_ok()
+        .assert_header_contains("content-type", "application/x-ndjson")
+        .assert_header_contains("cache-control", "no-store")
+        .assert_header("x-accel-buffering", "no")
+        .assert_header_missing("content-length");
+    let rows = lines(&response);
+    let of = |n: u64| -> Vec<_> { rows.iter().filter(|(m, _)| *m == n).map(|(_, r)| r.clone()).collect() };
+    assert!(of(1)[0].as_ref().unwrap().contains("wait"));
+    assert!(of(1)[1].as_ref().unwrap().contains("first prop"));
+    assert!(of(2)[0].as_ref().unwrap().contains("nothing slow"));
+    assert!(of(3)[1].as_ref().unwrap().contains("third prop"));
+    for n in 1..=3 {
+        assert_eq!(of(n).last(), Some(&None), "prop {n} ends");
+    }
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_stream_request_with_old_assets_is_told_to_reload(app: Application) {
+    app.get("/one")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", "old")
+        .header("X-Rsc-Stream", "1")
+        .await
+        .assert_status(409);
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_partial_reload_waits_for_everything(app: Application) {
+    let response = inertia_visit(&app, "/one")
+        .header("X-Inertia-Partial-Component", "Venues")
+        .header("X-Inertia-Partial-Data", "content")
+        .await;
+    response
+        .assert_ok()
+        .assert_see("late")
+        .assert_json_missing_path("props.content.open");
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_deferred_prop_waits_for_everything(app: Application) {
+    inertia_visit(&app, "/deferred")
+        .header("X-Inertia-Partial-Component", "Venues")
+        .header("X-Inertia-Partial-Data", "later")
+        .await
+        .assert_ok()
+        .assert_see("deferred")
+        .assert_json_missing_path("props.later.open");
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_post_waits_for_everything(app: Application) {
+    app.post("/one")
+        .header("X-Inertia", "true")
+        .header("Sec-Fetch-Site", "same-origin")
+        .await
+        .assert_ok()
+        .assert_see("late")
+        .assert_json_missing_path("props.content.open");
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_redirect_passes_through(app: Application) {
+    let response = app.get("/moved").await;
+    response.assert_redirect_to("/one");
+    assert!(!response.text().contains("__rsc"));
+}
+
+#[laravel::test(app = production_app)]
+async fn a_failing_slow_part_is_reported_and_hidden_from_the_browser(app: Application) {
+    let response = app.get("/slow-failing").await;
+    response.assert_ok().assert_dont_see("no reviews");
+    let rows = inline_rows(&response.text());
+    assert!(rows.iter().any(|(_, row)| row.as_ref().is_some_and(|r| r.contains(":E{"))), "{rows:?}");
+    assert_eq!(rows.last(), Some(&(1, None)));
+    response.assert_reported::<inertia_rsc::RenderFailed>();
+}
