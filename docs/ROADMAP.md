@@ -1,4 +1,4 @@
-# Versions up to 1.0
+# Versions
 
 The aim: a developer who knows Next.js can use server components and server actions in
 a Laravel Rust app with Inertia, with little to relearn. The design is in
@@ -20,6 +20,7 @@ the design.
 | **0.8** (new) | Streamed parts as HTML, visible before the scripts have loaded; everything in place for search engines; navigation in one request | The same | **Built** |
 | **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | **Built** |
 | **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | **Built**, except for publishing itself: [publishing.md](publishing.md) |
+| **1.1** (new) | Cached data with tags, which an action can expire; a movie app that uses it | `'use cache'` for data, `cacheTag`, `updateTag`, `revalidateTag` | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.
@@ -85,5 +86,6 @@ the design.
 ## Not planned for 1.0
 
 Next.js's file conventions (`layout.tsx`, `loading.tsx`, `error.tsx`): pages stay
-Inertia pages. Caching (`'use cache'`, static generation). Actions written inside a
+Inertia pages. Caching of components and pages (`'use cache'` on them, static
+generation); data can be cached since 1.1. Actions written inside a
 component that capture its variables.

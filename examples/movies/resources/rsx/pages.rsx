@@ -1,0 +1,153 @@
+use inertia_rsc::Node;
+
+use crate::actions::{add_review, rate};
+use crate::data::{self, Movie, Score, Sort};
+use crate::Search;
+
+pub fn movies(search: &Search, genres: &[String], found: &[Movie]) -> Node {
+    let genre = search.genre.as_str();
+    <main className="page">
+        <h1>Movies</h1>
+        <SearchBox query={&search.q} genre={genre} sort={sort_name(search.sort)} />
+        <nav className="genres" aria-label="Genres">
+            <Genre name="" label="All" search={search} />
+            {genres.iter().map(|name| <Genre key={name} name={name} label={name} search={search} />)}
+        </nav>
+        <Suspense fallback={<p className="muted">Counting hearts…</p>}>
+            <MostLoved />
+        </Suspense>
+        <section className="grid" aria-label="Results">
+            {found.iter().map(|movie| <Card key={movie.id} movie={movie} />)}
+        </section>
+        {if found.is_empty() {
+            <p className="empty">No movie, and no review, has this text.</p>
+        } else {
+            <></>
+        }}
+    </main>
+}
+
+struct GenreProps<'a> {
+    name: &'a str,
+    label: &'a str,
+    search: &'a Search,
+}
+
+fn Genre(GenreProps { name, label, search }: GenreProps) -> Node {
+    let sort = sort_name(search.sort);
+    let address = format!("/?{}", query(&[("q", &search.q), ("genre", name), ("sort", sort)]));
+    let current = search.genre == name;
+    <Link href={address} className={if current { "chip current" } else { "chip" }} preserveScroll>{label}</Link>
+}
+
+fn query(values: &[(&str, &str)]) -> String {
+    let given = values.iter().filter(|(_, value)| !value.is_empty());
+    given.map(|(name, value)| format!("{name}={}", encode(value))).collect::<Vec<_>>().join("&")
+}
+
+fn encode(value: &str) -> String {
+    value.bytes().map(|byte| match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(byte).to_string(),
+        _ => format!("%{byte:02X}"),
+    }).collect()
+}
+
+fn sort_name(sort: Sort) -> &'static str {
+    match sort {
+        Sort::Title => "title",
+        Sort::Rating => "rating",
+        Sort::Reviews => "reviews",
+    }
+}
+
+async fn MostLoved() -> laravel::Result<Node> {
+    let movies = data::most_loved().await?;
+    Ok(<aside className="most-loved">
+        <h2>Most loved</h2>
+        <ol>
+            {movies.iter().map(|movie| <li key={movie.id}>
+                <Link href={format!("/movies/{}", movie.id)}>{&movie.title}</Link>
+                <Numbers movie={movie} />
+            </li>)}
+        </ol>
+    </aside>)
+}
+
+struct CardProps<'a> {
+    movie: &'a Movie,
+}
+
+fn Card(CardProps { movie }: CardProps) -> Node {
+    <article className="card">
+        <h2><Link href={format!("/movies/{}", movie.id)}>{&movie.title}</Link></h2>
+        <p className="muted">{format!("{} · {}", movie.genre, movie.year)}</p>
+        <p>{&movie.summary}</p>
+        <Numbers movie={movie} />
+    </article>
+}
+
+struct NumbersProps<'a> {
+    movie: &'a Movie,
+}
+
+fn Numbers(NumbersProps { movie }: NumbersProps) -> Node {
+    <p className="numbers muted">
+        {format!("👍 {} · ❤️ {} · {}", movie.likes, movie.loves, count(movie.reviews, "review"))}
+    </p>
+}
+
+fn count(number: i64, what: &str) -> String {
+    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
+}
+
+// The reviews have no Suspense around them, so they also appear without JavaScript.
+pub fn movie(movie: &Movie, mine: Option<Score>) -> Node {
+    <main className="page">
+        <p><Link href="/">← All movies</Link></p>
+        <h1>{&movie.title}</h1>
+        <p className="muted">{format!("{} · {}", movie.genre, movie.year)}</p>
+        <p>{&movie.summary}</p>
+        <div className="ratings">
+            <Rate movie={movie.id} score={Score::Like} label="👍 Like" count={movie.likes} mine={mine} />
+            <Rate movie={movie.id} score={Score::LikeVeryMuch} label="❤️ Like very much" count={movie.loves} mine={mine} />
+        </div>
+        <h2>Reviews</h2>
+        <ReviewForm save={add_review.bind(movie.id)} />
+        <Reviews movie={movie.id} />
+    </main>
+}
+
+struct RateProps {
+    movie: i64,
+    score: Score,
+    label: &'static str,
+    count: i64,
+    mine: Option<Score>,
+}
+
+/// A form for one button, so it works before the scripts have loaded.
+fn Rate(props: RateProps) -> Node {
+    let chosen = props.mine == Some(props.score);
+    // Pressing it again takes the rating back.
+    let next = if chosen { None } else { Some(props.score) };
+    <form action={rate.bind(props.movie).bind(next)}>
+        <RateButton label={props.label} count={props.count} chosen={chosen} />
+    </form>
+}
+
+struct ReviewsProps {
+    movie: i64,
+}
+
+async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
+    let reviews = data::reviews(props.movie).await?;
+    if reviews.is_empty() {
+        return Ok(<p className="empty">No reviews yet. Write the first one.</p>);
+    }
+    Ok(<ul className="reviews">
+        {reviews.iter().map(|review| <li key={review.id}>
+            <p>{&review.body}</p>
+            <p className="muted">{format!("{}, {}", review.name, review.created_at.strftime("%-d %B %Y"))}</p>
+        </li>)}
+    </ul>)
+}

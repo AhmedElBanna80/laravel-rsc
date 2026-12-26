@@ -1,0 +1,86 @@
+{
+  "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
+  "format": 1,
+  "build": "ee2ed96deb844229",
+  "inputs": {
+    "../../tsconfig.json": "3dfeebd8c2606721",
+    "components/RateButton.tsx": "a7ecba9273c00bae",
+    "components/ReviewForm.tsx": "87bcbaf43016e526",
+    "components/SearchBox.tsx": "3c360cb8a82d6ab0",
+    "server/actions.ts": "5f7cb0ab482dd3cd"
+  },
+  "components": {
+    "RateButton": {
+      "props": [
+        {
+          "name": "label",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "chosen",
+          "optional": false,
+          "type": {
+            "kind": "boolean"
+          }
+        }
+      ]
+    },
+    "ReviewForm": {
+      "props": [
+        {
+          "name": "save",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "json"
+              },
+              {
+                "kind": "form"
+              }
+            ],
+            "result": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    "SearchBox": {
+      "props": [
+        {
+          "name": "query",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "genre",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "sort",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    }
+  }
+}

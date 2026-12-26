@@ -1,0 +1,50 @@
+#!/bin/sh
+# Builds the movie app and runs its browser checks.
+#
+#   ./run.sh                    built scripts, Inertia's Node process
+#   MODE=development ./run.sh   Vite's dev server
+#   ./run.sh serve              only start the servers, on http://localhost:8000
+#
+# `serve` keeps its movies in storage/app/movies.sqlite. The checks use a database of
+# their own.
+set -e
+cd "$(dirname "$0")"
+MODE=${MODE:-production}
+BIN=../../target/debug/movies
+
+[ -d ../../node_modules ] || npm --prefix ../.. install --no-audit --no-fund
+npm --prefix ../.. run --silent build
+[ -d node_modules ] || npm install --no-audit --no-fund
+# The installed package is a copy; bring it up to date.
+rm -rf node_modules/inertia-rsc/js/dist node_modules/.vite
+cp -R ../../js/dist node_modules/inertia-rsc/js/dist
+cp ../../package.json node_modules/inertia-rsc/package.json
+npx tsc --noEmit
+node ../../js/dist/props/cli.js props
+[ -f .env ] || cp .env.example .env
+cargo build --quiet -p movies
+grep -q '^APP_KEY=.' .env || $BIN key:generate
+
+if [ "$1" != serve ]; then
+  WORK=$(mktemp -d)
+  export DATABASE_URL="sqlite://$WORK/movies.sqlite?mode=rwc&journal_mode=wal"
+fi
+trap 'kill $SSR $APP 2>/dev/null; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
+$BIN migrate --force
+$BIN db:seed --force
+
+if [ "$MODE" = development ]; then
+  node_modules/.bin/vite & SSR=$!
+else
+  rm -f public/hot
+  npx vite build --logLevel warn & CLIENT=$!
+  npx vite build --ssr --logLevel warn
+  wait $CLIENT
+  NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
+fi
+$BIN serve & APP=$!
+for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
+  until nc -z localhost $port 2>/dev/null; do sleep 0.2; done
+done
+
+if [ "$1" = serve ]; then wait; else node e2e/movies.mjs; fi

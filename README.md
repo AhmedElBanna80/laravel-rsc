@@ -26,21 +26,21 @@ Rust and its code is never sent to the browser.
 ## Set up
 
 Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
-[examples/venues](examples/venues) is a complete app, and
+[examples/venues](examples/venues) is a complete app, [examples/movies](examples/movies) is a small one with a database, and
 [tests/fresh-app/template](tests/fresh-app/template) the smallest one.
 
 1. **The packages**, all of one version:
 
    ```toml
    [dependencies]
-   inertia-rsc = "=1.0.0"
+   inertia-rsc = "=1.1.0"
 
    [build-dependencies]
-   inertia-rsc-build = "=1.0.0"
+   inertia-rsc-build = "=1.1.0"
    ```
 
    ```sh
-   npm install --save-exact inertia-rsc@1.0.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install --save-exact inertia-rsc@1.1.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
    ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
@@ -365,7 +365,46 @@ is, and the slow parts of that page.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 1.0
+## Cached data
+
+Laravel's cache has no tags. These three functions add them, for every store except the
+one that keeps nothing:
+
+```rust
+use inertia_rsc::{cached, revalidate_tag, update_tag};
+
+pub async fn films(genre: String) -> laravel::Result<Vec<Film>> {
+    let key = format!("films:{genre}");
+    cached(&key, ["films"], 10.minutes(), async move || {
+        Film::query().filter(Film::genre.eq(genre)).get().await
+    })
+    .await
+}
+
+#[action]
+pub async fn rename(_cx: ActionContext, id: i64, title: String) -> laravel::Result<()> {
+    // … check who is calling, and save …
+    update_tag("films").await
+}
+```
+
+- **`update_tag`** expires all data with the tag. The page that is refreshed after the action
+  waits for new data, so it shows the change.
+- **`revalidate_tag`** is for what may be late: the next visitor still gets the old data, and
+  the new data is made in the background meanwhile. It also works outside an action.
+- **Put everything that the data depends on in the key**, above all who is signed in.
+  Visitors with the same key get the same data. Text that visitors type makes a new entry
+  each time, so check it first or do not cache it.
+- The data must be `Serialize` and `Deserialize`. It is stored in Laravel's default store.
+  `memory` is separate in each server process, and a tag changed in one is not changed in
+  another: use `database` or `redis` when there are more.
+- Change a tag after a database transaction, not inside it. `laravel::db::after_commit` can
+  do that. Otherwise another visitor may put the old data back.
+- With `cx.skip_refresh()`, pages that this browser has prefetched stay as they were too.
+
+[examples/movies](examples/movies) uses all of this: [data.rs](examples/movies/src/data.rs).
+
+## Limits
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
@@ -399,6 +438,7 @@ cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
 tests/fresh-app/run.sh                          # a new app from the packages
+examples/movies/run.sh                          # the movie app, or with `serve` to try it
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 ```
 

@@ -1,0 +1,30 @@
+{
+  "__vite-optional-peer-dep:axios:@inertiajs/core": {
+    "file": "assets/core-DM9VZ2vE.js",
+    "name": "core",
+    "src": "__vite-optional-peer-dep:axios:@inertiajs/core",
+    "isDynamicEntry": true
+  },
+  "resources/js/app.tsx": {
+    "file": "assets/app-Czrs_nYE.js",
+    "name": "app",
+    "src": "resources/js/app.tsx",
+    "isEntry": true,
+    "dynamicImports": [
+      "__vite-optional-peer-dep:axios:@inertiajs/core",
+      "resources/js/pages/Show.tsx"
+    ],
+    "css": [
+      "assets/app-CyxMHe6x.css"
+    ]
+  },
+  "resources/js/pages/Show.tsx": {
+    "file": "assets/Show-1M1uFioK.js",
+    "name": "Show",
+    "src": "resources/js/pages/Show.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.tsx"
+    ]
+  }
+}

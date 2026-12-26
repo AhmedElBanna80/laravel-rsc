@@ -11,7 +11,7 @@ trap 'kill $SSR $APP 2>/dev/null; rm -rf "$WORK"' EXIT
 # The crates, from a copy in which publishing is allowed: cargo does not package crates
 # that need each other otherwise.
 mkdir "$WORK/source" "$WORK/crates"
-(cd "$ROOT" && git ls-files -co --exclude-standard README.md Cargo.toml Cargo.lock crates examples/venues | tar cf - -T -) | tar xf - -C "$WORK/source"
+(cd "$ROOT" && git ls-files -co --exclude-standard README.md Cargo.toml Cargo.lock crates examples | tar cf - -T -) | tar xf - -C "$WORK/source"
 sed -i.bak 's/^publish = false$/publish = true/' "$WORK/source/Cargo.toml"
 export CARGO_TARGET_DIR="$ROOT/target/fresh-app"
 rm -rf "$CARGO_TARGET_DIR/package"

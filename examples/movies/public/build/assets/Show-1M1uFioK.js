@@ -1,0 +1,1 @@
+import{n,r,t}from"./app-Czrs_nYE.js";var e=n();function i({title:n,content:i}){return e.jsxs(e.Fragment,{children:[e.jsx(r,{title:n}),e.jsx(t,{content:i})]})}export{i as default};

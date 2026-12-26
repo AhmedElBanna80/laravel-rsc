@@ -1,0 +1,107 @@
+use laravel::db;
+use laravel::testing::prelude::*;
+
+use crate::data::{self, Score, Sort};
+use crate::seeder;
+
+fn app() -> Application {
+    crate::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "testing"),
+            ("CACHE_STORE", "memory"),
+            ("DB_CONNECTION", "sqlite"),
+            ("DATABASE_URL", "sqlite::memory:"),
+            ("INERTIA_SSR", "false"),
+            ("SESSION_DRIVER", "memory"),
+        ])
+        .refresh_database()
+        .seed_once(seeder::database)
+        .create()
+}
+
+async fn titles(genre: &str, text: &str, sort: Sort) -> Vec<String> {
+    let movies = data::search(genre, text, sort).await.unwrap();
+    movies.into_iter().map(|movie| movie.title).collect()
+}
+
+#[laravel::test(app = app)]
+async fn movies_are_found_by_title_genre_and_review(_app: Application) {
+    assert_eq!(titles("", "", Sort::Title).await.len(), 12);
+    assert_eq!(titles("", "MATRIX", Sort::Title).await, ["The Matrix"]);
+    assert_eq!(
+        titles("Crime", "", Sort::Title).await,
+        ["Heat", "Knives Out"]
+    );
+    assert_eq!(
+        titles("", "bathhouse", Sort::Title).await,
+        ["Spirited Away"]
+    );
+    assert_eq!(titles("Crime", "bathhouse", Sort::Title).await, [""; 0]);
+    assert_eq!(titles("", "100%", Sort::Title).await, [""; 0]);
+}
+
+#[laravel::test(app = app)]
+async fn movies_are_sorted_by_rating_and_reviews(_app: Application) {
+    let rated = titles("", "", Sort::Rating).await;
+    assert_eq!(
+        rated[..4],
+        ["Spirited Away", "Arrival", "Knives Out", "Alien"]
+    );
+    assert_eq!(titles("", "", Sort::Reviews).await[0], "Spirited Away");
+}
+
+#[laravel::test(app = app)]
+async fn a_visitor_has_one_rating_and_can_take_it_back(_app: Application) {
+    let heat = seeder::id("Heat").await.unwrap();
+    let numbers = async || {
+        let movie = data::movie(heat).await.unwrap();
+        (movie.likes, movie.loves)
+    };
+    assert_eq!(numbers().await, (0, 0));
+    data::rate("me", heat, Some(Score::Like)).await.unwrap();
+    assert_eq!(numbers().await, (1, 0));
+    data::rate("me", heat, Some(Score::LikeVeryMuch))
+        .await
+        .unwrap();
+    assert_eq!(numbers().await, (0, 1));
+    assert_eq!(
+        data::score_of("me", heat).await.unwrap(),
+        Some(Score::LikeVeryMuch)
+    );
+    data::rate("me", heat, None).await.unwrap();
+    assert_eq!(numbers().await, (0, 0));
+    assert_eq!(data::score_of("me", heat).await.unwrap(), None);
+}
+
+#[laravel::test(app = app)]
+async fn lists_are_cached_until_a_visitor_changes_something(_app: Application) {
+    let heat = seeder::id("Heat").await.unwrap();
+    let likes = async || data::search("Crime", "", Sort::Title).await.unwrap()[0].likes;
+    assert_eq!(likes().await, 0);
+    db::query!(
+        "INSERT INTO ratings (movie_id, visitor, score) VALUES ({heat}, 'behind the back', 'like')"
+    )
+    .insert()
+    .await
+    .unwrap();
+    assert_eq!(likes().await, 0);
+    data::rate("me", heat, Some(Score::Like)).await.unwrap();
+    assert_eq!(likes().await, 2);
+}
+
+#[laravel::test(app = app)]
+async fn what_does_not_exist_is_not_found(app: Application) {
+    app.get("/movies/999999").await.assert_not_found();
+    app.get("/?genre=Unknown").await.assert_not_found();
+    assert!(data::rate("me", 999_999, Some(Score::Like)).await.is_err());
+    app.get("/?genre=Crime")
+        .await
+        .assert_ok()
+        .assert_see("Knives Out");
+}
+
+#[test]
+fn the_typescript_interface_is_up_to_date() {
+    inertia_rsc::check_typescript!();
+}
