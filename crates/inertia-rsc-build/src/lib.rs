@@ -46,7 +46,11 @@ pub struct Compiler {
 impl Compiler {
     /// Compile every `.rsx` file directly inside `source_dir`.
     pub fn new(source_dir: impl Into<PathBuf>) -> Self {
-        Compiler { source_dir: source_dir.into(), client_dirs: vec![], clients: BTreeSet::new() }
+        Compiler {
+            source_dir: source_dir.into(),
+            client_dirs: vec![],
+            clients: BTreeSet::new(),
+        }
     }
 
     /// Each `.tsx`/`.jsx` file in `dir` is a client component named after the file.
@@ -88,11 +92,17 @@ impl Compiler {
         for path in files(&self.source_dir, &["rsx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
             let code = compile(&fs::read_to_string(&path)?, &self.clients).map_err(|e| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("{}:{e}", path.display()))
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{}:{e}", path.display()),
+                )
             })?;
             fs::write(out_dir.join(stem(&path) + ".rs"), code)?;
         }
-        println!("cargo:rustc-env=INERTIA_RSC_BUILD={}", build_id(&self.clients));
+        println!(
+            "cargo:rustc-env=INERTIA_RSC_BUILD={}",
+            build_id(&self.clients)
+        );
         Ok(())
     }
 }
@@ -109,7 +119,10 @@ fn build_id(clients: &BTreeSet<String>) -> String {
 }
 
 fn stem(path: &Path) -> String {
-    path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
@@ -118,7 +131,10 @@ fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in entries {
         let path = entry?.path();
-        if path.extension().is_some_and(|e| extensions.iter().any(|x| e == *x)) {
+        if path
+            .extension()
+            .is_some_and(|e| extensions.iter().any(|x| e == *x))
+        {
             found.push(path);
         }
     }

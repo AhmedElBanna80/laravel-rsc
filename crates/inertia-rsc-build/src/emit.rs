@@ -19,7 +19,11 @@ pub struct Emitter<'a> {
 
 impl<'a> Emitter<'a> {
     pub fn new(clients: &'a BTreeSet<String>) -> Self {
-        Emitter { clients, out: String::new(), line: 1 }
+        Emitter {
+            clients,
+            out: String::new(),
+            line: 1,
+        }
     }
 
     pub fn file(mut self, pieces: &[Piece]) -> Result<String> {
@@ -53,12 +57,22 @@ impl<'a> Emitter<'a> {
         while self.line < e.line {
             self.put("\n");
         }
-        let fail = |message: String| Err(Error { message, line: e.line, column: e.column });
+        let fail = |message: String| {
+            Err(Error {
+                message,
+                line: e.line,
+                column: e.column,
+            })
+        };
         let first = e.name.chars().next();
         match first {
             None => self.fragment(&e.children),
             _ if e.name == "Suspense" => {
-                if let Some(a) = e.attrs.iter().find(|a| !matches!(a.name.as_str(), "fallback" | "key")) {
+                if let Some(a) = e
+                    .attrs
+                    .iter()
+                    .find(|a| !matches!(a.name.as_str(), "fallback" | "key"))
+                {
                     return fail(format!("<Suspense> has no `{}` attribute", a.name));
                 }
                 self.put(&format!("{RSC}::suspense("));
@@ -90,7 +104,15 @@ impl<'a> Emitter<'a> {
                 }
                 Ok(())
             }
-            Some(c) if c.is_uppercase() || e.name.rsplit('.').next().is_some_and(|n| n.starts_with(char::is_uppercase)) => self.server_component(e),
+            Some(c)
+                if c.is_uppercase()
+                    || e.name
+                        .rsplit('.')
+                        .next()
+                        .is_some_and(|n| n.starts_with(char::is_uppercase)) =>
+            {
+                self.server_component(e)
+            }
             Some(_) if e.name.contains(['.', ':']) => {
                 fail(format!("<{}>: namespaced tags are not supported", e.name))
             }

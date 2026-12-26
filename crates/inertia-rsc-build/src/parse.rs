@@ -55,7 +55,10 @@ fn ident_part(c: char) -> bool {
 
 impl Parser {
     pub fn new(source: &str) -> Self {
-        Parser { src: source.chars().collect(), pos: 0 }
+        Parser {
+            src: source.chars().collect(),
+            pos: 0,
+        }
     }
 
     fn at(&self, i: usize) -> char {
@@ -75,7 +78,11 @@ impl Parser {
     }
     fn err<T>(&self, pos: usize, message: impl Into<String>) -> Result<T> {
         let (line, column) = self.line_col(pos);
-        Err(Error { message: message.into(), line, column })
+        Err(Error {
+            message: message.into(),
+            line,
+            column,
+        })
     }
     fn skip_ws(&mut self) {
         while self.cur().is_whitespace() {
@@ -144,7 +151,8 @@ impl Parser {
                     _ => {}
                 }
                 let arrow = c == '>' && self.pos > 0 && self.at(self.pos - 1) == '=';
-                expr_start = arrow || matches!(c, '(' | '[' | '{' | '}' | ',' | ';' | '=' | '|' | '&');
+                expr_start =
+                    arrow || matches!(c, '(' | '[' | '{' | '}' | ',' | ';' | '=' | '|' | '&');
                 self.pos += 1;
             }
         }
@@ -177,7 +185,9 @@ impl Parser {
         while ident_part(self.at(i)) || matches!(self.at(i), '-' | '.' | ':') {
             i += 1;
         }
-        if self.at(i) == '<' || (self.at(i) == '>' && self.at(i + 1) == ':' && self.at(i + 2) == ':') {
+        if self.at(i) == '<'
+            || (self.at(i) == '>' && self.at(i + 1) == ':' && self.at(i + 2) == ':')
+        {
             return false;
         }
         while self.at(i).is_whitespace() {
@@ -279,7 +289,13 @@ impl Parser {
         let (line, column) = self.line_col(from);
         self.pos += 1;
         let name = self.tag_name();
-        let mut element = Element { name, attrs: vec![], children: vec![], line, column };
+        let mut element = Element {
+            name,
+            attrs: vec![],
+            children: vec![],
+            line,
+            column,
+        };
         loop {
             self.skip_ws();
             match self.cur() {
@@ -301,7 +317,9 @@ impl Parser {
                     element.attrs.push(attr);
                 }
                 '{' => return self.err(self.pos, "spread attributes are not supported"),
-                _ if self.eof() => return self.err(from, format!("<{}> is never closed", element.name)),
+                _ if self.eof() => {
+                    return self.err(from, format!("<{}> is never closed", element.name))
+                }
                 c => return self.err(self.pos, format!("unexpected `{c}` in <{}>", element.name)),
             }
         }
@@ -313,7 +331,10 @@ impl Parser {
         let name = self.tag_name();
         self.skip_ws();
         if self.cur() != '=' {
-            return Ok(Attr { name, value: AttrValue::True });
+            return Ok(Attr {
+                name,
+                value: AttrValue::True,
+            });
         }
         self.pos += 1;
         self.skip_ws();
@@ -397,7 +418,9 @@ impl Parser {
         while let Some(i) = rest.find('&') {
             out.push_str(&rest[..i]);
             rest = &rest[i + 1..];
-            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '#')).unwrap_or(rest.len());
+            let end = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '#'))
+                .unwrap_or(rest.len());
             if end == 0 || !rest[end..].starts_with(';') {
                 out.push('&'); // a plain ampersand
                 continue;
@@ -429,7 +452,12 @@ impl Parser {
             };
             match decoded {
                 Some(c) => out.push(c),
-                None => return self.err(at, format!("unknown entity `&{name};`: use the character itself")),
+                None => {
+                    return self.err(
+                        at,
+                        format!("unknown entity `&{name};`: use the character itself"),
+                    )
+                }
             }
             rest = &rest[end + 1..];
         }
@@ -448,8 +476,16 @@ fn collapse(raw: &str) -> String {
         .iter()
         .enumerate()
         .map(|(i, line)| {
-            let line = if i > 0 { line.trim_start_matches(blank) } else { line };
-            if i < last { line.trim_end_matches(blank) } else { line }
+            let line = if i > 0 {
+                line.trim_start_matches(blank)
+            } else {
+                line
+            };
+            if i < last {
+                line.trim_end_matches(blank)
+            } else {
+                line
+            }
         })
         .filter(|line| !line.is_empty())
         .collect();

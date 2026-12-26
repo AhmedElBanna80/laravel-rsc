@@ -7,7 +7,9 @@ fn ok(source: &str) -> String {
         .replace("::inertia_rsc::", "")
 }
 fn fails(source: &str) -> String {
-    compile(source, &Default::default()).unwrap_err().to_string()
+    compile(source, &Default::default())
+        .unwrap_err()
+        .to_string()
 }
 
 #[test]
@@ -35,26 +37,39 @@ fn elements() {
 
 #[test]
 fn whitespace_follows_jsx() {
-    assert_eq!(ok("= <p>\n  one\n\n  two <b/> \n</p>"),
-        "= el(\"p\", Props::new(), [text(\"one two \"), \n\n\nel(\"b\", Props::new(), ()), ])");
-    assert_eq!(ok("= <p>{/* nothing */}</p>"), r#"= el("p", Props::new(), ())"#);
+    assert_eq!(
+        ok("= <p>\n  one\n\n  two <b/> \n</p>"),
+        "= el(\"p\", Props::new(), [text(\"one two \"), \n\n\nel(\"b\", Props::new(), ()), ])"
+    );
+    assert_eq!(
+        ok("= <p>{/* nothing */}</p>"),
+        r#"= el("p", Props::new(), ())"#
+    );
 }
 
 #[test]
 fn components() {
-    assert_eq!(ok("= <Fav name={n} ssrFallback=\"x\" />"),
-        r#"= client_with_children("Fav", Props::new().with("name", n), ()).fallback("x")"#);
+    assert_eq!(
+        ok("= <Fav name={n} ssrFallback=\"x\" />"),
+        r#"= client_with_children("Fav", Props::new().with("name", n), ()).fallback("x")"#
+    );
     assert_eq!(ok("= <Foot />"), "= IntoNode::into_node(Foot())");
-    assert_eq!(ok("= <ui.Card key={1} v={v}>a</ui.Card>"),
-        r#"= IntoNode::into_node(ui::Card(ui::CardProps { v: v, children: fragment([text("a"), ]) })).key(1)"#);
-    assert_eq!(ok("= <Suspense fallback=\"…\">{load().await}</Suspense>"),
-        r#"= suspense("…", async move { load().await })"#);
+    assert_eq!(
+        ok("= <ui.Card key={1} v={v}>a</ui.Card>"),
+        r#"= IntoNode::into_node(ui::Card(ui::CardProps { v: v, children: fragment([text("a"), ]) })).key(1)"#
+    );
+    assert_eq!(
+        ok("= <Suspense fallback=\"…\">{load().await}</Suspense>"),
+        r#"= suspense("…", async move { load().await })"#
+    );
 }
 
 #[test]
 fn jsx_nested_in_rust_in_jsx() {
-    assert_eq!(ok("= <ul>{v.map(|x| <li key={x}>{x}</li>)}</ul>"),
-        r#"= el("ul", Props::new(), [child!(v.map(|x| el("li", Props::new().with("key", x), [child!(x), ]))), ])"#);
+    assert_eq!(
+        ok("= <ul>{v.map(|x| <li key={x}>{x}</li>)}</ul>"),
+        r#"= el("ul", Props::new(), [child!(v.map(|x| el("li", Props::new().with("key", x), [child!(x), ]))), ])"#
+    );
 }
 
 #[test]
@@ -71,10 +86,16 @@ fn rust_keeps_its_line() {
 fn errors_have_positions() {
     assert_eq!(fails("= <p>\n<b></p>"), "2:4: expected </b>");
     assert_eq!(fails("= <p>"), "1:3: <p> is never closed");
-    assert_eq!(fails("= <p {...x}/>"), "1:6: spread attributes are not supported");
+    assert_eq!(
+        fails("= <p {...x}/>"),
+        "1:6: spread attributes are not supported"
+    );
     assert_eq!(fails("= <p a={x"), "1:8: this `{` is never closed");
     assert_eq!(fails("= <p a a/>"), "1:8: `a` is set twice");
-    assert_eq!(fails("= <p>&bogus;</p>"), "1:6: unknown entity `&bogus;`: use the character itself");
+    assert_eq!(
+        fails("= <p>&bogus;</p>"),
+        "1:6: unknown entity `&bogus;`: use the character itself"
+    );
 }
 
 /// Each piece of Rust stays on its own line, so rustc points at the right one.
@@ -83,6 +104,9 @@ fn line_numbers_are_kept() {
     let source = "fn f() -> Node {\n    <main>\n        <Fav\n            name={one}\n            other=\"x\"\n        />\n        <p>\n            {two}\n        </p>\n    </main>\n}\n";
     let code = ok(source);
     for (line, text) in [(4, "one"), (8, "two"), (11, "}")] {
-        assert!(code.lines().nth(line - 1).unwrap().contains(text), "line {line} should hold {text}:\n{code}");
+        assert!(
+            code.lines().nth(line - 1).unwrap().contains(text),
+            "line {line} should hold {text}:\n{code}"
+        );
     }
 }
