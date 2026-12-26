@@ -80,9 +80,10 @@ async fn failures_page(rsc: Rsc, Query(failing): Query<Failing>) -> laravel::Res
     let contained = rsc.render(failures::contained(until)).await?;
     let fallback = rsc.render(failures::uncontained(until)).await?;
     let bare = rsc.render(failures::uncontained(until)).await?;
+    let fragile = rsc.render(failures::fragile()).await?;
     Ok(inertia::render(
         "Failures",
-        props! { contained => contained, fallback => fallback, bare => bare },
+        props! { contained => contained, fallback => fallback, bare => bare, fragile => fragile },
     ))
 }
 

@@ -6,17 +6,17 @@ use crate::parse::Piece;
 /// `Suspense` or the client component whose name is almost `name`, unless the file's own Rust
 /// code has a word `name`: then it is a function defined or imported there.
 pub fn tag<'a>(name: &str, file: &[Piece], clients: &'a Manifest) -> Option<&'a str> {
-    let (known, distance) = clients
+    let (known, _) = clients
         .components
         .keys()
         .map(String::as_str)
         .chain(["Suspense"])
         .map(|known| (known, distance(name, known)))
+        // Short names are often close to each other: `Map` and `Nav`.
+        .filter(|(known, distance)| *distance <= if known.len() < 6 { 1 } else { 2 })
         .min_by_key(|(_, distance)| *distance)?;
-    // Short names are often close to each other: `Map` and `Nav`.
-    let allowed = if known.len() < 6 { 1 } else { 2 };
-    let near = distance <= allowed && !file.iter().any(|piece| names(piece, name));
-    near.then_some(known)
+    let named = file.iter().any(|piece| names(piece, name));
+    (!named).then_some(known)
 }
 
 fn names(piece: &Piece, name: &str) -> bool {

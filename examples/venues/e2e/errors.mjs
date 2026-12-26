@@ -13,11 +13,12 @@ try {
     const how = visit ? 'navigation' : 'first visit';
     const page = await browser.newPage();
     const problems = watch(page);
-    const bodies = [];
-    page.on('response', (response) => {
-      if (response.url().includes('/failures')) bodies.push(response.text().catch(() => ''));
+    // The request that brought the slow parts, to make it once more.
+    let request;
+    page.on('request', (made) => {
+      if (made.url().includes('/failures') && (!visit || made.headers()['x-rsc-stream'])) request ??= made;
     });
-    const until = Date.now() + 6000;
+    const until = Date.now() + 8000;
     if (visit) {
       await page.goto(BASE_URL + '/');
       await page.getByRole('link', { name: 'Failures' }).click();
@@ -37,9 +38,15 @@ try {
       check(`${how}: details are shown while you develop`, bare.includes(SECRET) && (await text(page, '#contained .details')).includes(SECRET), bare);
     } else {
       check(`${how}: without errorFallback there is nothing`, bare.trim() === '', bare);
-      const sent = (await Promise.all(bodies)).join('') + (await page.content()) + problems.join('');
-      check(`${how}: no details reach the browser`, sent.includes(codes[0]) && !sent.includes(SECRET));
+      const answer = await (await page.request.get(request.url(), { headers: await request.allHeaders() })).text();
+      const sent = answer + (await page.content()) + problems.join('');
+      check(`${how}: no details reach the browser`, answer.split('digest').length === 4 && !sent.includes(SECRET), answer.slice(0, 200));
     }
+    await page.locator('.fragile').click();
+    const again = page.locator('#fragile [role=alert] button');
+    check(`${how}: a client component that fails is contained too`, await happens(again.waitFor({ timeout: 3000 })));
+    await again.click();
+    check(`${how}: trying again brings it back, though the server sends the same`, await happens(page.locator('.fragile').waitFor({ timeout: 3000 })));
     if (!visit) {
       await page.locator('.layout-counter').click();
       await page.locator('#contained .favorite').click();

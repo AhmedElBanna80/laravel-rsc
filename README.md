@@ -130,8 +130,9 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 - **Navigation:** the page appears with its fallbacks, then the browser makes a second
   request for the slow parts. The handler runs for both, so it must not change data. The
   first run starts the slow work and then cancels it.
-- **`router.reload()`:** what is on screen stays until the new version is ready. If that
-  fails, it stays and the error is reported.
+- **`router.reload()`:** what is on screen stays until the new version is ready. If the
+  request fails, it stays and the error is reported. A slow part that fails in Rust is
+  shown as failed, also when it was fine before.
 - An async component without a `<Suspense>` around it makes the whole page wait.
 - **Partial reloads, deferred props, `POST`:** wait for everything.
 - A slow part that fails: see [Errors](#errors).
@@ -182,6 +183,11 @@ export default function ReviewsError({ children }: { children: ReactNode }) {
   `errorFallback` shows them too.
 - `retry` asks for the whole page again with `router.reload()`, so all its handlers run.
 - `error` can also come from a client component in the boundary. It then has no `digest`.
+- `fallback` is called, not rendered: for hooks such as `useEffect`, return a component of
+  your own. Pass on `children` as they are. With elements written inside `ErrorBoundary`,
+  each render of the component around it is a new try.
+- Where Rust waits for everything (partial reloads, deferred props, `POST`), nothing has
+  been sent yet, so a failing slow part is an ordinary Laravel error too.
 
 **In an `.rsx` file**, a tag that is almost the name of a client component stops the build:
 
@@ -293,7 +299,7 @@ Do not edit them, and keep them out of your formatter.
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is a build
-  error, except in an `<svg>`: Inertia manages the title, so it would not be updated on
+  error, except in an SVG picture: Inertia manages the title, so it would not be updated on
   navigation. Laravel's `head::merge` works too, except for visits with `replace: true`,
   which Inertia does not apply it to.
 - Server content must be a top-level page prop. Do not use `$rsc` as a key in your own

@@ -26,6 +26,11 @@ pub fn uncontained(until: SystemTime) -> Node {
     </article>
 }
 
+/// Without slow parts, so a refresh brings exactly the same.
+pub fn fragile() -> Node {
+    <ReviewsError><Fragile /></ReviewsError>
+}
+
 struct ReviewsProps {
     until: SystemTime,
 }

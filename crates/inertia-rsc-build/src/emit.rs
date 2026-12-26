@@ -9,6 +9,14 @@ const RT: &str = "::inertia_rsc";
 const CHECK: &str = "::inertia_rsc::props";
 const RSC: &str = "::inertia_rsc::rust_rsc";
 
+/// Elements that only SVG pictures have, and that can hold a `<title>`.
+#[rustfmt::skip]
+const SVG: &[&str] = &[
+    "svg", "g", "defs", "symbol", "use", "marker", "mask", "pattern", "clipPath", "filter",
+    "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "image", "text",
+    "tspan", "textPath", "linearGradient", "radialGradient", "stop", "foreignObject",
+];
+
 type Result<T> = std::result::Result<T, Error>;
 
 pub struct Emitter<'a> {
@@ -16,7 +24,7 @@ pub struct Emitter<'a> {
     file: &'a [Piece],
     out: String,
     line: usize,
-    /// How many `<svg>` elements are around the current one.
+    /// How many elements of an SVG picture are around the current one.
     svg: usize,
 }
 
@@ -130,7 +138,7 @@ impl<'a> Emitter<'a> {
                 self.put(&format!("{RSC}::el({:?}, ", e.name));
                 self.props(e.attrs.iter())?;
                 self.put(", ");
-                let svg = usize::from(e.name == "svg");
+                let svg = usize::from(SVG.contains(&e.name.as_str()));
                 self.svg += svg;
                 self.children(&e.children)?;
                 self.svg -= svg;

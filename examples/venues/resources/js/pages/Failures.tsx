@@ -2,10 +2,10 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { Rsc, type ServerContent } from 'inertia-rsc';
 
-type Props = { contained: ServerContent; fallback: ServerContent; bare: ServerContent };
+type Props = { contained: ServerContent; fallback: ServerContent; bare: ServerContent; fragile: ServerContent };
 
 /** Slow parts that fail, each contained in another way. */
-export default function Failures({ contained, fallback, bare }: Props) {
+export default function Failures({ contained, fallback, bare, fragile }: Props) {
   const [clicks, setClicks] = useState(0);
   return (
     <>
@@ -25,6 +25,9 @@ export default function Failures({ contained, fallback, bare }: Props) {
       </section>
       <section id="bare">
         <Rsc content={bare} />
+      </section>
+      <section id="fragile">
+        <Rsc content={fragile} />
       </section>
     </>
   );

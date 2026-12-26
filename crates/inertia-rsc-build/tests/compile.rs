@@ -131,6 +131,12 @@ fn misspelled_client_components() {
         "2:3: there is no <FavoritButton>. Did you mean <FavoriteButton>? For a server component, define the function in this file or name it in a `use` line"
     );
     assert!(refused("= <Suspence>a</Suspence>").contains("Did you mean <Suspense>?"));
+    // As close to `Card`, which is too short for two mistakes.
+    let lists = Manifest::parse(
+        r#"{"format": 1, "build": "b", "inputs": {}, "components": {"Card": {"props": []}, "CardList": {"props": []}}}"#,
+    );
+    let error = compile("= <CardLi/>", &lists.unwrap()).unwrap_err();
+    assert!(error.message.contains("<CardList>"), "{error}");
     // Two letters that changed places are one mistake.
     for name in [
         "FavoriteButtno",
@@ -177,5 +183,6 @@ fn a_page_title_is_refused() {
         "2:9: <title> in an .rsx file is not updated on navigation. Set the title in the Inertia page, with <Head title=\"…\" />"
     );
     ok("= <svg><g>{x.map(|x| <g><title>{x}</title></g>)}</g></svg>");
+    ok("fn Dot() -> Node { <circle><title>{label}</title></circle> }"); // Used in an <svg> elsewhere.
     assert!(fails("= <><svg/><title>a</title></>").contains("<title>"));
 }
