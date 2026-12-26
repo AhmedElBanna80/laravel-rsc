@@ -1,5 +1,6 @@
 //! Compiles `.rsx` files (Rust with JSX in expression position) to plain Rust
-//! that calls the `rust-rsc` builders. No dependencies; meant for `build.rs`:
+//! that calls the `rust-rsc` builders, and checks what they pass to client
+//! components. Meant for `build.rs`:
 //!
 //! ```no_run
 //! inertia_rsc_build::Compiler::new("resources/rsx")
@@ -8,9 +9,11 @@
 //! ```
 
 mod emit;
+mod manifest;
 mod parse;
 
-use std::collections::BTreeSet;
+pub use manifest::Manifest;
+
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs, io};
 
@@ -29,9 +32,9 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// Compile one source. `<Name>` is a client component when `Name` is in
-/// `clients`; every other capitalized tag is a Rust function.
-pub fn compile(source: &str, clients: &BTreeSet<String>) -> Result<String, Error> {
+/// Compile one source. `<Name>` is a client component when `clients` has it;
+/// every other capitalized tag is a Rust function.
+pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
     let pieces = parse::Parser::new(source).file()?;
     emit::Emitter::new(clients).file(&pieces)
 }
@@ -40,7 +43,6 @@ pub fn compile(source: &str, clients: &BTreeSet<String>) -> Result<String, Error
 pub struct Compiler {
     source_dir: PathBuf,
     client_dir: Option<PathBuf>,
-    clients: BTreeSet<String>,
 }
 
 impl Compiler {
@@ -49,12 +51,12 @@ impl Compiler {
         Compiler {
             source_dir: source_dir.into(),
             client_dir: None,
-            clients: BTreeSet::new(),
         }
     }
 
     /// Each `.tsx`/`.jsx` file directly in `dir` is a client component named after
-    /// the file. Give the Vite plugin the same folder.
+    /// the file. Give the Vite plugin the same folder. What they accept is read
+    /// from `client-props.json`, next to that folder.
     ///
     /// # Panics
     ///
@@ -84,50 +86,65 @@ impl Compiler {
     }
 
     /// Compile into `out_dir`.
-    pub fn run_to(mut self, out_dir: &Path) -> io::Result<()> {
-        if let Some(dir) = &self.client_dir {
-            println!("cargo:rerun-if-changed={}", dir.display());
-            for path in files(dir, &["tsx", "jsx"])? {
-                let name = stem(&path);
-                if is_component(&name) {
-                    self.clients.insert(name);
-                }
-            }
-        }
+    pub fn run_to(self, out_dir: &Path) -> io::Result<()> {
+        let clients = match &self.client_dir {
+            Some(dir) => client_components(dir)?,
+            None => Manifest::default(),
+        };
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
         for path in files(&self.source_dir, &["rsx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
-            let code = compile(&fs::read_to_string(&path)?, &self.clients).map_err(|e| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("{}:{e}", path.display()),
-                )
-            })?;
+            let code = compile(&fs::read_to_string(&path)?, &clients)
+                .map_err(|error| invalid(format!("{}:{error}", path.display())))?;
             fs::write(out_dir.join(stem(&path) + ".rs"), code)?;
         }
-        println!(
-            "cargo:rustc-env=INERTIA_RSC_BUILD={}",
-            build_id(&self.clients)
-        );
+        println!("cargo:rustc-env=INERTIA_RSC_BUILD={}", clients.build);
         Ok(())
     }
+}
+
+fn client_components(dir: &Path) -> io::Result<Manifest> {
+    let folder = dir.parent().unwrap_or(Path::new(""));
+    let file = folder.join("client-props.json");
+    println!("cargo:rerun-if-changed={}", file.display());
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let command = "Run `npx inertia-rsc props`, or start Vite, to write it";
+    let text = fs::read_to_string(&file)
+        .map_err(|_| invalid(format!("{} does not exist. {command}", file.display())))?;
+    let manifest =
+        Manifest::parse(&text).map_err(|error| invalid(format!("{}: {error}", file.display())))?;
+    for input in manifest.inputs(folder) {
+        println!("cargo:rerun-if-changed={}", input.display());
+    }
+
+    let name = stem(dir);
+    let components: Vec<String> = files(dir, &["tsx", "jsx"])?
+        .iter()
+        .filter(|path| is_component(&stem(path)))
+        .filter_map(|path| Some(format!("{name}/{}", path.file_name()?.to_str()?)))
+        .collect();
+    if let Some(reason) = manifest.stale(folder, &components) {
+        return Err(invalid(format!(
+            "{} is out of date: {reason}. {command}",
+            file.display()
+        )));
+    }
+    for (name, component) in &manifest.components {
+        if let Some(error) = &component.unchecked {
+            println!("cargo:warning=what <{name}> is given is not checked, because of an error in its file. Fix it and run `npx inertia-rsc props`. {error}");
+        }
+    }
+    Ok(manifest)
+}
+
+fn invalid(message: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
 /// Can this be a tag in `.rsx`? Not for example `helpers` or `SearchBox.test`.
 fn is_component(name: &str) -> bool {
     name.starts_with(|first: char| first.is_ascii_uppercase())
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// Identifies the client components this binary can name: FNV-1a over the sorted
-/// names. The Vite plugin computes the same id for the browser and Node scripts,
-/// in `js/src/vite.ts`, so that a mismatched deployment is noticed.
-fn build_id(clients: &BTreeSet<String>) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in clients.iter().flat_map(|name| name.bytes().chain(*b"\n")) {
-        hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
-    }
-    format!("{hash:016x}")
 }
 
 fn stem(path: &Path) -> String {
@@ -157,13 +174,6 @@ fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_build_id_is_the_one_that_the_vite_plugin_computes() {
-        // The same names and id are in js/test/vite.test.mjs.
-        let names = ["SearchBox", "FavoriteButton"].map(str::to_owned);
-        assert_eq!(build_id(&names.into()), "f9eac3f0d01217f8");
-    }
 
     #[test]
     fn only_files_that_can_be_a_tag_are_components() {

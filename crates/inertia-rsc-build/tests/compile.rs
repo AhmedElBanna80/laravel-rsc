@@ -1,7 +1,18 @@
-use inertia_rsc_build::compile;
+use inertia_rsc_build::{compile, Manifest};
+
+/// `Fav` takes a text, and has optional props of any kind.
+fn fav() -> Manifest {
+    Manifest::parse(
+        r#"{"format": 1, "build": "b", "inputs": {}, "components": {"Fav": {"props": [
+            {"name": "name", "optional": false, "type": {"kind": "string"}},
+            {"name": "other", "optional": true, "type": {"kind": "json"}}
+        ]}}}"#,
+    )
+    .unwrap()
+}
 
 fn ok(source: &str) -> String {
-    compile(source, &["Fav".to_string()].into())
+    compile(source, &fav())
         .unwrap()
         .replace("::inertia_rsc::rust_rsc::", "")
         .replace("::inertia_rsc::", "")
@@ -51,7 +62,7 @@ fn whitespace_follows_jsx() {
 fn components() {
     assert_eq!(
         ok("= <Fav name={n} ssrFallback=\"x\" />"),
-        r#"= client_with_children("Fav", Props::new().with("name", n), ()).fallback("x")"#
+        r#"= client_with_children("Fav", Props::new().with("name", props::required::<props::ts::string, _>(n)), ()).fallback("x")"#
     );
     assert_eq!(ok("= <Foot />"), "= component!(Foot())");
     assert_eq!(

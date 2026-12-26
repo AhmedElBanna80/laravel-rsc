@@ -17,6 +17,7 @@ rm -rf node_modules/inertia-rsc/js/dist node_modules/.vite
 cp -R ../../js/dist node_modules/inertia-rsc/js/dist
 cp ../../package.json node_modules/inertia-rsc/package.json
 npx tsc --noEmit
+node ../../js/dist/props/cli.js props # The dev server does this too. Rust needs it first.
 [ -f .env ] || cp .env.example .env
 cargo build --quiet -p venues
 grep -q '^APP_KEY=.' .env || $BIN key:generate

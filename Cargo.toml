@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/inertia-rsc", "crates/inertia-rsc-build", "crates/inertia-rsc-macros", "examples/venues"]
+members = ["crates/inertia-rsc", "crates/inertia-rsc-build", "crates/inertia-rsc-build/tests/fixture", "crates/inertia-rsc-macros", "examples/venues"]
 exclude = ["poc", "prototype-inertia-ssr", "prototype-prop-check"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.99"
 publish = false

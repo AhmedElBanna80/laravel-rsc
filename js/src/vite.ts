@@ -1,10 +1,12 @@
 // The Vite plugin: `inertiaRsc()` in vite.config.ts.
 
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { normalizePath, type Plugin } from 'vite';
+import { normalizePath, type Logger, type Plugin, type ViteDevServer } from 'vite';
+
+import { componentFiles, componentName, describe, write, type Description } from './props/reader.js';
 
 export type InertiaRscOptions = {
   /** The folder given to `client_dir` in `build.rs`. Default: `resources/js/components`. */
@@ -20,11 +22,23 @@ export type InertiaRscOptions = {
 const CLIENTS = '\0inertia-rsc:clients';
 const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
 
-/** Makes every `.tsx` and `.jsx` file in a folder a client component, named after the file. */
+/**
+ * Makes every `.tsx` and `.jsx` file in a folder a client component, named after
+ * the file, and keeps `client-props.json` up to date for the Rust build.
+ */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
   const { clientDir = 'resources/js/components', lazy = [] } = options;
   let folder: string;
+  let root: string;
   let dev: boolean;
+  let description: Description | undefined;
+  let watcher: ViteDevServer['watcher'] | undefined;
+  const update = () => {
+    description = describe(root, folder);
+    write(description);
+    watcher?.add(description.inputs); // Types can be in files outside the app's folder.
+    return description;
+  };
   const isClient = (path: string) => normalizePath(parse(path).dir) === folder && componentName(path) !== undefined;
 
   return {
@@ -51,11 +65,18 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       }),
     },
     configResolved(config) {
-      folder = normalizePath(resolve(config.root, clientDir));
+      root = config.root;
+      folder = normalizePath(resolve(root, clientDir));
       dev = config.command === 'serve';
     },
     configureServer(server) {
-      server.watcher.add(folder); // It may be outside the app's own folder.
+      if (!existsSync(folder)) return;
+      watcher = server.watcher;
+      watcher.add(folder); // It may be outside the app's own folder.
+      report(server.config.logger, update());
+    },
+    buildStart() {
+      if (!dev) description = undefined; // `vite build --watch` builds again.
     },
     resolveId(source, importer) {
       return source === './clients.js' && importer && normalizePath(importer).startsWith(PACKAGE) ? CLIENTS : undefined;
@@ -65,19 +86,24 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       if (!existsSync(folder) && options.clientDir !== undefined) {
         this.error(`inertia-rsc: the folder of \`clientDir\` does not exist: ${folder}`);
       }
-      const files = new Map(
-        (existsSync(folder) ? readdirSync(folder) : []).flatMap((file) => {
-          const name = componentName(file);
-          return name === undefined ? [] : [[name, `${folder}/${file}`] as const];
-        }),
-      );
+      const files = componentFiles(folder);
       const missing = lazy.filter((name) => !files.has(name));
       if (missing.length > 0) this.error(`inertia-rsc: \`lazy\` names ${missing.join(', ')}, which is not in ${clientDir}.`);
       // In Node all are loaded at once, so that their HTML is part of the page.
       const later = this.environment.config.consumer === 'client' ? lazy : [];
-      return clientsModule(files, later, dev);
+      const { build, errors } = description ?? (files.size > 0 ? update() : { build: '', errors: [] });
+      if (!dev && errors.length > 0) {
+        this.error(`inertia-rsc: the props of these client components cannot be checked:\n${errors.join('\n')}`);
+      }
+      return clientsModule(files, later, build, dev);
     },
-    hotUpdate({ type, file, modules }) {
+    hotUpdate({ type, file, modules, server }) {
+      // Once for each change, although Vite calls this for Node as well. With an
+      // error, any file may be the one that was missing.
+      const concerns = isClient(file) || description?.inputs.some((input) => normalizePath(input) === file);
+      if (this.environment.name === 'client' && (concerns || (description?.errors.length && /\.[tj]sx?$/.test(file)))) {
+        report(server.config.logger, update());
+      }
       if (type === 'update' || !isClient(file)) return undefined;
       const clients = this.environment.moduleGraph.getModuleById(CLIENTS);
       return clients ? [...modules, clients] : undefined;
@@ -90,17 +116,17 @@ function entryFiles(files: string | string[] | Record<string, string> = []): str
   return typeof files === 'string' ? [files] : Object.values(files);
 }
 
-/** `SearchBox` for `SearchBox.tsx`. Nothing for a file that cannot be a tag in `.rsx`. */
-function componentName(file: string): string | undefined {
-  const { name, ext } = parse(file);
-  return /^\.[tj]sx$/.test(ext) && /^[A-Z][A-Za-z0-9_]*$/.test(name) ? name : undefined;
+function report(logger: Logger, { errors }: Description): void {
+  if (errors.length > 0) {
+    logger.warn(`inertia-rsc: Rust does not check the props of these client components until this is fixed:\n${errors.join('\n')}`);
+  }
 }
 
-function clientsModule(files: Map<string, string>, lazy: string[], dev: boolean): string {
+function clientsModule(files: Map<string, string>, lazy: string[], build: string, dev: boolean): string {
   const imports: string[] = [];
   const entries: string[] = [];
   for (const [name, file] of files) {
-    const path = JSON.stringify(file);
+    const path = JSON.stringify(normalizePath(file));
     if (lazy.includes(name)) {
       entries.push(`${name}: { load: () => import(${path}) }`);
     } else {
@@ -110,16 +136,7 @@ function clientsModule(files: Map<string, string>, lazy: string[], dev: boolean)
   }
   return `${imports.join('\n')}
 export const clients = { ${entries.join(', ')} };
-export const build = ${JSON.stringify(buildId([...files.keys()]))};
+export const build = ${JSON.stringify(build)};
 export const dev = ${dev};
 `;
-}
-
-/** As `build_id` in the crate `inertia-rsc-build`: FNV-1a over the sorted names. */
-export function buildId(names: string[]): string {
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of new TextEncoder().encode(names.sort().map((name) => `${name}\n`).join(''))) {
-    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
-  }
-  return hash.toString(16).padStart(16, '0');
 }

@@ -1,0 +1,124 @@
+{
+  "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
+  "format": 1,
+  "build": "dcfcd4d057fef5df",
+  "inputs": {
+    "../../tsconfig.json": "3dfeebd8c2606721",
+    "components/FavoriteButton.tsx": "6e910133655260a9",
+    "components/LatestNote.tsx": "69f9729f6cc27dfb",
+    "components/LikeButton.tsx": "e0c8c873c912c73c",
+    "components/NoteForm.tsx": "0e27d400b2243cbf",
+    "components/SearchBox.tsx": "23eaf10ba593dd30",
+    "components/SubmitButton.tsx": "2f4a99e2fc8a355b",
+    "server/actions.ts": "1c7182b2141198f7"
+  },
+  "components": {
+    "FavoriteButton": {
+      "props": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    "LatestNote": {
+      "props": [
+        {
+          "name": "note",
+          "optional": false,
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "object",
+              "name": "Note",
+              "fields": [
+                {
+                  "name": "id",
+                  "optional": false,
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "name": "text",
+                  "optional": false,
+                  "type": {
+                    "kind": "string"
+                  }
+                },
+                {
+                  "name": "writtenBy",
+                  "optional": false,
+                  "type": {
+                    "kind": "nullable",
+                    "inner": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "LikeButton": {
+      "props": [
+        {
+          "name": "likes",
+          "optional": false,
+          "type": {
+            "kind": "number"
+          }
+        }
+      ]
+    },
+    "NoteForm": {
+      "props": [
+        {
+          "name": "save",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "json"
+              },
+              {
+                "kind": "form"
+              }
+            ],
+            "result": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    "SearchBox": {
+      "props": [
+        {
+          "name": "query",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    "SubmitButton": {
+      "props": [
+        {
+          "name": "label",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -18,6 +18,8 @@ pub use rust_rsc::Node;
 mod actions;
 mod content;
 mod middleware;
+#[doc(hidden)]
+pub mod props;
 mod render;
 mod stream;
 mod typescript;
@@ -75,7 +77,9 @@ macro_rules! check_typescript {
 #[macro_export]
 macro_rules! rsx_mod {
     ($vis:vis $name:ident) => {
-        #[allow(non_snake_case, unused_parens, unused_braces, clippy::redundant_field_names)]
+        #[allow(non_snake_case, unused_parens, unused_braces)]
+        #[allow(clippy::redundant_field_names, clippy::match_single_binding)]
+        #[allow(clippy::clone_on_copy, clippy::needless_borrow, clippy::clone_on_ref_ptr)]
         $vis mod $name {
             include!(concat!(env!("OUT_DIR"), "/", stringify!($name), ".rs"));
         }

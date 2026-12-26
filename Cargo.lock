@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-util",
  "inertia-rsc-macros",
@@ -1327,11 +1327,15 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc-build"
-version = "0.4.0"
+version = "0.5.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "inertia-rsc-macros"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2473,6 +2477,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34611df00ec4384840ce3db3961b9140195898b223594a99760834a95c39a2b0"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "prop-cases"
+version = "0.5.0"
+dependencies = [
+ "futures-util",
+ "inertia-rsc",
+ "inertia-rsc-build",
+ "laravel-rust",
+ "serde",
+ "ts-rs",
 ]
 
 [[package]]

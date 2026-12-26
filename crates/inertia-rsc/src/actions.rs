@@ -75,10 +75,8 @@ macro_rules! bind {
             /// number as a `String`.
             #[must_use]
             pub fn bind(self, value: $first) -> Action<fn($($rest),*) -> Output> {
-                let value = serde_json::to_value(value).expect("a bound argument can be written as JSON");
-                if let Some(number) = rounded(&value) {
-                    panic!("{}", too_large(number));
-                }
+                let value = to_json(&value)
+                    .unwrap_or_else(|error| panic!("an argument cannot be bound: {error}"));
                 let mut bound = self.bound;
                 bound.push(value);
                 Action { module: self.module, name: self.name, bound, function: PhantomData }
@@ -93,7 +91,6 @@ bind!(A B C D E F);
 /// A whole number in `value` that JavaScript cannot hold. It would become another
 /// number, perhaps the id of another record.
 fn rounded(value: &Json) -> Option<&serde_json::Number> {
-    const LARGEST: u64 = (1 << 53) - 1;
     match value {
         Json::Number(number) => {
             let size = number.as_u64().or(number.as_i64().map(i64::unsigned_abs));
@@ -105,8 +102,18 @@ fn rounded(value: &Json) -> Option<&serde_json::Number> {
     }
 }
 
-fn too_large(number: &serde_json::Number) -> String {
-    format!("a browser would round the number {number}: send it as a `String`")
+/// The largest whole number that is exact in JavaScript.
+pub(crate) const LARGEST: u64 = (1 << 53) - 1;
+
+/// `value` as the browser will read it.
+pub(crate) fn to_json<T: Serialize>(value: &T) -> laravel::Result<Json> {
+    let json = serde_json::to_value(value)?;
+    match rounded(&json) {
+        Some(number) => Err(laravel::Error::msg(format!(
+            "a browser would round the number {number}: send it as a `String`"
+        ))),
+        None => Ok(json),
+    }
 }
 
 /// Marks a string as an [`Action`] on its way through rust-rsc, which cannot
@@ -377,11 +384,7 @@ macro_rules! action_fn {
                     // the form), and missing ones are nothing.
                     let mut args = args.into_iter();
                     $(let $arg = argument::<$arg>(&mut args)?;)*
-                    let answer = serde_json::to_value(self(cx, $($arg),*).await?)?;
-                    match rounded(&answer) {
-                        Some(number) => Err(laravel::Error::msg(too_large(number))),
-                        None => Ok(answer),
-                    }
+                    to_json(&self(cx, $($arg),*).await?)
                 }
                 .boxed()
             }

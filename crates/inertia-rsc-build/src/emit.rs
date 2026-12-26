@@ -1,24 +1,24 @@
 //! Writes parsed pieces back out as Rust. Embedded Rust stays on its original
 //! line where possible, so rustc errors point at the right line of the `.rsx`.
 
-use std::collections::BTreeSet;
-
+use crate::manifest::{Component, Manifest, Prop, Ty};
 use crate::parse::{Attr, AttrValue, Child, Element, Piece};
 use crate::Error;
 
 const RT: &str = "::inertia_rsc";
+const CHECK: &str = "::inertia_rsc::props";
 const RSC: &str = "::inertia_rsc::rust_rsc";
 
 type Result<T> = std::result::Result<T, Error>;
 
 pub struct Emitter<'a> {
-    clients: &'a BTreeSet<String>,
+    clients: &'a Manifest,
     out: String,
     line: usize,
 }
 
 impl<'a> Emitter<'a> {
-    pub fn new(clients: &'a BTreeSet<String>) -> Self {
+    pub fn new(clients: &'a Manifest) -> Self {
         Emitter {
             clients,
             out: String::new(),
@@ -28,6 +28,7 @@ impl<'a> Emitter<'a> {
 
     pub fn file(mut self, pieces: &[Piece]) -> Result<String> {
         self.pieces(pieces)?;
+        self.out.push_str(&self.clients.objects());
         Ok(self.out)
     }
 
@@ -95,18 +96,8 @@ impl<'a> Emitter<'a> {
                 self.put(" })");
                 self.key(e)
             }
-            _ if self.clients.contains(&e.name) => {
-                self.put(&format!("{RSC}::client_with_children({:?}, ", e.name));
-                self.props(e.attrs.iter().filter(|a| a.name != "ssrFallback"))?;
-                self.put(", ");
-                self.children(&e.children)?;
-                self.put(")");
-                if let Some(a) = attr(e, "ssrFallback") {
-                    self.put(".fallback(");
-                    self.node_value(a)?;
-                    self.put(")");
-                }
-                Ok(())
+            _ if self.clients.components.contains_key(&e.name) => {
+                self.client_component(e, &self.clients.components[&e.name])
             }
             Some(c)
                 if c.is_uppercase()
@@ -129,6 +120,82 @@ impl<'a> Emitter<'a> {
                 Ok(())
             }
         }
+    }
+
+    fn client_component(&mut self, e: &Element, component: &Component) -> Result<()> {
+        let name = &e.name;
+        let checked = component.unchecked.is_none();
+        if checked {
+            check(e, component).map_err(|message| Error {
+                message,
+                line: e.line,
+                column: e.column,
+            })?;
+        }
+        self.put(&format!(
+            "{RSC}::client_with_children({name:?}, {RSC}::Props::new()"
+        ));
+        for a in e.attrs.iter().filter(|a| a.name != "ssrFallback") {
+            self.put(&format!(".with({:?}, ", a.name));
+            match component.props.iter().find(|prop| prop.name == a.name) {
+                Some(prop) if checked => self.checked_value(prop, a)?,
+                _ => self.value(a)?,
+            }
+            self.put(")");
+        }
+        self.put(", ");
+        self.children(&e.children)?;
+        self.put(")");
+        if let Some(a) = attr(e, "ssrFallback") {
+            self.put(".fallback(");
+            self.node_value(a)?;
+            self.put(")");
+        }
+        Ok(())
+    }
+
+    /// A prop's value, in code that only compiles when its type fits.
+    fn checked_value(&mut self, prop: &Prop, a: &Attr) -> Result<()> {
+        let (ty, none) = prop.absent();
+        if matches!(ty, Ty::Node) {
+            return self.node_value(a);
+        }
+        // An object, or a list of them, is copied field by field.
+        if ty.has_object() {
+            // `match` and not `let`, which would drop what `{venues().first()}`
+            // borrows from.
+            self.put("match &(");
+            self.value(a)?;
+            self.put(&format!(
+                ") {{ __p0 => {} }}",
+                ty.copy_maybe("__p0", none, 1)
+            ));
+            return Ok(());
+        }
+        let allowed = match &a.value {
+            AttrValue::Expr(_) => ty.texts(),
+            _ => None,
+        };
+        if allowed.is_some() {
+            self.put(&format!("{CHECK}::one_of("));
+        }
+        let marker = ty.marker();
+        match none {
+            Some(none) => {
+                self.put(&format!("{CHECK}::maybe::<{marker}, _, _>("));
+                self.value(a)?;
+                self.put(&format!(", {RSC}::Value::{none})"));
+            }
+            None => {
+                self.put(&format!("{CHECK}::required::<{marker}, _>("));
+                self.value(a)?;
+                self.put(")");
+            }
+        }
+        if let Some(values) = allowed {
+            self.put(&format!(", &{values:?})"));
+        }
+        Ok(())
     }
 
     /// `<Card venue={v} />` becomes `Card(CardProps { venue: v })`;
@@ -242,6 +309,84 @@ impl<'a> Emitter<'a> {
         }
         Ok(())
     }
+}
+
+/// What can be checked without knowing the types of Rust values.
+fn check(e: &Element, component: &Component) -> std::result::Result<(), String> {
+    let name = &e.name;
+    if let Some(error) = &component.error {
+        return Err(format!("<{name}> cannot be used: {error}"));
+    }
+    let known = || match component.props.as_slice() {
+        [] => "It has no props".to_owned(),
+        // Such as all attributes of an HTML button.
+        many if many.len() > 20 => format!("It has {} props", many.len()),
+        props => {
+            let props: Vec<_> = props.iter().map(Prop::describe).collect();
+            format!("Its props are: {}", props.join(", "))
+        }
+    };
+    for a in &e.attrs {
+        if matches!(a.name.as_str(), "key" | "ssrFallback") {
+            continue;
+        }
+        let Some(prop) = component.props.iter().find(|prop| prop.name == a.name) else {
+            return Err(format!("<{name}> has no prop `{}`. {}", a.name, known()));
+        };
+        match (prop.absent().0, &a.value) {
+            (Ty::Unsupported { reason }, _) => {
+                return Err(format!(
+                    "prop `{}` of <{name}> is {reason}, which cannot be sent to the browser",
+                    a.name
+                ));
+            }
+            (ty @ Ty::Strings { values }, AttrValue::Text(text)) if !values.contains(text) => {
+                return Err(format!(
+                    "prop `{}` of <{name}> must be one of {}, not {text:?}",
+                    a.name,
+                    ty.describe()
+                ));
+            }
+            _ => {}
+        }
+    }
+    let children = !e.children.is_empty();
+    if children {
+        let prop = component.props.iter().find(|prop| prop.name == "children");
+        let Some(prop) = prop else {
+            return Err(format!("<{name}> does not take children. {}", known()));
+        };
+        let elements = e.children.iter().any(|c| matches!(c, Child::Element(_)));
+        let what = match prop.absent().0 {
+            Ty::Node | Ty::Json => None,
+            Ty::Array { item } if matches!(**item, Ty::Node | Ty::Json) => None,
+            Ty::String | Ty::Strings { .. } | Ty::Number if !elements => None,
+            Ty::String | Ty::Strings { .. } | Ty::Number => Some("elements"),
+            _ => Some("children"),
+        };
+        if let Some(what) = what {
+            let ty = prop.ty.describe();
+            return Err(format!(
+                "the children of <{name}> are declared as {ty}, so it cannot have {what} in it"
+            ));
+        }
+    }
+    for prop in component.props.iter().filter(|prop| !prop.optional) {
+        if let Ty::Unsupported { reason } = &prop.ty {
+            return Err(format!(
+                "<{name}> cannot be used in an .rsx file: its required prop `{}` is {reason}, which cannot be sent to the browser",
+                prop.name
+            ));
+        }
+        if attr(e, &prop.name).is_none() && !(prop.name == "children" && children) {
+            return Err(format!(
+                "<{name}> is missing its required prop `{}`. {}",
+                prop.name,
+                known()
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {

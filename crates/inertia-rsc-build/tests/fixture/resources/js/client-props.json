@@ -1,0 +1,506 @@
+{
+  "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
+  "format": 1,
+  "build": "4bb1d96cbbe87458",
+  "inputs": {
+    "../../tsconfig.json": "881f2c08c8b986db",
+    "components/Badge.tsx": "cfe051906c3ef7d4",
+    "components/Calendar.tsx": "dfc95b313293f1b5",
+    "components/Dialog.tsx": "40972885427d9580",
+    "components/FavoriteButton.tsx": "7363270953e678ca",
+    "components/Meta.tsx": "dbec11a5d86c07b8",
+    "components/Panel.tsx": "2e4460f4ebdf2cf9",
+    "components/Rating.tsx": "9b6dccd6aa9570c0",
+    "components/SortMenu.tsx": "a1ca99620344dd94",
+    "components/Tag.tsx": "2fafdd63d1f781e7",
+    "components/VenueCard.tsx": "e5a8074dd5750fba",
+    "components/VenueMap.tsx": "9a60812981c25c68",
+    "types.ts": "51a27fea8313139a"
+  },
+  "components": {
+    "Badge": {
+      "props": [
+        {
+          "name": "label",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "tone",
+          "optional": true,
+          "type": {
+            "kind": "strings",
+            "values": [
+              "info",
+              "warning"
+            ]
+          }
+        },
+        {
+          "name": "hidden",
+          "optional": true,
+          "type": {
+            "kind": "boolean"
+          }
+        }
+      ]
+    },
+    "Calendar": {
+      "props": [
+        {
+          "name": "day",
+          "optional": false,
+          "type": {
+            "kind": "unsupported",
+            "reason": "a Date"
+          }
+        },
+        {
+          "name": "format",
+          "optional": true,
+          "type": {
+            "kind": "unsupported",
+            "reason": "a function that answers at once, and a Rust action answers later"
+          }
+        }
+      ]
+    },
+    "Dialog": {
+      "props": [
+        {
+          "name": "title",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "onClose",
+          "optional": true,
+          "type": {
+            "kind": "function",
+            "params": []
+          }
+        },
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "node"
+          }
+        }
+      ]
+    },
+    "FavoriteButton": {
+      "props": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    "Meta": {
+      "props": [
+        {
+          "name": "data",
+          "optional": false,
+          "type": {
+            "kind": "json"
+          }
+        }
+      ]
+    },
+    "Panel": {
+      "props": [
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "style",
+          "optional": false,
+          "type": {
+            "kind": "object",
+            "name": "Style",
+            "fields": [
+              {
+                "name": "tone",
+                "optional": false,
+                "type": {
+                  "kind": "strings",
+                  "values": [
+                    "info",
+                    "warning"
+                  ]
+                }
+              },
+              {
+                "name": "size",
+                "optional": true,
+                "type": {
+                  "kind": "strings",
+                  "values": [
+                    "large",
+                    "small"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "tones",
+          "optional": true,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "strings",
+              "values": [
+                "info",
+                "warning"
+              ]
+            }
+          }
+        },
+        {
+          "name": "extra",
+          "optional": true,
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "name": "footers",
+          "optional": true,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "node"
+            }
+          }
+        },
+        {
+          "name": "find",
+          "optional": true,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "number"
+              }
+            ],
+            "result": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    "Rating": {
+      "props": [
+        {
+          "name": "scores",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "number"
+            }
+          }
+        },
+        {
+          "name": "best",
+          "optional": false,
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "number"
+            }
+          }
+        }
+      ]
+    },
+    "SortMenu": {
+      "props": [
+        {
+          "name": "options",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "name": "onChange",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "string"
+              }
+            ],
+            "result": {
+              "kind": "number"
+            }
+          }
+        },
+        {
+          "name": "onClear",
+          "optional": true,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "form"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "Tag": {
+      "props": [
+        {
+          "name": "text",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    "VenueCard": {
+      "props": [
+        {
+          "name": "detail",
+          "optional": false,
+          "type": {
+            "kind": "object",
+            "name": "VenueDetail",
+            "fields": [
+              {
+                "name": "id",
+                "optional": false,
+                "type": {
+                  "kind": "number"
+                }
+              },
+              {
+                "name": "displayName",
+                "optional": false,
+                "type": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "address",
+                "optional": false,
+                "type": {
+                  "kind": "object",
+                  "name": "Address",
+                  "fields": [
+                    {
+                      "name": "city",
+                      "optional": false,
+                      "type": {
+                        "kind": "string"
+                      }
+                    },
+                    {
+                      "name": "postalCode",
+                      "optional": false,
+                      "type": {
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "ratingCount",
+                "optional": true,
+                "type": {
+                  "kind": "number"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "similar",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "VenueSummary",
+              "fields": [
+                {
+                  "name": "id",
+                  "optional": false,
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "name": "name",
+                  "optional": false,
+                  "type": {
+                    "kind": "string"
+                  }
+                },
+                {
+                  "name": "tags",
+                  "optional": false,
+                  "type": {
+                    "kind": "array",
+                    "item": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "previous",
+          "optional": true,
+          "type": {
+            "kind": "object",
+            "name": "VenueSummary",
+            "fields": [
+              {
+                "name": "id",
+                "optional": false,
+                "type": {
+                  "kind": "number"
+                }
+              },
+              {
+                "name": "name",
+                "optional": false,
+                "type": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "tags",
+                "optional": false,
+                "type": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "string"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "object",
+              "name": "VenueSummary",
+              "fields": [
+                {
+                  "name": "id",
+                  "optional": false,
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "name": "name",
+                  "optional": false,
+                  "type": {
+                    "kind": "string"
+                  }
+                },
+                {
+                  "name": "tags",
+                  "optional": false,
+                  "type": {
+                    "kind": "array",
+                    "item": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "VenueMap": {
+      "props": [
+        {
+          "name": "venue",
+          "optional": false,
+          "type": {
+            "kind": "object",
+            "name": "VenueSummary",
+            "fields": [
+              {
+                "name": "id",
+                "optional": false,
+                "type": {
+                  "kind": "number"
+                }
+              },
+              {
+                "name": "name",
+                "optional": false,
+                "type": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "tags",
+                "optional": false,
+                "type": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "string"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "zoom",
+          "optional": false,
+          "type": {
+            "kind": "number"
+          }
+        }
+      ]
+    }
+  }
+}

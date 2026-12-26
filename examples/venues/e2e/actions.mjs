@@ -54,6 +54,7 @@ try {
   await shows(page, before + 1);
   info('from click to the new page', `${Math.round(performance.now() - started)} ms`);
   check('the page shows the new note, letter for letter', (await notes(page).last().locator('span').textContent()) === text);
+  check('a Rust struct arrives as a prop, without its private fields', (await page.locator('.latest').textContent()) === `Latest, by a guest: ${text}` && html.includes('writtenBy') && !html.includes('reported'));
   check('fast and slow parts change together, without a fallback', (await page.evaluate(() => window.__flashes + window.__early)) === 0);
   await add.waitFor();
   check('the form is reset, as React does', (await page.locator('input[name=text]').inputValue()) === '');

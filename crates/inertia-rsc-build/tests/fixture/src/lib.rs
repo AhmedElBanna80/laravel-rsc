@@ -1,0 +1,241 @@
+//! See ../resources/rsx/pages.rsx for the right uses and ../resources/wrong for
+//! the wrong ones.
+#![allow(dead_code, clippy::unused_async)]
+
+use inertia_rsc::{action, ActionContext, FormData};
+
+inertia_rsc::rsx_mod!(pub pages);
+
+pub struct Venue {
+    pub id: u32,
+    pub name: &'static str,
+    pub capacity: u32,
+    pub waiting_list: Option<u16>,
+    pub scores: Vec<f32>,
+    pub tags: Vec<&'static str>,
+    pub tone: &'static str,
+}
+
+// Ordinary structs. None can be serialized, and each has fields that the browser
+// must not receive.
+#[derive(Clone)]
+pub struct Place {
+    pub id: u64,
+    pub name: String,
+    pub tags: Vec<String>,
+    pub owner_email: String,
+}
+pub struct Location {
+    pub city: String,
+    pub postal_code: &'static str,
+    pub door_code: u16,
+}
+pub struct Detail {
+    pub id: u32,
+    pub display_name: String,
+    pub address: Location,
+    pub rating_count: Option<u32>,
+    pub internal_cost: f64,
+}
+
+pub struct Style {
+    pub tone: &'static str,
+    pub size: Option<&'static str>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Opening {
+    pub day: &'static str,
+    pub hours: (u8, u8),
+}
+
+#[action]
+pub async fn sort(_cx: ActionContext, by: String) -> laravel::Result<u32> {
+    Ok(by.len() as u32)
+}
+#[action]
+pub async fn sort_in(_cx: ActionContext, _list: u32, by: Option<String>) -> laravel::Result<u32> {
+    Ok(by.map_or(0, |by| by.len() as u32))
+}
+/// Takes fewer arguments than it is given, as TypeScript allows.
+#[action]
+pub async fn count_all(_cx: ActionContext) -> laravel::Result<u32> {
+    Ok(1)
+}
+#[action]
+pub async fn refresh(_cx: ActionContext) -> laravel::Result<()> {
+    Ok(())
+}
+#[action]
+pub async fn clear(_cx: ActionContext, _form: FormData) -> laravel::Result<()> {
+    Ok(())
+}
+#[derive(serde::Serialize, ts_rs::TS)]
+pub struct Found {
+    pub tone: String,
+}
+#[action]
+pub async fn find(_cx: ActionContext, _id: u32) -> laravel::Result<Option<Found>> {
+    Ok(None)
+}
+#[action]
+pub async fn sort_number(_cx: ActionContext, _by: u32) -> laravel::Result<u32> {
+    Ok(1)
+}
+#[action]
+pub async fn sort_text(_cx: ActionContext, by: String) -> laravel::Result<String> {
+    Ok(by)
+}
+
+#[cfg(test)]
+mod tests {
+    use futures_util::FutureExt;
+    use inertia_rsc::{rust_rsc, Node};
+
+    use super::*;
+
+    fn flight(node: Node) -> String {
+        let render = rust_rsc::render_to_string(node);
+        render.now_or_never().expect("nothing to wait for")
+    }
+
+    fn has(flight: &str, expected: &[&str]) {
+        for text in expected {
+            assert!(flight.contains(text), "missing {text} in {flight}");
+        }
+    }
+
+    fn venue() -> Venue {
+        Venue {
+            id: 7,
+            name: "Kasteel",
+            capacity: 180,
+            waiting_list: None,
+            scores: vec![4.8, 5.0],
+            tags: vec!["lake"],
+            tone: "info",
+        }
+    }
+
+    #[test]
+    fn props_arrive_as_written() {
+        has(
+            &flight(pages::demo_page(&venue())),
+            &[
+                r#"{"name":"Kasteel"}"#,
+                r#"{"name":"Kasteel (again)"}"#,
+                r#"{"label":"Plain"}"#,
+                r#"{"label":"Capacity","count":180,"tone":"warning"}"#,
+                r#"{"label":"Waiting list","count":"$undefined","hidden":true}"#,
+                r#"{"label":"Literal","count":3,"hidden":true,"tone":"info"}"#,
+                r#"{"scores":[4.8,5],"best":4.8}"#,
+                r#"{"scores":[1,2,3],"best":5}"#,
+                r#"{"scores":[4.5,5],"best":null}"#,
+                r#"{"venue":{"id":7,"name":"Kasteel","tags":["garden"]},"zoom":12}"#,
+                r#"{"venue":{"id":7,"name":"Kasteel","tags":["lake"]},"zoom":3}"#,
+                r#""title":"Details""#,
+                r#"{"text":"new"}"#,
+                r#"{"data":{"day":"Saturday","hours":[10,18]}}"#,
+            ],
+        );
+    }
+
+    #[test]
+    fn a_struct_sends_only_what_the_component_declares() {
+        let place = |id, name: &str| Place {
+            id,
+            name: name.into(),
+            tags: vec!["park".into()],
+            owner_email: "owner@example.test".into(),
+        };
+        let detail = Detail {
+            id: 9,
+            display_name: "Kasteel".into(),
+            address: Location {
+                city: "Gent".into(),
+                postal_code: "9000",
+                door_code: 4711,
+            },
+            rating_count: Some(12),
+            internal_cost: 1250.5,
+        };
+        let similar = vec![place(2, "Two"), place(3, "Three")];
+        let flight = flight(pages::card_page(&detail, similar, Some(&place(1, "One"))));
+        let detail = r#""detail":{"id":9,"displayName":"Kasteel","address":{"city":"Gent","postalCode":"9000"},"ratingCount":12}"#;
+        let two = r#"{"id":2,"name":"Two","tags":["park"]}"#;
+        let three = r#"{"id":3,"name":"Three","tags":["park"]}"#;
+        let one = r#"{"id":1,"name":"One","tags":["park"]}"#;
+        has(
+            &flight,
+            &[
+                &format!(r#"{{{detail},"similar":[{two},{three}],"previous":{one},"next":null}}"#),
+                &format!(r#"{{{detail},"similar":[{two}],"next":{two}}}"#),
+            ],
+        );
+        for secret in ["owner", "4711", "1250.5", "internal", "door"] {
+            assert!(!flight.contains(secret), "{secret} was sent");
+        }
+    }
+
+    #[test]
+    fn a_prop_can_borrow_from_a_value_made_on_the_spot() {
+        let venues = || {
+            vec![Place {
+                id: 1,
+                name: "One".into(),
+                tags: vec![],
+                owner_email: String::new(),
+            }]
+        };
+        has(
+            &flight(pages::borrowed_page(venues)),
+            &[r#"{"id":1,"name":"One","tags":[]}"#],
+        );
+    }
+
+    #[test]
+    fn actions_are_accepted_as_functions() {
+        let flight = flight(pages::actions_page());
+        for name in ["onChange", "onClear", "onClose"] {
+            let action = format!("\"{name}\":\"rsc-action-");
+            assert!(flight.contains(&action), "no {name} in {flight}");
+        }
+    }
+
+    #[test]
+    fn mixed_types_that_may_be_null() {
+        has(
+            &flight(pages::panel_page("info", vec!["warning"])),
+            &[
+                r#""tones":["warning"],"extra":1"#,
+                r#""extra":null"#,
+                r#""extra":"x""#,
+            ],
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "allows only [\"info\", \"warning\"]")]
+    fn a_text_in_an_object_is_checked_too() {
+        pages::panel_page("danger", vec![]);
+    }
+
+    #[test]
+    #[should_panic(expected = "allows only [\"info\", \"warning\"]")]
+    fn a_text_in_a_list_is_checked_too() {
+        pages::panel_page("info", vec!["danger"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "allows only [\"info\", \"warning\"]")]
+    fn a_text_outside_the_set_is_noticed_in_development() {
+        pages::tone_page("danger");
+    }
+
+    #[test]
+    #[should_panic(expected = "a browser would round the number 9007199254740993")]
+    fn a_number_that_would_be_rounded_is_refused() {
+        flight(pages::number_page(9_007_199_254_740_991));
+        pages::number_page(9_007_199_254_740_993);
+    }
+}

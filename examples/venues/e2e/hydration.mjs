@@ -106,7 +106,7 @@ try {
     await page.locator('.card h2').filter({ hasNotText: 'Kasteel Ter Hooie' }).first().waitFor({ state: 'detached' });
     info('navigation time, keystroke to new list', `${Math.round(performance.now() - started)} ms`);
 
-    const visit = inertiaVisits.at(-1);
+    const visit = inertiaVisits[0];
     check('navigation is an Inertia visit answered with JSON holding Rust\'s output', !!visit && /json/.test(visit.type ?? '') && visit.hasFlight, visit ? `${visit.type}` : 'no visit seen');
     check('server-rendered list updated', (await page.locator('.card h2').allTextContents()).join() === 'Kasteel Ter Hooie');
     // Inertia writes the title shortly after the page itself.

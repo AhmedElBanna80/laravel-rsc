@@ -14,6 +14,7 @@ pub fn guest_book() -> Node {
                 </form>
             </li>)}
         </ul>
+        <LatestNote note={actions::notes().last()} />
         <NoteForm save={add_note} />
         <LikeButton likes={actions::likes()} />
         <form action={leave} className="leave"><SubmitButton label="Leave" /></form>
