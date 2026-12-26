@@ -1,49 +1,11 @@
 // Does an Inertia page with server content hydrate the way a Next.js page does,
 // and is navigation answered by Rust alone? Run with ../run.sh.
 
-import { existsSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { APP_SCRIPT, BASE_URL, check, finish, hydrated, info, launch, watch } from './support.mjs';
 
-const BASE_URL = process.env.BASE_URL ?? 'http://localhost:8000';
 const SSR_URL = process.env.SSR_URL ?? 'http://127.0.0.1:13714';
-
-// The app's entry script: a built file in production, the source file on Vite's dev server.
-const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\/js\/app\.tsx$/.test(url.pathname);
 const NODE_CAN_STOP = !process.env.SKIP_NODE_DOWN;
-
-const results = [];
-const check = (name, pass, detail = '') => {
-  results.push({ name, pass, detail });
-  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
-};
-const info = (name, detail) => console.log(`INFO  ${name}  (${detail})`);
-
-function browserPath() {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const builds = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort() : [];
-  for (const build of builds.reverse()) {
-    const app = join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
-    if (existsSync(app)) return app;
-  }
-  return undefined;
-}
-
-const executablePath = browserPath();
-const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' });
-const hydrated = (selector) =>
-  `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some((k) => k.startsWith('__reactFiber')); })()`;
-
-function watch(page) {
-  const problems = [];
-  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') problems.push(`console ${message.type()}: ${message.text()}`);
-  });
-  return problems;
-}
+const browser = await launch();
 
 try {
   // 1. First visit, no JavaScript: what does the HTML alone contain?
@@ -53,7 +15,7 @@ try {
     info('first visit response time', `${Math.round(performance.now() - started)} ms`);
     check('HTML contains the server component (rendered by Rust)', html.includes('Kasteel Ter Hooie</h2>'));
     check('HTML contains the client components\' real output', html.includes('Add Kasteel Ter Hooie to favorites') && /<input[^>]*name="q"[^>]*value="gent"/.test(html));
-    check('HTML contains the content behind Suspense', html.includes('Free this weekend') && html.includes('★'));
+    check('HTML contains the fallbacks of slow parts', html.includes('Checking availability this weekend…</p>'));
 
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
@@ -79,7 +41,7 @@ try {
       await route.continue();
     });
     await page.goto(BASE_URL, { waitUntil: 'commit' });
-    await page.locator('.availability h2').waitFor();
+    await page.locator('.availability > p').waitFor();
     await page.evaluate(() => {
       window.__before = {
         h1: document.querySelector('h1'),
@@ -177,6 +139,4 @@ try {
   await browser.close();
 }
 
-const failed = results.filter((r) => !r.pass);
-console.log(`\n${results.length - failed.length} of ${results.length} checks passed`);
-process.exit(failed.length ? 1 : 0);
+finish();

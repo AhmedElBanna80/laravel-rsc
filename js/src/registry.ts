@@ -52,6 +52,8 @@ function load(name: string): Tracked {
     }
     found = typeof entry === 'object' && 'load' in entry ? (entry.load() as Tracked) : fulfilled({ default: entry });
     modules.set(name, found);
+    // Its code could not be loaded, perhaps only this once.
+    found.catch(() => modules.delete(name));
   }
   return found;
 }

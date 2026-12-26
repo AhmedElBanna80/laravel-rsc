@@ -1,0 +1,63 @@
+// What the browser checks share.
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+
+export const BASE_URL = process.env.BASE_URL ?? 'http://localhost:8000';
+/** The app's entry script: a built file, or the source file on Vite's dev server. */
+export const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\/js\/app\.tsx$/.test(url.pathname);
+
+export function launch() {
+  const cache = join(homedir(), 'Library/Caches/ms-playwright');
+  const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;
+  const executablePath =
+    process.env.CHROME_PATH ??
+    (build && join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'));
+  // A document altered by a check has no address of its own, and Chrome then
+  // keeps it away from Vite's dev server on this machine.
+  const args = ['--disable-features=LocalNetworkAccessChecks'];
+  return chromium.launch(executablePath ? { executablePath, args } : { channel: 'chrome', args });
+}
+
+let failed = 0;
+let total = 0;
+export function check(name, pass, detail = '') {
+  total++;
+  if (!pass) failed++;
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+}
+export const info = (name, detail) => console.log(`INFO  ${name}  (${detail})`);
+export function finish() {
+  console.log(`\n${total - failed} of ${total} checks passed`);
+  process.exit(failed ? 1 : 0);
+}
+
+/** Errors and warnings the page reports, collected as they happen. */
+export function watch(page) {
+  const problems = [];
+  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') problems.push(`console ${message.type()}: ${message.text()}`);
+  });
+  return problems;
+}
+
+/** The requests a page makes for content, in order. */
+export function contentRequests(page) {
+  const requests = [];
+  page.on('request', (request) => {
+    const headers = request.headers();
+    if (headers['x-rsc-stream']) requests.push('stream');
+    else if (headers['x-inertia'] === 'true') requests.push('inertia');
+    else if (request.resourceType() === 'document') requests.push('document');
+  });
+  return requests;
+}
+
+/** For `waitForFunction` and `evaluate`: has React taken over this element? */
+export const hydrated = (selector) =>
+  `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some((k) => k.startsWith('__reactFiber')); })()`;
+
+/** True when it happens within `timeout` ms. */
+export const happens = (promise) => promise.then(() => true, () => false);

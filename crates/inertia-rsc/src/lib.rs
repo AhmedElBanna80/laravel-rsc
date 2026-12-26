@@ -18,12 +18,15 @@ pub use rust_rsc::Node;
 mod content;
 mod middleware;
 mod render;
+mod stream;
 
 pub use content::ServerContent;
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
 
-use rust_rsc::IntoNode;
+use std::future::Future;
+
+use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 
 /// The middleware [`Rsc`] needs. Append it before Inertia's:
 /// `web.append(inertia_rsc::middleware!());`
@@ -41,7 +44,7 @@ macro_rules! middleware {
 #[macro_export]
 macro_rules! rsx_mod {
     ($vis:vis $name:ident) => {
-        #[allow(non_snake_case, unused_parens, unused_braces)]
+        #[allow(non_snake_case, unused_parens, unused_braces, clippy::redundant_field_names)]
         $vis mod $name {
             include!(concat!(env!("OUT_DIR"), "/", stringify!($name), ".rs"));
         }
@@ -58,6 +61,38 @@ macro_rules! child {
         use $crate::{ViaIter as _, ViaNode as _};
         (&mut $crate::Slot(Some($e))).rsx_node()
     }};
+}
+
+/// What a component returned: a node, or, from an async component, a future.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! component {
+    ($e:expr) => {{
+        #[allow(unused_imports)]
+        use $crate::{ViaFuture as _, ViaNode as _};
+        (&mut $crate::Slot(Some($e))).rsx_node()
+    }};
+}
+
+/// The only child of a `<Suspense>`: a `Result`, or anything `child!` accepts.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! content {
+    ($e:expr) => {{
+        #[allow(unused_imports)]
+        use $crate::{ViaIterResult as _, ViaResult as _};
+        (&mut $crate::Slot(Some($e))).rsx_result()
+    }};
+}
+
+/// Give a component's result a React `key`, whatever it returned. React has
+/// keys on elements only, so anything else is put in a keyed fragment.
+#[doc(hidden)]
+pub fn keyed(node: Node, key: impl ToString) -> Node {
+    match node {
+        Node::Element(_) | Node::Suspense(_) => node.key(key),
+        other => rust_rsc::el(render::FRAGMENT, (), [other]).key(key),
+    }
 }
 
 #[doc(hidden)]
@@ -86,5 +121,43 @@ where
 {
     fn rsx_node(&mut self) -> Node {
         rust_rsc::list(self.0.take().expect("used once"))
+    }
+}
+
+#[doc(hidden)]
+pub trait ViaFuture {
+    fn rsx_node(&mut self) -> Node;
+}
+impl<T> ViaFuture for &mut Slot<T>
+where
+    T: Future + Send + 'static,
+    T::Output: IntoRenderResult,
+{
+    fn rsx_node(&mut self) -> Node {
+        rust_rsc::lazy(self.0.take().expect("used once"))
+    }
+}
+
+#[doc(hidden)]
+pub trait ViaResult {
+    fn rsx_result(&mut self) -> Result<Node, RenderError>;
+}
+impl<T: IntoRenderResult> ViaResult for Slot<T> {
+    fn rsx_result(&mut self) -> Result<Node, RenderError> {
+        self.0.take().expect("used once").into_render_result()
+    }
+}
+
+#[doc(hidden)]
+pub trait ViaIterResult {
+    fn rsx_result(&mut self) -> Result<Node, RenderError>;
+}
+impl<T> ViaIterResult for &mut Slot<T>
+where
+    T: IntoIterator,
+    T::Item: IntoNode,
+{
+    fn rsx_result(&mut self) -> Result<Node, RenderError> {
+        Ok(rust_rsc::list(self.0.take().expect("used once")))
     }
 }

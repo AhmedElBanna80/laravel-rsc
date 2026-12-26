@@ -19,7 +19,11 @@ pub struct Emitter<'a> {
 
 impl<'a> Emitter<'a> {
     pub fn new(clients: &'a BTreeSet<String>) -> Self {
-        Emitter { clients, out: String::new(), line: 1 }
+        Emitter {
+            clients,
+            out: String::new(),
+            line: 1,
+        }
     }
 
     pub fn file(mut self, pieces: &[Piece]) -> Result<String> {
@@ -53,12 +57,22 @@ impl<'a> Emitter<'a> {
         while self.line < e.line {
             self.put("\n");
         }
-        let fail = |message: String| Err(Error { message, line: e.line, column: e.column });
+        let fail = |message: String| {
+            Err(Error {
+                message,
+                line: e.line,
+                column: e.column,
+            })
+        };
         let first = e.name.chars().next();
         match first {
             None => self.fragment(&e.children),
             _ if e.name == "Suspense" => {
-                if let Some(a) = e.attrs.iter().find(|a| !matches!(a.name.as_str(), "fallback" | "key")) {
+                if let Some(a) = e
+                    .attrs
+                    .iter()
+                    .find(|a| !matches!(a.name.as_str(), "fallback" | "key"))
+                {
                     return fail(format!("<Suspense> has no `{}` attribute", a.name));
                 }
                 self.put(&format!("{RSC}::suspense("));
@@ -69,8 +83,12 @@ impl<'a> Emitter<'a> {
                 // Children run in their own async block, so `.await` works in them.
                 self.put(", async move { ");
                 match e.children.as_slice() {
-                    // Passed through as is: it may be a Result.
-                    [Child::Expr(pieces)] => self.pieces(pieces)?,
+                    // Unlike elsewhere, this may be a Result.
+                    [Child::Expr(pieces)] => {
+                        self.put(&format!("{RT}::content!("));
+                        self.pieces(pieces)?;
+                        self.put(")");
+                    }
                     [only] => self.child(only)?,
                     many => self.fragment(many)?,
                 }
@@ -90,7 +108,15 @@ impl<'a> Emitter<'a> {
                 }
                 Ok(())
             }
-            Some(c) if c.is_uppercase() || e.name.rsplit('.').next().is_some_and(|n| n.starts_with(char::is_uppercase)) => self.server_component(e),
+            Some(c)
+                if c.is_uppercase()
+                    || e.name
+                        .rsplit('.')
+                        .next()
+                        .is_some_and(|n| n.starts_with(char::is_uppercase)) =>
+            {
+                self.server_component(e)
+            }
             Some(_) if e.name.contains(['.', ':']) => {
                 fail(format!("<{}>: namespaced tags are not supported", e.name))
             }
@@ -109,7 +135,11 @@ impl<'a> Emitter<'a> {
     /// `<Footer />` becomes `Footer()`.
     fn server_component(&mut self, e: &Element) -> Result<()> {
         let path = e.name.replace('.', "::");
-        self.put(&format!("{RSC}::IntoNode::into_node({path}("));
+        let key = attr(e, "key");
+        if key.is_some() {
+            self.put(&format!("{RT}::keyed("));
+        }
+        self.put(&format!("{RT}::component!({path}("));
         let has_children = !e.children.is_empty();
         if has_children || e.attrs.iter().any(|a| a.name != "key") {
             self.put(&format!("{path}Props {{ "));
@@ -132,7 +162,12 @@ impl<'a> Emitter<'a> {
             self.put(" }");
         }
         self.put("))");
-        self.key(e)
+        if let Some(key) = key {
+            self.put(", ");
+            self.value(key)?;
+            self.put(")");
+        }
+        Ok(())
     }
 
     fn key(&mut self, e: &Element) -> Result<()> {

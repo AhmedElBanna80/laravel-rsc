@@ -5,13 +5,13 @@ a Laravel Rust app with Inertia, with little to relearn. The design is in
 [designs/inertia-rsc.md](designs/inertia-rsc.md).
 
 Each version is usable on its own, ends with its tests passing in production and
-development mode, and stops for the author's review. The milestone numbers are those of
+development mode, and is reviewed independently before it is merged. The milestone numbers are those of
 the design.
 
 | Version | What a developer gets | Next.js counterpart | Evidence so far |
 |---|---|---|---|
 | **0.1** (milestones 1, 2) | `.rsx` server components on Inertia pages, client components inside them, hydration, navigation answered by Rust alone, failures on Laravel's error pages | Server and client components | **Built** |
-| **0.2** (3) | `<Suspense>` streams: fallback at once, each part when it is ready. Inline scripts carry Laravel's CSP nonce | Streaming, `loading` states | Prototype, 22 of 22 |
+| **0.2** (3) | `<Suspense>` streams: fallback at once, each part when it is ready. Inline scripts carry Laravel's CSP nonce | Streaming, `loading` states | **Built** |
 | **0.3** (6) | Server actions: `<form action>`, `bind`, `useActionState`, `useFormStatus`, redirects, refresh after an action; the signed-in user and Laravel validation inside an action | Server Actions | Prototype, 18 of 19 |
 | **0.4** (4) | The Vite plugin: a file in the components folder is a client component, nothing to register. Mismatched builds are detected | `'use client'` without registration | None |
 | **0.5** (5) | Props checked for type and serialization against the `.tsx` file; Rust structs passed as they are; action arguments checked too | TypeScript across the boundary | Prototype, 25 of 25 (not for actions) |
@@ -34,6 +34,14 @@ the design.
   library first (decision 12). Whether that condition still holds is open.
 - **A page title is set with Inertia's `<Head>`**, not with `<title>` in `.rsx`:
   Inertia manages the title and removes the one React adds.
+
+- **Streaming (0.2) differs from the design in five ways.** The app's script moves to the
+  end of the page, so no marker script is needed. Content carries the `url` it answers.
+  Parts that are ready at once are part of the first piece. Reloading the same page keeps
+  what is on screen, also outside server actions. After a navigation, slow parts are
+  matched by prop name, because Inertia prepares props at the same time.
+- **Left for 0.4 by the 0.2 review:** the stream response carries no build id yet, and the
+  build id and the content format each have their own version number.
 
 ## Not planned for 1.0
 

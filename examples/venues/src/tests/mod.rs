@@ -1,4 +1,6 @@
-use inertia_rsc::rust_rsc::{el, render_to_string, suspense, Node};
+mod streaming;
+
+use inertia_rsc::rust_rsc::{el, render_to_string, Node};
 use inertia_rsc::Rsc;
 use laravel::inertia::{self, props, Page};
 use laravel::testing::prelude::*;
@@ -23,21 +25,19 @@ fn production_app() -> Application {
 
 pub fn routes(route: &mut Router) {
     route.get("/failing", failing);
+    streaming::routes(route);
 }
 
 async fn failing(rsc: Rsc) -> laravel::Result<Page> {
-    async fn slow() -> Node {
-        tokio::task::yield_now().await;
+    fn reviews() -> Node {
         panic!("the reviews service is down")
     }
-    let content = rsc
-        .render(el("main", (), suspense("wait", async { slow().await })))
-        .await?;
+    let content = rsc.render(el("main", (), reviews())).await?;
     Ok(inertia::render("Venues", props! { content => content }))
 }
 
 /// JSX must produce the same bytes as rust-rsc's hand-written builders.
-#[tokio::test]
+#[tokio::test(start_paused = true)] // The delays in data.rs take no time.
 async fn same_output_as_handwritten() {
     for query in ["", "brugge", "nothing matches"] {
         let jsx = render_to_string(crate::pages::venues_page(query)).await;

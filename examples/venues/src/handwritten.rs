@@ -60,7 +60,6 @@ fn venue_grid(venues: &[&'static Venue]) -> Node {
     )
 }
 
-
 /// The `SearchBox` client component searches as you type. Until its code has
 /// loaded, the page shows a plain form that works without JavaScript.
 fn search_box(query: &str) -> Node {
