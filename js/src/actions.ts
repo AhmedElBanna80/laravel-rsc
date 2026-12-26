@@ -56,7 +56,7 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
   const page = here();
   const abort = new AbortController();
-  const response = await fetch(`${page}${location.search ? '&' : '?'}${query(id)}`, {
+  const response = await fetch(`${location.origin}${page}${location.search ? '&' : '?'}${query(id)}`, {
     method: 'POST',
     headers: {
       'X-Rsc-Action': '1',

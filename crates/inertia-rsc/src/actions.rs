@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use laravel::axum::extract::FromRequestParts;
@@ -204,9 +204,19 @@ pub(crate) struct Form {
     pub(crate) texts: Vec<(String, String)>,
     /// Has the form as its input, files included.
     pub(crate) request: Request,
+    /// The messages, if the form was found invalid.
+    invalid: Mutex<Option<InvalidInput>>,
 }
 
 impl Form {
+    pub(crate) fn new(texts: Vec<(String, String)>, request: Request) -> Self {
+        Self {
+            texts,
+            request,
+            invalid: Mutex::default(),
+        }
+    }
+
     /// Stands for the form among the arguments: `{"$form": 0}`.
     pub(crate) const MARK: &str = "$form";
 }
@@ -228,7 +238,8 @@ impl<'de> Deserialize<'de> for FormData {
 }
 
 impl FormData {
-    /// The first text in a field. Get files with [`validate`](Self::validate).
+    /// The first text in a field, as the visitor typed it: Laravel's middleware that
+    /// trims texts only works for [`validate`](Self::validate). That gives files too.
     pub fn get(&self, name: &str) -> Option<&str> {
         let field = self.0.texts.iter().find(|(field, _)| field == name);
         field.map(|(_, value)| value.as_str())
@@ -254,13 +265,56 @@ impl FormData {
     where
         T: DeserializeOwned + ValidatesRequest + Send,
     {
-        self.0.request.validate().await
+        let result = self.0.request.validate().await;
+        if let Err(ValidationError::Invalid(invalid)) = &result {
+            let mut slot = self
+                .0
+                .invalid
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            *slot = Some(invalid.clone());
+        }
+        result
+    }
+
+    /// [`validate`](Self::validate), for a form that shows the messages itself, with
+    /// `useActionState`:
+    ///
+    /// ```ignore
+    /// let note = match form.check::<NewNote>().await? {
+    ///     Ok(note) => note,
+    ///     Err(errors) => return Ok(NoteState { errors: Some(errors) }),
+    /// };
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Fails when the form cannot be checked, for example without a database.
+    pub async fn check<T>(&self) -> laravel::Result<Result<T, FieldErrors>>
+    where
+        T: DeserializeOwned + ValidatesRequest + Send,
+    {
+        match self.validate().await {
+            Ok(value) => Ok(Ok(value)),
+            Err(ValidationError::Invalid(invalid)) => Ok(Err(invalid.into())),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 
 /// Laravel's validation messages, by field.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FieldErrors(BTreeMap<String, Vec<String>>);
+
+impl FieldErrors {
+    /// Add a message of your own:
+    /// `FieldErrors::default().with("email", "This address is taken.")`.
+    #[must_use]
+    pub fn with(mut self, field: impl Into<String>, message: impl Into<String>) -> Self {
+        self.0.entry(field.into()).or_default().push(message.into());
+        self
+    }
+}
 
 /// For what an action returns: `errors.into()`, with the errors of
 /// [`ValidationError::Invalid`].
@@ -275,11 +329,15 @@ impl From<InvalidInput> for FieldErrors {
     }
 }
 
-/// Send the visitor to another page: `return Err(redirect("/"))`.
+/// Send the visitor to another page: `return redirect("/")`.
 ///
 /// To stay on the page, return a value instead: the page is refreshed anyway.
-pub fn redirect(url: impl Into<String>) -> laravel::Error {
-    RedirectTo(url.into()).into()
+///
+/// # Errors
+///
+/// Always: that is how it ends the action, whatever the action returns.
+pub fn redirect<T>(url: impl Into<String>) -> laravel::Result<T> {
+    Err(RedirectTo(url.into()).into())
 }
 
 #[derive(Debug)]
@@ -337,7 +395,15 @@ pub(crate) async fn run(call: &Call, request: Request) -> laravel::Result<Outcom
     let request = Request::from_http(http::Request::from_parts(parts, body));
     let (args, form) = call.read(request).await?;
     // Arguments are read when it starts.
-    match FORM.scope(form, (action.run)(cx, args)).await {
+    let outcome = FORM.scope(form.clone(), (action.run)(cx, args)).await;
+    if let (false, Ok(_), Some(form)) = (call.from_script, &outcome, form) {
+        // Nobody sees what it returned. Laravel takes the messages to the page.
+        let mut invalid = form.invalid.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(invalid) = invalid.take() {
+            return Err(ValidationError::Invalid(invalid).into());
+        }
+    }
+    match outcome {
         Ok(result) => Ok(Outcome::Returned {
             result,
             refresh: !skip_refresh.load(Ordering::Relaxed),

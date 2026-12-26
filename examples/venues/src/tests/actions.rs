@@ -346,6 +346,49 @@ async fn a_form_without_a_script_has_its_fields_and_files(app: Application) {
     response.assert_internal_server_error();
 }
 
+/// The messages that an action returns are nowhere to be seen without a script, so
+/// they go back to the page in Laravel's own way.
+#[laravel::test(app = debug_app)]
+async fn messages_are_not_lost_without_a_script(app: Application) {
+    let to = address("/guest-book", "add_note") + "&_rsc_args=1";
+    let fields = [("$args:1", r#"[{"errors":null}]"#), ("text", " ")];
+    let response = from_browser(&app, &to, &fields)
+        .header("Referer", "http://localhost:8000/guest-book")
+        .await;
+    response
+        .assert_redirect_to("/guest-book")
+        .assert_invalid(&["text"]);
+}
+
+/// `web` middleware from before `install!` guards actions too. It sees a `GET`.
+#[laravel::test(app = debug_app)]
+async fn middleware_of_the_app_runs_before_the_action(app: Application) {
+    let send = |header: &'static str| request(&app, "count", json!([])).header(header, "1");
+    send("X-Read-Only")
+        .await
+        .assert_status(503)
+        .assert_session_missing("calls");
+    send("X-Other").await.assert_ok();
+    app.get("/calls")
+        .header("X-Read-Only", "1")
+        .await
+        .assert_ok();
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_form_is_held_to_laravels_limits(app: Application) {
+    let photo = "x".repeat(17 << 20);
+    let fields = [
+        ("title", "Large"),
+        ("photo;a.png", &photo),
+        ("$args", r#"["Sam",{"$form":0}]"#),
+    ];
+    let to = address("/calls", "upload");
+    multipart(from_script(app.post(to)), &fields)
+        .await
+        .assert_status(413);
+}
+
 /// The rows of a finished piece of content, by id.
 fn rows(flight: &str) -> Vec<(&str, &str)> {
     flight
@@ -529,7 +572,7 @@ async fn a_token_vouches_for_a_call_too(app: Application) {
     let token = page.cookie("XSRF-TOKEN").unwrap();
     let send = |token: &str| {
         let request = app
-            .post(&address("/calls", "boxes"))
+            .post(address("/calls", "boxes"))
             .with_cookies_from(&page);
         multipart(request, &[("box", "a"), ("$args", r#"[{"$form":0}]"#)])
             .header("X-Rsc-Action", "1")

@@ -119,6 +119,10 @@ fn configure() -> ApplicationBuilder {
             routing.web(web);
         })
         .with_middleware(|middleware, _| {
+            #[cfg(test)]
+            middleware.web(|web| {
+                web.append(tests::ReadOnly);
+            });
             inertia_rsc::install!(middleware);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));

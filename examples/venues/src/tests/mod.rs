@@ -3,6 +3,7 @@ mod streaming;
 
 use inertia_rsc::rust_rsc::{el, render_to_string, Node};
 use inertia_rsc::Rsc;
+use laravel::http::{Next, Request, Response};
 use laravel::inertia::{self, props, Page};
 use laravel::testing::prelude::*;
 
@@ -28,6 +29,17 @@ fn debug_app() -> Application {
 }
 fn production_app() -> Application {
     app("false")
+}
+
+/// Middleware of the app itself, which refuses changes.
+pub struct ReadOnly;
+impl laravel::http::Middleware for ReadOnly {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if request.header("x-read-only").is_some() && inertia_rsc::is_action(&request) {
+            return Err(laravel::abort_with(503, "Nothing can be changed now."));
+        }
+        Ok(next.run(request).await)
+    }
 }
 
 pub fn routes(route: &mut Router) {

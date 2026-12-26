@@ -35,10 +35,14 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
            .run_or_exit();
    }
    ```
-3. **Middleware**, before Inertia's:
+3. **Middleware**, after the app's own and before Inertia's. Actions run at this point, so
+   `web` middleware that comes later does not guard them:
 
    ```rust
    .with_middleware(|middleware, _| {
+       middleware.web(|web| {
+           web.append(RequireActiveAccount); // your own, if you have any
+       });
        inertia_rsc::install!(middleware);
        middleware.web(|web| {
            web.append(inertia::middleware(HandleInertiaRequests));
@@ -259,8 +263,12 @@ Do not edit them, and keep them out of your formatter.
 
 > **The middleware of a page does not protect the actions on it.** A call goes to the
 > address of the page it is on, as in Next.js, but a caller can choose any page. The action
-> runs after the `web` middleware and before the page's own. Check in the action itself who
-> is calling.
+> runs after the `web` middleware that was added before `install!`, and before the page's
+> own. Check in the action itself who is calling.
+
+That middleware sees a call as a `GET` of the page. `inertia_rsc::is_action(&request)` tells
+them apart, for example to refuse changes. If you changed Laravel's check for forged
+requests, give it to `install!` as a second argument.
 
 There is no route to add. One request brings what the function returned, the page as it now
 is, and the slow parts of that page.
@@ -268,19 +276,36 @@ is, and the slow parts of that page.
 - `useActionState`, `useFormStatus`, `useTransition` and calling the function from an
   event handler work as in Next.js. The call is pending until the page is up to date.
   Calls run one at a time, in order.
-- A `<form>` gives a `FormData`. `form.validate::<NewNote>().await` applies Laravel's
-  rules. Return the messages as `FieldErrors`, or use `?`: the call then fails with an
-  `ActionError` that has `status` and `errors`.
-- After each action the page is refreshed, slow parts included, and the call is pending
-  until then. There is no `revalidatePath` to call. `cx.skip_refresh()` leaves the page as
-  it is, for example after a search.
+- A `<form>` gives a `FormData`. For a form that shows the messages itself:
+
+  ```rust
+  #[action]
+  pub async fn add_note(_cx: ActionContext, _before: NoteState, form: FormData) -> laravel::Result<NoteState> {
+      let note = match form.check::<NewNote>().await? { // Laravel's rules
+          Ok(note) => note,
+          Err(errors) => return Ok(NoteState { errors: Some(errors) }),
+      };
+      // FieldErrors::default().with("text", "…") is a message of your own.
+      …
+  }
+  ```
+
+  `form.validate::<NewNote>().await?` fails instead, with an `ActionError` that has `status`
+  and `errors`. `form.get("text")` is the text as it was typed, not trimmed by Laravel.
+- After each action that succeeds the page is refreshed. Unlike in Next.js there is no
+  `revalidatePath` to call. The call is pending until the slowest part of the page has
+  arrived, so on a page with a slow part each button is slow. `cx.skip_refresh()` leaves
+  the page as it is, for example after a search, and the call ends at once.
+- The page that comes with the answer does not see cookies that the action has set, only
+  the session.
 - **Files:** a field of type `laravel::http::UploadedFile` in the struct that you give to
   `validate`, with rules such as `max_kilobytes(500)`. Laravel's limits for uploads apply.
 - **Without JavaScript**, or before it has loaded, a form still works: the browser sends it,
-  and then goes back to the page. What the function returned is not shown then, so return
-  validation errors with `?` if they must be: they are in the page's `errors` prop. This
-  needs Inertia's Node process. Buttons with `onClick` need JavaScript.
-- `return Err(inertia_rsc::redirect("/"))` goes to another page. It starts that page anew,
+  and then goes back to the page. What the function returned is not shown then. Laravel's
+  validation messages are in the page's `errors` prop, so show those too, as
+  [NoteForm.tsx](examples/venues/resources/js/components/NoteForm.tsx) does. This needs
+  Inertia's Node process. Buttons with `onClick` need JavaScript.
+- `return inertia_rsc::redirect("/")` goes to another page. It starts that page anew,
   also when it is the same one. Return a value to keep what the visitor typed.
 - An action that fails is logged by Laravel. For a form, or a call inside a transition,
   `errorFallback` takes the place of the content, unless your component catches the
@@ -301,8 +326,8 @@ is, and the slow parts of that page.
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
-- Without JavaScript, a call is accepted only from a browser that sends `Sec-Fetch-Site`, as
-  all have done since 2023.
+- Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
+  send it since 2023, and only over HTTPS or to `localhost`.
 - Objects that an action takes or returns are not compared field by field with a type you
   write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
 - Without JavaScript, a visitor sees the fallbacks (0.8).

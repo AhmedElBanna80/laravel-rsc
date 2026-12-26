@@ -28,6 +28,7 @@ mod typescript;
 #[doc(hidden)]
 pub use actions::{action_types, run_action, ActionFn, Registered};
 pub use actions::{redirect, Action, ActionContext, FieldErrors, FormData};
+pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
@@ -38,17 +39,23 @@ pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
 
 #[doc(hidden)]
+pub use laravel::http::middleware::PreventRequestForgery;
+#[doc(hidden)]
 pub use typescript::{check_typescript, Types};
 
 use std::future::Future;
 
 use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 
-/// Adds what [`Rsc`] and actions need to the app's middleware. Call it before you
-/// add Inertia's:
+/// Adds what [`Rsc`] and actions need to the app's middleware. An action runs at
+/// this point, so **call it after you add `web` middleware of your own**, or that
+/// middleware does not guard actions. Call it before you add Inertia's:
 ///
 /// ```ignore
 /// .with_middleware(|middleware, _| {
+///     middleware.web(|web| {
+///         web.append(RequireActiveAccount);
+///     });
 ///     inertia_rsc::install!(middleware);
 ///     middleware.web(|web| {
 ///         web.append(inertia::middleware(HandleInertiaRequests));
@@ -56,14 +63,22 @@ use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 /// })
 /// ```
 ///
+/// Middleware sees a call as a `GET` of the page; [`is_action`] tells them apart.
+///
+/// If you changed Laravel's check for forged requests, give the same one here:
+/// `install!(middleware, PreventRequestForgery::new().origin_only())`.
+///
 /// A macro, because it reads the build id that the app's own build script made.
 #[macro_export]
 macro_rules! install {
-    ($middleware:expr) => {{
+    ($middleware:expr) => {
+        $crate::install!($middleware, $crate::PreventRequestForgery::new())
+    };
+    ($middleware:expr, $forgery:expr) => {{
         let middleware = &mut *$middleware;
         middleware.append($crate::FindCalls);
         middleware.web(|web| {
-            web.append($crate::CheckCalls);
+            web.append($crate::CheckCalls($forgery));
             web.append($crate::RscMiddleware::new(
                 env!("INERTIA_RSC_BUILD"),
                 env!("CARGO_MANIFEST_DIR"),

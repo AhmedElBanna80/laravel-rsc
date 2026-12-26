@@ -117,22 +117,26 @@ fn is_form(headers: &HeaderMap) -> bool {
         .is_some_and(|kind| kind.as_bytes().starts_with(b"multipart/form-data"))
 }
 
+/// Is this request a call to an action? For middleware, which otherwise sees a
+/// `GET` of the page that the action was called on.
+pub fn is_action(request: &Request) -> bool {
+    request.extension::<Arc<Call>>().is_some()
+}
+
 /// `web` middleware, after the session has started. Laravel does not check where a
 /// `GET` comes from, and a call is one only for the router.
 #[doc(hidden)]
 #[derive(Debug, Clone)]
-pub struct CheckCalls;
+pub struct CheckCalls(pub PreventRequestForgery);
 
 impl Middleware for CheckCalls {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        if request.extension::<Arc<Call>>().is_none() {
+        if !is_action(&request) {
             return Ok(next.run(request).await);
         }
         let mut request = request.into_http();
         *request.method_mut() = Method::POST;
-        PreventRequestForgery::new()
-            .handle(Request::from_http(request), next)
-            .await
+        self.0.handle(Request::from_http(request), next).await
     }
 }
 
@@ -174,7 +178,7 @@ impl Call {
             args.push(serde_json::json!({ (Form::MARK): 0 }));
         }
         texts.retain(|(name, _)| !name.starts_with('$'));
-        Ok((args, Some(Arc::new(Form { texts, request }))))
+        Ok((args, Some(Arc::new(Form::new(texts, request)))))
     }
 
     /// Where a form without a script goes when the action is done. Its address has

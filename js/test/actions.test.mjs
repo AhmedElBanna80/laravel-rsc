@@ -30,7 +30,7 @@ test('arguments are sent as JSON, and in a type that Laravel does not read', asy
   const date = new Date(0);
   assert.equal(await callServer('app::a [7]', [{ date, gone: undefined }, undefined]), 1);
   const { url, body, headers } = sent.at(-1);
-  assert.equal(url, '/page?_rsc_action=app%3A%3Aa');
+  assert.equal(url, 'http://app.test/page?_rsc_action=app%3A%3Aa');
   assert.deepEqual(JSON.parse(body), [7, { date: '1970-01-01T00:00:00.000Z' }, null]);
   assert.equal(headers['Content-Type'], 'application/x-rsc-action');
 });

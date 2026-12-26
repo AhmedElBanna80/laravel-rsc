@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex};
 
 use inertia_rsc::{action, redirect, ActionContext, FieldErrors, FormData};
 use laravel::http::UploadedFile;
-use laravel::validation::{Validate, ValidationError};
+use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -62,14 +62,13 @@ pub async fn add_note(
     _before: NoteState,
     form: FormData,
 ) -> laravel::Result<NoteState> {
-    let note: NewNote = match form.validate().await {
+    let note = match form.check::<NewNote>().await? {
         Ok(note) => note,
-        Err(ValidationError::Invalid(errors)) => {
+        Err(errors) => {
             return Ok(NoteState {
-                errors: Some(errors.into()),
+                errors: Some(errors),
             })
         }
-        Err(error) => return Err(error.into()),
     };
     let mut notes = NOTES.lock().unwrap();
     let id = notes.iter().map(|note| note.id).max().unwrap_or(0) + 1;
@@ -103,7 +102,7 @@ pub async fn like(_cx: ActionContext, by: u32) -> laravel::Result<u32> {
 
 #[action]
 pub async fn leave(_cx: ActionContext) -> laravel::Result<()> {
-    Err(redirect("/"))
+    redirect("/")
 }
 
 #[action]

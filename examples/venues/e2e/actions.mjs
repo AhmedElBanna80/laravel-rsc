@@ -101,10 +101,21 @@ try {
       await page.getByRole('button', { name: 'Add note' }).waitFor();
     }
     requests.length = 0;
+    let first = true;
+    const held = (url) => url.pathname === '/guest-book';
+    await page.route(held, async (route) => {
+      if (first) {
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      await route.continue();
+    });
     await page.evaluate(() => [...document.querySelectorAll('.notes li')].slice(-2).forEach((note) => note.querySelector('button').click()));
+    await page.waitForTimeout(300);
+    const waits = requests.join() === 'action';
     const removed = await happens(shows(page, count));
     const calls = requests.filter((request) => request !== 'stream').join();
-    check('two forms submitted at once are sent one after the other', removed && calls === 'action,action', calls);
+    check('two forms submitted at once are sent one after the other', waits && removed && calls === 'action,action', calls);
     check('and neither fails', problems.length === 0, problems.join(' | ').slice(0, 400));
   }
 
@@ -187,6 +198,8 @@ try {
     page.setDefaultTimeout(8000);
     await page.goto(PAGE);
     const count = await notes(page).count();
+    await page.getByRole('button', { name: 'Add note' }).click();
+    check('without JavaScript: Laravel\'s validation messages are shown', await happens(page.getByText('The text field is required.').waitFor()));
     await page.locator('input[name=text]').fill('Without JavaScript & more');
     await page.locator('input[name=photo]').setInputFiles({ name: 'old.png', mimeType: 'image/png', buffer: Buffer.alloc(20) });
     await page.getByRole('button', { name: 'Add note' }).click();
