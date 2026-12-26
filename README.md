@@ -33,14 +33,14 @@ Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    ```toml
    [dependencies]
-   inertia-rsc = "=1.1.0"
+   inertia-rsc = "=1.2.0"
 
    [build-dependencies]
-   inertia-rsc-build = "=1.1.0"
+   inertia-rsc-build = "=1.2.0"
    ```
 
    ```sh
-   npm install --save-exact inertia-rsc@1.1.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install --save-exact inertia-rsc@1.2.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
    ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
@@ -365,50 +365,84 @@ is, and the slow parts of that page.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Cached data
+## Caching
 
-Laravel's cache has no tags. These three functions add them:
+`#[use_cache]` is Next.js's `'use cache'`, for a component or for a function that reads data.
+The result is kept in Laravel's default cache store.
 
 ```rust
-use inertia_rsc::{cached, revalidate_tag, update_tag};
+#[derive(serde::Serialize)]
+struct ReviewsProps {
+    film: i64,
+}
 
-pub async fn films(genre: String) -> laravel::Result<Vec<Film>> {
-    let key = format!("films:{genre}");
-    cached(&key, ["films"], 10.minutes(), async move || {
-        Film::query().filter(Film::genre.eq(genre)).get().await
-    })
-    .await
+#[use_cache]
+async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
+    cache_tag(format!("film:{}", props.film));
+    cache_life(CacheLife::HOURS);
+    let reviews = data::reviews(props.film).await?;
+    Ok(<ul>{reviews.iter().map(|review| <li key={review.id}>{&review.body}</li>)}</ul>)
 }
 
 #[action]
-pub async fn rename(_cx: ActionContext, id: i64, title: String) -> laravel::Result<()> {
-    // … check who is calling, and save …
-    update_tag("films").await
+pub async fn review(_cx: ActionContext, film: i64, body: String) -> laravel::Result<()> {
+    // … check who is calling, validate, and save …
+    update_tag(&format!("film:{film}")).await
 }
 ```
 
-- **`update_tag`** expires all data with the tag. The page that is refreshed after the action
-  waits for new data, so it shows the change.
-- **`revalidate_tag`** is for what may be late: the next visitor still gets the old data, and
-  the new data is made in the background meanwhile. It also works outside an action.
-- **Put everything that the data depends on in the key**, above all who is signed in.
-  Visitors with the same key get the same data. Text that visitors type makes a new entry
-  each time, so check it first or do not cache it. The same goes for tags.
-- The data must be `Serialize` and `Deserialize`. It is stored in Laravel's default store.
-  `memory` is separate in each server process, and a tag changed in one is not changed in
-  another: use `database` or `redis` when there are more.
+- **The arguments are the key.** So are the language, the address of the site, and the
+  program: a new version of the app does not use what an older one has stored.
+- **Pass in whatever else the result depends on**, above all who is signed in. Visitors with
+  the same arguments get the same result. A `Session` or the signed-in user from the request
+  cannot be an argument by accident: arguments implement `Serialize`. A result with the CSRF
+  token in it is an error. **Not noticed**: what the function gets in another way, such as
+  `laravel::context::get`, or the rights of the visitor that you checked outside it.
+- Text that visitors type makes a new entry each time, so check it first or do not cache it.
+  The same goes for tags.
+- **`children` are passed through**: they are not cached, and not part of the key. Derive
+  `CacheProps` instead of `Serialize` for props with a field of type `Node`.
+- **The first visitor waits for the whole component**, with the slow parts in it. Put a
+  `<Suspense>` around it. A failure is not kept.
+- It gets the tags of everything cached that it uses. Without a `cache_life` it also gets the
+  shortest time of those, and at most `CacheLife::DEFAULT`.
+
+**How long**: `cache_life(10.minutes())` shows it until then. `CacheLife::SECONDS`, `MINUTES`,
+`HOURS`, `DAYS`, `WEEKS` and `MAX` have the times of Next.js, and
+`CacheLife::new(1.minute(), 1.hour())` has yours: after the first time it is still shown, but
+made again in the background, as with Laravel's `cache::flexible`.
+
+**Expire it with a tag**:
+
+- **`update_tag`** expires everything with the tag. The page that is refreshed after the
+  action waits for new data, so it shows the change.
+- **`revalidate_tag`** is for what may be late: the next visitor still gets the old result, and
+  the new one is made in the background meanwhile. It also works outside an action.
+
+**When it helps**: when much data gives little content, or when making it is slow. Reading a
+long table from the cache takes about twice as long as rendering it from cached rows
+([measured](docs/measurements.md#cached-components)): for that, cache the data.
+
+`cached(key, tags, life, async || …)` does the same for data with a key you choose, for example
+to `cache::forget` it. Everything that the data depends on belongs in the key.
+
+Good to know:
+
+- The `memory` store is separate in each server process, and a tag changed in one is not
+  changed in another: use `database` or `redis` when there are more.
 - With the `failover` store, a tag that changes while the main store is down is forgotten when
   it is back. Old data can then return, until its time is over.
 - When its time is over, the next visitor waits for new data. If many visitors come at that
   moment, or after `update_tag`, each of them makes it, as with Laravel's `cache::remember`.
 - Change a tag after a database transaction, not inside it. `laravel::db::after_commit` can
-  do that. Otherwise another visitor may put the old data back. Do not call `cached` inside a
-  transaction that has changed the data either.
-- If the database has read replicas, read from the write connection inside `cached`. A replica
-  may still have the old data just after an update.
+  do that. Otherwise another visitor may put the old data back. Do not use cached functions
+  inside a transaction that has changed the data either.
+- If the database has read replicas, read from the write connection inside a cached function.
+  A replica may still have the old data just after an update.
 - With `cx.skip_refresh()`, pages that this browser has prefetched stay as they were too.
 
-[examples/movies](examples/movies) uses all of this: [data.rs](examples/movies/src/data.rs).
+[examples/movies](examples/movies) uses all of this: [data.rs](examples/movies/src/data.rs) and
+[pages.rsx](examples/movies/resources/rsx/pages.rsx).
 
 ## Limits
 

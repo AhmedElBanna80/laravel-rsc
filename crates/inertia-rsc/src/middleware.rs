@@ -130,6 +130,8 @@ impl Prepared {
 impl RscMiddleware {
     #[doc(hidden)]
     pub fn new(build: &'static str, app: &'static str) -> Self {
+        // Reads the program, so not while the first visitor waits.
+        std::thread::spawn(crate::use_cache::build);
         Self { build, app }
     }
 }

@@ -102,7 +102,8 @@ impl FlightWriter {
     /// dynamic list (React warns if it has no key).
     fn write_node(&mut self, out: &mut String, node: &mut Node, validated: u8) {
         match node {
-            Node::Empty => out.push_str("null"),
+            // `Passed` has been replaced by now.
+            Node::Empty | Node::Passed(_) => out.push_str("null"),
             Node::Text(text) => write_flight_string(out, text),
             Node::Number(n) => write_number(out, *n),
             Node::Fragment(children) => self.write_array(out, children, VALIDATED),

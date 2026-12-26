@@ -11,7 +11,7 @@ readme = "../../README.md"
 [dependencies]
 bytes.workspace = true
 futures-util.workspace = true
-inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.1.0" }
+inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.2.0" }
 inventory.workspace = true
 laravel-rust.workspace = true
 multer.workspace = true
@@ -24,4 +24,4 @@ ts-rs.workspace = true
 # Never built. It makes cargo choose the same version of the compiler of `.rsx` files,
 # whose output only this version understands.
 [target.'cfg(any())'.dependencies]
-inertia-rsc-build = { path = "../inertia-rsc-build", version = "=1.1.0" }
+inertia-rsc-build = { path = "../inertia-rsc-build", version = "=1.2.0" }

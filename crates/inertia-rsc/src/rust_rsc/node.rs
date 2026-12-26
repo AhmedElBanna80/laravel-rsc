@@ -33,6 +33,9 @@ pub enum Node {
     Suspense(Box<SuspenseNode>),
     /// Content that is still being produced. It streams in when ready.
     Lazy(Lazy),
+    /// Stands for content that was passed to a cached component, by its number.
+    #[doc(hidden)]
+    Passed(usize),
 }
 
 impl fmt::Debug for Node {
@@ -46,6 +49,7 @@ impl fmt::Debug for Node {
             Node::List(items) => f.debug_tuple("List").field(items).finish(),
             Node::Suspense(s) => s.fmt(f),
             Node::Lazy(_) => write!(f, "Lazy(..)"),
+            Node::Passed(number) => write!(f, "Passed({number})"),
         }
     }
 }

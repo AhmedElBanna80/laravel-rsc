@@ -27,21 +27,27 @@ mod render;
 pub mod rust_rsc;
 mod stream;
 mod typescript;
+mod use_cache;
 
 #[doc(hidden)]
 pub use actions::{action_types, run_action, ActionFn, Registered};
 pub use actions::{redirect, Action, ActionContext, FieldErrors, FormData};
-pub use cache::{cached, revalidate_tag, update_tag};
+pub use cache::{cache_life, cache_tag, cached, revalidate_tag, update_tag, CacheLife};
 pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
-pub use inertia_rsc_macros::{action, typescript};
+pub use inertia_rsc_macros::{action, typescript, use_cache, CacheProps};
 #[doc(hidden)]
 pub use inventory;
 #[doc(hidden)]
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
+#[doc(hidden)]
+pub use serde_json::Value as CacheKey;
+#[doc(hidden)]
+pub use use_cache::CacheCall;
+pub use use_cache::CacheProps;
 
 #[doc(hidden)]
 pub use laravel::http::middleware::PreventRequestForgery;

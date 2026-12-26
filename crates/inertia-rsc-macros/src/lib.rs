@@ -1,9 +1,12 @@
-//! The `#[action]` and `#[typescript]` attributes. Use it through the `inertia-rsc` crate.
+//! The `#[action]`, `#[typescript]` and `#[use_cache]` attributes. Use it through the `inertia-rsc` crate.
 
 use proc_macro::TokenStream;
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, Error, Expr, ExprLit, FnArg, ItemFn, Lit, Meta, Pat, ReturnType};
+use syn::{
+    parse_macro_input, Data, DeriveInput, Error, Expr, ExprLit, FnArg, ItemFn, Lit, Meta, Pat,
+    ReturnType, Type,
+};
 
 /// Let the browser call this function.
 ///
@@ -45,6 +48,134 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
         #[derive(::inertia_rsc::ts_rs::TS)]
         #[ts(crate = "::inertia_rsc::ts_rs")]
         #item
+    }
+    .into()
+}
+
+/// Keep what this function returns in Laravel's cache, like Next.js's `'use cache'`. For a
+/// component, or for a function that reads data:
+///
+/// ```ignore
+/// #[use_cache]
+/// async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
+///     cache_tag(format!("film:{}", props.film));
+///     cache_life(CacheLife::HOURS);
+///     let reviews = data::reviews(props.film).await?;
+///     Ok(<ul>{reviews.iter().map(|review| <li key={review.id}>{&review.body}</li>)}</ul>)
+/// }
+/// ```
+///
+/// - **The arguments are the key**, so they implement `Serialize`, and are owned. So are the
+///   language, the address of the site and the program itself. **Pass in whatever else the
+///   result depends on**, above all who is signed in: everyone else with the same arguments
+///   gets the same result.
+/// - Props with `children`, or another field of type `Node`, have `#[derive(CacheProps)]`
+///   instead. That content is passed through: it is not cached, nor part of the key.
+/// - The function may run after the response. It is an `async fn` that returns a
+///   `laravel::Result`. A failure is not kept.
+/// - The first visitor waits for the whole component, with its slow parts, so put a
+///   `<Suspense>` around it.
+/// - It takes the tags of everything cached that it uses, and without a `cache_life` of its
+///   own also the shortest time.
+#[proc_macro_attribute]
+pub fn use_cache(options: TokenStream, item: TokenStream) -> TokenStream {
+    let options = proc_macro2::TokenStream::from(options);
+    let function = parse_macro_input!(item as ItemFn);
+    expand_cached(options, function)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn expand_cached(
+    options: proc_macro2::TokenStream,
+    mut function: ItemFn,
+) -> syn::Result<proc_macro2::TokenStream> {
+    if !options.is_empty() {
+        let message = "#[use_cache] takes no options: call `cache_life(...)` and `cache_tag(...)` in the function";
+        return Err(Error::new(options.span(), message));
+    }
+    let signature = function.sig.clone();
+    if signature.asyncness.is_none() {
+        let message = "a cached function is an `async fn`, as in Next.js";
+        return Err(Error::new(signature.fn_token.span, message));
+    }
+    if !signature.generics.params.is_empty() {
+        let message = "a cached function cannot be generic, and owns its arguments";
+        return Err(Error::new(signature.generics.span(), message));
+    }
+    let ReturnType::Type(_, output) = &signature.output else {
+        let message = "a cached function returns a `laravel::Result<...>`";
+        return Err(Error::new(signature.span(), message));
+    };
+    let mut names = Vec::new();
+    let mut types = Vec::new();
+    let mut calls = Vec::new();
+    for (at, argument) in signature.inputs.iter().enumerate() {
+        let FnArg::Typed(argument) = argument else {
+            return Err(Error::new(
+                argument.span(),
+                "a cached function is not a method",
+            ));
+        };
+        if let Type::Reference(reference) = &*argument.ty {
+            if reference
+                .lifetime
+                .as_ref()
+                .is_none_or(|life| life.ident != "static")
+            {
+                let message = "a cached function may run after the response, so it owns its arguments: take a `String` and not a `&str`";
+                return Err(Error::new(reference.span(), message));
+            }
+        }
+        names.push(quote::format_ident!("argument{at}"));
+        types.push(&argument.ty);
+        // An error about the type is then shown at the argument.
+        let name = names.last();
+        calls.push(quote_spanned!(argument.ty.span()=> .argument(&mut #name)));
+    }
+    let name = &signature.ident;
+    let text = name.to_string().replace("r#", "");
+    let visibility = std::mem::replace(&mut function.vis, syn::Visibility::Inherited);
+    // Documentation, `#[allow]` and the like are for the function that others see.
+    let attributes = std::mem::take(&mut function.attrs);
+    let make = quote::format_ident!("make");
+    function.sig.ident = make.clone();
+    Ok(quote! {
+        #(#attributes)*
+        #visibility async fn #name(#(mut #names: #types),*) -> #output {
+            #function
+            ::inertia_rsc::CacheCall::new(concat!(module_path!(), "::", #text, ":", line!(), ":", column!()))
+                #(#calls)*
+                .run(move || #make(#(#names),*))
+                .await
+        }
+    })
+}
+
+/// For the props of a [`macro@use_cache`] component that have a field of type `Node`, such
+/// as `children`. The other fields implement `Serialize`. Without such a field, derive
+/// `Serialize` instead.
+#[proc_macro_derive(CacheProps)]
+pub fn cache_props(item: TokenStream) -> TokenStream {
+    let item = parse_macro_input!(item as DeriveInput);
+    let name = &item.ident;
+    let Data::Struct(data) = &item.data else {
+        let error = Error::new(item.ident.span(), "#[derive(CacheProps)] is for a struct");
+        return error.into_compile_error().into();
+    };
+    let fields: Vec<_> = data.fields.members().collect();
+    let (generics, arguments, conditions) = item.generics.split_for_impl();
+    quote! {
+        impl #generics ::inertia_rsc::CacheProps for #name #arguments #conditions {
+            fn key(&self) -> ::laravel::Result<::inertia_rsc::CacheKey> {
+                ::std::result::Result::Ok(::inertia_rsc::CacheKey::Array(::std::vec![
+                    #(::inertia_rsc::CacheProps::key(&self.#fields)?),*
+                ]))
+            }
+            fn take(&mut self, passed: &mut ::std::vec::Vec<::inertia_rsc::Node>) {
+                #(::inertia_rsc::CacheProps::take(&mut self.#fields, passed);)*
+            }
+        }
     }
     .into()
 }
