@@ -9,7 +9,7 @@ use rust_rsc::{render_to_string_with, render_with, IntoNode, Node, RenderOptions
 
 use crate::middleware::{Kind, Prepared};
 use crate::stream::Rows;
-use crate::ServerContent;
+use crate::{actions, ServerContent};
 
 /// Renders server components for the current request. Take it as a handler
 /// argument.
@@ -64,7 +64,7 @@ impl Rsc {
             url: prepared.url.clone(),
             flight,
             open: open.then_some(number),
-            id: open.then(|| laravel::str::random(16)),
+            id: open.then(|| prepared.id.clone()),
         };
         let node = node.into_node();
         let waits = prepared.kind == Kind::Complete
@@ -78,8 +78,9 @@ impl Rsc {
             None
         });
         let mut rows = render_with(node, options);
+        let mut writer = Writer::new();
         if prepared.kind == Kind::Stream {
-            prepared.leave(number, Rows::produce(rows));
+            prepared.leave(number, Rows::produce(rows, writer));
             // The value is not sent, but it tells the middleware the prop's name.
             return Ok(content(String::new(), true));
         }
@@ -87,13 +88,13 @@ impl Rsc {
         let mut first = String::new();
         loop {
             match rows.next().now_or_never() {
-                Some(Some(row)) => first.push_str(&text(&row)),
+                Some(Some(row)) => first.push_str(&writer.text(&row)),
                 Some(None) => return Ok(content(first, false)),
                 None => break,
             }
         }
         if prepared.kind == Kind::FirstVisit {
-            prepared.leave(number, Rows::produce(rows));
+            prepared.leave(number, Rows::produce(rows, writer));
         }
         Ok(content(first, true))
     }
@@ -114,14 +115,31 @@ fn suspends_the_page(node: &Node) -> bool {
 /// Stands for React's `<Fragment>`, which rust-rsc cannot write with a key.
 pub(crate) const FRAGMENT: &str = "inertia-rsc:fragment";
 
-/// A chunk of rust-rsc's output, with React's own fragments in it. Text and
-/// props cannot look like one: rust-rsc writes their quotes as `\"`, and a
-/// string that is only `$` as `"$$"`.
-pub(crate) fn text(chunk: &[u8]) -> String {
-    String::from_utf8_lossy(chunk).replace(
-        &format!("[\"$\",\"{FRAGMENT}\","),
-        "[\"$\",\"$Sreact.fragment\",",
-    )
+/// Completes rust-rsc's output with what rust-rsc cannot write. One for each
+/// piece of content, because it numbers rows.
+#[derive(Debug)]
+pub(crate) struct Writer {
+    /// Far above the numbers rust-rsc gives to rows.
+    next_row: u32,
+}
+
+impl Writer {
+    pub(crate) fn new() -> Self {
+        Self {
+            next_row: 0x100_0000,
+        }
+    }
+
+    /// A chunk of rust-rsc's output, with React's own fragments and functions in
+    /// it. Text and props cannot look like a fragment: rust-rsc writes their
+    /// quotes as `\"`, and a string that is only `$` as `"$$"`.
+    pub(crate) fn text(&mut self, chunk: &[u8]) -> String {
+        let text = String::from_utf8_lossy(chunk).replace(
+            &format!("[\"$\",\"{FRAGMENT}\","),
+            "[\"$\",\"$Sreact.fragment\",",
+        );
+        actions::link(text, &mut self.next_row)
+    }
 }
 
 /// The version of [`ServerContent`]'s form, known to the npm package too.
@@ -145,7 +163,7 @@ async fn complete(node: impl IntoNode, dev: bool) -> Result<String, RenderFailed
         .take();
     match failure {
         Some(message) => Err(RenderFailed(message)),
-        None => Ok(text(flight.as_bytes())),
+        None => Ok(Writer::new().text(flight.as_bytes())),
     }
 }
 

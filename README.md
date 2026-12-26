@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.2, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.3, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -90,13 +90,61 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 - In production, React cannot tell a slow part from a client component that failed in
   Node, so that failure is not reported. The development build does report it.
 
-## Limits of 0.2
+## Server actions
+
+Rust functions that the browser calls, as in Next.js:
+
+```rust
+// src/notes.rs
+use inertia_rsc::{ActionContext, FormData};
+
+inertia_rsc::actions!(add_note, remove_note);
+
+async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> {
+    let user = cx.extract::<Authenticated<User>>().await?;
+    // ... may this user remove this note?
+    Ok(())
+}
+```
+
+```rust
+// a route, in the `web` group and outside any prefix
+inertia_rsc::route_actions(route, [notes::action::ALL]);
+
+// an .rsx file
+use crate::notes::action;
+<form action={action::remove_note.bind(note.id)}><SubmitButton /></form>
+<NoteForm save={action::add_note} />
+```
+
+> **Anyone can call an action with any arguments**, also when no page shows it. Bound
+> arguments are visible and can be changed. Check permission and validate in each action.
+
+- `useActionState`, `useFormStatus`, `useTransition` and calling the function from an
+  event handler work as in Next.js. The call is pending until the page is up to date.
+- A `<form>` gives a `FormData`. `form.validate::<NewNote>(&cx).await` applies Laravel's
+  rules. Return the messages, or use `?`: the call then fails with an `ActionError` that
+  has `status` and `errors`.
+- `return Err(inertia_rsc::redirect("/"))` goes to another page.
+- An action that fails is logged by Laravel. In the browser `errorFallback` takes the
+  place of the content, unless your component catches the error.
+- See [actions.rs](examples/venues/src/actions.rs) and
+  [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
+
+## Limits of 0.3
+
+- An action takes three requests: the call, the page, its slow parts (0.7). It needs
+  JavaScript, and cannot receive files (0.7).
+- Argument types are not compared with the `.tsx` file; wrong ones are refused when the
+  call arrives (0.5).
+- If a form in `.rsx` contains a client component that uses `useFormStatus` and is
+  submitted before React has started, React reports a hydration mismatch and draws that
+  component again. The action still runs once.
 
 - Without JavaScript, a visitor sees the fallbacks (0.8).
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
-- No server actions (0.3). Inertia's forms work as usual.
 - Client components are registered by hand in both entry files (0.4), and their props
   are not checked (0.5).
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is not

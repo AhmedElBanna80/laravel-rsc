@@ -49,6 +49,8 @@ pub(crate) struct Prepared {
     pub(crate) kind: Kind,
     /// Path and query, for the browser's request for the slow parts.
     pub(crate) url: String,
+    /// Different for each request.
+    pub(crate) id: String,
     slot: Mutex<Slot>,
 }
 
@@ -64,6 +66,7 @@ impl Prepared {
             build,
             kind,
             url,
+            id: laravel::str::random(16),
             slot: Mutex::default(),
         }
     }

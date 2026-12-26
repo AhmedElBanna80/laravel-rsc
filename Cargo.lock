@@ -1311,19 +1311,20 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "laravel-rust",
  "rust-rsc",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "tokio",
 ]
 
 [[package]]
 name = "inertia-rsc-build"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "infer"

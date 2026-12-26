@@ -1,5 +1,6 @@
 //! The wedding venues example: an Inertia page whose content is a server
 //! component written in `resources/rsx/pages.rsx`.
+mod actions;
 mod data;
 #[cfg(test)]
 mod handwritten;
@@ -7,6 +8,7 @@ mod handwritten;
 mod tests;
 inertia_rsc::rsx_mod!(pages);
 inertia_rsc::rsx_mod!(compare);
+inertia_rsc::rsx_mod!(guest_book);
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -56,9 +58,21 @@ async fn compare_venues(rsc: Rsc) -> laravel::Result<Page> {
     )
 }
 
+async fn guest_book_page(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(guest_book::guest_book()).await?;
+    Ok(inertia::render("GuestBook", props! { content => content }))
+}
+
 fn web(route: &mut Router) {
     route.get("/", venues);
     route.get("/compare", compare_venues);
+    route.get("/guest-book", guest_book_page);
+    let actions = [
+        actions::action::ALL,
+        #[cfg(test)]
+        tests::actions::ALL,
+    ];
+    inertia_rsc::route_actions(route, actions);
     #[cfg(test)]
     tests::routes(route);
 }

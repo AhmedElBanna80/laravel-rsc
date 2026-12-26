@@ -15,11 +15,15 @@
 pub use rust_rsc;
 pub use rust_rsc::Node;
 
+mod actions;
 mod content;
 mod middleware;
 mod render;
 mod stream;
 
+pub use actions::{redirect, route_actions, Action, ActionContext, FormData, Registered};
+#[doc(hidden)]
+pub use actions::{run_action, ActionFn};
 pub use content::ServerContent;
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};

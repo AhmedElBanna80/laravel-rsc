@@ -12,7 +12,7 @@ the design.
 |---|---|---|---|
 | **0.1** (milestones 1, 2) | `.rsx` server components on Inertia pages, client components inside them, hydration, navigation answered by Rust alone, failures on Laravel's error pages | Server and client components | **Built** |
 | **0.2** (3) | `<Suspense>` streams: fallback at once, each part when it is ready. Inline scripts carry Laravel's CSP nonce | Streaming, `loading` states | **Built** |
-| **0.3** (6) | Server actions: `<form action>`, `bind`, `useActionState`, `useFormStatus`, redirects, refresh after an action; the signed-in user and Laravel validation inside an action | Server Actions | Prototype, 18 of 19 |
+| **0.3** (6) | Server actions: `<form action>`, `bind`, `useActionState`, `useFormStatus`, redirects, refresh after an action; the signed-in user and Laravel validation inside an action | Server Actions | **Built** |
 | **0.4** (4) | The Vite plugin: a file in the components folder is a client component, nothing to register. Mismatched builds are detected | `'use client'` without registration | None |
 | **0.5** (5) | Props checked for type and serialization against the `.tsx` file; Rust structs passed as they are; action arguments checked too | TypeScript across the boundary | Prototype, 25 of 25 (not for actions) |
 | **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | None |
@@ -40,6 +40,10 @@ the design.
   Parts that are ready at once are part of the first piece. Reloading the same page keeps
   what is on screen, also outside server actions. After a navigation, slow parts are
   matched by prop name, because Inertia prepares props at the same time.
+- **Actions (0.3) differ from the design in three ways.** `actions!` makes a module, so
+  `action::add_note` does not compile unless the function is registered. A form arrives as
+  `FormData`, validated on request, not as a typed argument. All slow parts are awaited
+  before the call ends, so a form stays pending until the page is up to date.
 - **Left for 0.4 by the 0.2 review:** the stream response carries no build id yet, and the
   build id and the content format each have their own version number.
 

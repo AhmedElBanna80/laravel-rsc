@@ -44,13 +44,7 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
       return;
     }
     let current = true;
-    // The same content can be in two props. Rust labels it with the first name.
-    const name = Object.keys(props).find((key) => (props[key] as ServerContent | null)?.id === content.id);
-    if (name === undefined) {
-      reportError(new Error('The slow parts of this server content cannot be asked for: it is not a top-level prop of the page.'));
-      return;
-    }
-    const { tree, ended, cancel } = requestTree(content.url, name, version);
+    const { tree, ended, leave } = requestTree(content, props, version);
     // In a transition, so that React does not go back to a fallback for a part
     // that is on screen.
     const show = () => current && startTransition(() => setShown({ content, tree }));
@@ -59,7 +53,7 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
     else tree.then(show, show);
     return () => {
       current = false;
-      cancel();
+      leave();
     };
   }, [content]);
 

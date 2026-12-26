@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-globalThis.document = { readyState: 'complete' };
 const { decodeDocument } = await import('../dist/decoder.js');
 const { lazyClient, registerClientComponents } = await import('../dist/registry.js');
+globalThis.document = { readyState: 'complete' }; // After Inertia's client, which expects a real one.
 
 const content = (fields) => ({ $rsc: 2, build: 'b', dev: false, url: '/', ...fields });
 

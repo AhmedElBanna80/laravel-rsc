@@ -22,7 +22,7 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 if [ "$MODE" = development ]; then
   export SKIP_NODE_DOWN=1
-  npx vite & SSR=$!
+  node_modules/.bin/vite & SSR=$! # Not with npx: stopping that leaves Vite running.
 else
   rm -f public/hot
   npx vite build --logLevel warn
@@ -43,8 +43,10 @@ else
   # At the same time, except that in production `hydration` stops the Node process.
   node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
   if [ "$MODE" = development ]; then node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & HYDRATION=$!; fi
+  node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!
   node e2e/streaming.mjs || STATUS=1
   wait $CONTENT || STATUS=1
+  wait $ACTIONS || STATUS=1
   if [ "$MODE" = development ]; then wait $HYDRATION || STATUS=1; else node e2e/hydration.mjs || STATUS=1; fi
   cat "$LOGS"/*
   exit $STATUS

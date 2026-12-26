@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::render::Writer;
+
 /// The rows of one piece of content, produced by a task of their own: the slow
 /// work goes on while Node renders the page. The task has the request's
 /// context, so Laravel's helpers work in it. Dropping this stops the task.
@@ -27,13 +29,13 @@ pub(crate) struct Rows {
 
 impl Rows {
     /// Every row still to come from `source`, then `None`.
-    pub(crate) fn produce(mut source: RscStream) -> Self {
+    pub(crate) fn produce(mut source: RscStream, mut writer: Writer) -> Self {
         // No limit on rows in flight: they exist in memory either way, and the
         // number of them is the number of <Suspense> elements.
         let (send, rows) = mpsc::unbounded_channel();
         let task = laravel::task::spawn(async move {
             while let Some(row) = source.next().await {
-                let row = crate::render::text(&row);
+                let row = writer.text(&row);
                 if send.send(Some(row)).is_err() {
                     return;
                 }
