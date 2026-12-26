@@ -368,6 +368,20 @@ async fn a_failing_slow_part_is_reported_and_hidden_from_the_browser(app: Applic
     );
     assert_eq!(rows.last(), Some(&(1, None)));
     response.assert_reported::<inertia_rsc::RenderFailed>();
+
+    // Two failures of the same part can be told apart in the log.
+    let id =
+        |rows: &[(u64, Option<String>)]| id_shown(rows.iter().filter_map(|(_, r)| r.as_deref()));
+    let again = inline_rows(&app.get("/slow-failing").await.text());
+    assert_ne!(id(&rows), id(&again));
+}
+
+/// What the browser gets as `error.digest`.
+fn id_shown<'a>(mut rows: impl Iterator<Item = &'a str>) -> String {
+    rows.find_map(|row| row.split_once(":E{\"digest\":\"")?.1.split_once('"'))
+        .expect("a failed part")
+        .0
+        .to_owned()
 }
 
 /// Inertia keeps the old prop when the new one is equal, and then nothing would

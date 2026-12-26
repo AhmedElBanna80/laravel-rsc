@@ -11,6 +11,7 @@
 mod emit;
 mod manifest;
 mod parse;
+mod suggest;
 
 pub use manifest::Manifest;
 
@@ -36,7 +37,7 @@ impl std::error::Error for Error {}
 /// every other capitalized tag is a Rust function.
 pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
     let pieces = parse::Parser::new(source).file()?;
-    emit::Emitter::new(clients).file(&pieces)
+    emit::Emitter::new(clients, &pieces).file()
 }
 
 /// Build-script front end.

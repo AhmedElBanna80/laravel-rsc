@@ -121,3 +121,68 @@ fn line_numbers_are_kept() {
         );
     }
 }
+
+/// A typo would otherwise reach rustc, which does not know the client components.
+#[test]
+fn misspelled_client_components() {
+    let refused = |source: &str| compile(source, &favorites()).unwrap_err().to_string();
+    assert_eq!(
+        refused("fn page() -> Node {\n  <FavoritButton name=\"x\" />\n}"),
+        "2:3: there is no <FavoritButton>. Did you mean <FavoriteButton>? For a server component, define the function in this file or name it in a `use` line"
+    );
+    assert!(refused("= <Suspence>a</Suspence>").contains("Did you mean <Suspense>?"));
+    // As close to `Card`, which is too short for two mistakes.
+    let lists = Manifest::parse(
+        r#"{"format": 1, "build": "b", "inputs": {}, "components": {"Card": {"props": []}, "CardList": {"props": []}}}"#,
+    );
+    let error = compile("= <CardLi/>", &lists.unwrap()).unwrap_err();
+    assert!(error.message.contains("<CardList>"), "{error}");
+    // Two letters that changed places are one mistake.
+    for name in [
+        "FavoriteButtno",
+        "FavouriteButtons",
+        "favoriteButton",
+        "Crad",
+        "Cards",
+    ] {
+        let source = format!("= <{name} />");
+        let known = name.starts_with(char::is_uppercase);
+        assert_eq!(compile(&source, &favorites()).is_err(), known, "{name}");
+    }
+}
+
+#[test]
+fn names_that_only_look_misspelled() {
+    for source in [
+        "fn FavoritButton() -> Node { <p/> } fn page() -> Node { <FavoritButton/> }",
+        "use crate::shared::{Header, FavoritButton}; fn page() -> Node { <FavoritButton/> }",
+        "fn page() -> Node { <shared.FavoritButton/> }",
+        "fn page() -> Node { <FavoriteList/> }",
+        // Short names are often close to each other: two letters are too many.
+        "fn page() -> Node { <Cat/> }",
+    ] {
+        assert!(compile(source, &favorites()).is_ok(), "{source}");
+    }
+}
+
+fn favorites() -> Manifest {
+    Manifest::parse(
+        r#"{"format": 1, "build": "b", "inputs": {}, "components": {
+            "FavoriteButton": {"props": [{"name": "name", "optional": true, "type": {"kind": "json"}}]},
+            "Card": {"props": []}
+        }}"#,
+    )
+    .unwrap()
+}
+
+/// Inertia manages the title, so this one would stay after a navigation.
+#[test]
+fn a_page_title_is_refused() {
+    assert_eq!(
+        fails("fn page() -> Node {\n  <main><title>Venues</title></main>\n}"),
+        "2:9: <title> in an .rsx file is not updated on navigation. Set the title in the Inertia page, with <Head title=\"…\" />"
+    );
+    ok("= <svg><g>{x.map(|x| <g><title>{x}</title></g>)}</g></svg>");
+    ok("fn Dot() -> Node { <circle><title>{label}</title></circle> }"); // Used in an <svg> elsewhere.
+    assert!(fails("= <><svg/><title>a</title></>").contains("<title>"));
+}

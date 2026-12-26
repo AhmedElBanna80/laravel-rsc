@@ -15,7 +15,7 @@ the design.
 | **0.3** (6) | Server actions: `<form action>`, `bind`, `useActionState`, `useFormStatus`, redirects, refresh after an action; the signed-in user and Laravel validation inside an action | Server Actions | **Built** |
 | **0.4** (4) | The Vite plugin: a file in the components folder is a client component, nothing to register. Mismatched builds are detected | `'use client'` without registration | **Built** |
 | **0.5** (5) | Props checked for type and serialization against the `.tsx` file; Rust structs passed as they are; action arguments checked too | TypeScript across the boundary | **Built** |
-| **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | None |
+| **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | **Built** |
 | **0.7** (new) | Actions in one request; forms that work without JavaScript; file uploads | The same | None |
 | **0.8** (new) | Streamed parts as HTML, so they work without JavaScript and for search engines; navigation in one request | The same | None. Needs Inertia's Node rendering replaced or extended, so it starts with a decision by the author |
 | **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | None |
@@ -61,6 +61,10 @@ the design.
   prop accepts a Rust action, with its arguments and answer compared for texts, numbers,
   booleans, lists and forms. A text from a variable is checked against `'a' | 'b'` in debug
   builds.
+- **Errors (0.6) differ from the design in four ways.** The app contains a failing part with
+  `ErrorBoundary`, imported from `inertia-rsc/error-boundary`. Names of client components
+  shorter than six letters allow one mistake, not two, and swapped letters are one mistake.
+  A misspelled `<Suspense>` is found as well. The checks are in one file, `errors.mjs`.
 
 ## Not planned for 1.0
 

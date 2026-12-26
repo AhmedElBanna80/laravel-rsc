@@ -16,6 +16,8 @@ export default function Venues({ query, content }: { query: string; content: Ser
         <Link href="/">All venues</Link>
         <Link href="/compare">Compare</Link>
         <Link href="/guest-book">Guest book</Link>
+        <Link href="/deferred-content">Deferred</Link>
+        <Link href="/failures">Failures</Link>
         <button className="layout-counter" onClick={() => setClicks(clicks + 1)}>
           Layout clicks: {clicks}
         </button>
