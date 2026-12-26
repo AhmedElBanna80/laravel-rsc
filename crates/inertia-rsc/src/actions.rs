@@ -6,12 +6,12 @@ use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
+use crate::rust_rsc::Value;
 use futures_util::future::{BoxFuture, FutureExt};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::{self, request::Parts};
 use laravel::http::Request;
 use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
-use rust_rsc::Value;
 use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value as Json};

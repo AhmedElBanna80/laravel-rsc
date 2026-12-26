@@ -4,6 +4,7 @@ use std::convert::Infallible;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
+use crate::rust_rsc::RscStream;
 use futures_util::stream::{self, select_all, Stream, StreamExt};
 use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::header::{
@@ -11,7 +12,6 @@ use laravel::axum::http::header::{
 };
 use laravel::axum::http::{self, HeaderMap, HeaderValue};
 use laravel::http::Response;
-use rust_rsc::RscStream;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 use tokio::sync::mpsc;

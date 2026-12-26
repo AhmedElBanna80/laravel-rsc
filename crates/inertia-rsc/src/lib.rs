@@ -12,7 +12,6 @@
 //!     Ok(inertia::render("Venues", props! { content => content }))
 //! }
 //! ```
-pub use rust_rsc;
 pub use rust_rsc::{Node, Props};
 
 mod actions;
@@ -23,6 +22,8 @@ mod node;
 #[doc(hidden)]
 pub mod props;
 mod render;
+#[doc(hidden)]
+pub mod rust_rsc;
 mod stream;
 mod typescript;
 

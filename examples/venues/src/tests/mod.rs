@@ -56,12 +56,13 @@ async fn failing(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("Venues", props! { content => content }))
 }
 
-/// JSX must produce the same bytes as rust-rsc's hand-written builders.
+/// JSX, and the copy of rust-rsc in `inertia-rsc`, must produce the same bytes as
+/// hand-written builders and the original rust-rsc.
 #[tokio::test(start_paused = true)] // The delays in data.rs take no time.
 async fn same_output_as_handwritten() {
     for query in ["", "brugge", "nothing matches"] {
         let jsx = render_to_string(crate::pages::venues_page(query)).await;
-        let hand = render_to_string(crate::handwritten::venues_page(query)).await;
+        let hand = rust_rsc::render_to_string(crate::handwritten::venues_page(query)).await;
         assert!(jsx.contains("\"$\""), "{jsx}");
         assert_eq!(jsx, hand, "query {query:?}");
     }

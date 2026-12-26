@@ -1,5 +1,5 @@
 //! Calling a Rust function from the browser.
-use inertia_rsc::rust_rsc::{el, props as rsc_props, suspense, Props};
+use inertia_rsc::rust_rsc::{el, suspense, Props};
 use inertia_rsc::{action, ActionContext, FormData, Rsc};
 use laravel::auth::{Authenticated, UserProvider};
 use laravel::hash::PasswordHash;
@@ -99,7 +99,7 @@ async fn with_actions(rsc: Rsc) -> laravel::Result<Page> {
         (),
         (
             button("$x \"q\" </script>"),
-            el("p", rsc_props! { title: "rsc-action" }, "rsc-action"),
+            el("p", Props::new().with("title", "rsc-action"), "rsc-action"),
             suspense("wait", async {
                 tokio::task::yield_now().await;
                 slow

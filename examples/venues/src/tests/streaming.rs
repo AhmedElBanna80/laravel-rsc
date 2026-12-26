@@ -26,6 +26,9 @@ pub fn routes(route: &mut Router) {
     route.get("/not-found", not_found);
     route.get("/by-name", by_name);
     route.get("/no-boundary", no_boundary);
+    route.get("/missing", missing);
+    route.get("/missing-later", missing_later);
+    route.get("/two-failures", two_failures);
     route.get("/encoding", encoding);
 }
 
@@ -52,6 +55,36 @@ async fn two(rsc: Rsc) -> laravel::Result<Page> {
         "Venues",
         props! { a => a, plain => plain, b => b },
     ))
+}
+
+/// A component that finds nothing to show.
+async fn missing(rsc: Rsc) -> laravel::Result<Page> {
+    let node = lazy(async {
+        sleep(Duration::from_millis(5)).await;
+        Err::<Node, _>(laravel::abort(404))
+    });
+    let content = rsc.render(el("main", (), node)).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+/// The same in a part that comes after the page, and next to it a real failure.
+async fn missing_later(rsc: Rsc) -> laravel::Result<Page> {
+    let missing = suspense("wait", async {
+        sleep(Duration::from_millis(5)).await;
+        Err::<Node, _>(laravel::abort(404))
+    });
+    let content = rsc.render(el("main", (), missing)).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+async fn two_failures(rsc: Rsc) -> laravel::Result<Page> {
+    let missing = lazy(async { Err::<Node, _>(laravel::abort(404)) });
+    let broken = suspense("wait", async {
+        sleep(Duration::from_millis(5)).await;
+        Err::<Node, _>(laravel::Error::from(std::io::Error::other("disk full")))
+    });
+    let content = rsc.render(el("main", (), [missing, broken])).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
 }
 
 /// What middleware that compresses would see.
@@ -388,6 +421,28 @@ async fn a_crawler_gets_the_page_around_a_part_that_fails(app: Application) {
     response.assert_ok().assert_dont_see("no reviews");
     assert!(response.text().contains(":E{"), "{}", response.text());
     response.assert_reported::<inertia_rsc::RenderFailed>();
+}
+
+/// As with `notFound()` in Next.js.
+#[laravel::test(app = production_app)]
+async fn an_error_of_laravel_keeps_its_status(app: Application) {
+    app.get("/missing").await.assert_not_found();
+}
+
+#[laravel::test(app = production_app)]
+async fn an_expected_outcome_is_not_logged_as_a_failure(app: Application) {
+    let response = app.get("/missing-later").await;
+    response.assert_ok();
+    assert!(response.text().contains(":E{"), "{}", response.text());
+    response.assert_nothing_reported();
+}
+
+/// A 404 must not hide what is really broken.
+#[laravel::test(app = production_app)]
+async fn the_worst_failure_decides(app: Application) {
+    let response = app.get("/two-failures").await;
+    response.assert_server_error();
+    response.assert_reported::<std::io::Error>();
 }
 
 /// Nothing can be added to a page that was compressed.

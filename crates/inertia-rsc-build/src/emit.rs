@@ -314,16 +314,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn props(&mut self, e: &Element) -> Result<()> {
-        match attr(e, SPREAD) {
-            Some(a) => {
-                self.put(&format!("{RSC}::IntoProps::into_props("));
-                self.value(a)?;
-                self.put(")");
+        self.put(&format!("{RSC}::Props::new()"));
+        for a in &e.attrs {
+            if a.name == SPREAD {
+                self.put(".with_all(");
+            } else {
+                self.put(&format!(".with({:?}, ", a.name));
             }
-            None => self.put(&format!("{RSC}::Props::new()")),
-        }
-        for a in e.attrs.iter().filter(|a| a.name != SPREAD) {
-            self.put(&format!(".with({:?}, ", a.name));
             self.value(a)?;
             self.put(")");
         }

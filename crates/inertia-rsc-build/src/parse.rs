@@ -26,7 +26,7 @@ pub struct Element {
 
 #[derive(Debug)]
 pub struct Attr {
-    /// [`SPREAD`] for `{...values}`, which can only be the first one.
+    /// [`SPREAD`] for `{...values}`.
     pub name: String,
     pub value: AttrValue,
 }
@@ -332,7 +332,11 @@ impl Parser {
                     element.attrs.push(attr);
                 }
                 '{' => {
-                    let spread = self.spread(element.attrs.is_empty())?;
+                    // Rust's own `..values` is the same wherever it is written, so it must
+                    // look that way.
+                    let html =
+                        element.name.starts_with(char::is_lowercase) && !element.name.contains('.');
+                    let spread = self.spread(html || element.attrs.is_empty())?;
                     element.attrs.push(spread);
                 }
                 _ if self.eof() => {
@@ -361,7 +365,9 @@ impl Parser {
             let written: String = self.src[from..self.pos].iter().collect();
             return self.err(
                 from,
-                format!("put `{written}` before the other attributes. Those win over it"),
+                format!(
+                    "put `{written}` before the other attributes of a component. Those win over it"
+                ),
             );
         }
         Ok(Attr {

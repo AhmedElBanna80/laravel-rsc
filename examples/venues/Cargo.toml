@@ -12,7 +12,8 @@ serde.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-rust-rsc.workspace = true
+# The original, to compare the copy in `inertia-rsc` with.
+rust-rsc = { git = "https://github.com/jnsdnnls/rust-rsc", rev = "fe9ec90" }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

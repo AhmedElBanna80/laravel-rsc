@@ -19,7 +19,7 @@ the design.
 | **0.7** (new) | Actions in one request; forms that work without JavaScript; file uploads | The same | **Built** |
 | **0.8** (new) | Streamed parts as HTML, visible before the scripts have loaded; everything in place for search engines; navigation in one request | The same | **Built** |
 | **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | **Built** |
-| **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | None |
+| **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | **Built**, except for publishing itself: [publishing.md](publishing.md) |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.
@@ -30,8 +30,9 @@ the design.
   part of the goal and already prototyped.
 - **0.7, 0.8 and 0.9 are new.** The design lists their contents as deferred.
 - **Milestone 0 is spread out.** Each untested item is tried in the version that needs it.
-- **1.0 publishes.** The design waits for an app outside this repository to use the
-  library first (decision 12). Whether that condition still holds is open.
+- **1.0 is ready to publish, and the author publishes it.** The design waits for an app outside
+  this repository to use the library first (decision 12). Whether that condition still holds
+  is open.
 - **A page title is set with Inertia's `<Head>`**, not with `<title>` in `.rsx`:
   Inertia manages the title and removes the one React adds.
 
@@ -75,8 +76,11 @@ the design.
   Without JavaScript a person still sees the fallbacks, as in Next.js.
 - **Links, folders and spread (0.9).** `<Link>` is built in, where the design leaves it to
   the app. It fetches a page in advance on hover and only when asked, as Inertia does.
-  `{...values}` must be the first attribute: rust-rsc's props cannot be merged from
-  outside, and Rust's own `..values` works the same way.
+  `{...values}` can be anywhere on an HTML element since 1.0. On a server component it
+  comes first, because Rust's own `..values` works that way.
+- **The copy of rust-rsc (1.0)** is in `crates/inertia-rsc/src/rust_rsc`, not in `vendor`, so
+  that it is part of the crate. It has only what is used, without the HTML renderer. The
+  original stays a test dependency of the example, to compare the output with.
 
 ## Not planned for 1.0
 

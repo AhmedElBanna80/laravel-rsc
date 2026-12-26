@@ -8,7 +8,7 @@ reach it.
 
 - `Rsc` as a handler argument, `Rsc::render`, `ServerContent`, `RenderFailed` and its `id`
 - `rsx_mod!`, `install!` with `inertia` and `forgery`, `check_typescript!`, `is_action`
-- `Node` as a type, and `Props::new` and `with`
+- `Node` as a type, and `Props::new`, `with` and `with_all`
 - `#[action]`, `Action` as the type of a prop and its `bind`, `#[typescript]`,
   `ActionContext`, `FormData`, `FieldErrors`, `redirect`
 
@@ -28,8 +28,7 @@ reach it.
 
 **In `.rsx` files**
 
-- JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}` as the first
-  attribute
+- JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}`
 - `<Card />` calls `Card` with a `CardProps`, and what is inside it is the field `children`
 - the names of modules and components that come from files and folders. The name `client` in
   an `.rsx` module is taken
@@ -46,5 +45,4 @@ server and browser is not covered by React's own promises.
 `client::Name { .. }`, for objects given to client components by hand, can break when the
 `.tsx` type gets another field, so it is not covered.
 
-`inertia_rsc::rust_rsc` is there for code that builds nodes by hand. It follows rust-rsc and
-is not covered.
+`inertia_rsc::rust_rsc` is what compiled `.rsx` files call. It is not covered.

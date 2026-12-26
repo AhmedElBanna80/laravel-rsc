@@ -23,8 +23,8 @@ details.
 | `redirect('/x')` in an action | `return redirect("/x")` |
 | `cookies()`, `headers()` | Laravel's helpers and extractors |
 | `useRouter()`, `router.refresh()` | Inertia's `router`, `router.reload()` |
-| `{...props}` | `{...props}` as the first attribute, on HTML elements and server components |
-| `notFound()` | `abort(404)` in the handler, before rendering |
+| `{...props}` | The same on HTML elements. On a server component it comes first |
+| `notFound()` | `return Err(laravel::abort(404))` in an async component, or in the handler |
 | `<title>` or `metadata` | Inertia's `<Head>` in the page |
 
 ## Not here
