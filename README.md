@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.3, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.4, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -20,7 +20,7 @@ Rust and its code is never sent to the browser.
 
 ## Set up
 
-Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0 and React 19.3.1.
+Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
 [examples/venues](examples/venues) is a complete app.
 
 1. **`Cargo.toml`**: `inertia-rsc` as a dependency and `inertia-rsc-build` as a build
@@ -156,7 +156,8 @@ export default function NoteForm({ save }: { save: typeof addNote }) { … }
 A wrong call is an error in `tsc`. Structs that an action takes or returns need
 `#[derive(ts_rs::TS)]`, so add `ts-rs = "12"` to the app. The files are written at the
 first request after you start the app in development, and by this test, which also fails
-in CI when you forgot to commit them:
+in CI when you forgot to commit them. Put it in the crate that has the actions, under
+`src`:
 
 ```rust
 #[test]

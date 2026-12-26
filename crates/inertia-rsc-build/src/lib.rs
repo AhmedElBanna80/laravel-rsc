@@ -39,7 +39,7 @@ pub fn compile(source: &str, clients: &BTreeSet<String>) -> Result<String, Error
 /// Build-script front end.
 pub struct Compiler {
     source_dir: PathBuf,
-    client_dirs: Vec<PathBuf>,
+    client_dir: Option<PathBuf>,
     clients: BTreeSet<String>,
 }
 
@@ -48,15 +48,23 @@ impl Compiler {
     pub fn new(source_dir: impl Into<PathBuf>) -> Self {
         Compiler {
             source_dir: source_dir.into(),
-            client_dirs: vec![],
+            client_dir: None,
             clients: BTreeSet::new(),
         }
     }
 
     /// Each `.tsx`/`.jsx` file directly in `dir` is a client component named after
     /// the file. Give the Vite plugin the same folder.
+    ///
+    /// # Panics
+    ///
+    /// Panics when it is called twice.
     pub fn client_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.client_dirs.push(dir.into());
+        let before = self.client_dir.replace(dir.into());
+        assert!(
+            before.is_none(),
+            "call client_dir once: the Vite plugin reads one folder too"
+        );
         self
     }
 
@@ -77,7 +85,7 @@ impl Compiler {
 
     /// Compile into `out_dir`.
     pub fn run_to(mut self, out_dir: &Path) -> io::Result<()> {
-        for dir in &self.client_dirs {
+        if let Some(dir) = &self.client_dir {
             println!("cargo:rerun-if-changed={}", dir.display());
             for path in files(dir, &["tsx", "jsx"])? {
                 let name = stem(&path);

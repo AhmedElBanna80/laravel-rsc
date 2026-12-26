@@ -180,15 +180,16 @@ function refusal({ $rsc, flight, build, dev }: ServerContent): Promise<never> | 
 /** The browser is already leaving this page. */
 let leaving = false;
 
-/** Fetch newer scripts, once: if it does not help, it never will. */
+/** Fetch newer scripts, once for each pair of builds: if it does not help, it never will. */
 function loadAgain(build: string): boolean {
   if (leaving) return true;
   if (typeof document === 'undefined') return false;
   const key = 'inertia-rsc:loaded-again';
   const mark = `${build} ${scripts.build}`;
   try {
-    if (sessionStorage.getItem(key) === mark) return false;
-    sessionStorage.setItem(key, mark);
+    const tried = sessionStorage.getItem(key)?.split(',') ?? [];
+    if (tried.includes(mark)) return false;
+    sessionStorage.setItem(key, [...tried, mark].join());
   } catch {
     return false; // No storage, no way to know whether it was tried.
   }

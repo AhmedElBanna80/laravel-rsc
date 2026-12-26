@@ -1,6 +1,6 @@
 // The Vite plugin: `inertiaRsc()` in vite.config.ts.
 
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +21,8 @@ const CLIENTS = '\0inertia-rsc:clients';
 const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
 
 /** Makes every `.tsx` and `.jsx` file in a folder a client component, named after the file. */
-export default function inertiaRsc({ clientDir = 'resources/js/components', lazy = [] }: InertiaRscOptions = {}): Plugin {
+export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
+  const { clientDir = 'resources/js/components', lazy = [] } = options;
   let folder: string;
   let dev: boolean;
   const isClient = (path: string) => normalizePath(parse(path).dir) === folder && componentName(path) !== undefined;
@@ -29,29 +30,43 @@ export default function inertiaRsc({ clientDir = 'resources/js/components', lazy
   return {
     name: 'inertia-rsc',
     enforce: 'pre', // Before Vite itself finds clients.js.
-    config: (_, { command }) => ({
-      optimizeDeps: {
-        // Prepared in advance, this package would not see the plugin's file.
-        exclude: ['inertia-rsc'],
-        include: ['react-server-dom-webpack/client.browser', 'react-dom/client', '@inertiajs/react'],
-      },
-      ssr: {
-        // Built for Node, React's decoder must be in the same file: an import
-        // from outside would run before this package has prepared for it.
-        noExternal: command === 'build' ? ['inertia-rsc', 'react-server-dom-webpack'] : ['inertia-rsc'],
-      },
-    }),
+    config: {
+      order: 'post', // After laravel-vite-plugin has set the app's entry files.
+      handler: ({ build, optimizeDeps }, { command }) => ({
+        // A linked package has a node_modules of its own. Two Reacts do not work.
+        resolve: { dedupe: ['react', 'react-dom', 'react-server-dom-webpack', '@inertiajs/react'] },
+        optimizeDeps: {
+          // Vite looks here for npm packages to prepare. Without the components it
+          // would find theirs later, and load the page again.
+          entries: [...entryFiles(optimizeDeps?.entries ?? build?.rolldownOptions?.input ?? build?.rollupOptions?.input), `${clientDir}/*.{tsx,jsx}`],
+          // Prepared in advance, this package would not see the plugin's file.
+          exclude: ['inertia-rsc'],
+          include: ['react-server-dom-webpack/client.browser', 'react-dom/client', '@inertiajs/react'],
+        },
+        ssr: {
+          // Built for Node, React's decoder must be in the same file: an import
+          // from outside would run before this package has prepared for it.
+          noExternal: command === 'build' ? ['inertia-rsc', 'react-server-dom-webpack'] : ['inertia-rsc'],
+        },
+      }),
+    },
     configResolved(config) {
       folder = normalizePath(resolve(config.root, clientDir));
       dev = config.command === 'serve';
+    },
+    configureServer(server) {
+      server.watcher.add(folder); // It may be outside the app's own folder.
     },
     resolveId(source, importer) {
       return source === './clients.js' && importer && normalizePath(importer).startsWith(PACKAGE) ? CLIENTS : undefined;
     },
     load(id) {
       if (id !== CLIENTS) return undefined;
+      if (!existsSync(folder) && options.clientDir !== undefined) {
+        this.error(`inertia-rsc: the folder of \`clientDir\` does not exist: ${folder}`);
+      }
       const files = new Map(
-        readdirSync(folder).flatMap((file) => {
+        (existsSync(folder) ? readdirSync(folder) : []).flatMap((file) => {
           const name = componentName(file);
           return name === undefined ? [] : [[name, `${folder}/${file}`] as const];
         }),
@@ -68,6 +83,11 @@ export default function inertiaRsc({ clientDir = 'resources/js/components', lazy
       return clients ? [...modules, clients] : undefined;
     },
   };
+}
+
+/** Vite's `input` and `entries` can be one path, a list, or paths by name. */
+function entryFiles(files: string | string[] | Record<string, string> = []): string[] {
+  return typeof files === 'string' ? [files] : Object.values(files);
 }
 
 /** `SearchBox` for `SearchBox.tsx`. Nothing for a file that cannot be a tag in `.rsx`. */

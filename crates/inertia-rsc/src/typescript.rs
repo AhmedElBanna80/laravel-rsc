@@ -206,6 +206,12 @@ pub(crate) fn write(app: &Path) {
 #[doc(hidden)]
 #[track_caller]
 pub fn check_typescript(app: &str) {
+    // Rust leaves out a crate that nothing uses, and its actions with it. Do not
+    // take that for an app whose actions are gone.
+    assert!(
+        registered().next().is_some(),
+        "this test sees no actions. Put it in the crate that has them, in `src` and not in `tests/`"
+    );
     let files = files(registered()).unwrap_or_else(|clash| panic!("{clash}"));
     let changes = changes(&Path::new(app).join(FOLDER), files).expect("the folder can be read");
     if changes == Changes::default() {

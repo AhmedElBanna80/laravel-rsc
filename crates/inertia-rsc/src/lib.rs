@@ -54,6 +54,9 @@ macro_rules! middleware {
 /// `resources/js/server`, up to date? If not, the test writes it and fails, so
 /// that you commit it. With the environment variable `CI` it only fails.
 ///
+/// Put it in the crate that has the actions, in `src`. A test in `tests/` may not
+/// see them.
+///
 /// ```ignore
 /// #[test]
 /// fn the_typescript_interface_is_up_to_date() {

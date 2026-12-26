@@ -31,6 +31,21 @@ test('a lazy component is imported when it is used, but in Node at once', () => 
   assert.match(clients({ lazy }, { consumer: 'server' }), /import \$FavoriteButton from/);
 });
 
+test('a missing folder is an error only when it was asked for', () => {
+  assert.throws(() => clients({ clientDir: 'resources/js/nothing' }), /does not exist/);
+  const plugin = inertiaRsc();
+  plugin.configResolved({ root: '/nowhere', command: 'build' });
+  const code = plugin.load.call({ environment: { config: { consumer: 'client' } } }, '\0inertia-rsc:clients');
+  assert.match(code, /export const clients = \{ {2}\};/);
+});
+
+test("the app's own entry files are kept", () => {
+  const entries = (config) => inertiaRsc().config.handler(config, { command: 'serve' }).optimizeDeps.entries;
+  const folder = 'resources/js/components/*.{tsx,jsx}';
+  assert.deepEqual(entries({ build: { rolldownOptions: { input: ['app.tsx'] } } }), ['app.tsx', folder]);
+  assert.deepEqual(entries({ optimizeDeps: { entries: 'mine.tsx' } }), ['mine.tsx', folder]);
+});
+
 test('a misspelled lazy component stops the build', () => {
   assert.throws(() => clients({ lazy: ['FavouriteButton'] }), /FavouriteButton, which is not in/);
 });
