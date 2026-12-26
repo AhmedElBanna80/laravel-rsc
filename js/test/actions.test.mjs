@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const { router } = await import('@inertiajs/react');
-const { ActionError, callServer, serverAction } = await import('../dist/actions.js');
+const { ActionError, serverAction } = await import('../dist/action.js');
+const { callServer } = await import('../dist/actions.js');
 globalThis.document = { cookie: '' }; // After Inertia's client, which expects a real one.
 globalThis.location = new URL('http://app.test/page');
 

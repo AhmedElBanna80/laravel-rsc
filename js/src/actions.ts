@@ -2,29 +2,8 @@
 
 import { router } from '@inertiajs/react';
 
+import { ActionError, connect } from './action.js';
 import { slowPartsArrived } from './decoder.js';
-
-/** Why a call to a server action failed. */
-export class ActionError extends Error {
-  override readonly name = 'ActionError';
-  constructor(
-    message: string,
-    /** The HTTP status of the answer. */
-    readonly status: number,
-    /** Messages by field, when Laravel's validation refused the input. */
-    readonly errors: Record<string, string[]> | undefined,
-  ) {
-    super(message);
-  }
-}
-
-/**
- * A Rust function marked `#[action]`, as a function to call or to give to a form.
- * The files in `resources/js/server` use this. Import from those.
- */
-export function serverAction<Action extends (...args: never[]) => Promise<unknown>>(id: string): Action {
-  return ((...args: unknown[]) => callServer(id, args)) as unknown as Action;
-}
 
 /** The last call that was made. Calls run one at a time, in order, as in Next.js. */
 let last: Promise<unknown> = Promise.resolve();
@@ -40,6 +19,8 @@ export async function callServer(id: string, args: unknown[]): Promise<unknown> 
   await slowParts;
   return result;
 }
+
+connect(callServer);
 
 /** The answer, once the page is up to date except for its slow parts. */
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };

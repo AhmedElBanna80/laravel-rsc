@@ -1,13 +1,27 @@
 {
   "name": "inertia-rsc",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
   "type": "module",
   "exports": {
-    ".": { "types": "./js/dist/index.d.ts", "default": "./js/dist/index.js" }
+    ".": {
+      "types": "./js/dist/index.d.ts",
+      "default": "./js/dist/index.js"
+    },
+    "./vite": {
+      "types": "./js/dist/vite.d.ts",
+      "default": "./js/dist/vite.js"
+    },
+    "./action": {
+      "types": "./js/dist/action.d.ts",
+      "default": "./js/dist/action.js"
+    }
   },
-  "files": ["js/dist", "js/LICENSE-rust-rsc"],
+  "files": [
+    "js/dist",
+    "js/LICENSE-rust-rsc"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test js/test/*.test.mjs",
@@ -17,12 +31,14 @@
     "@inertiajs/react": "^3.12.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-server-dom-webpack": "19.3.1"
+    "react-server-dom-webpack": "19.3.1",
+    "vite": "^8.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "^19.3.0",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
   }
 }

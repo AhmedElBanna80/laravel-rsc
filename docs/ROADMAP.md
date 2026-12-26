@@ -13,7 +13,7 @@ the design.
 | **0.1** (milestones 1, 2) | `.rsx` server components on Inertia pages, client components inside them, hydration, navigation answered by Rust alone, failures on Laravel's error pages | Server and client components | **Built** |
 | **0.2** (3) | `<Suspense>` streams: fallback at once, each part when it is ready. Inline scripts carry Laravel's CSP nonce | Streaming, `loading` states | **Built** |
 | **0.3** (6) | Server actions: `<form action>`, `bind`, `useActionState`, `useFormStatus`, redirects, refresh after an action; the signed-in user and Laravel validation inside an action | Server Actions | **Built** |
-| **0.4** (4) | The Vite plugin: a file in the components folder is a client component, nothing to register. Mismatched builds are detected | `'use client'` without registration | None |
+| **0.4** (4) | The Vite plugin: a file in the components folder is a client component, nothing to register. Mismatched builds are detected | `'use client'` without registration | **Built** |
 | **0.5** (5) | Props checked for type and serialization against the `.tsx` file; Rust structs passed as they are; action arguments checked too | TypeScript across the boundary | Prototype, 25 of 25 (not for actions) |
 | **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | None |
 | **0.7** (new) | Actions in one request; forms that work without JavaScript; file uploads | The same | None |
@@ -50,8 +50,10 @@ the design.
 - **To decide before 0.7, from the 0.3 review:** an action always refreshes the page; a way
   to skip that is missing. An action runs without the middleware of the page it is on; a
   form without JavaScript would post to the page itself, where that middleware does run.
-- **Left for 0.4 by the 0.2 review:** the stream response carries no build id yet, and the
-  build id and the content format each have their own version number.
+- **The build id (0.4) differs from the design in two ways.** It covers the names of the
+  client components, and their props from 0.5 on; the format of the content is checked
+  separately. While you develop it is not compared, because Vite sees a new component
+  before Rust is compiled again. A component that is missing is then named in the error.
 
 ## Not planned for 1.0
 

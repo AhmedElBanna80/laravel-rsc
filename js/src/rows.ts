@@ -90,13 +90,14 @@ export function followDocument(rows: Rows): void {
 }
 
 /** Ask for the rows of a page's content again, all of them. Aborting is not a failure. */
-export async function requestRows(rows: Rows, url: string, version: string | null, signal: AbortSignal): Promise<void> {
+export async function requestRows(rows: Rows, { url, build }: { url: string; build: string }, version: string | null, signal: AbortSignal): Promise<void> {
   try {
     const headers: Record<string, string> = { Accept: 'application/json', 'X-Inertia': 'true', 'X-Rsc-Stream': '1' };
     if (version !== null) headers['X-Inertia-Version'] = version;
     const response = await fetch(url, { headers, signal });
-    if (response.status === 409 || response.redirected) {
-      // The app's assets have changed, or the page now leads elsewhere, for
+    const answered = response.headers.get('X-Rsc-Build') ?? build;
+    if (response.status === 409 || response.redirected || answered !== build) {
+      // The app or its assets have changed, or the page now leads elsewhere, for
       // example to the login page. Loading the document settles both.
       window.location.assign(response.headers.get('X-Inertia-Location') ?? url);
       return;

@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "futures-util",
  "inertia-rsc-macros",
@@ -1327,11 +1327,11 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc-build"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "inertia-rsc-macros"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "proc-macro2",
  "quote",

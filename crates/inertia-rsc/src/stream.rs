@@ -112,6 +112,7 @@ pub(crate) async fn after_html(
 pub(crate) async fn instead_of_json(
     response: Response,
     streams: Vec<(u32, Rows)>,
+    build: &'static str,
 ) -> laravel::Result<Response> {
     let (mut parts, body) = response.into_http().into_parts();
     // Not a page: a redirect, an error, or a notice that the assets changed.
@@ -131,6 +132,9 @@ pub(crate) async fn instead_of_json(
         .collect();
 
     stays_open(&mut parts.headers);
+    parts
+        .headers
+        .insert("x-rsc-build", HeaderValue::from_static(build));
     parts.headers.insert(
         CONTENT_TYPE,
         HeaderValue::from_static("application/x-ndjson; charset=utf-8"),

@@ -287,6 +287,7 @@ async fn a_stream_request_gets_every_row_as_named_lines(app: Application) {
         .assert_header_contains("content-type", "application/x-ndjson")
         .assert_header_contains("cache-control", "no-store")
         .assert_header("x-accel-buffering", "no")
+        .assert_header("x-rsc-build", env!("INERTIA_RSC_BUILD"))
         .assert_header_missing("content-length");
     let rows = lines(&response);
     let of = |n: &str| -> Vec<_> {

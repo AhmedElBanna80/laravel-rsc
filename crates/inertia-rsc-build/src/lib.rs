@@ -39,7 +39,7 @@ pub fn compile(source: &str, clients: &BTreeSet<String>) -> Result<String, Error
 /// Build-script front end.
 pub struct Compiler {
     source_dir: PathBuf,
-    client_dirs: Vec<PathBuf>,
+    client_dir: Option<PathBuf>,
     clients: BTreeSet<String>,
 }
 
@@ -48,20 +48,23 @@ impl Compiler {
     pub fn new(source_dir: impl Into<PathBuf>) -> Self {
         Compiler {
             source_dir: source_dir.into(),
-            client_dirs: vec![],
+            client_dir: None,
             clients: BTreeSet::new(),
         }
     }
 
-    /// Each `.tsx`/`.jsx` file in `dir` is a client component named after the file.
+    /// Each `.tsx`/`.jsx` file directly in `dir` is a client component named after
+    /// the file. Give the Vite plugin the same folder.
+    ///
+    /// # Panics
+    ///
+    /// Panics when it is called twice.
     pub fn client_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.client_dirs.push(dir.into());
-        self
-    }
-
-    /// Register one client component by name.
-    pub fn client(mut self, name: impl Into<String>) -> Self {
-        self.clients.insert(name.into());
+        let before = self.client_dir.replace(dir.into());
+        assert!(
+            before.is_none(),
+            "call client_dir once: the Vite plugin reads one folder too"
+        );
         self
     }
 
@@ -82,10 +85,13 @@ impl Compiler {
 
     /// Compile into `out_dir`.
     pub fn run_to(mut self, out_dir: &Path) -> io::Result<()> {
-        for dir in &self.client_dirs {
+        if let Some(dir) = &self.client_dir {
             println!("cargo:rerun-if-changed={}", dir.display());
             for path in files(dir, &["tsx", "jsx"])? {
-                self.clients.insert(stem(&path));
+                let name = stem(&path);
+                if is_component(&name) {
+                    self.clients.insert(name);
+                }
             }
         }
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
@@ -107,12 +113,18 @@ impl Compiler {
     }
 }
 
-/// Identifies the client components this binary can name. The browser and Node
-/// scripts will carry the same id, so a mismatched deployment can be noticed.
+/// Can this be a tag in `.rsx`? Not for example `helpers` or `SearchBox.test`.
+fn is_component(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_uppercase())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Identifies the client components this binary can name: FNV-1a over the sorted
+/// names. The Vite plugin computes the same id for the browser and Node scripts,
+/// in `js/src/vite.ts`, so that a mismatched deployment is noticed.
 fn build_id(clients: &BTreeSet<String>) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let names = clients.iter().flat_map(|name| name.bytes().chain(*b"\n"));
-    for byte in b"1\n".iter().copied().chain(names) {
+    for byte in clients.iter().flat_map(|name| name.bytes().chain(*b"\n")) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
     format!("{hash:016x}")
@@ -140,4 +152,22 @@ fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
     }
     found.sort();
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_build_id_is_the_one_that_the_vite_plugin_computes() {
+        // The same names and id are in js/test/vite.test.mjs.
+        let names = ["SearchBox", "FavoriteButton"].map(str::to_owned);
+        assert_eq!(build_id(&names.into()), "f9eac3f0d01217f8");
+    }
+
+    #[test]
+    fn only_files_that_can_be_a_tag_are_components() {
+        let names = ["SearchBox", "helpers", "SearchBox.test", "A_1", "Zoé"];
+        assert_eq!(names.map(is_component), [true, false, false, true, false]);
+    }
 }

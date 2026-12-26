@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.3, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.4, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -20,7 +20,7 @@ Rust and its code is never sent to the browser.
 
 ## Set up
 
-Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0 and React 19.3.1.
+Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
 [examples/venues](examples/venues) is a complete app.
 
 1. **`Cargo.toml`**: `inertia-rsc` as a dependency and `inertia-rsc-build` as a build
@@ -52,10 +52,30 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0 and React 19.3.1.
    }
    ```
 5. **The page**: `<Rsc content={content} />`, with an optional `errorFallback`.
-6. **`app.tsx` and `ssr.tsx`**: register the client components, and call
-   `mountWithServerContent` and `preloadServerContent`. See the example's
+6. **`vite.config.ts`**: `inertiaRsc()` in the plugins, with the same folder as in
+   `build.rs`. There is no list of client components to keep.
+
+   ```ts
+   import inertiaRsc from 'inertia-rsc/vite';
+
+   inertiaRsc({
+     clientDir: 'resources/js/components', // the default
+     lazy: ['FavoriteButton'], // code that is fetched when a page first shows it
+   })
+   ```
+7. **`app.tsx` and `ssr.tsx`**: call `mountWithServerContent` and
+   `preloadServerContent`. See the example's
    [app.tsx](examples/venues/resources/js/app.tsx) and
    [ssr.tsx](examples/venues/resources/js/ssr.tsx).
+
+Every `.tsx` or `.jsx` file directly in the client folder whose name starts with a capital
+letter is a client component, and needs a default export. Keep other files, such as
+helpers, elsewhere or in lower case. After you add one, Vite has it at once; Rust compiles
+again before an `.rsx` file can use it.
+
+Rust and the scripts carry an id of the set of client components. In production, when the
+two differ, the page is loaded again once; if they still differ, `errorFallback` is shown
+and the error names both.
 
 Run Inertia's Node process with `NODE_ENV=production`.
 
@@ -136,7 +156,8 @@ export default function NoteForm({ save }: { save: typeof addNote }) { … }
 A wrong call is an error in `tsc`. Structs that an action takes or returns need
 `#[derive(ts_rs::TS)]`, so add `ts-rs = "12"` to the app. The files are written at the
 first request after you start the app in development, and by this test, which also fails
-in CI when you forgot to commit them:
+in CI when you forgot to commit them. Put it in the crate that has the actions, under
+`src`:
 
 ```rust
 #[test]
@@ -176,7 +197,7 @@ Do not edit them, and keep them out of your formatter.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.3
+## Limits of 0.4
 
 - An action takes three requests: the call, the page, its slow parts (0.7). It needs
   JavaScript, and cannot receive files (0.7).
@@ -189,8 +210,7 @@ Do not edit them, and keep them out of your formatter.
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
-- Client components are registered by hand in both entry files (0.4), and their props
-  are not checked (0.5).
+- The props of client components are not checked (0.5).
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is not
   updated on navigation, because Inertia manages the title. Laravel's `head::merge`
   works too, except for visits with `replace: true`, which Inertia does not apply it to.

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import FlightClient from 'react-server-dom-webpack/client.browser';
 
 import { callServer } from './actions.js';
+import * as scripts from './clients.js';
 import { followDocument, requestRows, Rows } from './rows.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. Show it with `<Rsc>`. */
@@ -50,7 +51,7 @@ export const needsRequest = (content: ServerContent): boolean => content.open !=
 export function decode(content: ServerContent): Tree {
   let tree = decoded.get(content);
   if (tree === undefined) {
-    tree = formatError(content) ?? read(once(content));
+    tree = refusal(content) ?? read(once(content));
     decoded.set(content, tree);
   }
   return tree;
@@ -69,7 +70,7 @@ function once(content: ServerContent): ReadableStream<Uint8Array> {
 
 /** Decode the first page's content. Slow parts are added as the document arrives. */
 export function decodeDocument(contents: ServerContent[]): Tree[] {
-  const open = contents.filter((content) => content.open !== undefined && !formatError(content));
+  const open = contents.filter((content) => content.open !== undefined && !refusal(content));
   if (open.length > 0) {
     const rows = new Rows();
     const trees = new Map<number, Tree>(); // One content can be in two props.
@@ -120,7 +121,7 @@ export function requestTree(
     requests.set(id, (request = created));
     // In a moment: React's strict mode asks, leaves, and asks again.
     queueMicrotask(() => {
-      if (created.users > 0) void requestRows(created.rows, content.url, version, created.abort.signal);
+      if (created.users > 0) void requestRows(created.rows, content, version, created.abort.signal);
     });
   }
   const { rows, trees } = request;
@@ -154,12 +155,45 @@ export async function slowPartsArrived(props: Record<string, unknown>, version: 
 
 const read = (stream: ReadableStream<Uint8Array>): Tree => FlightClient.createFromReadableStream<ReactNode>(stream, { callServer });
 
-function formatError(content: ServerContent): Promise<never> | undefined {
-  if (content.$rsc === FORMAT && typeof content.flight === 'string') return undefined;
-  const error = new Error(
-    `This server content has format ${String(content.$rsc)}, but the inertia-rsc npm package reads format ${FORMAT}. Use the same version of the Rust crate and the npm package.`,
-  );
-  const failed = Promise.reject<never>(error);
+/** A rejected promise for content that these scripts cannot show. */
+function refusal({ $rsc, flight, build, dev }: ServerContent): Promise<never> | undefined {
+  let reason: string;
+  if ($rsc !== FORMAT || typeof flight !== 'string') {
+    reason = `This server content has format ${String($rsc)}, but the inertia-rsc npm package reads format ${FORMAT}. Use the same version of the Rust crate and the npm package.`;
+  } else if (scripts.build === undefined) {
+    reason = 'Add `inertiaRsc()` from `inertia-rsc/vite` to the plugins in vite.config.ts.';
+  } else if (dev !== scripts.dev) {
+    const [rust, js] = dev ? ['development', 'production'] : ['production', 'development'];
+    reason = `Rust wrote this server content for React's ${rust} build, but these scripts have its ${js} build. Rust looks for the file public/hot to know if Vite's dev server is running.`;
+  } else if (!dev && build !== scripts.build) {
+    // While you develop, Vite sees a new component before Rust is compiled again.
+    if (loadAgain(build)) return new Promise(() => {});
+    reason = `The Rust binary and these scripts were built with different client components (build ${build} and build ${scripts.build}). Build and deploy both from the same files.`;
+  } else {
+    return undefined;
+  }
+  const failed = Promise.reject<never>(new Error(reason));
   failed.catch(() => {}); // Reported by <Rsc>, when it is shown.
   return failed;
+}
+
+/** The browser is already leaving this page. */
+let leaving = false;
+
+/** Fetch newer scripts, once for each pair of builds: if it does not help, it never will. */
+function loadAgain(build: string): boolean {
+  if (leaving) return true;
+  if (typeof document === 'undefined') return false;
+  const key = 'inertia-rsc:loaded-again';
+  const mark = `${build} ${scripts.build}`;
+  try {
+    const tried = sessionStorage.getItem(key)?.split(',') ?? [];
+    if (tried.includes(mark)) return false;
+    sessionStorage.setItem(key, [...tried, mark].join());
+  } catch {
+    return false; // No storage, no way to know whether it was tried.
+  }
+  leaving = true;
+  location.reload();
+  return true;
 }
