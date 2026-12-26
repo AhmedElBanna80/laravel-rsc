@@ -29,8 +29,19 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 [examples/venues](examples/venues) is a complete app, and
 [tests/fresh-app/template](tests/fresh-app/template) the smallest one.
 
-1. **`Cargo.toml`**: `inertia-rsc` as a dependency and `inertia-rsc-build` as a build
-   dependency.
+1. **The packages**, all of one version:
+
+   ```toml
+   [dependencies]
+   inertia-rsc = "=1.0.0"
+
+   [build-dependencies]
+   inertia-rsc-build = "=1.0.0"
+   ```
+
+   ```sh
+   npm install --save-exact inertia-rsc@1.0.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
 
@@ -53,8 +64,9 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
        inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
    })
    ```
-4. **A handler**. A failure in the content shows Laravel's error page, and an error of Laravel
-   keeps its status: `Err(laravel::abort(404))` in an async component is a page "not found".
+4. **A handler**. A failure in the content shows Laravel's error page, and a
+   component that returns a `laravel::Result` keeps the status of its error:
+   `Err(laravel::abort(404))` is a page "not found".
 
    ```rust
    inertia_rsc::rsx_mod!(pages);

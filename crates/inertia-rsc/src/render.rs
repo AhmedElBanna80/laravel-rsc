@@ -46,8 +46,9 @@ impl Rsc {
     ///
     /// Fails when the middleware is missing, and, where it waits for everything,
     /// when any part fails or panics. Pass the error on with `?`, and Laravel
-    /// logs it and shows its error page. An error of Laravel keeps its status, so
-    /// `Err(laravel::abort(404))` in a component gives a page "not found". A part that fails after the page has
+    /// logs it and shows its error page. A component that returns a
+    /// `laravel::Result` keeps the status of its error, so `Err(laravel::abort(404))`
+    /// gives a page "not found". A part that fails after the page has
     /// been sent is reported to Laravel with an id. The page shows the nearest
     /// `ErrorBoundary`, or the `errorFallback` of `<Rsc>`, which get the same id
     /// as `error.digest`.
@@ -81,7 +82,11 @@ impl Rsc {
 
         let options = RenderOptions::new().dev(dev).on_error(|error| {
             let (failure, id) = RenderFailed::later(error);
-            laravel::report(failure);
+            // Laravel knows which of its own errors are expected outcomes.
+            match &error.laravel {
+                Some(error) => laravel::report(error.clone().context(failure)),
+                None => laravel::report(failure),
+            }
             Some(id)
         });
         let mut rows = render_with(node, options);
@@ -166,25 +171,32 @@ const FORMAT: u8 = 2;
 /// Everything, including the content of each `<Suspense>`.
 async fn complete(node: impl IntoNode, dev: bool) -> laravel::Result<String> {
     // rust-rsc writes a failure into otherwise successful output. Nothing has
-    // been sent yet, so report the first one as an error instead.
-    let failure = Arc::new(Mutex::new(None));
-    let seen = failure.clone();
+    // been sent yet, so return an error instead: the first one that is not an expected
+    // outcome such as a 404, or else the first. The others are only reported.
+    let failures = Arc::new(Mutex::new(Vec::new()));
+    let seen = failures.clone();
     let options = RenderOptions::new().dev(dev).on_error(move |error| {
-        let mut first = seen.lock().unwrap_or_else(PoisonError::into_inner);
-        first.get_or_insert_with(|| error.clone());
+        let error = error.clone();
+        let error = error
+            .laravel
+            .unwrap_or_else(|| RenderFailed::now(error.message).into());
+        let mut failures = seen.lock().unwrap_or_else(PoisonError::into_inner);
+        failures.push(error);
         None
     });
     let flight = render_to_string_with(node, options).await;
-    let failure = failure
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
-    match failure {
-        Some(error) => Err(error
-            .laravel
-            .unwrap_or_else(|| RenderFailed::now(error.message).into())),
-        None => Ok(Writer::new().text(flight.as_bytes())),
+    let mut failures =
+        std::mem::take(&mut *failures.lock().unwrap_or_else(PoisonError::into_inner));
+    if failures.is_empty() {
+        return Ok(Writer::new().text(flight.as_bytes()));
     }
+    let worst = failures
+        .iter()
+        .position(|error| error.status().is_server_error())
+        .unwrap_or(0);
+    let worst = failures.remove(worst);
+    failures.into_iter().for_each(laravel::report);
+    Err(worst)
 }
 
 /// A server component failed while it was being rendered.

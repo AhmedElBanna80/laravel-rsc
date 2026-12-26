@@ -19,3 +19,8 @@ serde_json.workspace = true
 serde_urlencoded.workspace = true
 tokio.workspace = true
 ts-rs.workspace = true
+
+# Never built. It makes cargo choose the same version of the compiler of `.rsx` files,
+# whose output only this version understands.
+[target.'cfg(any())'.dependencies]
+inertia-rsc-build = { path = "../inertia-rsc-build", version = "=1.0.0" }

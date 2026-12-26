@@ -1315,6 +1315,7 @@ version = "1.0.0"
 dependencies = [
  "bytes",
  "futures-util",
+ "inertia-rsc-build",
  "inertia-rsc-macros",
  "inventory",
  "laravel-rust",
