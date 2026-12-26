@@ -70,10 +70,15 @@ macro_rules! bind {
             ///
             /// # Panics
             ///
-            /// Panics when the value cannot be written as JSON.
+            /// Panics when the value cannot be written as JSON, or has a whole
+            /// number that a browser would round: one beyond 2^53. Pass such a
+            /// number as a `String`.
             #[must_use]
             pub fn bind(self, value: $first) -> Action<fn($($rest),*) -> Output> {
                 let value = serde_json::to_value(value).expect("a bound argument can be written as JSON");
+                if let Some(number) = rounded(&value) {
+                    panic!("{}", too_large(number));
+                }
                 let mut bound = self.bound;
                 bound.push(value);
                 Action { module: self.module, name: self.name, bound, function: PhantomData }
@@ -84,6 +89,25 @@ macro_rules! bind {
     () => {};
 }
 bind!(A B C D E F);
+
+/// A whole number in `value` that JavaScript cannot hold. It would become another
+/// number, perhaps the id of another record.
+fn rounded(value: &Json) -> Option<&serde_json::Number> {
+    const LARGEST: u64 = (1 << 53) - 1;
+    match value {
+        Json::Number(number) => {
+            let size = number.as_u64().or(number.as_i64().map(i64::unsigned_abs));
+            size.is_some_and(|size| size > LARGEST).then_some(number)
+        }
+        Json::Array(items) => items.iter().find_map(rounded),
+        Json::Object(fields) => fields.values().find_map(rounded),
+        _ => None,
+    }
+}
+
+fn too_large(number: &serde_json::Number) -> String {
+    format!("a browser would round the number {number}: send it as a `String`")
+}
 
 /// Marks a string as an [`Action`] on its way through rust-rsc, which cannot
 /// write one. It is never sent to a browser, so text cannot imitate it.
@@ -272,7 +296,7 @@ pub(crate) fn registered() -> impl Iterator<Item = &'static Registered> {
     inventory::iter::<Registered>()
 }
 
-fn id(module: &str, name: &str) -> String {
+pub(crate) fn id(module: &str, name: &str) -> String {
     format!("{module}::{name}")
 }
 
@@ -306,7 +330,10 @@ async fn answer(parts: Parts, body: Bytes) -> laravel::Result<Response> {
         .map_err(|_| laravel::abort_with(400, "This is not a call to an action."))?;
     let Some(action) = registered().find(|action| id(action.module, action.name) == call.id) else {
         // Most likely a page from before the last deployment.
-        return Err(laravel::abort_with(404, "There is no such action."));
+        return Err(laravel::abort_with(
+            404,
+            "This page is from before the last update of the app. Load it again.",
+        ));
     };
     let answer = match (action.run)(ActionContext { parts }, call.args).await {
         Ok(result) => json!({ "result": result }),
@@ -350,7 +377,11 @@ macro_rules! action_fn {
                     // the form), and missing ones are nothing.
                     let mut args = args.into_iter();
                     $(let $arg = argument::<$arg>(&mut args)?;)*
-                    Ok(serde_json::to_value(self(cx, $($arg),*).await?)?)
+                    let answer = serde_json::to_value(self(cx, $($arg),*).await?)?;
+                    match rounded(&answer) {
+                        Some(number) => Err(laravel::Error::msg(too_large(number))),
+                        None => Ok(answer),
+                    }
                 }
                 .boxed()
             }

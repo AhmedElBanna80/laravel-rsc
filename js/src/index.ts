@@ -1,4 +1,4 @@
-export { ActionError } from './actions.js';
+export { ActionError, serverAction } from './actions.js';
 export { type ServerContent } from './decoder.js';
 export { mountWithServerContent, preloadServerContent } from './mount.js';
 export { lazyClient, registerClientComponents } from './registry.js';

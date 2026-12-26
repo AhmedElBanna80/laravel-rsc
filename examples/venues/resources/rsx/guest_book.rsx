@@ -1,7 +1,7 @@
 // The guest book: forms and buttons that call the functions in src/actions.rs.
 use inertia_rsc::Node;
 
-use crate::actions::{self, add_note, fail, leave, like, remove_note};
+use crate::actions::{self, add_note, fail, leave, remove_note};
 
 pub fn guest_book() -> Node {
     <main className="page">
@@ -15,7 +15,7 @@ pub fn guest_book() -> Node {
             </li>)}
         </ul>
         <NoteForm save={add_note} />
-        <LikeButton likes={actions::likes()} like={like} />
+        <LikeButton likes={actions::likes()} />
         <form action={leave} className="leave"><SubmitButton label="Leave" /></form>
         <form action={fail} className="fail"><SubmitButton label="Fail" /></form>
         <Suspense fallback={<p className="counting">Counting…</p>}>

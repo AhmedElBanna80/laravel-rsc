@@ -11,7 +11,11 @@ use syn::{parse_macro_input, Error, Expr, ExprLit, FnArg, ItemFn, Lit, Meta, Pat
 /// the browser sends. It returns a `laravel::Result`.
 ///
 /// The name of the function becomes a value for a prop, not a function you can
-/// call in Rust: `<form action={remove_note.bind(note.id)}>`.
+/// call in Rust: `<form action={remove_note.bind(note.id)}>`. Put what other Rust
+/// code needs as well in a function of its own.
+///
+/// That value is a constant, so in a file that has or imports an action called
+/// `like`, Rust refuses `let like = ...`: choose another name for the variable.
 ///
 /// **Anyone can call it, with any arguments**, also when no page shows it. It
 /// must check itself what the visitor may do, and validate what it gets.
@@ -63,7 +67,7 @@ fn expand(
         };
         types.push(&argument.ty);
         names.push(match &*argument.pat {
-            Pat::Ident(name) => camel_case(&name.ident.to_string()),
+            Pat::Ident(name) => name.ident.to_string(),
             _ => format!("argument{at}"),
         });
     }
@@ -72,7 +76,7 @@ fn expand(
     let docs = docs.join("\n");
     let visibility = std::mem::replace(&mut function.vis, syn::Visibility::Inherited);
     let name = &function.sig.ident;
-    let text = name.to_string();
+    let text = name.to_string().replace("r#", "");
     let doc = &docs;
     Ok(quote! {
         #[doc = #doc]
@@ -108,17 +112,4 @@ fn doc_line(attribute: &syn::Attribute) -> Option<String> {
         },
         _ => None,
     }
-}
-
-/// `_max_price` as TypeScript would name it: `maxPrice`.
-fn camel_case(name: &str) -> String {
-    let mut words = name
-        .trim_start_matches("r#")
-        .split('_')
-        .filter(|word| !word.is_empty());
-    let first = words.next().unwrap_or("argument").to_owned();
-    words.fold(first, |name, word| {
-        let (head, tail) = word.split_at(word.chars().next().map_or(0, char::len_utf8));
-        name + &head.to_uppercase() + tail
-    })
 }

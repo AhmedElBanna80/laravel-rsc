@@ -42,10 +42,14 @@ the design.
   matched by prop name, because Inertia prepares props at the same time.
 - **Actions (0.3) differ from the design in four ways.** `#[action]` marks a function and
   one `route_actions(route)` finds them all, so there is no list to keep. Rust is the
-  source of the types: `resources/js/actions.ts` is generated from it. A form arrives as
+  source of the types: `resources/js/server/` is generated from it, one file for each
+  Rust module, with functions to import. A form arrives as
   `FormData`, validated on request, not as a typed argument. All slow parts are awaited
   before the call ends, so a form stays pending until the page is up to date; only a
   redirect to another page does not wait for them.
+- **To decide before 0.7, from the 0.3 review:** an action always refreshes the page; a way
+  to skip that is missing. An action runs without the middleware of the page it is on; a
+  form without JavaScript would post to the page itself, where that middleware does run.
 - **Left for 0.4 by the 0.2 review:** the stream response carries no build id yet, and the
   build id and the content format each have their own version number.
 

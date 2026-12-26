@@ -18,6 +18,14 @@ export class ActionError extends Error {
   }
 }
 
+/**
+ * A Rust function marked `#[action]`, as a function to call or to give to a form.
+ * The files in `resources/js/server` use this. Import from those.
+ */
+export function serverAction<Action extends (...args: never[]) => Promise<unknown>>(id: string): Action {
+  return ((...args: unknown[]) => callServer(id, args)) as unknown as Action;
+}
+
 /** The last call that was made. Calls run one at a time, in order, as in Next.js. */
 let last: Promise<unknown> = Promise.resolve();
 
@@ -52,6 +60,8 @@ async function run(body: string): Promise<Answer> {
   if (!response.ok) {
     throw new ActionError(answer.message || `The server action failed (status ${response.status}).`, response.status, answer.errors);
   }
+  // Pages that were fetched before may show what the action has changed.
+  router.flushAll();
   if (typeof answer.redirect === 'string') return follow(new URL(answer.redirect, location.href));
   if (response.redirected || !('result' in answer)) {
     // For example a middleware that sends visitors to a login page.
@@ -67,10 +77,15 @@ async function follow(url: URL): Promise<Answer> {
   if (!/^https?:$/.test(url.protocol)) throw new Error(`A server action cannot redirect to ${url.protocol} addresses.`);
   if (url.origin !== location.origin) {
     location.assign(url);
-    return new Promise(() => {}); // The browser leaves this page.
+    // The browser leaves this page. If the visitor comes back and the browser
+    // had kept it as it was, load it again. Later calls do not wait for this one.
+    addEventListener('pageshow', (event) => event.persisted && location.reload());
+    return { slowParts: new Promise(() => {}) };
   }
+  // A redirect starts the page anew, also when it leads to the same one: nothing
+  // is left that waits for a value the action did not return.
   const same = url.pathname === location.pathname;
-  const { slowParts } = await visited((options) => router.visit(url, { preserveState: same, preserveScroll: same, ...options }), same);
+  const { slowParts } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same);
   return { slowParts };
 }
 
@@ -110,10 +125,12 @@ function visited(visit: (options: Options) => void, stays = true): Promise<{ slo
   });
 }
 
+const isExact = (value: unknown) => Number.isSafeInteger(value) || (Number.isFinite(value) && !Number.isInteger(value));
+
 /** What JSON would change without a word is an error here. */
 function encode(value: unknown): unknown {
   if (value === undefined || value === null) return null;
-  if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;
+  if (typeof value === 'string' || typeof value === 'boolean' || isExact(value)) return value;
   if (typeof value === 'object') {
     if (value instanceof FormData) {
       const fields = [...value];

@@ -102,6 +102,7 @@ impl RscMiddleware {
 
 impl Middleware for RscMiddleware {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        // Not when the app starts: its configuration cannot be read then.
         if cfg!(debug_assertions) && laravel::config().app.env.is_local() {
             static WRITE: Once = Once::new();
             WRITE.call_once(|| typescript::write(Path::new(self.app)));

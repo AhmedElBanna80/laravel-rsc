@@ -7,6 +7,8 @@ use laravel::inertia::{self, props, Page};
 use laravel::session::Session;
 use laravel::testing::prelude::*;
 use laravel::testing::TestResponse;
+use laravel::validation::Validate;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{debug_app, production_app};
@@ -62,6 +64,24 @@ async fn boxes(_: ActionContext, form: FormData) -> laravel::Result<Vec<String>>
     Ok(form.get_all("box").map(str::to_owned).collect())
 }
 
+#[derive(Deserialize, Validate)]
+#[validate(anyone)]
+struct Strict {
+    #[validate(required)]
+    text: String,
+}
+
+/// Passes a validation error on, instead of returning the messages.
+#[action]
+async fn strict(cx: ActionContext, form: FormData) -> laravel::Result<String> {
+    Ok(form.validate::<Strict>(&cx).await?.text)
+}
+
+#[action]
+async fn large(_: ActionContext, by: u64) -> laravel::Result<Vec<u64>> {
+    Ok(vec![(1 << 53) - 1 + by])
+}
+
 async fn with_actions(rsc: Rsc) -> laravel::Result<Page> {
     let button = |value: &str| {
         el(
@@ -93,7 +113,9 @@ const CALL: &str = "application/x-rsc-action";
 async fn call(app: &Application, id: &str, args: Value) -> TestResponse {
     let name = |module: &str| format!("venues::{module}::{id}");
     let id = match id {
-        "who_am_i" | "count" | "panics" | "optional" | "boxes" => name("tests::actions"),
+        "who_am_i" | "count" | "panics" | "optional" | "boxes" | "strict" | "large" => {
+            name("tests::actions")
+        }
         _ => name("actions"),
     };
     app.post("/_rsc/action")
@@ -151,8 +173,13 @@ async fn calls_from_elsewhere_are_refused(app: Application) {
     let body = json!({ "id": "venues::actions::like", "args": [1] });
     let forged = app
         .post("/_rsc/action")
-        .header("Sec-Fetch-Site", "cross-site");
-    forged.json(&body).await.assert_client_error();
+        .header("Sec-Fetch-Site", "cross-site")
+        .header("Content-Type", CALL)
+        .body(body.to_string());
+    forged.await.assert_forbidden();
+    // What a form on another site could send, where no other check applies.
+    let json = app.post("/_rsc/action").json(&body);
+    json.await.assert_status(415);
 }
 
 #[laravel::test(app = debug_app)]
@@ -287,7 +314,7 @@ async fn a_form_is_validated_when_only_a_token_is_sent(app: Application) {
             .header("X-CSRF-TOKEN", token)
             .body(body.to_string())
     };
-    request("wrong").await.assert_client_error();
+    request("wrong").await.assert_forbidden();
     let response = request(&token).await;
     response
         .assert_ok()
@@ -303,10 +330,25 @@ async fn a_form_field_can_have_several_values(app: Application) {
         .assert_exact_json(json!({ "result": ["a", "b"] }));
 }
 
+#[laravel::test(app = debug_app)]
+async fn a_validation_error_that_is_passed_on_has_the_messages(app: Application) {
+    let response = call(&app, "strict", json!([{ "$form": [["text", ""]] }])).await;
+    response
+        .assert_status(422)
+        .assert_json_path("errors.text.0", "The text field is required.");
+}
+
+/// JavaScript would turn it into another number, perhaps another record's id.
+#[laravel::test(app = debug_app)]
+async fn a_number_that_a_browser_would_round_is_an_error(app: Application) {
+    call(&app, "large", json!([0])).await.assert_ok();
+    call(&app, "large", json!([1])).await.assert_status(500);
+    assert!(std::panic::catch_unwind(|| large.bind(1 << 53)).is_err());
+}
+
 /// The TypeScript interface of the actions, as committed. While you develop,
 /// the running app keeps it up to date.
 #[test]
 fn the_typescript_interface_is_up_to_date() {
-    let committed = include_str!("../../resources/js/actions.ts");
-    assert_eq!(committed, inertia_rsc::typescript());
+    inertia_rsc::check_typescript!();
 }
