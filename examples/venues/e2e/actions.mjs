@@ -81,6 +81,81 @@ try {
   }
 
   {
+    // Two clicks at once. Each call sees the page that the one before it left.
+    const { page, problems, requests } = await open();
+    await page.waitForFunction(hydrated('.note-form'));
+    await page.locator('.summary').waitFor();
+    const count = await notes(page).count();
+    for (const [added, text] of ['Twin 1', 'Twin 2'].entries()) {
+      await page.locator('input[name=text]').fill(text);
+      await page.getByRole('button', { name: 'Add note' }).click();
+      await shows(page, count + added + 1);
+      await page.getByRole('button', { name: 'Add note' }).waitFor();
+    }
+    requests.length = 0;
+    await page.evaluate(() => [...document.querySelectorAll('.notes li')].slice(-2).forEach((note) => note.querySelector('button').click()));
+    const removed = await happens(shows(page, count));
+    const calls = requests.filter((request) => request !== 'stream').join();
+    check('two forms submitted at once are sent one after the other', removed && calls === 'action,inertia,action,inertia', calls);
+    check('and neither fails', problems.length === 0, problems.join(' | ').slice(0, 400));
+  }
+
+  {
+    // The slow part of a page is still on its way when an action refreshes it.
+    let streams = 0;
+    const { page, problems } = await open((page) =>
+      page.route('**/guest-book', async (route) => {
+        // Refreshes take longer than usual, so that the first version is seen.
+        if (route.request().headers()['x-rsc-stream'] && ++streams > 1) await new Promise((resolve) => setTimeout(resolve, 600));
+        await route.continue();
+      }),
+    );
+    await page.waitForFunction(hydrated('.note-form'));
+    await page.locator('.leave button').click();
+    await page.waitForURL(`${BASE_URL}/`);
+    await page.getByRole('link', { name: 'Guest book' }).click();
+    await page.locator('.counting').waitFor();
+    await page.waitForFunction(hydrated('.like'));
+    await page.locator('.like').click();
+    await page.waitForRequest((request) => !!request.headers()['x-rsc-stream']);
+    const early = await happens(page.locator('.summary').waitFor({ timeout: 550 }));
+    check('a refresh does not stop the slow parts of the page on screen', early);
+    check('and the refresh arrives', await happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned)));
+    check('without errors', problems.length === 0, problems.join(' | ').slice(0, 400));
+  }
+
+  {
+    // Whatever becomes of the refresh, the call itself has an answer.
+    const { page } = await open();
+    const answered = () => happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned && !document.querySelector('.like').disabled));
+    const ready = async () => {
+      await page.waitForFunction(hydrated('.like'));
+      await page.locator('.summary').waitFor();
+    };
+    await ready();
+    await page.evaluate(() => document.addEventListener('inertia:before', (event) => event.preventDefault(), { once: true }));
+    await page.locator('.like').click();
+    check('a refresh that the app itself stops does not keep the action pending', await answered());
+
+    const refreshes = (url) => url.pathname === '/guest-book';
+    const instead = (answer) =>
+      page.route(refreshes, (route) => (route.request().headers()['x-inertia'] ? route.fulfill(answer) : route.continue()));
+    await page.reload();
+    await ready();
+    await instead({ status: 500, body: '<p>Out of order</p>' });
+    await page.locator('.like').click();
+    check('nor does a refresh that fails', await answered());
+
+    await page.unroute(refreshes);
+    await page.reload();
+    await ready();
+    await page.evaluate(() => (window.__old = true));
+    await instead({ status: 409, headers: { 'X-Inertia-Location': PAGE, 'X-Inertia-Version': 'newer' }, body: '' });
+    await page.locator('.like').click();
+    check('when the app has a new version, the page is loaded again', await happens(page.waitForFunction(() => document.querySelector('.like') && !window.__old)));
+  }
+
+  {
     // Known limit: React reports a mismatch for <SubmitButton> here, and draws
     // it again. See "Limits" in the README.
     let release;

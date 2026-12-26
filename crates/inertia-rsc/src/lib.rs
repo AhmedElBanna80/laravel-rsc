@@ -20,13 +20,21 @@ mod content;
 mod middleware;
 mod render;
 mod stream;
+mod typescript;
 
-pub use actions::{redirect, route_actions, Action, ActionContext, FormData, Registered};
 #[doc(hidden)]
-pub use actions::{run_action, ActionFn};
+pub use actions::{action_types, run_action, ActionFn, Registered};
+pub use actions::{redirect, route_actions, Action, ActionContext, FieldErrors, FormData};
 pub use content::ServerContent;
+pub use inertia_rsc_macros::action;
+#[doc(hidden)]
+pub use inventory;
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
+
+pub use typescript::typescript;
+#[doc(hidden)]
+pub use typescript::Types;
 
 use std::future::Future;
 
@@ -39,7 +47,7 @@ use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 #[macro_export]
 macro_rules! middleware {
     () => {
-        $crate::RscMiddleware::new(env!("INERTIA_RSC_BUILD"))
+        $crate::RscMiddleware::new(env!("INERTIA_RSC_BUILD"), env!("CARGO_MANIFEST_DIR"))
     };
 }
 

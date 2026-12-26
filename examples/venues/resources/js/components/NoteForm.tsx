@@ -1,11 +1,9 @@
 import { useActionState } from 'react';
 
+import type { AddNote } from '../actions';
 import SubmitButton from './SubmitButton';
 
-type State = { errors: Record<string, string[]> | null };
-
-/** `save` is `add_note` in src/actions.rs. */
-export default function NoteForm({ save }: { save: (before: State, form: FormData) => Promise<State> }) {
+export default function NoteForm({ save }: { save: AddNote }) {
   const [state, submit] = useActionState(save, { errors: null });
   return (
     <form action={submit} className="note-form">

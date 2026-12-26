@@ -2,7 +2,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use inertia_rsc::rust_rsc::{el, lazy, suspense, Node};
+use inertia_rsc::rust_rsc::{client_with_children, el, lazy, suspense, Node};
 use inertia_rsc::Rsc;
 use laravel::axum::http::StatusCode;
 use laravel::http::Response;
@@ -132,16 +132,17 @@ async fn by_name(rsc: Rsc) -> Page {
     )
 }
 
-/// An async component that is not inside a `<Suspense>`.
+/// Async components that are not inside a `<Suspense>`: one in an element, one
+/// in a client component, which rust-rsc puts in a boundary of its own.
 async fn no_boundary(rsc: Rsc) -> laravel::Result<Page> {
-    let node = el(
-        "main",
-        (),
-        lazy(async {
+    let slow = |text: &'static str| {
+        lazy(async move {
             sleep(Duration::from_millis(20)).await;
-            el("p", (), "waited for")
-        }),
-    );
+            el("p", (), text)
+        })
+    };
+    let in_client = client_with_children("FavoriteButton", (), [slow("in a client component")]);
+    let node = el("main", (), (slow("waited for"), in_client));
     let content = rsc.render(node).await?;
     Ok(inertia::render("Venues", props! { content => content }))
 }
@@ -414,5 +415,6 @@ async fn an_async_component_without_suspense_is_waited_for(app: Application) {
         .await
         .assert_ok()
         .assert_see("waited for")
+        .assert_see("in a client component")
         .assert_json_missing_path("props.content.open");
 }

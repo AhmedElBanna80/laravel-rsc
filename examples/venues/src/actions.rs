@@ -3,11 +3,10 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
 
-use inertia_rsc::{redirect, ActionContext, FormData};
-use laravel::validation::{InvalidInput, Validate, ValidationError};
+use inertia_rsc::{action, redirect, ActionContext, FieldErrors, FormData};
+use laravel::validation::{Validate, ValidationError};
 use serde::{Deserialize, Serialize};
-
-inertia_rsc::actions!(add_note, remove_note, like, leave, fail);
+use ts_rs::TS;
 
 #[derive(Clone)]
 pub struct Note {
@@ -32,10 +31,9 @@ pub fn likes() -> u32 {
 }
 
 /// The state that `useActionState` keeps in `NoteForm.tsx`.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, TS)]
 pub struct NoteState {
-    /// Messages by field name.
-    errors: Option<InvalidInput>,
+    errors: Option<FieldErrors>,
 }
 
 #[derive(Deserialize, Validate)]
@@ -45,7 +43,9 @@ struct NewNote {
     text: String,
 }
 
-async fn add_note(
+/// Write in the guest book.
+#[action]
+pub async fn add_note(
     cx: ActionContext,
     _before: NoteState,
     form: FormData,
@@ -54,7 +54,7 @@ async fn add_note(
         Ok(note) => note,
         Err(ValidationError::Invalid(errors)) => {
             return Ok(NoteState {
-                errors: Some(errors),
+                errors: Some(errors.into()),
             })
         }
         Err(error) => return Err(error.into()),
@@ -68,20 +68,28 @@ async fn add_note(
     Ok(NoteState { errors: None })
 }
 
-async fn remove_note(_: ActionContext, id: u32) -> laravel::Result<()> {
+/// Anyone may remove any note: this guest book has no users. In an app that has
+/// them, this is the place to ask who is calling, with
+/// `cx.extract::<Authenticated<User>>().await?`.
+#[action]
+pub async fn remove_note(_cx: ActionContext, id: u32) -> laravel::Result<()> {
     NOTES.lock().unwrap().retain(|note| note.id != id);
     Ok(())
 }
 
-async fn like(_: ActionContext, by: u32) -> laravel::Result<u32> {
+/// Returns the new number of likes.
+#[action]
+pub async fn like(_cx: ActionContext, by: u32) -> laravel::Result<u32> {
     let by = by.min(1);
     Ok(LIKES.fetch_add(by, Ordering::Relaxed) + by)
 }
 
-async fn leave(_: ActionContext) -> laravel::Result<()> {
+#[action]
+pub async fn leave(_cx: ActionContext) -> laravel::Result<()> {
     Err(redirect("/"))
 }
 
-async fn fail(_: ActionContext) -> laravel::Result<()> {
+#[action]
+pub async fn fail(_cx: ActionContext) -> laravel::Result<()> {
     Err(laravel::Error::msg("the pen has run dry"))
 }

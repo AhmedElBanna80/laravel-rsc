@@ -18,51 +18,118 @@ export class ActionError extends Error {
   }
 }
 
+/** The last call that was made. Calls run one at a time, in order, as in Next.js. */
+let last: Promise<unknown> = Promise.resolve();
+
 /** React calls this for each use of a server action. */
 export async function callServer(id: string, args: unknown[]): Promise<unknown> {
+  // Now, not when its turn comes: the form may have changed by then.
+  const body = JSON.stringify({ id, args: args.map(encode) });
+  const call = last.then(() => run(body));
+  last = call.catch(() => {});
+  const { result, slowParts } = await call;
+  // The next call need not wait for these.
+  await slowParts;
+  return result;
+}
+
+/** The answer, once the page is up to date except for its slow parts. */
+type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
+
+async function run(body: string): Promise<Answer> {
   const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
   const response = await fetch('/_rsc/action', {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
+      // Not JSON: Laravel would take the call itself for the submitted form.
+      'Content-Type': 'application/x-rsc-action',
       Accept: 'application/json',
       ...(token && { 'X-XSRF-TOKEN': decodeURIComponent(token) }),
     },
-    body: JSON.stringify({ id, args: args.map(encode) }),
+    body,
   });
-  const answer = await response.json().catch(() => ({}));
+  const answer = (await response.json().catch(() => null)) ?? {};
   if (!response.ok) {
     throw new ActionError(answer.message || `The server action failed (status ${response.status}).`, response.status, answer.errors);
   }
-  if (typeof answer.redirect === 'string') {
-    await finished((options) => router.visit(answer.redirect, options));
-    return undefined;
+  if (typeof answer.redirect === 'string') return follow(new URL(answer.redirect, location.href));
+  if (response.redirected || !('result' in answer)) {
+    // For example a middleware that sends visitors to a login page.
+    throw new ActionError(`The server action was not answered by inertia-rsc, but by ${response.url}.`, response.status, undefined);
   }
-  await finished((options) => router.reload(options));
-  return answer.result;
+  const { slowParts, ignored } = await visited((options) => router.reload(options));
+  // Inertia ignores the answer to a reload when the app has a new version.
+  if (ignored) location.reload();
+  return { result: answer.result, slowParts };
 }
 
-/**
- * The visit is done, and so are the slow parts of the page it brought. Until
- * then the action counts as pending, as in Next.js.
- */
-function finished(visit: (options: { onSuccess: (page: Page) => void; onFinish: () => void }) => void): Promise<void> {
-  return new Promise((resolve) => {
-    let slowParts: Promise<unknown> = Promise.resolve();
-    visit({
-      onSuccess: (page) => void (slowParts = slowPartsArrived(page.props, page.version)),
-      onFinish: () => void slowParts.then(() => resolve()),
-    });
-  });
+async function follow(url: URL): Promise<Answer> {
+  if (!/^https?:$/.test(url.protocol)) throw new Error(`A server action cannot redirect to ${url.protocol} addresses.`);
+  if (url.origin !== location.origin) {
+    location.assign(url);
+    return new Promise(() => {}); // The browser leaves this page.
+  }
+  const same = url.pathname === location.pathname;
+  const { slowParts } = await visited((options) => router.visit(url, { preserveState: same, preserveScroll: same, ...options }), same);
+  return { slowParts };
 }
 
 type Page = { props: Record<string, unknown>; version: string | null };
+type Options = NonNullable<Parameters<typeof router.reload>[0]>;
 
+/**
+ * Wait for an Inertia visit, whatever becomes of it. `slowParts` only for a page
+ * that stays: React holds back other transitions while an action is pending, so
+ * waiting would keep the slow parts of a new page from appearing one by one.
+ */
+function visited(visit: (options: Options) => void, stays = true): Promise<{ slowParts?: Promise<void>; ignored?: boolean }> {
+  return new Promise((resolve) => {
+    let running = 0; // More than one when Inertia follows a redirect.
+    let settled = false;
+    let page: Page | undefined;
+    let slowParts: Promise<void> | undefined;
+    const settle = () => void (settled = true);
+    const arrived = (page: Page | undefined) => {
+      settled = true;
+      if (page && stays) slowParts = slowPartsArrived(page.props, page.version);
+    };
+    visit({
+      onCancelToken: () => void running++,
+      onBeforeUpdate: (next: Page) => void (page = next),
+      onSuccess: (page: Page) => arrived(page),
+      onError: () => arrived(page), // The page has validation messages. It has arrived all the same.
+      onCancel: settle,
+      onHttpException: settle,
+      onNetworkError: settle,
+      onFinish: () => {
+        if (--running === 0) resolve({ ...(slowParts && { slowParts }), ignored: !settled });
+      },
+    });
+    // The app stopped it, in a listener of Inertia's `before` event.
+    if (running === 0) resolve({});
+  });
+}
+
+/** What JSON would change without a word is an error here. */
 function encode(value: unknown): unknown {
-  if (!(value instanceof FormData)) return value;
-  const fields = [...value];
-  if (fields.some(([, field]) => typeof field !== 'string')) {
-    throw new Error('A server action cannot receive files yet. Upload them with an Inertia form.');
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;
+  if (typeof value === 'object') {
+    if (value instanceof FormData) {
+      const fields = [...value];
+      if (fields.some(([, field]) => typeof field !== 'string')) {
+        throw new Error('A server action cannot receive files yet. Upload them with an Inertia form.');
+      }
+      return { $form: fields };
+    }
+    if (value instanceof Date) return value.toISOString();
+    if (Array.isArray(value)) return value.map(encode);
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype || prototype === null) {
+      const fields = Object.entries(value).filter(([, field]) => field !== undefined);
+      return Object.fromEntries(fields.map(([name, field]) => [name, encode(field)]));
+    }
   }
-  return { $form: fields };
+  const kind = typeof value === 'object' ? value.constructor?.name : typeof value === 'number' ? String(value) : typeof value;
+  throw new Error(`A server action cannot receive this value: ${kind}. Pass plain objects, arrays, texts, numbers, dates or a FormData.`);
 }

@@ -1,98 +1,99 @@
 //! Rust functions that the browser can call, like Next.js's server actions.
 
+use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Arc, LazyLock};
+use std::marker::PhantomData;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::LazyLock;
 
 use futures_util::future::{BoxFuture, FutureExt};
-use laravel::axum::body::Body;
+use laravel::axum::body::{Body, Bytes};
 use laravel::axum::extract::{FromRequest, FromRequestParts, Json as JsonBody};
 use laravel::axum::http::{self, header, request::Parts, HeaderValue};
 use laravel::http::{Request, Response};
 use laravel::routing::Router;
-use laravel::validation::{ValidatesRequest, ValidationError};
+use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
 use rust_rsc::Value;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
+use ts_rs::TS;
 
-/// Declare which functions of this module the browser can call.
-///
-/// ```ignore
-/// inertia_rsc::actions!(remove_note);
-///
-/// async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> { ... }
-/// ```
-///
-/// This makes a module `action`. In an `.rsx` file, `action::remove_note` is the
-/// function's [`Action`]; `action::ALL` is what [`route_actions`] needs.
-///
-/// The function's arguments, after the context, are what the browser sends. It
-/// returns a `laravel::Result` of anything `serde` can write.
-///
-/// **Anyone can call it, with any arguments**, also when no page shows it. It
-/// must check itself what the visitor may do, and validate what it gets.
-#[macro_export]
-macro_rules! actions {
-    ($($name:ident),+ $(,)?) => {
-        /// The functions of this module that the browser can call.
-        #[allow(non_upper_case_globals)]
-        pub mod action {
-            $(pub const $name: $crate::Action = $crate::Action::new(module_path!(), stringify!($name));)+
-            pub const ALL: &[$crate::Registered] = &[
-                $($crate::Registered::new($name, |cx, args| $crate::run_action(super::$name, cx, args)),)+
-            ];
-        }
-    };
-}
+use crate::typescript::Types;
 
 /// A function that the browser can call, as a value for a prop:
-/// `<form action={action::remove_note.bind(note.id)}>`.
-#[derive(Debug, Clone)]
-pub struct Action {
+/// `<form action={remove_note.bind(note.id)}>`. Made by
+/// [`#[action]`](crate::action).
+///
+/// `Function` has the arguments that are still to come, so `bind` takes only a
+/// value of the right type:
+///
+/// ```
+/// #[inertia_rsc::action]
+/// async fn remove_note(_cx: inertia_rsc::ActionContext, id: u32) -> laravel::Result<()> {
+///     Ok(())
+/// }
+/// let _ = remove_note.bind(1);
+/// ```
+///
+/// ```compile_fail,E0308
+/// # #[inertia_rsc::action]
+/// # async fn remove_note(_cx: inertia_rsc::ActionContext, id: u32) -> laravel::Result<()> {
+/// #     Ok(())
+/// # }
+/// let _ = remove_note.bind("one");
+/// ```
+pub struct Action<Function> {
     module: &'static str,
     name: &'static str,
     bound: Vec<Json>,
+    function: PhantomData<Function>,
 }
 
-impl Action {
+impl<Function> Action<Function> {
     #[doc(hidden)]
     pub const fn new(module: &'static str, name: &'static str) -> Self {
         Self {
             module,
             name,
             bound: Vec::new(),
+            function: PhantomData,
         }
     }
-
-    /// Fix the next argument, like `fn.bind(null, value)` in JavaScript. The
-    /// visitor can see the value and change it.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the value cannot be written as JSON.
-    #[must_use]
-    pub fn bind(mut self, value: impl Serialize) -> Self {
-        self.bound
-            .push(serde_json::to_value(value).expect("a bound argument can be written as JSON"));
-        self
-    }
-
-    /// `crate::module::function`: the module without the `action` in it.
-    fn id(&self) -> String {
-        let module = self.module.strip_suffix("::action").unwrap_or(self.module);
-        format!("{module}::{}", self.name)
-    }
 }
+
+macro_rules! bind {
+    ($first:ident $($rest:ident)*) => {
+        impl<$first: Serialize, $($rest,)* Output> Action<fn($first, $($rest),*) -> Output> {
+            /// Fix the next argument, like `fn.bind(null, value)` in JavaScript.
+            /// The visitor can see the value and change it.
+            ///
+            /// # Panics
+            ///
+            /// Panics when the value cannot be written as JSON.
+            #[must_use]
+            pub fn bind(self, value: $first) -> Action<fn($($rest),*) -> Output> {
+                let value = serde_json::to_value(value).expect("a bound argument can be written as JSON");
+                let mut bound = self.bound;
+                bound.push(value);
+                Action { module: self.module, name: self.name, bound, function: PhantomData }
+            }
+        }
+        bind!($($rest)*);
+    };
+    () => {};
+}
+bind!(A B C D E F);
 
 /// Marks a string as an [`Action`] on its way through rust-rsc, which cannot
 /// write one. It is never sent to a browser, so text cannot imitate it.
 static MARK: LazyLock<String> =
     LazyLock::new(|| format!("rsc-action-{}:", laravel::str::random(32)));
 
-impl From<Action> for Value {
-    fn from(action: Action) -> Value {
+impl<Function> From<Action<Function>> for Value {
+    fn from(action: Action<Function>) -> Value {
         let bound: Vec<_> = action.bound.iter().map(escaped).collect();
-        let row = json!({ "id": action.id(), "bound": bound });
+        let row = json!({ "id": id(action.module, action.name), "bound": bound });
         Value::from(format!("{}{row}", *MARK))
     }
 }
@@ -118,6 +119,11 @@ pub(crate) fn link(rows: String, next: &mut u32) -> String {
     let start = format!("\"{}", *MARK);
     if !rows.contains(&start) {
         return rows;
+    }
+    if !ROUTED.load(Ordering::Relaxed) {
+        laravel::report(laravel::Error::msg(
+            "this page has actions, but nothing answers them: add `inertia_rsc::route_actions(route);` to the `web` routes",
+        ));
     }
     let (mut functions, mut out, mut rest) = (String::new(), String::new(), rows.as_str());
     while let Some(at) = rest.find(&start) {
@@ -146,6 +152,9 @@ impl ActionContext {
     /// `cx.extract::<Authenticated<User>>().await?` or
     /// `cx.extract::<Session>().await?`.
     ///
+    /// The request is the call, not the page: its URL is not the page's, and
+    /// middleware of the page's route has not run.
+    ///
     /// # Errors
     ///
     /// Fails where the handler would not have been called, for example for a
@@ -162,8 +171,9 @@ impl ActionContext {
     }
 }
 
-/// The fields of a submitted form.
-#[derive(Debug, Clone, Deserialize)]
+/// The fields of a submitted form. In TypeScript: `FormData`.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(type = "FormData")]
 pub struct FormData {
     #[serde(rename = "$form")]
     fields: Vec<(String, String)>,
@@ -174,6 +184,12 @@ impl FormData {
     pub fn get(&self, name: &str) -> Option<&str> {
         let field = self.fields.iter().find(|(field, _)| field == name);
         field.map(|(_, value)| value.as_str())
+    }
+
+    /// Every value of a field, for example of checkboxes that share a name.
+    pub fn get_all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        let fields = self.fields.iter().filter(move |(field, _)| field == name);
+        fields.map(|(_, value)| value.as_str())
     }
 
     /// Read the form into a type with Laravel's validation rules, as
@@ -204,6 +220,23 @@ impl FormData {
     }
 }
 
+/// Laravel's validation messages, by field.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FieldErrors(BTreeMap<String, Vec<String>>);
+
+/// For what an action returns: `errors.into()`, with the errors of
+/// [`ValidationError::Invalid`].
+impl From<InvalidInput> for FieldErrors {
+    fn from(input: InvalidInput) -> Self {
+        let errors = input.errors().iter();
+        Self(
+            errors
+                .map(|(name, all)| (name.clone(), all.clone()))
+                .collect(),
+        )
+    }
+}
+
 /// Send the visitor to another page: `return Err(redirect("/"))`.
 ///
 /// To stay on the page, return a value instead: the page is refreshed anyway.
@@ -221,39 +254,41 @@ impl fmt::Display for RedirectTo {
 }
 impl std::error::Error for RedirectTo {}
 
-type Run = fn(ActionContext, Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>>;
-
-/// A function that can be called, as [`actions!`](crate::actions!) lists it.
-#[derive(Debug, Clone)]
+/// What `#[action]` registers. `inventory` collects these from the whole
+/// app, as Laravel does with its services and commands.
+#[doc(hidden)]
 pub struct Registered {
-    action: Action,
-    run: Run,
+    pub module: &'static str,
+    pub name: &'static str,
+    pub docs: &'static str,
+    pub arguments: &'static [&'static str],
+    pub run: fn(ActionContext, Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>>,
+    /// The TypeScript of the arguments and of the answer.
+    pub types: fn(&mut Types) -> (Vec<String>, String),
+}
+inventory::collect!(Registered);
+
+pub(crate) fn registered() -> impl Iterator<Item = &'static Registered> {
+    inventory::iter::<Registered>()
 }
 
-impl Registered {
-    #[doc(hidden)]
-    pub const fn new(action: Action, run: Run) -> Self {
-        Self { action, run }
-    }
+fn id(module: &str, name: &str) -> String {
+    format!("{module}::{name}")
 }
 
-/// Add the route through which the browser calls actions. Put it among the
-/// `web` routes, so that sessions and the CSRF check apply, and not in a group
-/// with a prefix.
-///
-/// ```ignore
-/// inertia_rsc::route_actions(route, [notes::action::ALL, profile::action::ALL]);
-/// ```
-pub fn route_actions(route: &mut Router, lists: impl IntoIterator<Item = &'static [Registered]>) {
-    let actions: Arc<[_]> = lists
-        .into_iter()
-        .flatten()
-        .map(|registered| (registered.action.id(), registered.run))
-        .collect();
-    route.post(
-        "/_rsc/action",
-        move |parts: Parts, JsonBody(call): JsonBody<Call>| answer(actions.clone(), parts, call),
-    );
+static ROUTED: AtomicBool = AtomicBool::new(false);
+
+/// Not `application/json`: Laravel would read that body as the request's input,
+/// which is then what a form is validated from. And a form on another site can
+/// not send this type.
+const CONTENT_TYPE: &str = "application/x-rsc-action";
+
+/// Add the route through which the browser calls every function marked
+/// [`#[action]`](crate::action). Put it among the `web` routes, so that sessions
+/// and the CSRF check apply, and not in a group with a prefix.
+pub fn route_actions(route: &mut Router) {
+    ROUTED.store(true, Ordering::Relaxed);
+    route.post("/_rsc/action", answer);
 }
 
 #[derive(Deserialize)]
@@ -262,16 +297,18 @@ struct Call {
     args: Vec<Json>,
 }
 
-async fn answer(
-    actions: Arc<[(String, Run)]>,
-    parts: Parts,
-    call: Call,
-) -> laravel::Result<Response> {
-    let Some((_, run)) = actions.iter().find(|(id, _)| *id == call.id) else {
+async fn answer(parts: Parts, body: Bytes) -> laravel::Result<Response> {
+    let content_type = parts.headers.get(header::CONTENT_TYPE);
+    if content_type.is_none_or(|value| value != CONTENT_TYPE) {
+        return Err(laravel::abort_with(415, "This is not a call to an action."));
+    }
+    let call: Call = serde_json::from_slice(&body)
+        .map_err(|_| laravel::abort_with(400, "This is not a call to an action."))?;
+    let Some(action) = registered().find(|action| id(action.module, action.name) == call.id) else {
         // Most likely a page from before the last deployment.
         return Err(laravel::abort_with(404, "There is no such action."));
     };
-    let answer = match run(ActionContext { parts }, call.args).await {
+    let answer = match (action.run)(ActionContext { parts }, call.args).await {
         Ok(result) => json!({ "result": result }),
         Err(error) => match error.downcast_ref::<RedirectTo>() {
             Some(RedirectTo(url)) => json!({ "redirect": url }),
@@ -285,15 +322,16 @@ fn refused(message: impl Into<String>) -> laravel::Error {
     laravel::abort_with(422, message)
 }
 
-/// A function that [`actions!`](crate::actions!) accepts: async, with a context
-/// and up to six arguments.
+/// A function that `#[action]` accepts.
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
     message = "this function cannot be an action",
-    note = "an action is `async fn name(cx: ActionContext, ...) -> laravel::Result<T>`, with at most six arguments that implement `Deserialize`, and a `T` that implements `Serialize`"
+    note = "an action is `async fn name(cx: ActionContext, ...) -> laravel::Result<T>`, with at most six arguments that implement `Deserialize` and `ts_rs::TS`, and a `T` that implements `Serialize` and `ts_rs::TS`"
 )]
-pub trait ActionFn<Types> {
+pub trait ActionFn<Signature> {
     fn call(self, cx: ActionContext, args: Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>>;
+
+    fn types(types: &mut Types) -> (Vec<String>, String);
 }
 
 macro_rules! action_fn {
@@ -302,8 +340,8 @@ macro_rules! action_fn {
         where
             Function: FnOnce(ActionContext, $($arg),*) -> Answer + Send + 'static,
             Answer: std::future::Future<Output = laravel::Result<Output>> + Send + 'static,
-            Output: Serialize,
-            $($arg: DeserializeOwned + Send + 'static,)*
+            Output: Serialize + TS + 'static,
+            $($arg: DeserializeOwned + TS + Send + 'static,)*
         {
             #[allow(non_snake_case, unused_mut, unused_variables)]
             fn call(self, cx: ActionContext, args: Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>> {
@@ -315,6 +353,13 @@ macro_rules! action_fn {
                     Ok(serde_json::to_value(self(cx, $($arg),*).await?)?)
                 }
                 .boxed()
+            }
+
+            fn types(types: &mut Types) -> (Vec<String>, String) {
+                let arguments = vec![$(types.name::<$arg>()),*];
+                let answer = types.name::<Output>();
+                // `()` is `null` in JSON. In TypeScript it is no answer.
+                (arguments, if answer == "null" { "void".to_owned() } else { answer })
             }
         }
     };
@@ -333,10 +378,18 @@ fn argument<T: DeserializeOwned>(args: &mut impl Iterator<Item = Json>) -> larav
 }
 
 #[doc(hidden)]
-pub fn run_action<Types>(
-    function: impl ActionFn<Types>,
+pub fn run_action<Signature>(
+    function: impl ActionFn<Signature>,
     cx: ActionContext,
     args: Vec<Json>,
 ) -> BoxFuture<'static, laravel::Result<Json>> {
     function.call(cx, args)
+}
+
+#[doc(hidden)]
+pub fn action_types<Function: ActionFn<Arguments>, Arguments>(
+    _: Function,
+    types: &mut Types,
+) -> (Vec<String>, String) {
+    Function::types(types)
 }

@@ -1,6 +1,6 @@
 //! Calling a Rust function from the browser.
 use inertia_rsc::rust_rsc::{el, props as rsc_props, suspense, Props};
-use inertia_rsc::{ActionContext, Registered, Rsc};
+use inertia_rsc::{action, ActionContext, FormData, Rsc};
 use laravel::auth::{Authenticated, UserProvider};
 use laravel::hash::PasswordHash;
 use laravel::inertia::{self, props, Page};
@@ -10,9 +10,6 @@ use laravel::testing::TestResponse;
 use serde_json::{json, Value};
 
 use super::{debug_app, production_app};
-
-inertia_rsc::actions!(who_am_i, count, panics, optional);
-pub const ALL: &[Registered] = action::ALL;
 
 pub fn routes(route: &mut Router) {
     route.get("/with-actions", with_actions);
@@ -35,32 +32,41 @@ impl laravel::auth::Authenticatable for User {
     }
 }
 
+#[action]
 async fn who_am_i(cx: ActionContext) -> laravel::Result<String> {
     let user = cx.extract::<Authenticated<User>>().await?;
     Ok(user.name.to_owned())
 }
 
 /// Something that is remembered from one call to the next.
-async fn count(cx: ActionContext) -> laravel::Result<u32> {
+#[action]
+async fn count(cx: ActionContext, _label: Option<String>) -> laravel::Result<u32> {
     let session = cx.extract::<Session>().await?;
     let calls = session.get::<u32>("calls").unwrap_or(0) + 1;
     session.put("calls", calls);
     Ok(calls)
 }
 
+#[action]
 async fn panics(_: ActionContext) -> laravel::Result<()> {
     panic!("a secret detail")
 }
 
+#[action]
 async fn optional(_: ActionContext, first: u32, second: Option<u32>) -> laravel::Result<Value> {
     Ok(json!([first, second]))
+}
+
+#[action]
+async fn boxes(_: ActionContext, form: FormData) -> laravel::Result<Vec<String>> {
+    Ok(form.get_all("box").map(str::to_owned).collect())
 }
 
 async fn with_actions(rsc: Rsc) -> laravel::Result<Page> {
     let button = |value: &str| {
         el(
             "form",
-            Props::new().with("action", action::count.bind(value)),
+            Props::new().with("action", count.bind(Some(value.to_owned()))),
             (),
         )
     };
@@ -81,16 +87,20 @@ async fn with_actions(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("Venues", props! { content => content }))
 }
 
+/// The content type keeps Laravel from reading the body as the request's input.
+const CALL: &str = "application/x-rsc-action";
+
 async fn call(app: &Application, id: &str, args: Value) -> TestResponse {
     let name = |module: &str| format!("venues::{module}::{id}");
     let id = match id {
-        "who_am_i" | "count" | "panics" | "optional" => name("tests::actions"),
+        "who_am_i" | "count" | "panics" | "optional" | "boxes" => name("tests::actions"),
         _ => name("actions"),
     };
     app.post("/_rsc/action")
         .header("Sec-Fetch-Site", "same-origin")
         .header("Accept", "application/json")
-        .json(json!({ "id": id, "args": args }))
+        .header("Content-Type", CALL)
+        .body(json!({ "id": id, "args": args }).to_string())
         .await
 }
 
@@ -208,7 +218,8 @@ async fn an_action_knows_the_signed_in_user(app: Application) {
         .acting_as(&User { name: "Sam" })
         .header("Sec-Fetch-Site", "same-origin")
         .header("Accept", "application/json")
-        .json(json!({ "id": "venues::tests::actions::who_am_i", "args": [] }))
+        .header("Content-Type", CALL)
+        .body(json!({ "id": "venues::tests::actions::who_am_i", "args": [] }).to_string())
         .await;
     response
         .assert_ok()
@@ -257,4 +268,45 @@ impl UserProvider for Users {
     async fn update_remember_token(&self, _: &User, _: &str) -> laravel::Result<()> {
         Ok(())
     }
+}
+
+/// Without a `Sec-Fetch-Site` that vouches for the request, Laravel looks for a token, and
+/// reads the request's input to find one.
+#[laravel::test(app = debug_app)]
+async fn a_form_is_validated_when_only_a_token_is_sent(app: Application) {
+    let page = app.get("/guest-book").await;
+    let token = page.cookie("XSRF-TOKEN").unwrap();
+    let form = json!({ "$form": [["text", "By token"]] });
+    let body = json!({ "id": "venues::actions::add_note", "args": [{ "errors": null }, form], "text": "" });
+    let request = |token: &str| {
+        app.post("/_rsc/action")
+            .with_cookies_from(&page)
+            .header("Sec-Fetch-Site", "cross-site")
+            .header("Accept", "application/json")
+            .header("Content-Type", CALL)
+            .header("X-CSRF-TOKEN", token)
+            .body(body.to_string())
+    };
+    request("wrong").await.assert_client_error();
+    let response = request(&token).await;
+    response
+        .assert_ok()
+        .assert_exact_json(json!({ "result": { "errors": null } }));
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_form_field_can_have_several_values(app: Application) {
+    let form = json!({ "$form": [["box", "a"], ["other", "x"], ["box", "b"]] });
+    let response = call(&app, "boxes", json!([form])).await;
+    response
+        .assert_ok()
+        .assert_exact_json(json!({ "result": ["a", "b"] }));
+}
+
+/// The TypeScript interface of the actions, as committed. While you develop,
+/// the running app keeps it up to date.
+#[test]
+fn the_typescript_interface_is_up_to_date() {
+    let committed = include_str!("../../resources/js/actions.ts");
+    assert_eq!(committed, inertia_rsc::typescript());
 }

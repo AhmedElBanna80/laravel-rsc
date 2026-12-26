@@ -92,15 +92,16 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 
 ## Server actions
 
-Rust functions that the browser calls, as in Next.js:
+Rust functions that the browser calls, as in Next.js. `#[action]` takes the place of
+`'use server'`:
 
 ```rust
 // src/notes.rs
-use inertia_rsc::{ActionContext, FormData};
+use inertia_rsc::{action, ActionContext};
 
-inertia_rsc::actions!(add_note, remove_note);
-
-async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> {
+/// Removes one note.
+#[action]
+pub async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> {
     let user = cx.extract::<Authenticated<User>>().await?;
     // ... may this user remove this note?
     Ok(())
@@ -108,26 +109,55 @@ async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> {
 ```
 
 ```rust
-// a route, in the `web` group and outside any prefix
-inertia_rsc::route_actions(route, [notes::action::ALL]);
+// once, in the `web` routes and outside any prefix: finds every #[action]
+inertia_rsc::route_actions(route);
 
-// an .rsx file
-use crate::notes::action;
-<form action={action::remove_note.bind(note.id)}><SubmitButton /></form>
-<NoteForm save={action::add_note} />
+// an .rsx file. `bind` with a text does not compile, because `id` is a number.
+<form action={remove_note.bind(note.id)}><SubmitButton /></form>
+<NoteForm save={add_note} />
 ```
 
 > **Anyone can call an action with any arguments**, also when no page shows it. Bound
 > arguments are visible and can be changed. Check permission and validate in each action.
 
+**The TypeScript interface** is written from the Rust functions to
+`resources/js/actions.ts` whenever you start the app in development. Do not edit it, but
+do commit it:
+
+```ts
+/** Removes one note. */
+export type RemoveNote = (id: number) => Promise<void>;
+```
+
+```tsx
+import type { AddNote } from '../actions';
+
+export default function NoteForm({ save }: { save: AddNote }) { … }
+```
+
+A wrong call is then an error in `tsc`. Structs that an action takes or returns need
+`#[derive(ts_rs::TS)]`, so add `ts-rs = "12"` to the app. This test fails when the
+committed file is out of date:
+
+```rust
+assert_eq!(include_str!("../resources/js/actions.ts"), inertia_rsc::typescript());
+```
+
 - `useActionState`, `useFormStatus`, `useTransition` and calling the function from an
   event handler work as in Next.js. The call is pending until the page is up to date.
+  Calls run one at a time, in order.
 - A `<form>` gives a `FormData`. `form.validate::<NewNote>(&cx).await` applies Laravel's
-  rules. Return the messages, or use `?`: the call then fails with an `ActionError` that
-  has `status` and `errors`.
-- `return Err(inertia_rsc::redirect("/"))` goes to another page.
-- An action that fails is logged by Laravel. In the browser `errorFallback` takes the
-  place of the content, unless your component catches the error.
+  rules. Return the messages as `FieldErrors`, or use `?`: the call then fails with an
+  `ActionError` that has `status` and `errors`.
+- `return Err(inertia_rsc::redirect("/"))` goes to another page. In the browser the call
+  then returns `undefined`.
+- An action that fails is logged by Laravel. For a form, or a call inside a transition,
+  `errorFallback` takes the place of the content, unless your component catches the
+  error. A call straight from `onClick` must catch it itself, as in React.
+- In an action, the request is the call and not the page: its URL is `/_rsc/action`, and
+  middleware of the page's own route has not run.
+- A page that is refreshed again and again, faster than its slow part takes, never shows
+  a newer version of that part.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
@@ -135,12 +165,11 @@ use crate::notes::action;
 
 - An action takes three requests: the call, the page, its slow parts (0.7). It needs
   JavaScript, and cannot receive files (0.7).
-- Argument types are not compared with the `.tsx` file; wrong ones are refused when the
-  call arrives (0.5).
+- The build does not check that a component given `add_note` declares its prop as
+  `AddNote` (0.5). Arguments of a wrong type are refused when the call arrives.
 - If a form in `.rsx` contains a client component that uses `useFormStatus` and is
   submitted before React has started, React reports a hydration mismatch and draws that
   component again. The action still runs once.
-
 - Without JavaScript, a visitor sees the fallbacks (0.8).
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.

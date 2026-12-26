@@ -107,6 +107,11 @@ fn suspends_the_page(node: &Node) -> bool {
         Node::Lazy(_) => true,
         Node::Element(element) => element.children.iter().any(suspends_the_page),
         Node::Fragment(nodes) | Node::List(nodes) => nodes.iter().any(suspends_the_page),
+        // rust-rsc puts a client component in a boundary of its own. The app has
+        // none there, and a boundary the app wrote holds something lazy.
+        Node::Suspense(boundary) if matches!(boundary.content, Node::Element(_)) => {
+            suspends_the_page(&boundary.content)
+        }
         // A `<Suspense>` shows its fallback for whatever is in it.
         _ => false,
     }

@@ -10,6 +10,7 @@ inertia-rsc = { path = "../../crates/inertia-rsc" }
 laravel-rust.workspace = true
 serde.workspace = true
 tokio.workspace = true
+ts-rs.workspace = true
 
 [dev-dependencies]
 rust-rsc.workspace = true

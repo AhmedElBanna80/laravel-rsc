@@ -96,12 +96,13 @@ const requests = new Map<string, Request>();
 /**
  * Ask for open content again, this time with its slow parts. `ended` settles
  * when all of it has arrived, or will not. `leave` when it is no longer needed.
+ * `hold` keeps the request for one more user, and returns that one's `leave`.
  */
 export function requestTree(
   content: ServerContent,
   props: Record<string, unknown>,
   version: string | null,
-): { tree: Tree; ended: Promise<void>; leave: () => void } {
+): { tree: Tree; ended: Promise<void>; leave: () => void; hold: () => () => void } {
   const id = content.id!;
   // Rust labels each content with the name of its prop, the first one if it is
   // in several.
@@ -110,7 +111,7 @@ export function requestTree(
   if (name === undefined) {
     const failed = Promise.reject<never>(new Error('The slow parts of this server content cannot be asked for: it is not a top-level prop of the page.'));
     failed.catch(() => {});
-    return { tree: failed, ended: failed, leave: () => {} };
+    return { tree: failed, ended: failed, leave: () => {}, hold: () => () => {} };
   }
 
   let request = requests.get(id);
@@ -125,17 +126,20 @@ export function requestTree(
   const { rows, trees } = request;
   let tree = trees.get(name);
   if (tree === undefined) trees.set(name, (tree = read(rows.stream(name))));
-  request.users++;
   const joined = request;
-  return {
-    tree,
-    ended: rows.ended(name),
-    leave: () => {
-      if (--joined.users > 0) return;
-      joined.abort.abort();
-      if (requests.get(id) === joined) requests.delete(id);
-    },
+  const hold = () => {
+    joined.users++;
+    return () => {
+      joined.users--;
+      // In a moment: another user may be about to take over.
+      setTimeout(() => {
+        if (joined.users > 0) return;
+        joined.abort.abort();
+        if (requests.get(id) === joined) requests.delete(id);
+      });
+    };
   };
+  return { tree, ended: rows.ended(name), leave: hold(), hold };
 }
 
 /** Settles when all slow parts of a page have arrived, or will not. */

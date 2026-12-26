@@ -1,9 +1,11 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
+use std::sync::{Arc, Mutex, Once, PoisonError};
 
 use laravel::axum::http::{HeaderMap, Method};
 use laravel::http::{Middleware, Next, Request, Response};
 
 use crate::stream::{self, Rows};
+use crate::typescript;
 
 /// Prepares each request for [`Rsc`](crate::Rsc), and sends slow
 /// `<Suspense>` parts after the page. Create it with
@@ -11,6 +13,8 @@ use crate::stream::{self, Rows};
 #[derive(Debug, Clone)]
 pub struct RscMiddleware {
     build: &'static str,
+    /// The app's folder on the machine that compiled it.
+    app: &'static str,
 }
 
 /// What a request can do with slow parts.
@@ -91,13 +95,17 @@ impl Prepared {
 
 impl RscMiddleware {
     #[doc(hidden)]
-    pub fn new(build: &'static str) -> Self {
-        Self { build }
+    pub fn new(build: &'static str, app: &'static str) -> Self {
+        Self { build, app }
     }
 }
 
 impl Middleware for RscMiddleware {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if cfg!(debug_assertions) && laravel::config().app.env.is_local() {
+            static WRITE: Once = Once::new();
+            WRITE.call_once(|| typescript::write(Path::new(self.app)));
+        }
         let mut request = request.into_http();
         let kind = Kind::of(request.method(), request.headers());
         let url = request

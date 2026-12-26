@@ -40,10 +40,12 @@ the design.
   Parts that are ready at once are part of the first piece. Reloading the same page keeps
   what is on screen, also outside server actions. After a navigation, slow parts are
   matched by prop name, because Inertia prepares props at the same time.
-- **Actions (0.3) differ from the design in three ways.** `actions!` makes a module, so
-  `action::add_note` does not compile unless the function is registered. A form arrives as
+- **Actions (0.3) differ from the design in four ways.** `#[action]` marks a function and
+  one `route_actions(route)` finds them all, so there is no list to keep. Rust is the
+  source of the types: `resources/js/actions.ts` is generated from it. A form arrives as
   `FormData`, validated on request, not as a typed argument. All slow parts are awaited
-  before the call ends, so a form stays pending until the page is up to date.
+  before the call ends, so a form stays pending until the page is up to date; only a
+  redirect to another page does not wait for them.
 - **Left for 0.4 by the 0.2 review:** the stream response carries no build id yet, and the
   build id and the content format each have their own version number.
 

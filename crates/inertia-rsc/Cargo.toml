@@ -8,9 +8,12 @@ publish.workspace = true
 
 [dependencies]
 futures-util.workspace = true
+inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=0.3.0" }
+inventory.workspace = true
 laravel-rust.workspace = true
 rust-rsc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
 tokio.workspace = true
+ts-rs.workspace = true

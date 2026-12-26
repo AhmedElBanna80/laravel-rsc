@@ -67,12 +67,7 @@ fn web(route: &mut Router) {
     route.get("/", venues);
     route.get("/compare", compare_venues);
     route.get("/guest-book", guest_book_page);
-    let actions = [
-        actions::action::ALL,
-        #[cfg(test)]
-        tests::actions::ALL,
-    ];
-    inertia_rsc::route_actions(route, actions);
+    inertia_rsc::route_actions(route);
     #[cfg(test)]
     tests::routes(route);
 }
