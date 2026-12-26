@@ -7,7 +7,6 @@ use inertia_rsc::{action, redirect, ActionContext, FieldErrors, FormData};
 use laravel::http::UploadedFile;
 use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 #[derive(Clone)]
 pub struct Note {
@@ -41,7 +40,8 @@ pub fn likes() -> u32 {
 }
 
 /// The state that `useActionState` keeps in `NoteForm.tsx`.
-#[derive(Serialize, Deserialize, TS)]
+#[inertia_rsc::typescript]
+#[derive(Serialize, Deserialize)]
 pub struct NoteState {
     errors: Option<FieldErrors>,
 }

@@ -17,7 +17,7 @@ try {
     await page.waitForFunction(hydrated('.like'));
     check('the plugin lists the components in the folder', (await lists('LikeButton')) && !(await lists('AddedByCheck')));
 
-    const file = new URL('../resources/js/components/AddedByCheck.tsx', import.meta.url);
+    const file = new URL('../resources/js/components/guest-book/AddedByCheck.tsx', import.meta.url);
     const described = async () => JSON.parse(await readFile(new URL('../resources/js/client-props.json', import.meta.url), 'utf8')).components;
     const again = () => page.waitForResponse((response) => isList(response));
     try {

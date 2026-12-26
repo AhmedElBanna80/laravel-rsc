@@ -1,17 +1,17 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "01107671ee12ee31",
+  "build": "1a7ecf2547ca0ab1",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/FavoriteButton.tsx": "6e910133655260a9",
     "components/Fragile.tsx": "ec4f0d7b2f0c2f84",
-    "components/LatestNote.tsx": "69f9729f6cc27dfb",
-    "components/LikeButton.tsx": "e0c8c873c912c73c",
-    "components/NoteForm.tsx": "6468e2572837c92c",
     "components/ReviewsError.tsx": "8e216825a7ae4fe9",
     "components/SearchBox.tsx": "23eaf10ba593dd30",
-    "components/SubmitButton.tsx": "2f4a99e2fc8a355b",
+    "components/guest-book/LatestNote.tsx": "69f9729f6cc27dfb",
+    "components/guest-book/LikeButton.tsx": "6ea58d8fdfba18e3",
+    "components/guest-book/NoteForm.tsx": "b237d1310c1ed9b9",
+    "components/guest-book/SubmitButton.tsx": "2f4a99e2fc8a355b",
     "server/actions.ts": "1c7182b2141198f7"
   },
   "components": {
@@ -28,6 +28,28 @@
     },
     "Fragile": {
       "props": []
+    },
+    "ReviewsError": {
+      "props": [
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "node"
+          }
+        }
+      ]
+    },
+    "SearchBox": {
+      "props": [
+        {
+          "name": "query",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
     },
     "LatestNote": {
       "props": [
@@ -99,28 +121,6 @@
             "result": {
               "kind": "json"
             }
-          }
-        }
-      ]
-    },
-    "ReviewsError": {
-      "props": [
-        {
-          "name": "children",
-          "optional": false,
-          "type": {
-            "kind": "node"
-          }
-        }
-      ]
-    },
-    "SearchBox": {
-      "props": [
-        {
-          "name": "query",
-          "optional": false,
-          "type": {
-            "kind": "string"
           }
         }
       ]

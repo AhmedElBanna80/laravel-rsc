@@ -8,7 +8,7 @@ import * as scripts from './clients.js';
 import { read } from './flight.js';
 import { addLines, requestRows, Rows } from './rows.js';
 
-/** An Inertia prop made by `rsc.render(...)` in Rust. Show it with `<Rsc>`. */
+/** What `rsc.render(...)` in Rust makes. Apps know it as `PublicContent`. */
 export type ServerContent = {
   /** Marks the value as server content. The number is the format version. */
   readonly $rsc: number;

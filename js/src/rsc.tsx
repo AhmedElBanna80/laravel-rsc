@@ -5,8 +5,10 @@ import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
 
+/** An Inertia prop made by `rsc.render(...)` in Rust. What is in it may change. */
+export type PublicContent = { readonly $rsc: number };
 export type RscProps = {
-  content: ServerContent;
+  content: PublicContent;
   /**
    * Shown in place of the content when it fails and no `ErrorBoundary` in it
    * takes care of that. A function gets the error and a way to try again.
@@ -24,7 +26,7 @@ export function Rsc({ content, errorFallback }: RscProps): ReactNode {
   );
 }
 
-function Content({ content }: { content: ServerContent }): ReactNode {
+function Content({ content }: { content: PublicContent }): ReactNode {
   if (!isServerContent(content)) {
     throw new Error('<Rsc> needs a prop made by `rsc.render(...)` in Rust.');
   }

@@ -1,6 +1,6 @@
 import { useState, useTransition } from 'react';
 
-import { like } from '../server/actions';
+import { like } from '../../server/actions';
 
 /** Calls a Rust function from an event handler and uses what it returns. */
 export default function LikeButton({ likes }: { likes: number }) {

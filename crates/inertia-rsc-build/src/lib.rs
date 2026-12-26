@@ -4,7 +4,6 @@
 //!
 //! ```no_run
 //! inertia_rsc_build::Compiler::new("resources/rsx")
-//!     .client_dir("resources/js/components")
 //!     .run_or_exit();
 //! ```
 
@@ -13,11 +12,13 @@ mod manifest;
 mod parse;
 mod suggest;
 
+#[doc(hidden)]
 pub use manifest::Manifest;
 
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs, io};
 
+#[doc(hidden)]
 /// A syntax error in an `.rsx` source, with a 1-based position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Error {
@@ -33,6 +34,7 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
+#[doc(hidden)] // For the tests.
 /// Compile one source. `<Name>` is a client component when `clients` has it;
 /// every other capitalized tag is a Rust function.
 pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
@@ -47,7 +49,8 @@ pub struct Compiler {
 }
 
 impl Compiler {
-    /// Compile every `.rsx` file directly inside `source_dir`.
+    /// Compile every `.rsx` file in `source_dir` and its folders, except folders
+    /// whose name starts with `_` or `.`.
     pub fn new(source_dir: impl Into<PathBuf>) -> Self {
         Compiler {
             source_dir: source_dir.into(),
@@ -55,9 +58,12 @@ impl Compiler {
         }
     }
 
-    /// Each `.tsx`/`.jsx` file directly in `dir` is a client component named after
-    /// the file. Give the Vite plugin the same folder. What they accept is read
+    /// Each `.tsx`/`.jsx` file in `dir` and its folders is a client component named
+    /// after the file, except in folders whose name starts with `_` or `.`. Give the Vite plugin the same folder. What they accept is read
     /// from `client-props.json`, next to that folder.
+    ///
+    /// Without this it is `resources/js/components`, as in the plugin, if there are
+    /// components in it.
     ///
     /// # Panics
     ///
@@ -86,18 +92,46 @@ impl Compiler {
         self.run_to(Path::new(&out))
     }
 
-    /// Compile into `out_dir`.
+    /// Compile into the folder `rsx` in `out_dir`, for the tests.
+    #[doc(hidden)]
     pub fn run_to(self, out_dir: &Path) -> io::Result<()> {
         let clients = match &self.client_dir {
             Some(dir) => client_components(dir)?,
-            None => Manifest::default(),
+            None => {
+                let dir = Path::new("resources/js/components");
+                if dir.is_dir() && !component_files(dir)?.is_empty() {
+                    client_components(dir)?
+                } else {
+                    Manifest::default()
+                }
+            }
         };
+        // What was compiled from a file that is gone must not be found any more.
+        let out_dir = out_dir.join("rsx");
+        match fs::remove_dir_all(&out_dir) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => fs::create_dir_all(&out_dir)?,
+        }
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
         for path in files(&self.source_dir, &["rsx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
+            let module = path.strip_prefix(&self.source_dir).unwrap_or(&path);
+            let module = module.with_extension("");
+            for name in module.iter().map(|name| name.to_string_lossy()) {
+                if !is_identifier(&name) {
+                    return Err(invalid(format!(
+                        "{}: `{name}` cannot be the name of a Rust module, so `rsx_mod!` could not load the file. Use only letters, digits and `_`",
+                        path.display()
+                    )));
+                }
+            }
             let code = compile(&fs::read_to_string(&path)?, &clients)
                 .map_err(|error| invalid(format!("{}:{error}", path.display())))?;
-            fs::write(out_dir.join(stem(&path) + ".rs"), code)?;
+            let compiled = out_dir.join(module).with_extension("rs");
+            if let Some(folder) = compiled.parent() {
+                fs::create_dir_all(folder)?;
+            }
+            fs::write(compiled, code)?;
         }
         println!("cargo:rustc-env=INERTIA_RSC_BUILD={}", clients.build);
         Ok(())
@@ -118,12 +152,7 @@ fn client_components(dir: &Path) -> io::Result<Manifest> {
         println!("cargo:rerun-if-changed={}", input.display());
     }
 
-    let name = stem(dir);
-    let components: Vec<String> = files(dir, &["tsx", "jsx"])?
-        .iter()
-        .filter(|path| is_component(&stem(path)))
-        .filter_map(|path| Some(format!("{name}/{}", path.file_name()?.to_str()?)))
-        .collect();
+    let components = component_files(dir)?;
     if let Some(reason) = manifest.stale(folder, &components) {
         return Err(invalid(format!(
             "{} is out of date: {reason}. {command}",
@@ -138,6 +167,25 @@ fn client_components(dir: &Path) -> io::Result<Manifest> {
     Ok(manifest)
 }
 
+/// Their paths, as `client-props.json` has them.
+fn component_files(dir: &Path) -> io::Result<Vec<String>> {
+    let name = stem(dir);
+    let files = files(dir, &["tsx", "jsx"])?;
+    let files = files
+        .iter()
+        .filter(|path| is_component(&stem(path)))
+        .filter_map(|path| {
+            let parts = path
+                .strip_prefix(dir)
+                .ok()?
+                .iter()
+                .map(|part| part.to_str());
+            let parts: Option<Vec<_>> = parts.collect();
+            Some(format!("{name}/{}", parts?.join("/")))
+        });
+    Ok(files.collect())
+}
+
 fn invalid(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
@@ -148,6 +196,11 @@ fn is_component(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+fn is_identifier(name: &str) -> bool {
+    name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && !name.starts_with(|first: char| first.is_numeric())
+}
+
 fn stem(path: &Path) -> String {
     path.file_stem()
         .unwrap_or_default()
@@ -155,15 +208,22 @@ fn stem(path: &Path) -> String {
         .into_owned()
 }
 
+/// In `dir` and its folders. `js/src/props/reader.ts` finds the same ones.
 fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
     let entries = fs::read_dir(dir)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", dir.display())))?;
     let mut found = Vec::new();
     for entry in entries {
-        let path = entry?.path();
-        if path
-            .extension()
-            .is_some_and(|e| extensions.iter().any(|x| e == *x))
+        let entry = entry?;
+        let (path, name) = (entry.path(), entry.file_name());
+        let name = name.to_string_lossy();
+        // Links to folders are not followed.
+        if entry.file_type()?.is_dir() {
+            if !name.starts_with(['.', '_']) {
+                found.extend(files(&path, extensions)?);
+            }
+        } else if !name.starts_with('.') // Such as an editor's `.#pages.rsx`.
+            && path.extension().is_some_and(|e| extensions.iter().any(|x| e == *x))
         {
             found.push(path);
         }

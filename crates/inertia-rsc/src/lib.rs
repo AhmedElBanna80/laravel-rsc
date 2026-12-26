@@ -13,7 +13,7 @@
 //! }
 //! ```
 pub use rust_rsc;
-pub use rust_rsc::Node;
+pub use rust_rsc::{Node, Props};
 
 mod actions;
 mod call;
@@ -33,14 +33,19 @@ pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
-pub use inertia_rsc_macros::action;
+pub use inertia_rsc_macros::{action, typescript};
 #[doc(hidden)]
 pub use inventory;
+#[doc(hidden)]
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
 
 #[doc(hidden)]
 pub use laravel::http::middleware::PreventRequestForgery;
+#[doc(hidden)]
+pub use laravel::inertia::middleware as inertia_middleware;
+#[doc(hidden)]
+pub use ts_rs;
 #[doc(hidden)]
 pub use typescript::{check_typescript, Types};
 
@@ -48,44 +53,55 @@ use std::future::Future;
 
 use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 
-/// Adds what [`Rsc`] and actions need to the app's middleware. An action runs at
-/// this point, so **call it after you add `web` middleware of your own**, or that
-/// middleware does not guard actions. Call it before you add Inertia's:
+/// Adds what [`Rsc`] and actions need to the app's middleware, and Inertia's own
+/// middleware after it. An action runs at this point, so **call it after you add `web`
+/// middleware of your own**, or that middleware does not guard actions:
 ///
 /// ```ignore
 /// .with_middleware(|middleware, _| {
 ///     middleware.web(|web| {
 ///         web.append(RequireActiveAccount);
 ///     });
-///     inertia_rsc::install!(middleware);
-///     middleware.web(|web| {
-///         web.append(inertia::middleware(HandleInertiaRequests));
-///     });
+///     inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
 /// })
 /// ```
 ///
 /// Middleware sees a call as a `GET` of the page; [`is_action`] tells them apart.
 ///
 /// If you changed Laravel's check for forged requests, give the same one here:
-/// `install!(middleware, PreventRequestForgery::new().origin_only())`.
+/// `forgery = PreventRequestForgery::new().origin_only()`. Without `inertia`, add
+/// `inertia::middleware(...)` after this yourself.
 ///
 /// A macro, because it reads the build id that the app's own build script made.
 #[macro_export]
 macro_rules! install {
-    ($middleware:expr) => {
-        $crate::install!($middleware, $crate::PreventRequestForgery::new())
-    };
-    ($middleware:expr, $forgery:expr) => {{
+    (@ $middleware:expr, [$($inertia:expr)?] [$($forgery:expr)?]) => {{
         let middleware = &mut *$middleware;
         middleware.append($crate::FindCalls);
         middleware.web(|web| {
-            web.append($crate::CheckCalls($forgery));
+            #[allow(unused_variables)]
+            let forgery = $crate::PreventRequestForgery::new();
+            $(let forgery = $forgery;)?
+            web.append($crate::CheckCalls(forgery));
             web.append($crate::RscMiddleware::new(
                 env!("INERTIA_RSC_BUILD"),
                 env!("CARGO_MANIFEST_DIR"),
             ));
+            $(web.append($crate::inertia_middleware($inertia));)?
         });
     }};
+    (@ $middleware:expr, [] [$($forgery:expr)?] inertia = $value:expr $(, $($rest:tt)*)?) => {
+        $crate::install!(@ $middleware, [$value] [$($forgery)?] $($($rest)*)?)
+    };
+    (@ $middleware:expr, [$($inertia:expr)?] [] forgery = $value:expr $(, $($rest:tt)*)?) => {
+        $crate::install!(@ $middleware, [$($inertia)?] [$value] $($($rest)*)?)
+    };
+    (@ $($other:tt)*) => {
+        compile_error!("the options of `install!` are `inertia = ...` and `forgery = ...`, each at most once")
+    };
+    ($middleware:expr $(, $($options:tt)*)?) => {
+        $crate::install!(@ $middleware, [] [] $($($options)*)?)
+    };
 }
 
 /// For a test: is the committed TypeScript interface of the app's actions, in
@@ -108,17 +124,24 @@ macro_rules! check_typescript {
     };
 }
 
-/// Include a compiled `.rsx` file: `rsx_mod!(pub pages);` loads `pages.rsx`
-/// from the folder given to the compiler in `build.rs`.
+/// Include a compiled `.rsx` file from the folder given to the compiler in
+/// `build.rs`: `rsx_mod!(pub pages);` loads `pages.rsx`. In a folder it works like
+/// `use`: `rsx_mod!(venues::card);` makes `venues/card.rsx` the module `card`.
 #[macro_export]
 macro_rules! rsx_mod {
-    ($vis:vis $name:ident) => {
+    (@ $vis:vis [$($folder:ident)*] $name:ident) => {
         #[allow(non_snake_case, unused_parens, unused_braces)]
         #[allow(clippy::redundant_field_names, clippy::match_single_binding)]
         #[allow(clippy::clone_on_copy, clippy::needless_borrow, clippy::clone_on_ref_ptr)]
         $vis mod $name {
-            include!(concat!(env!("OUT_DIR"), "/", stringify!($name), ".rs"));
+            include!(concat!(env!("OUT_DIR"), "/rsx", $("/", stringify!($folder),)* "/", stringify!($name), ".rs"));
         }
+    };
+    (@ $vis:vis [$($folder:ident)*] $next:ident :: $($rest:tt)+) => {
+        $crate::rsx_mod!(@ $vis [$($folder)* $next] $($rest)+);
+    };
+    ($vis:vis $($path:ident)::+) => {
+        $crate::rsx_mod!(@ $vis [] $($path)::+);
     };
 }
 

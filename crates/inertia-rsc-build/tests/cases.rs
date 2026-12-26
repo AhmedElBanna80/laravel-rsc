@@ -104,6 +104,50 @@ fn types() {
     );
 }
 
+/// Folders are compiled to folders, and those that start with `_` are left alone.
+#[test]
+fn files_in_folders() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("folders");
+    let _ = fs::remove_dir_all(&folder);
+    let (source, out) = (folder.join("rsx"), folder.join("out"));
+    for name in [
+        "page.rsx",
+        ".#page.broken.rsx",
+        "venues/parts/card.rsx",
+        "_notes/broken.rsx",
+    ] {
+        let file = source.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(
+            file,
+            if name.contains("broken") {
+                "= <p"
+            } else {
+                "fn f() {}"
+            },
+        )
+        .unwrap();
+    }
+    fs::create_dir_all(&out).unwrap();
+    Compiler::new(&source).run_to(&out).unwrap();
+    let out = out.join("rsx");
+    assert!(out.join("page.rs").exists() && out.join("venues/parts/card.rs").exists());
+    assert!(!out.join("_notes").exists());
+
+    // A file that is gone is no longer found.
+    fs::remove_file(source.join("page.rsx")).unwrap();
+    Compiler::new(&source).run_to(&folder.join("out")).unwrap();
+    assert!(!out.join("page.rs").exists());
+
+    fs::create_dir(source.join("guest-book")).unwrap();
+    fs::write(source.join("guest-book/page.rsx"), "").unwrap();
+    let error = Compiler::new(&source).run_to(&out).unwrap_err().to_string();
+    assert!(
+        error.contains("`guest-book` cannot be the name of a Rust module"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_component_file_that_changed_is_noticed() {
     let folder = env::temp_dir().join(format!("inertia-rsc-stale-{}", std::process::id()));

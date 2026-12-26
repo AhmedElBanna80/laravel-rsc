@@ -423,7 +423,7 @@ pub(crate) fn refused(message: impl Into<String>) -> laravel::Error {
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
     message = "this function cannot be an action",
-    note = "an action is `async fn name(cx: ActionContext, ...) -> laravel::Result<T>`, with at most six arguments that implement `Deserialize` and `ts_rs::TS`, and a `T` that implements `Serialize` and `ts_rs::TS`"
+    note = "an action is `async fn name(cx: ActionContext, ...) -> laravel::Result<T>`, with at most six arguments that implement `Deserialize` and have `#[inertia_rsc::typescript]`, and a `T` that implements `Serialize` and `ts_rs::TS`"
 )]
 pub trait ActionFn<Signature> {
     fn call(self, cx: ActionContext, args: Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>>;

@@ -46,18 +46,26 @@ export function componentName(file: string): string | undefined {
   return /^\.[tj]sx$/.test(ext) && /^[A-Z][A-Za-z0-9_]*$/.test(name) ? name : undefined;
 }
 
-/** The client components in a folder: name and path. */
+/** The client components in a folder and the folders in it: name and path. */
 export function componentFiles(folder: string): Map<string, string> {
   const files = new Map<string, string>();
-  for (const file of existsSync(folder) ? readdirSync(folder).sort() : []) {
-    const name = componentName(file);
-    if (name !== undefined) files.set(name, join(folder, file));
-  }
+  for (const file of allFiles(folder)) files.set(componentName(file)!, join(folder, file));
   return files;
 }
 
-/** Every file in the folder that is a client component, also two of one name. */
-const allFiles = (folder: string) => readdirSync(folder).filter((file) => componentName(file) !== undefined).sort();
+/**
+ * Every file in the folder that is a client component, also two of one name. Folders
+ * whose name starts with `_` or `.` are left alone. `lib.rs` finds the same ones.
+ */
+function allFiles(folder: string): string[] {
+  if (!existsSync(folder)) return [];
+  const files = readdirSync(folder, { recursive: true }) as string[];
+  return files.filter((file) => isClientFile(file)).sort();
+}
+
+/** `file` is a path from the components' folder. */
+export const isClientFile = (file: string): boolean =>
+  componentName(file) !== undefined && !parse(file).dir.split(/[\\/]/).some((part) => /^[._]/.test(part));
 
 /** The app's tsconfig.json and the files it extends, except those of packages. */
 function settings(file: string, api: ts.API): string[] {

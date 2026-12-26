@@ -2,8 +2,8 @@
 //! line where possible, so rustc errors point at the right line of the `.rsx`.
 
 use crate::manifest::{Component, Manifest, Prop, Ty};
-use crate::parse::{Attr, AttrValue, Child, Element, Piece};
-use crate::{suggest, Error};
+use crate::parse::{Attr, AttrValue, Child, Element, Piece, SPREAD};
+use crate::{manifest, suggest, Error};
 
 const RT: &str = "::inertia_rsc";
 const CHECK: &str = "::inertia_rsc::props";
@@ -53,7 +53,7 @@ impl<'a> Emitter<'a> {
     fn pieces(&mut self, pieces: &[Piece]) -> Result<()> {
         for piece in pieces {
             match piece {
-                Piece::Rust { code, line } => {
+                Piece::Rust { code, line, .. } => {
                     while self.line < *line {
                         self.put("\n");
                     }
@@ -82,6 +82,9 @@ impl<'a> Emitter<'a> {
         match first {
             None => self.fragment(&e.children),
             _ if e.name == "Suspense" => {
+                if attr(e, SPREAD).is_some() {
+                    return fail("<Suspense> does not take `{...}`".to_owned());
+                }
                 if let Some(a) = e
                     .attrs
                     .iter()
@@ -109,8 +112,9 @@ impl<'a> Emitter<'a> {
                 self.put(" })");
                 self.key(e)
             }
-            _ if self.clients.components.contains_key(&e.name) => {
-                self.client_component(e, &self.clients.components[&e.name])
+            _ if self.client(&e.name).is_some() => {
+                let component = self.client(&e.name).expect("was found");
+                self.client_component(e, component)
             }
             Some(c)
                 if c.is_uppercase()
@@ -136,7 +140,7 @@ impl<'a> Emitter<'a> {
             ),
             Some(_) => {
                 self.put(&format!("{RSC}::el({:?}, ", e.name));
-                self.props(e.attrs.iter())?;
+                self.props(e)?;
                 self.put(", ");
                 let svg = usize::from(SVG.contains(&e.name.as_str()));
                 self.svg += svg;
@@ -148,8 +152,22 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// One of the app's client components, or the built-in `<Link>` if neither the app
+    /// nor this file has another one.
+    fn client(&self, name: &str) -> Option<&'a Component> {
+        let own = self.clients.components.get(name);
+        own.or_else(|| manifest::built_in(name).filter(|_| !suggest::is_defined(name, self.file)))
+    }
+
     fn client_component(&mut self, e: &Element, component: &Component) -> Result<()> {
         let name = &e.name;
+        if attr(e, SPREAD).is_some() {
+            return Err(Error {
+                message: format!("<{name}> does not take `{{...}}`: what a client component is given is checked by name"),
+                line: e.line,
+                column: e.column,
+            });
+        }
         let checked = component.unchecked.is_none();
         if checked {
             check(e, component).map_err(|message| Error {
@@ -232,11 +250,23 @@ impl<'a> Emitter<'a> {
         if key.is_some() {
             self.put(&format!("{RT}::keyed("));
         }
+        // First, so that an error in it is reported on its own line. `match` and not
+        // `let`, which would drop what the value borrows from.
+        let spread = attr(e, SPREAD);
+        if let Some(a) = spread {
+            self.put("match ");
+            self.value(a)?;
+            self.put(" { __spread => ");
+        }
         self.put(&format!("{RT}::component!({path}("));
         let has_children = !e.children.is_empty();
         if has_children || e.attrs.iter().any(|a| a.name != "key") {
             self.put(&format!("{path}Props {{ "));
-            for a in e.attrs.iter().filter(|a| a.name != "key") {
+            for a in e
+                .attrs
+                .iter()
+                .filter(|a| !matches!(a.name.as_str(), "key" | SPREAD))
+            {
                 if a.name.contains(['-', ':', '.']) {
                     return Err(Error {
                         message: format!("`{}` cannot be a field of {path}Props", a.name),
@@ -252,9 +282,20 @@ impl<'a> Emitter<'a> {
                 self.put("children: ");
                 self.fragment(&e.children)?;
             }
+            if spread.is_some() {
+                // Rust wants it last, and the other fields win too.
+                self.put(if has_children {
+                    ", ..__spread"
+                } else {
+                    "..__spread"
+                });
+            }
             self.put(" }");
         }
         self.put("))");
+        if spread.is_some() {
+            self.put(" }");
+        }
         if let Some(key) = key {
             self.put(", ");
             self.value(key)?;
@@ -272,9 +313,16 @@ impl<'a> Emitter<'a> {
         Ok(())
     }
 
-    fn props<'b>(&mut self, attrs: impl Iterator<Item = &'b Attr>) -> Result<()> {
-        self.put(&format!("{RSC}::Props::new()"));
-        for a in attrs {
+    fn props(&mut self, e: &Element) -> Result<()> {
+        match attr(e, SPREAD) {
+            Some(a) => {
+                self.put(&format!("{RSC}::IntoProps::into_props("));
+                self.value(a)?;
+                self.put(")");
+            }
+            None => self.put(&format!("{RSC}::Props::new()")),
+        }
+        for a in e.attrs.iter().filter(|a| a.name != SPREAD) {
             self.put(&format!(".with({:?}, ", a.name));
             self.value(a)?;
             self.put(")");

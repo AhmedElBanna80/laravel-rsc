@@ -17,7 +17,10 @@ const folder = join(root, 'js/components');
 function read(files) {
   rmSync(join(root, 'js'), { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
-  for (const [name, code] of Object.entries(files)) writeFileSync(join(folder, name), code);
+  for (const [name, code] of Object.entries(files)) {
+    mkdirSync(join(folder, name, '..'), { recursive: true });
+    writeFileSync(join(folder, name), code);
+  }
   const description = describe(root, folder);
   return { ...description, ...JSON.parse(description.text) };
 }
@@ -108,6 +111,14 @@ test('a component that is there twice, and settings that leave out .jsx', () => 
   const { components, inputs } = read({ 'A.tsx': code, 'A.jsx': code });
   assert.match(components.A.error, /A\.jsx and A\.tsx/);
   assert.ok('components/A.jsx' in inputs && 'components/A.tsx' in inputs && '../tsconfig.json' in inputs);
+});
+
+test('components in folders', () => {
+  const code = 'export default function A() { return null; }';
+  const { components, inputs } = read({ 'venues/parts/A.tsx': code, '_drafts/B.tsx': code, 'C.tsx': code });
+  assert.deepEqual(Object.keys(components).sort(), ['A', 'C']);
+  assert.ok('components/venues/parts/A.tsx' in inputs);
+  assert.match(read({ 'a/A.tsx': code, 'b/A.tsx': code }).components.A.error, /a\/A\.tsx and b\/A\.tsx/);
 });
 
 test('functions that a Rust action can stand for', () => {

@@ -1,12 +1,12 @@
 // The Vite plugin: `inertiaRsc()` in vite.config.ts.
 
 import { existsSync } from 'node:fs';
-import { parse, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizePath, type Logger, type Plugin, type ViteDevServer } from 'vite';
 
-import { componentFiles, componentName, describe, write, type Description } from './props/reader.js';
+import { componentFiles, describe, isClientFile, write, type Description } from './props/reader.js';
 
 export type InertiaRscOptions = {
   /** The folder given to `client_dir` in `build.rs`. Default: `resources/js/components`. */
@@ -23,8 +23,8 @@ const CLIENTS = '\0inertia-rsc:clients';
 const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
 
 /**
- * Makes every `.tsx` and `.jsx` file in a folder a client component, named after
- * the file, and keeps `client-props.json` up to date for the Rust build.
+ * Makes every `.tsx` and `.jsx` file in a folder, and in the folders in it, a client
+ * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
   const { clientDir = 'resources/js/components', lazy = [] } = options;
@@ -39,7 +39,10 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
     watcher?.add(description.inputs); // Types can be in files outside the app's folder.
     return description;
   };
-  const isClient = (path: string) => normalizePath(parse(path).dir) === folder && componentName(path) !== undefined;
+  const isClient = (path: string) => {
+    const file = normalizePath(relative(folder, path));
+    return !file.startsWith('../') && !isAbsolute(file) && isClientFile(file);
+  };
 
   return {
     name: 'inertia-rsc',
@@ -52,7 +55,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
         optimizeDeps: {
           // Vite looks here for npm packages to prepare. Without the components it
           // would find theirs later, and load the page again.
-          entries: [...entryFiles(optimizeDeps?.entries ?? build?.rolldownOptions?.input ?? build?.rollupOptions?.input), `${clientDir}/*.{tsx,jsx}`],
+          entries: [...entryFiles(optimizeDeps?.entries ?? build?.rolldownOptions?.input ?? build?.rollupOptions?.input), `${clientDir}/**/*.{tsx,jsx}`],
           // Prepared in advance, this package would not see the plugin's file.
           exclude: ['inertia-rsc'],
           include: ['react-server-dom-webpack/client.browser', 'react-dom/client', '@inertiajs/react', '@inertiajs/core'],

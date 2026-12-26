@@ -4,10 +4,13 @@
 #   ./run.sh                    built scripts, Inertia's Node process
 #   MODE=development ./run.sh   Vite's dev server
 #   ./run.sh serve              only start the servers, on http://localhost:8000
+#   ./run.sh measure            compare with an ordinary Inertia page, optimized build
 set -e
 cd "$(dirname "$0")"
 MODE=${MODE:-production}
 BIN=../../target/debug/venues
+PROFILE=
+[ "$1" = measure ] && BIN=../../target/release/venues PROFILE=--release
 
 [ -d ../../node_modules ] || npm --prefix ../.. install --no-audit --no-fund
 npm --prefix ../.. run --silent build
@@ -19,7 +22,7 @@ cp ../../package.json node_modules/inertia-rsc/package.json
 npx tsc --noEmit
 node ../../js/dist/props/cli.js props # The dev server does this too. Rust needs it first.
 [ -f .env ] || cp .env.example .env
-cargo build --quiet -p venues
+cargo build --quiet $PROFILE -p venues
 grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 if [ "$MODE" = development ]; then
@@ -39,6 +42,8 @@ done
 
 if [ "$1" = serve ]; then
   wait
+elif [ "$1" = measure ]; then
+  node e2e/measure.mjs
 else
   LOGS=$(mktemp -d)
   STATUS=0
@@ -46,6 +51,7 @@ else
   node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
   node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!
   node e2e/html.mjs > "$LOGS/html" 2>&1 & HTML=$!
+  node e2e/link.mjs > "$LOGS/link" 2>&1 & LINK=$!
   node e2e/errors.mjs > "$LOGS/errors" 2>&1 & ERRORS=$!
   # In development `plugin` makes every open page load again, so it runs alone.
   if [ "$MODE" = development ]; then
@@ -57,6 +63,7 @@ else
   wait $CONTENT || STATUS=1
   wait $ACTIONS || STATUS=1
   wait $HTML || STATUS=1
+  wait $LINK || STATUS=1
   wait $ERRORS || STATUS=1
   wait $OTHER || STATUS=1
   if [ "$MODE" = development ]; then

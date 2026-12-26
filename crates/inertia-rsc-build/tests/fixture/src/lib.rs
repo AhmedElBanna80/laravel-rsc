@@ -70,7 +70,8 @@ pub async fn refresh(_cx: ActionContext) -> laravel::Result<()> {
 pub async fn clear(_cx: ActionContext, _form: FormData) -> laravel::Result<()> {
     Ok(())
 }
-#[derive(serde::Serialize, ts_rs::TS)]
+#[inertia_rsc::typescript]
+#[derive(serde::Serialize)]
 pub struct Found {
     pub tone: String,
 }
