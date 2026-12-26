@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use rust_rsc::{render_to_string_with, render_with, IntoNode, Node, RenderOptions};
+use rust_rsc::{render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions};
 
 use crate::middleware::{Kind, Prepared};
 use crate::stream::Rows;
@@ -45,10 +45,12 @@ impl Rsc {
     /// Fails when the middleware is missing, and, where it waits for everything,
     /// when any part fails or panics. Pass the error on with `?`, and Laravel
     /// logs it and shows its error page. A part that fails after the page has
-    /// been sent is reported to Laravel, and the page shows its `errorFallback`.
+    /// been sent is reported to Laravel with an id. The page shows the nearest
+    /// `ErrorBoundary`, or the `errorFallback` of `<Rsc>`, which get the same id
+    /// as `error.digest`.
     pub async fn render(&self, node: impl IntoNode) -> Result<ServerContent, RenderFailed> {
         let Some(prepared) = &self.prepared else {
-            return Err(RenderFailed(
+            return Err(RenderFailed::now(
                 "`Rsc` needs its middleware: add `web.append(inertia_rsc::middleware!());` before Inertia's middleware".into(),
             ));
         };
@@ -74,8 +76,9 @@ impl Rsc {
         }
 
         let options = RenderOptions::new().dev(dev).on_error(|error| {
-            laravel::report(RenderFailed(error.message.clone()));
-            None
+            let (failure, id) = RenderFailed::later(error);
+            laravel::report(failure);
+            Some(id)
         });
         let mut rows = render_with(node, options);
         let mut writer = Writer::new();
@@ -167,18 +170,51 @@ async fn complete(node: impl IntoNode, dev: bool) -> Result<String, RenderFailed
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     match failure {
-        Some(message) => Err(RenderFailed(message)),
+        Some(message) => Err(RenderFailed::now(message)),
         None => Ok(Writer::new().text(flight.as_bytes())),
     }
 }
 
 /// A server component failed while it was being rendered.
 #[derive(Debug, Clone)]
-pub struct RenderFailed(String);
+pub struct RenderFailed {
+    message: String,
+    id: Option<String>,
+}
+
+impl RenderFailed {
+    /// Before anything was sent: Laravel shows its error page.
+    fn now(message: String) -> Self {
+        Self { message, id: None }
+    }
+
+    /// After the page was sent. In production the browser only gets the id.
+    fn later(error: &RenderError) -> (Self, String) {
+        // rust-rsc sends an id that the app chose rather than this one.
+        let id = error
+            .digest
+            .clone()
+            .unwrap_or_else(|| laravel::str::random(10));
+        let failure = Self {
+            message: error.message.clone(),
+            id: Some(id.clone()),
+        };
+        (failure, id)
+    }
+
+    /// The id the browser has as `error.digest`, when the page was already sent.
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+}
 
 impl fmt::Display for RenderFailed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "a server component failed to render: {}", self.0)
+        write!(f, "a server component failed to render: {}", self.message)?;
+        match &self.id {
+            Some(id) => write!(f, " (id {id})"),
+            None => Ok(()),
+        }
     }
 }
 impl std::error::Error for RenderFailed {}
@@ -214,6 +250,19 @@ mod tests {
         let node = el("main", (), suspense("wait", async { broken().await }));
         let error = complete(node, false).await.unwrap_err();
         assert!(error.to_string().contains("no database"), "{error}");
+    }
+
+    /// A visitor can only name the id, so it must be in the log.
+    #[test]
+    fn a_later_failure_is_logged_with_the_id_the_browser_gets() {
+        let (failure, id) = RenderFailed::later(&RenderError::new("no database"));
+        assert_eq!(failure.id(), Some(&*id));
+        assert_eq!(
+            failure.to_string(),
+            format!("a server component failed to render: no database (id {id})")
+        );
+        let chosen = RenderError::new("no database").with_digest("D-1");
+        assert_eq!(RenderFailed::later(&chosen).1, "D-1");
     }
 
     #[tokio::test]

@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.5, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.6, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -134,14 +134,63 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
   fails, it stays and the error is reported.
 - An async component without a `<Suspense>` around it makes the whole page wait.
 - **Partial reloads, deferred props, `POST`:** wait for everything.
-- A slow part that fails is reported to Laravel, and `errorFallback` takes the place of
-  that `<Rsc>`. Failures outside `<Suspense>` show Laravel's error page.
+- A slow part that fails: see [Errors](#errors).
 - With a Content-Security-Policy, call `laravel::view::use_csp_nonce`: the inline scripts
   that carry the slow parts use that nonce.
 - A proxy that buffers responses delays the slow parts. Middleware that compresses must
   come before `inertia_rsc::middleware!()`: it cannot add to a compressed page.
 - In production, React cannot tell a slow part from a client component that failed in
   Node, so that failure is not reported. The development build does report it.
+
+Inertia's `<Deferred>` works around an `<Rsc>` too. The content then comes at once, when all
+of it is ready. Return the `Result` of `rsc.render` from `inertia::defer`; with `.rescue()`
+a failure shows the `rescue` of `<Deferred>`.
+
+## Errors
+
+**Before the page is sent**, a failure is an ordinary Laravel error: its error page, with
+details only when `APP_DEBUG=true`. Return `rsc.render(…).await?` for that.
+
+**In a slow part**, the page is already on screen, so only that part is replaced. An
+`ErrorBoundary` in a client component says by what, like `error.tsx` in Next.js:
+
+```tsx
+// resources/js/components/ReviewsError.tsx
+import type { ReactNode } from 'react';
+import { ErrorBoundary } from 'inertia-rsc/error-boundary';
+
+export default function ReviewsError({ children }: { children: ReactNode }) {
+  return (
+    <ErrorBoundary fallback={({ error, retry }) => <button onClick={retry}>Try again ({error.digest})</button>}>
+      {children}
+    </ErrorBoundary>
+  );
+}
+```
+
+```rust
+// an .rsx file
+<ReviewsError>
+    <Suspense fallback={<p>Loading reviews…</p>}><Reviews venue={venue} /></Suspense>
+</ReviewsError>
+```
+
+- Without one, the `errorFallback` of `<Rsc>` takes the place of that whole content. It is
+  an element or the same kind of function.
+- Laravel's log has the failure with an id, and the browser gets that id as `error.digest`.
+  Details reach the browser only while Vite's dev server runs. Then an `<Rsc>` without
+  `errorFallback` shows them too.
+- `retry` asks for the whole page again with `router.reload()`, so all its handlers run.
+- `error` can also come from a client component in the boundary. It then has no `digest`.
+
+**In an `.rsx` file**, a tag that is almost the name of a client component stops the build:
+
+```text
+resources/rsx/pages.rsx:9:9: there is no <FavoritButton>. Did you mean <FavoriteButton>? …
+```
+
+A server component with such a name needs its function in the same file, or in a `use` line
+that names it; `use shared::*` is not enough.
 
 ## Server actions
 
@@ -230,7 +279,7 @@ Do not edit them, and keep them out of your formatter.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.5
+## Limits of 0.6
 
 - An action takes three requests: the call, the page, its slow parts (0.7). It needs
   JavaScript, and cannot receive files (0.7).
@@ -243,9 +292,10 @@ Do not edit them, and keep them out of your formatter.
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
-- Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is not
-  updated on navigation, because Inertia manages the title. Laravel's `head::merge`
-  works too, except for visits with `replace: true`, which Inertia does not apply it to.
+- Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is a build
+  error, except in an `<svg>`: Inertia manages the title, so it would not be updated on
+  navigation. Laravel's `head::merge` works too, except for visits with `replace: true`,
+  which Inertia does not apply it to.
 - Server content must be a top-level page prop. Do not use `$rsc` as a key in your own
   props.
 - A plain `<a>` in `.rsx` reloads the page. Wrap Inertia's `Link` in a client component.

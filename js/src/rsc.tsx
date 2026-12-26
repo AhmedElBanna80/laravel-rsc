@@ -1,18 +1,24 @@
 import { usePage } from '@inertiajs/react';
-import { Component, startTransition, use, useEffect, useState, type ReactNode } from 'react';
+import { startTransition, use, useEffect, useState, type ReactNode } from 'react';
 
+import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
+import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
 
 export type RscProps = {
   content: ServerContent;
-  /** Shown in place of the content when it cannot be shown. Default: nothing. */
-  errorFallback?: ReactNode;
+  /**
+   * Shown in place of the content when it fails and no `ErrorBoundary` in it
+   * takes care of that. A function gets the error and a way to try again.
+   * Default: nothing, or the error while Vite's dev server runs.
+   */
+  errorFallback?: ErrorFallback;
 };
 
 /** Shows server content that a Rust handler rendered. */
-export function Rsc({ content, errorFallback = null }: RscProps): ReactNode {
+export function Rsc({ content, errorFallback }: RscProps): ReactNode {
   return (
-    <Contain content={content} fallback={errorFallback}>
+    <Contain tried={content} fallback={errorFallback === undefined && scripts.dev ? details : errorFallback}>
       <Content content={content} />
     </Contain>
   );
@@ -66,22 +72,7 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   return use(content === shown.content || refreshing ? shown.tree : decode(content));
 }
 
-type ContainProps = { content: ServerContent; fallback: ReactNode; children: ReactNode };
-type ContainState = { content: ServerContent; failed: boolean };
-
-/** Keeps the rest of the page when the content fails. New content gets a new try. */
-class Contain extends Component<ContainProps, ContainState> {
-  override state: ContainState = { content: this.props.content, failed: false };
-
-  static getDerivedStateFromError(): Partial<ContainState> {
-    return { failed: true };
-  }
-
-  static getDerivedStateFromProps(props: ContainProps, state: ContainState): ContainState | null {
-    return props.content === state.content ? null : { content: props.content, failed: false };
-  }
-
-  override render(): ReactNode {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
+/** While you develop, a failure is also visible on the page. */
+function details({ error }: ErrorInfo): ReactNode {
+  return <pre style={{ color: '#b00020', whiteSpace: 'pre-wrap' }}>{`This server content failed: ${error.message}`}</pre>;
 }

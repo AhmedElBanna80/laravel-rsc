@@ -1,13 +1,14 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "dcfcd4d057fef5df",
+  "build": "a678f61946ae04cb",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/FavoriteButton.tsx": "6e910133655260a9",
     "components/LatestNote.tsx": "69f9729f6cc27dfb",
     "components/LikeButton.tsx": "e0c8c873c912c73c",
     "components/NoteForm.tsx": "0e27d400b2243cbf",
+    "components/ReviewsError.tsx": "8e216825a7ae4fe9",
     "components/SearchBox.tsx": "23eaf10ba593dd30",
     "components/SubmitButton.tsx": "2f4a99e2fc8a355b",
     "server/actions.ts": "1c7182b2141198f7"
@@ -94,6 +95,17 @@
             "result": {
               "kind": "json"
             }
+          }
+        }
+      ]
+    },
+    "ReviewsError": {
+      "props": [
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "node"
           }
         }
       ]

@@ -9,9 +9,11 @@ mod tests;
 inertia_rsc::rsx_mod!(pages);
 inertia_rsc::rsx_mod!(compare);
 inertia_rsc::rsx_mod!(guest_book);
+inertia_rsc::rsx_mod!(failures);
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use inertia_rsc::Rsc;
 use laravel::axum::extract::Query;
@@ -63,10 +65,49 @@ async fn guest_book_page(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("GuestBook", props! { content => content }))
 }
 
+#[derive(serde::Deserialize)]
+struct Failing {
+    /// Milliseconds since 1970. Without it the reviews always fail.
+    until: Option<u64>,
+}
+
+async fn failures_page(rsc: Rsc, Query(failing): Query<Failing>) -> laravel::Result<Page> {
+    let until = failing
+        .until
+        .map_or(SystemTime::now() + Duration::from_secs(3600), |until| {
+            SystemTime::UNIX_EPOCH + Duration::from_millis(until)
+        });
+    let contained = rsc.render(failures::contained(until)).await?;
+    let fallback = rsc.render(failures::uncontained(until)).await?;
+    let bare = rsc.render(failures::uncontained(until)).await?;
+    Ok(inertia::render(
+        "Failures",
+        props! { contained => contained, fallback => fallback, bare => bare },
+    ))
+}
+
+async fn deferred_content(rsc: Rsc) -> Page {
+    let forever = SystemTime::now() + Duration::from_secs(3600);
+    let venue = rsc.clone();
+    inertia::render(
+        "DeferredContent",
+        props! {
+            venue => inertia::defer(async move || {
+                venue.render(compare::venue(data::find(1).expect("a venue in the data"), 1)).await
+            }),
+            broken => inertia::defer(async move || {
+                rsc.render(failures::uncontained(forever)).await
+            }).rescue(),
+        },
+    )
+}
+
 fn web(route: &mut Router) {
     route.get("/", venues);
     route.get("/compare", compare_venues);
     route.get("/guest-book", guest_book_page);
+    route.get("/failures", failures_page);
+    route.get("/deferred-content", deferred_content);
     inertia_rsc::route_actions(route);
     #[cfg(test)]
     tests::routes(route);

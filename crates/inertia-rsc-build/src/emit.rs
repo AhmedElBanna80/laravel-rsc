@@ -3,7 +3,7 @@
 
 use crate::manifest::{Component, Manifest, Prop, Ty};
 use crate::parse::{Attr, AttrValue, Child, Element, Piece};
-use crate::Error;
+use crate::{suggest, Error};
 
 const RT: &str = "::inertia_rsc";
 const CHECK: &str = "::inertia_rsc::props";
@@ -13,21 +13,26 @@ type Result<T> = std::result::Result<T, Error>;
 
 pub struct Emitter<'a> {
     clients: &'a Manifest,
+    file: &'a [Piece],
     out: String,
     line: usize,
+    /// How many `<svg>` elements are around the current one.
+    svg: usize,
 }
 
 impl<'a> Emitter<'a> {
-    pub fn new(clients: &'a Manifest) -> Self {
+    pub fn new(clients: &'a Manifest, file: &'a [Piece]) -> Self {
         Emitter {
             clients,
+            file,
             out: String::new(),
             line: 1,
+            svg: 0,
         }
     }
 
-    pub fn file(mut self, pieces: &[Piece]) -> Result<String> {
-        self.pieces(pieces)?;
+    pub fn file(mut self) -> Result<String> {
+        self.pieces(self.file)?;
         self.out.push_str(&self.clients.objects());
         Ok(self.out)
     }
@@ -106,16 +111,29 @@ impl<'a> Emitter<'a> {
                         .next()
                         .is_some_and(|n| n.starts_with(char::is_uppercase)) =>
             {
+                if let Some(meant) = suggest::tag(&e.name, self.file, self.clients) {
+                    return fail(format!(
+                        "there is no <{}>. Did you mean <{meant}>? For a server component, define the function in this file or name it in a `use` line",
+                        e.name
+                    ));
+                }
                 self.server_component(e)
             }
             Some(_) if e.name.contains(['.', ':']) => {
                 fail(format!("<{}>: namespaced tags are not supported", e.name))
             }
+            // In an SVG picture it is a description, not the title of the page.
+            Some(_) if e.name == "title" && self.svg == 0 => fail(
+                "<title> in an .rsx file is not updated on navigation. Set the title in the Inertia page, with <Head title=\"…\" />".into(),
+            ),
             Some(_) => {
                 self.put(&format!("{RSC}::el({:?}, ", e.name));
                 self.props(e.attrs.iter())?;
                 self.put(", ");
+                let svg = usize::from(e.name == "svg");
+                self.svg += svg;
                 self.children(&e.children)?;
+                self.svg -= svg;
                 self.put(")");
                 Ok(())
             }
