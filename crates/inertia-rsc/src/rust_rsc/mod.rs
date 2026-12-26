@@ -1,0 +1,24 @@
+//! The part of [rust-rsc](https://github.com/jnsdnnls/rust-rsc) that this crate uses:
+//! node trees, and the writer of React's Flight format. Copied from commit `fe9ec90`,
+//! version 0.1.0. It belongs to its authors, under MIT OR Apache-2.0: see `LICENSE-MIT` and
+//! `LICENSE-APACHE` in this folder.
+//!
+//! Changed here: only what this crate uses was copied, so not the HTML renderer; `Node`
+//! can get more variants; an error keeps Laravel's own; `Props::with_all` is new. The
+//! output is the same, which `examples/venues/src/tests` compares with the original.
+#![forbid(unsafe_code)]
+
+mod flight;
+mod node;
+mod render;
+mod value;
+
+pub use node::{
+    client, client_export, client_with_children, el, fragment, lazy, list, suspense, text,
+    ClientReference, Element, ElementType, IntoChildren, IntoNode, IntoRenderResult, Node,
+    RenderError, SuspenseNode,
+};
+pub use render::{
+    render, render_to_string, render_to_string_with, render_with, RenderOptions, RscStream,
+};
+pub use value::{IntoProps, Props, Value};

@@ -2,10 +2,12 @@ use std::convert::Infallible;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::rust_rsc::{
+    render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions,
+};
 use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use rust_rsc::{render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions};
 
 use crate::middleware::{Kind, Prepared};
 use crate::stream::Rows;
@@ -44,15 +46,17 @@ impl Rsc {
     ///
     /// Fails when the middleware is missing, and, where it waits for everything,
     /// when any part fails or panics. Pass the error on with `?`, and Laravel
-    /// logs it and shows its error page. A part that fails after the page has
+    /// logs it and shows its error page. An error of Laravel keeps its status, so
+    /// `Err(laravel::abort(404))` in a component gives a page "not found". A part that fails after the page has
     /// been sent is reported to Laravel with an id. The page shows the nearest
     /// `ErrorBoundary`, or the `errorFallback` of `<Rsc>`, which get the same id
     /// as `error.digest`.
-    pub async fn render(&self, node: impl IntoNode) -> Result<ServerContent, RenderFailed> {
+    pub async fn render(&self, node: impl IntoNode) -> laravel::Result<ServerContent> {
         let Some(prepared) = &self.prepared else {
             return Err(RenderFailed::now(
                 "`Rsc` needs its middleware: add `inertia_rsc::install!(middleware);` before Inertia's middleware".into(),
-            ));
+            )
+            .into());
         };
         // Vite's dev server serves React's development build, which needs the
         // development form of the output. The refresh preamble is only there
@@ -160,14 +164,14 @@ impl Writer {
 const FORMAT: u8 = 2;
 
 /// Everything, including the content of each `<Suspense>`.
-async fn complete(node: impl IntoNode, dev: bool) -> Result<String, RenderFailed> {
+async fn complete(node: impl IntoNode, dev: bool) -> laravel::Result<String> {
     // rust-rsc writes a failure into otherwise successful output. Nothing has
     // been sent yet, so report the first one as an error instead.
     let failure = Arc::new(Mutex::new(None));
     let seen = failure.clone();
     let options = RenderOptions::new().dev(dev).on_error(move |error| {
         let mut first = seen.lock().unwrap_or_else(PoisonError::into_inner);
-        first.get_or_insert_with(|| error.message.clone());
+        first.get_or_insert_with(|| error.clone());
         None
     });
     let flight = render_to_string_with(node, options).await;
@@ -176,7 +180,9 @@ async fn complete(node: impl IntoNode, dev: bool) -> Result<String, RenderFailed
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     match failure {
-        Some(message) => Err(RenderFailed::now(message)),
+        Some(error) => Err(error
+            .laravel
+            .unwrap_or_else(|| RenderFailed::now(error.message).into())),
         None => Ok(Writer::new().text(flight.as_bytes())),
     }
 }
@@ -228,7 +234,7 @@ impl std::error::Error for RenderFailed {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_rsc::{el, render_to_string, suspense};
+    use crate::rust_rsc::{el, render_to_string, suspense};
 
     fn page() -> Node {
         el(
@@ -273,8 +279,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_key_works_on_whatever_a_component_returns() {
-        let pair = || rust_rsc::fragment(["a", "b"]);
-        let flight = complete(rust_rsc::list([crate::keyed(pair(), 7)]), false)
+        let pair = || crate::rust_rsc::fragment(["a", "b"]);
+        let flight = complete(crate::rust_rsc::list([crate::keyed(pair(), 7)]), false)
             .await
             .unwrap();
         assert_eq!(

@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use rust_rsc::{IntoNode, Value};
+use crate::rust_rsc::{IntoNode, Value};
 use serde::Serialize;
 
 use crate::actions::{Action, FormData, LARGEST};

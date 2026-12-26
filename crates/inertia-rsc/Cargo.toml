@@ -7,12 +7,12 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes.workspace = true
 futures-util.workspace = true
-inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=0.9.0" }
+inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.0.0" }
 inventory.workspace = true
 laravel-rust.workspace = true
 multer.workspace = true
-rust-rsc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true

@@ -186,9 +186,8 @@ fn a_page_title_is_refused() {
 #[test]
 fn spread_attributes() {
     assert_eq!(
-        ok("= <p {...rest} id=\"a\"/>"),
-        r#"= el("p", rust_rsc::IntoProps::into_props(rest).with("id", "a"), ())"#
-            .replace("rust_rsc::", "")
+        ok("= <p {...a} id=\"a\" {...b}/>"),
+        r#"= el("p", Props::new().with_all(a).with("id", "a").with_all(b), ())"#
     );
     assert_eq!(
         ok("= <Card {...Card::plain()} v={v}>a</Card>"),
@@ -196,12 +195,12 @@ fn spread_attributes() {
     );
     let cases = [
         (
-            "= <p id=\"a\" {...rest}/>",
-            "1:13: put `{...rest}` before the other attributes. Those win over it",
+            "= <C id=\"a\" {...rest}/>",
+            "1:13: put `{...rest}` before the other attributes of a component. Those win over it",
         ),
         (
-            "= <p {...a} {...b}/>",
-            "1:13: put `{...b}` before the other attributes. Those win over it",
+            "= <ui.p {...a} {...b}/>",
+            "1:16: put `{...b}` before the other attributes of a component. Those win over it",
         ),
         (
             "= <p {rest}/>",
