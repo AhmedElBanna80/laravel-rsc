@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use serde::Deserialize;
 
@@ -76,6 +77,32 @@ pub(crate) enum Ty {
     Unsupported {
         reason: String,
     },
+}
+
+/// The client component that the npm package has itself: `js/src/link.tsx`.
+const LINK: &str = r#"{"props": [
+    {"name": "href", "optional": false, "type": {"kind": "string"}},
+    {"name": "children", "optional": true, "type": {"kind": "node"}},
+    {"name": "prefetch", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "cacheFor", "optional": true, "type": {"kind": "string"}},
+    {"name": "replace", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "preserveScroll", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "preserveState", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "viewTransition", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "className", "optional": true, "type": {"kind": "string"}},
+    {"name": "id", "optional": true, "type": {"kind": "string"}},
+    {"name": "title", "optional": true, "type": {"kind": "string"}},
+    {"name": "target", "optional": true, "type": {"kind": "string"}},
+    {"name": "rel", "optional": true, "type": {"kind": "string"}},
+    {"name": "style", "optional": true, "type": {"kind": "json"}},
+    {"name": "aria-label", "optional": true, "type": {"kind": "string"}},
+    {"name": "aria-current", "optional": true, "type": {"kind": "string"}}
+]}"#;
+
+pub(crate) fn built_in(name: &str) -> Option<&'static Component> {
+    static COMPONENT: LazyLock<Component> =
+        LazyLock::new(|| serde_json::from_str(LINK).expect("LINK is a component"));
+    (name == "Link").then(|| &*COMPONENT)
 }
 
 impl Manifest {

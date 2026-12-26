@@ -47,7 +47,8 @@ pub struct Compiler {
 }
 
 impl Compiler {
-    /// Compile every `.rsx` file directly inside `source_dir`.
+    /// Compile every `.rsx` file in `source_dir` and its folders, except folders
+    /// whose name starts with `_` or `.`.
     pub fn new(source_dir: impl Into<PathBuf>) -> Self {
         Compiler {
             source_dir: source_dir.into(),
@@ -55,8 +56,8 @@ impl Compiler {
         }
     }
 
-    /// Each `.tsx`/`.jsx` file directly in `dir` is a client component named after
-    /// the file. Give the Vite plugin the same folder. What they accept is read
+    /// Each `.tsx`/`.jsx` file in `dir` and its folders is a client component named
+    /// after the file, except in folders whose name starts with `_` or `.`. Give the Vite plugin the same folder. What they accept is read
     /// from `client-props.json`, next to that folder.
     ///
     /// # Panics
@@ -95,9 +96,23 @@ impl Compiler {
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
         for path in files(&self.source_dir, &["rsx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
+            let module = path.strip_prefix(&self.source_dir).unwrap_or(&path);
+            let module = module.with_extension("");
+            for name in module.iter().map(|name| name.to_string_lossy()) {
+                if !is_identifier(&name) {
+                    return Err(invalid(format!(
+                        "{}: `{name}` cannot be the name of a Rust module, so `rsx_mod!` could not load the file. Use only letters, digits and `_`",
+                        path.display()
+                    )));
+                }
+            }
             let code = compile(&fs::read_to_string(&path)?, &clients)
                 .map_err(|error| invalid(format!("{}:{error}", path.display())))?;
-            fs::write(out_dir.join(stem(&path) + ".rs"), code)?;
+            let compiled = out_dir.join(module).with_extension("rs");
+            if let Some(folder) = compiled.parent() {
+                fs::create_dir_all(folder)?;
+            }
+            fs::write(compiled, code)?;
         }
         println!("cargo:rustc-env=INERTIA_RSC_BUILD={}", clients.build);
         Ok(())
@@ -122,7 +137,17 @@ fn client_components(dir: &Path) -> io::Result<Manifest> {
     let components: Vec<String> = files(dir, &["tsx", "jsx"])?
         .iter()
         .filter(|path| is_component(&stem(path)))
-        .filter_map(|path| Some(format!("{name}/{}", path.file_name()?.to_str()?)))
+        .filter_map(|path| {
+            let parts = path
+                .strip_prefix(dir)
+                .ok()?
+                .iter()
+                .map(|part| part.to_str());
+            Some(format!(
+                "{name}/{}",
+                parts.collect::<Option<Vec<_>>>()?.join("/")
+            ))
+        })
         .collect();
     if let Some(reason) = manifest.stale(folder, &components) {
         return Err(invalid(format!(
@@ -148,6 +173,11 @@ fn is_component(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+fn is_identifier(name: &str) -> bool {
+    name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && !name.starts_with(|first: char| first.is_numeric())
+}
+
 fn stem(path: &Path) -> String {
     path.file_stem()
         .unwrap_or_default()
@@ -155,13 +185,21 @@ fn stem(path: &Path) -> String {
         .into_owned()
 }
 
+/// In `dir` and its folders. `js/src/props/reader.ts` finds the same ones.
 fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
     let entries = fs::read_dir(dir)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", dir.display())))?;
     let mut found = Vec::new();
     for entry in entries {
         let path = entry?.path();
-        if path
+        if path.is_dir() {
+            if !path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(['.', '_']))
+            {
+                found.extend(files(&path, extensions)?);
+            }
+        } else if path
             .extension()
             .is_some_and(|e| extensions.iter().any(|x| e == *x))
         {

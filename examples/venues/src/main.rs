@@ -7,7 +7,8 @@ mod handwritten;
 #[cfg(test)]
 mod tests;
 inertia_rsc::rsx_mod!(pages);
-inertia_rsc::rsx_mod!(compare);
+inertia_rsc::rsx_mod!(venues::compare);
+inertia_rsc::rsx_mod!(links);
 inertia_rsc::rsx_mod!(guest_book);
 inertia_rsc::rsx_mod!(failures);
 
@@ -60,6 +61,12 @@ async fn compare_venues(rsc: Rsc) -> laravel::Result<Page> {
     )
 }
 
+async fn links_page(rsc: Rsc) -> laravel::Result<Page> {
+    let home = laravel::url::to("/");
+    let content = rsc.render(links::links(&home)).await?;
+    Ok(inertia::render("Links", props! { content => content }))
+}
+
 async fn guest_book_page(rsc: Rsc) -> laravel::Result<Page> {
     let content = rsc.render(guest_book::guest_book()).await?;
     Ok(inertia::render("GuestBook", props! { content => content }))
@@ -106,6 +113,7 @@ async fn deferred_content(rsc: Rsc) -> Page {
 fn web(route: &mut Router) {
     route.get("/", venues);
     route.get("/compare", compare_venues);
+    route.get("/links", links_page);
     route.get("/guest-book", guest_book_page);
     route.get("/failures", failures_page);
     route.get("/deferred-content", deferred_content);

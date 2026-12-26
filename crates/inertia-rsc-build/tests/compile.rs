@@ -97,10 +97,6 @@ fn rust_keeps_its_line() {
 fn errors_have_positions() {
     assert_eq!(fails("= <p>\n<b></p>"), "2:4: expected </b>");
     assert_eq!(fails("= <p>"), "1:3: <p> is never closed");
-    assert_eq!(
-        fails("= <p {...x}/>"),
-        "1:6: spread attributes are not supported"
-    );
     assert_eq!(fails("= <p a={x"), "1:8: this `{` is never closed");
     assert_eq!(fails("= <p a a/>"), "1:8: `a` is set twice");
     assert_eq!(
@@ -185,4 +181,59 @@ fn a_page_title_is_refused() {
     ok("= <svg><g>{x.map(|x| <g><title>{x}</title></g>)}</g></svg>");
     ok("fn Dot() -> Node { <circle><title>{label}</title></circle> }"); // Used in an <svg> elsewhere.
     assert!(fails("= <><svg/><title>a</title></>").contains("<title>"));
+}
+
+#[test]
+fn spread_attributes() {
+    assert_eq!(
+        ok("= <p {...rest} id=\"a\"/>"),
+        r#"= el("p", rust_rsc::IntoProps::into_props(rest).with("id", "a"), ())"#
+            .replace("rust_rsc::", "")
+    );
+    assert_eq!(
+        ok("= <Card {...Card::plain()} v={v}>a</Card>"),
+        r#"= component!(Card(CardProps { v: v, children: fragment([text("a"), ]), ..Card::plain() }))"#
+    );
+    let cases = [
+        (
+            "= <p id=\"a\" {...rest}/>",
+            "1:13: put `{...rest}` before the other attributes. Those win over it",
+        ),
+        (
+            "= <p {...a} {...b}/>",
+            "1:13: put `{...b}` before the other attributes. Those win over it",
+        ),
+        (
+            "= <p {rest}/>",
+            "1:6: expected `name={value}` or `{...values}`",
+        ),
+        ("= <p {...}/>", "1:6: `{...}` has an empty value"),
+        (
+            "= <Suspense {...a}>x</Suspense>",
+            "1:3: <Suspense> does not take `{...}`",
+        ),
+    ];
+    for (source, message) in cases {
+        assert_eq!(fails(source), message);
+    }
+    let error = compile("= <Fav {...a} />", &fav()).unwrap_err();
+    assert_eq!(
+        error.message,
+        "<Fav> does not take `{...}`: what a client component is given is checked by name"
+    );
+}
+
+#[test]
+fn a_link_is_built_in() {
+    assert_eq!(
+        ok("= <Link href={url} prefetch>x</Link>"),
+        r#"= client_with_children("Link", Props::new().with("href", props::required::<props::ts::string, _>(url)).with("prefetch", props::maybe::<props::ts::boolean, _, _>(true, Value::Undefined)), [text("x"), ])"#
+    );
+    assert!(fails("= <Link to=\"/\">x</Link>")
+        .contains("<Link> has no prop `to`. Its props are: href: string"));
+    assert!(fails("= <Lnik href=\"/\">x</Lnik>").contains("Did you mean <Link>?"));
+    let source = "// Link to it\n/* Link */ let s = \"a Link\"; let x = <Link href=\"/\"/>;";
+    assert!(ok(source).contains("client_with_children(\"Link\""));
+    // One of the app's own.
+    assert!(ok("use crate::Link;\nlet x = <Link/>;").contains("component!(Link())"));
 }

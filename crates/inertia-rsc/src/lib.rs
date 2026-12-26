@@ -13,7 +13,7 @@
 //! }
 //! ```
 pub use rust_rsc;
-pub use rust_rsc::Node;
+pub use rust_rsc::{Node, Props};
 
 mod actions;
 mod call;
@@ -108,17 +108,24 @@ macro_rules! check_typescript {
     };
 }
 
-/// Include a compiled `.rsx` file: `rsx_mod!(pub pages);` loads `pages.rsx`
-/// from the folder given to the compiler in `build.rs`.
+/// Include a compiled `.rsx` file from the folder given to the compiler in
+/// `build.rs`: `rsx_mod!(pub pages);` loads `pages.rsx`. In a folder it works like
+/// `use`: `rsx_mod!(venues::card);` makes `venues/card.rsx` the module `card`.
 #[macro_export]
 macro_rules! rsx_mod {
-    ($vis:vis $name:ident) => {
+    (@ $vis:vis [$($folder:ident)*] $name:ident) => {
         #[allow(non_snake_case, unused_parens, unused_braces)]
         #[allow(clippy::redundant_field_names, clippy::match_single_binding)]
         #[allow(clippy::clone_on_copy, clippy::needless_borrow, clippy::clone_on_ref_ptr)]
         $vis mod $name {
-            include!(concat!(env!("OUT_DIR"), "/", stringify!($name), ".rs"));
+            include!(concat!(env!("OUT_DIR"), $("/", stringify!($folder),)* "/", stringify!($name), ".rs"));
         }
+    };
+    (@ $vis:vis [$($folder:ident)*] $next:ident :: $($rest:tt)+) => {
+        $crate::rsx_mod!(@ $vis [$($folder)* $next] $($rest)+);
+    };
+    ($vis:vis $($path:ident)::+) => {
+        $crate::rsx_mod!(@ $vis [] $($path)::+);
     };
 }
 

@@ -35,7 +35,7 @@ test('a missing folder is an error only when it was asked for', () => {
 
 test("the app's own entry files are kept", () => {
   const entries = (config) => inertiaRsc().config.handler(config, { command: 'serve' }).optimizeDeps.entries;
-  const folder = 'resources/js/components/*.{tsx,jsx}';
+  const folder = 'resources/js/components/**/*.{tsx,jsx}';
   assert.deepEqual(entries({ build: { rolldownOptions: { input: ['app.tsx'] } } }), ['app.tsx', folder]);
   assert.deepEqual(entries({ optimizeDeps: { entries: 'mine.tsx' } }), ['mine.tsx', folder]);
 });

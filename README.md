@@ -311,7 +311,7 @@ is, and the slow parts of that page.
 - **Without JavaScript**, or before it has loaded, a form still works: the browser sends it,
   and then goes back to the page. What the function returned is not shown then. Laravel's
   validation messages are in the page's `errors` prop, so show those too, as
-  [NoteForm.tsx](examples/venues/resources/js/components/NoteForm.tsx) does. This needs
+  [NoteForm.tsx](examples/venues/resources/js/components/guest-book/NoteForm.tsx) does. This needs
   Inertia's Node process. Buttons with `onClick` need JavaScript.
 - `return inertia_rsc::redirect("/")` goes to another page. It starts that page anew,
   also when it is the same one. Return a value to keep what the visitor typed.

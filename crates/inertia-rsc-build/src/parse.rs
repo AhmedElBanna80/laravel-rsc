@@ -21,9 +21,13 @@ pub struct Element {
 
 #[derive(Debug)]
 pub struct Attr {
+    /// [`SPREAD`] for `{...values}`, which can only be the first one.
     pub name: String,
     pub value: AttrValue,
 }
+
+/// No attribute can have this name.
+pub const SPREAD: &str = "{...}";
 
 #[derive(Debug)]
 pub enum AttrValue {
@@ -316,7 +320,10 @@ impl Parser {
                     }
                     element.attrs.push(attr);
                 }
-                '{' => return self.err(self.pos, "spread attributes are not supported"),
+                '{' => {
+                    let spread = self.spread(element.attrs.is_empty())?;
+                    element.attrs.push(spread);
+                }
                 _ if self.eof() => {
                     return self.err(from, format!("<{}> is never closed", element.name))
                 }
@@ -325,6 +332,31 @@ impl Parser {
         }
         self.children(&mut element, from)?;
         Ok(element)
+    }
+
+    fn spread(&mut self, first: bool) -> Result<Attr> {
+        let from = self.pos;
+        self.pos += 1;
+        self.skip_ws();
+        if (0..3).any(|at| self.at(self.pos + at) != '.') {
+            return self.err(from, "expected `name={value}` or `{...values}`");
+        }
+        self.pos += 3;
+        let (pieces, significant) = self.rust(Some(from))?;
+        if !significant {
+            return self.err(from, "`{...}` has an empty value");
+        }
+        if !first {
+            let written: String = self.src[from..self.pos].iter().collect();
+            return self.err(
+                from,
+                format!("put `{written}` before the other attributes. Those win over it"),
+            );
+        }
+        Ok(Attr {
+            name: SPREAD.to_owned(),
+            value: AttrValue::Expr(pieces),
+        })
     }
 
     fn attr(&mut self) -> Result<Attr> {

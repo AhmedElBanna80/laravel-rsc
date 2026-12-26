@@ -9,6 +9,10 @@
 
 import { inNode } from './action.js';
 import { clients } from './clients.js';
+import Link from './link.js';
+
+/** What this package has itself. A component of the app with the same name goes first. */
+const builtIn: typeof clients = { Link: () => Link };
 
 type Tracked = Promise<unknown> & { status?: string; value?: unknown };
 
@@ -27,7 +31,7 @@ function fulfilled(value: unknown): Tracked {
 function load(name: string): Tracked {
   let found = modules.get(name);
   if (found === undefined) {
-    const client = Object.hasOwn(clients, name) ? clients[name] : undefined;
+    const client = [clients, builtIn].find((known) => Object.hasOwn(known, name))?.[name];
     if (client === undefined) {
       const known = Object.keys(clients).join(', ') || 'none';
       return Promise.reject(

@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { useActionState } from 'react';
 
-import type { addNote } from '../server/actions';
+import type { addNote } from '../../server/actions';
 import SubmitButton from './SubmitButton';
 
 export default function NoteForm({ save }: { save: typeof addNote }) {
