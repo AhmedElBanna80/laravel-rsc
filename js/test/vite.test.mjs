@@ -3,13 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const { buildId, default: inertiaRsc } = await import('../dist/vite.js');
-
-test('the build id is the one that Rust computes', () => {
-  // The same names and id are in crates/inertia-rsc-build/src/lib.rs.
-  assert.equal(buildId(['SearchBox', 'FavoriteButton']), 'f9eac3f0d01217f8');
-  assert.notEqual(buildId(['SearchBox']), buildId(['SearchBox', 'FavoriteButton']));
-});
+const { default: inertiaRsc } = await import('../dist/vite.js');
 
 function clients(options, { consumer = 'client', command = 'build' } = {}) {
   const root = fileURLToPath(new URL('../../examples/venues', import.meta.url));

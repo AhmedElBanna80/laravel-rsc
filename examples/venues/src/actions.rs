@@ -12,12 +12,18 @@ use ts_rs::TS;
 pub struct Note {
     pub id: u32,
     pub text: String,
+    pub written_by: Option<&'static str>,
+    /// For the owner of the guest book. Never sent to the browser.
+    #[allow(dead_code)]
+    pub reported: bool,
 }
 
 static NOTES: LazyLock<Mutex<Vec<Note>>> = LazyLock::new(|| {
     Mutex::new(vec![Note {
         id: 1,
         text: "Lovely garden".into(),
+        written_by: Some("the gardener"),
+        reported: false,
     }])
 });
 static LIKES: AtomicU32 = AtomicU32::new(0);
@@ -64,6 +70,8 @@ pub async fn add_note(
     notes.push(Note {
         id,
         text: note.text,
+        written_by: None,
+        reported: false,
     });
     Ok(NoteState { errors: None })
 }

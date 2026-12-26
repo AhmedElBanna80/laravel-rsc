@@ -1,6 +1,6 @@
 {
   "name": "inertia-rsc",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
   "type": "module",
@@ -38,7 +38,12 @@
     "@types/node": "^24.0.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "^19.3.0",
-    "typescript": "7.1.2",
     "vite": "8.4.6"
+  },
+  "bin": {
+    "inertia-rsc": "./js/dist/props/cli.js"
+  },
+  "dependencies": {
+    "typescript": "7.1.2"
   }
 }

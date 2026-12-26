@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.4, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.5, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -73,11 +73,41 @@ letter is a client component, and needs a default export. Keep other files, such
 helpers, elsewhere or in lower case. After you add one, Vite has it at once; Rust compiles
 again before an `.rsx` file can use it.
 
-Rust and the scripts carry an id of the set of client components. In production, when the
+Rust and the scripts carry an id of the client components and their props. In production, when the
 two differ, the page is loaded again once; if they still differ, `errorFallback` is shown
 and the error names both.
 
 Run Inertia's Node process with `NODE_ENV=production`.
+
+## Props of client components
+
+The `.tsx` file says what a component accepts, and the Rust build checks each use of it:
+
+```text
+error: resources/rsx/pages.rsx:9:9: <FavoriteButton> has no prop `title`. Its props are: name: string
+error[E0277]: `u32` cannot be passed to a client component prop of TypeScript type `ts::string`
+```
+
+- **How it knows:** the Vite plugin reads the props with TypeScript and writes
+  `resources/js/client-props.json`, next to the components' folder. Commit it. Without
+  Vite, `npx inertia-rsc props` writes it. The Rust build stops when it is out of date;
+  `npx inertia-rsc props --check` is for CI.
+- **Structs:** `<VenueMap venue={&venue} />` takes any Rust struct that has the fields the
+  `.tsx` file declares, with `postal_code` for `postalCode`. Only those fields are sent, so
+  the struct may hold private data and need not be serializable. The fields must be visible
+  in the `.rsx` module and `Clone`. If names differ, write the object there:
+  `client::VenueSummary { id: 1, name: "…" }`.
+- **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
+  object must be an `Option`.
+- **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked.
+- **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
+  types from packages accept every value that can be written as JSON. A text for
+  `'info' | 'warning'` that comes from a variable is checked when the page is made, in
+  debug builds only.
+- **Errors in types** name the generated file, with the line of your `.rsx` file.
+- **When a component has a TypeScript error**, for example because it imports an action
+  that Rust has not written yet, the Rust build warns and does not check it. `vite build`
+  stops.
 
 ## Slow parts
 
@@ -197,12 +227,12 @@ Do not edit them, and keep them out of your formatter.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.4
+## Limits of 0.5
 
 - An action takes three requests: the call, the page, its slow parts (0.7). It needs
   JavaScript, and cannot receive files (0.7).
-- The build does not check that a component given `add_note` declares its prop as
-  `typeof addNote` (0.5). Arguments of a wrong type are refused when the call arrives.
+- Objects that an action takes or returns are not compared field by field with a type you
+  write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
 - If a form in `.rsx` contains a client component that uses `useFormStatus` and is
   submitted before React has started, React reports a hydration mismatch and draws that
   component again. The action still runs once.
@@ -210,7 +240,6 @@ Do not edit them, and keep them out of your formatter.
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
-- The props of client components are not checked (0.5).
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is not
   updated on navigation, because Inertia manages the title. Laravel's `head::merge`
   works too, except for visits with `replace: true`, which Inertia does not apply it to.

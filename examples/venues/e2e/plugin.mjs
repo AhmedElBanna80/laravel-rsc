@@ -1,6 +1,6 @@
 // The Vite plugin: is a new file a client component at once, and are scripts
 // and Rust binaries that do not belong together noticed? Run with ../run.sh.
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { BASE_URL, check, finish, happens, hydrated, launch, watch } from './support.mjs';
 
 const browser = await launch();
@@ -18,16 +18,25 @@ try {
     check('the plugin lists the components in the folder', (await lists('LikeButton')) && !(await lists('AddedByCheck')));
 
     const file = new URL('../resources/js/components/AddedByCheck.tsx', import.meta.url);
+    const described = async () => JSON.parse(await readFile(new URL('../resources/js/client-props.json', import.meta.url), 'utf8')).components;
     const again = () => page.waitForResponse((response) => isList(response));
     try {
       const added = again();
       await writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n');
       check('a new file is a client component without a restart', (await happens(added)) && (await lists('AddedByCheck')));
+      check('and its props are written down for Rust', (await described()).AddedByCheck?.props.length === 0);
+      await writeFile(file, 'export default function AddedByCheck({ size }: { size: number }) {\n  return size;\n}\n');
+      let props;
+      for (let tries = 0; tries < 40 && !props?.length; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        props = (await described()).AddedByCheck?.props;
+      }
+      check('also when they change', props?.[0]?.name === 'size' && props[0].type.kind === 'number');
       await page.waitForFunction(hydrated('.like'));
     } finally {
       const removed = again();
       await rm(file, { force: true });
-      check('and a removed file is not one any more', (await happens(removed)) && !(await lists('AddedByCheck')));
+      check('and a removed file is not one any more', (await happens(removed)) && !(await lists('AddedByCheck')) && !(await described()).AddedByCheck);
     }
   } else {
     // A Rust binary with other client components than the scripts.

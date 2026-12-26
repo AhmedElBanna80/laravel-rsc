@@ -1,0 +1,18 @@
+[package]
+name = "prop-cases"
+description = "Right and wrong uses of client components. Built by tests/cases.rs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+inertia-rsc = { path = "../../../inertia-rsc" }
+laravel-rust.workspace = true
+serde.workspace = true
+
+[build-dependencies]
+inertia-rsc-build = { path = "../.." }
+
+[dev-dependencies]
+futures-util.workspace = true
