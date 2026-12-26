@@ -26,12 +26,16 @@ pub struct RscMiddleware {
 pub(crate) enum Kind {
     /// The answer is an HTML document, which can stay open for them.
     FirstVisit,
-    /// The answer is JSON, which cannot. The browser asks for them next.
+    /// The answer is JSON, which cannot, for an app that has an HTTP client of its
+    /// own. The browser asks for them next.
     Visit,
     /// The browser asks for them, after a `Visit`.
     Stream,
-    /// The answer to an action, with the page in it. It can stay open for them.
-    Action,
+    /// The browser reads the page and then the rows of its slow parts, line by line.
+    Lines,
+    /// A crawler: wait for them. One that fails is a gap in the page, as it is for
+    /// a visitor.
+    Crawler,
     /// A partial reload or a form: wait for them.
     Complete,
 }
@@ -44,12 +48,36 @@ impl Kind {
             Kind::Stream
         } else if headers.contains_key("x-inertia-partial-component") {
             Kind::Complete
+        } else if headers.contains_key("x-inertia") && headers.contains_key("x-rsc-visit") {
+            Kind::Lines
         } else if headers.contains_key("x-inertia") || *method == Method::HEAD {
             Kind::Visit
+        } else if is_crawler(headers) {
+            Kind::Crawler
         } else {
             Kind::FirstVisit
         }
     }
+}
+
+/// Crawlers and link previews may not run scripts, which put slow parts in place.
+fn is_crawler(headers: &HeaderMap) -> bool {
+    let agent = headers
+        .get(http::header::USER_AGENT)
+        .and_then(|agent| agent.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    [
+        "bot",
+        "crawl",
+        "spider",
+        "slurp",
+        "facebookexternalhit",
+        "whatsapp",
+        "embedly",
+    ]
+    .iter()
+    .any(|name| agent.contains(name))
 }
 
 /// What the middleware leaves in the request, shared with every `Rsc` in it.
@@ -121,7 +149,10 @@ impl Middleware for RscMiddleware {
             let streams = prepared.take();
             return match kind {
                 Kind::FirstVisit if !streams.is_empty() => {
-                    stream::after_html(response, streams).await
+                    stream::after_html(response, streams, &prepared.id).await
+                }
+                Kind::Lines if !streams.is_empty() => {
+                    stream::after_page(response, streams, &prepared.id).await
                 }
                 Kind::Stream => stream::instead_of_json(response, streams, self.build).await,
                 _ => Ok(response),
@@ -147,7 +178,7 @@ impl Middleware for RscMiddleware {
                 refresh: false,
             } => Ok(stream::answer(json!({ "result": result }))),
             Outcome::Returned { result, .. } => {
-                let (response, prepared) = self.page(call::visit(page), Kind::Action, next).await;
+                let (response, prepared) = self.page(call::visit(page), Kind::Lines, next).await;
                 stream::with_page(response, result, prepared.id.clone(), prepared.take()).await
             }
         }
@@ -168,6 +199,10 @@ impl RscMiddleware {
             .map_or_else(|| "/".to_owned(), ToString::to_string);
         let prepared = Arc::new(Prepared::new(self.build, kind, url));
         request.extensions_mut().insert(prepared.clone());
+        if matches!(kind, Kind::FirstVisit | Kind::Lines | Kind::Stream) {
+            // Middleware after this one must not compress what may have to be added to.
+            request.headers_mut().remove(http::header::ACCEPT_ENCODING);
+        }
         (next.run(Request::from_http(request)).await, prepared)
     }
 }
@@ -197,6 +232,10 @@ mod tests {
         };
         assert_eq!(kind(Method::GET, &[]), Kind::FirstVisit);
         assert_eq!(kind(Method::HEAD, &[]), Kind::Visit);
+        assert_eq!(
+            kind(Method::GET, &["x-inertia", "x-rsc-visit"]),
+            Kind::Lines
+        );
         assert_eq!(kind(Method::GET, &["x-inertia"]), Kind::Visit);
         assert_eq!(
             kind(Method::GET, &["x-inertia", "x-rsc-stream"]),

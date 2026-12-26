@@ -1,6 +1,6 @@
 {
   "name": "inertia-rsc",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
   "type": "module",
@@ -12,6 +12,10 @@
     "./vite": {
       "types": "./js/dist/vite.d.ts",
       "default": "./js/dist/vite.js"
+    },
+    "./server": {
+      "types": "./js/dist/server.d.ts",
+      "default": "./js/dist/server.js"
     },
     "./error-boundary": {
       "types": "./js/dist/error-boundary.d.ts",
@@ -32,6 +36,7 @@
     "prepare": "npm run build"
   },
   "peerDependencies": {
+    "@inertiajs/core": "^3.12.0",
     "@inertiajs/react": "^3.12.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

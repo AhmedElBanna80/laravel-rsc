@@ -16,7 +16,7 @@ try {
     // The request that brought the slow parts, to make it once more.
     let request;
     page.on('request', (made) => {
-      if (made.url().includes('/failures') && (!visit || made.headers()['x-rsc-stream'])) request ??= made;
+      if (made.url().includes('/failures') && (!visit || made.headers()['x-inertia'])) request ??= made;
     });
     const until = Date.now() + 8000;
     if (visit) {

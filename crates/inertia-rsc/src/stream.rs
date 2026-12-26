@@ -17,6 +17,7 @@ use serde_json::{json, Value as Json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::node;
 use crate::render::Writer;
 
 /// The rows of one piece of content, produced by a task of their own: the slow
@@ -69,10 +70,12 @@ fn labelled<L: Serialize>(streams: Vec<(L, Rows)>) -> impl Stream<Item = String>
     }))
 }
 
-/// First visit: Inertia's HTML, then a script per row, then the closing tags.
+/// First visit: Inertia's HTML, then a script for each row, and the HTML that Node
+/// makes of the rows, then the closing tags.
 pub(crate) async fn after_html(
     response: Response,
     streams: Vec<(u32, Rows)>,
+    id: &str,
 ) -> laravel::Result<Response> {
     let (mut parts, body) = response.into_http().into_parts();
     let html = parts
@@ -90,21 +93,76 @@ pub(crate) async fn after_html(
             Body::from(html),
         )));
     }
-    let (page, end) = html.split_at(html.rfind("</body>").unwrap_or(html.len()));
-
+    // Node writes scripts too. It has put the id of the content where the nonce goes.
     let nonce = laravel::view::csp_nonce();
     let script = script_tag(nonce.as_deref());
+    let own_script = format!("<script nonce=\"{id}\"");
+    let open_script = script.trim_end_matches('>').to_owned();
+    let mark = node::mark(id);
+    let goes_on = html.contains(&mark);
+    let html = if goes_on {
+        html.replacen(&mark, "", 1)
+            .replace(&own_script, &open_script)
+    } else {
+        html
+    };
+    let (page, end) = html.split_at(html.rfind("</body>").unwrap_or(html.len()));
+
     let page = scripts_last(page);
     let end = end.to_owned();
-    let rows = labelled(streams).map(move |row| {
+    let (send, copy) = mpsc::unbounded_channel();
+    let mut send = goes_on.then_some(send);
+    let rows = labelled(streams).map(Some).chain(stream::iter([None]));
+    let rows = rows.map(move |row| {
+        // The last one: closing the channel tells Node that nothing more comes.
+        let Some(row) = row else {
+            send = None;
+            return String::new();
+        };
+        if let Some(send) = &send {
+            let _ = send.send(row.clone());
+        }
         // A row may hold `</script>` or `<!--`.
         let row = row.replace('<', "\\u003c");
         format!("{script}(self.__rsc=self.__rsc||[]).push({row})</script>")
     });
-    let chunks = stream::iter([page]).chain(rows).chain(stream::iter([end]));
+    let slow_parts = if goes_on {
+        let html = node::html(id.to_owned(), copy);
+        let html = html.map(move |html| html.replace(&own_script, &open_script));
+        stream::select(rows, html).left_stream()
+    } else {
+        rows.right_stream()
+    };
+    let chunks = stream::iter([page])
+        .chain(slow_parts)
+        .chain(stream::iter([end]))
+        .filter(|chunk| std::future::ready(!chunk.is_empty()));
 
     stays_open(&mut parts.headers);
     Ok(streamed(parts, chunks))
+}
+
+/// A visit: the page as Inertia made it, then the rows of its slow parts, one JSON
+/// line each. `id` is the one that the page's open content has.
+pub(crate) async fn after_page(
+    response: Response,
+    streams: Vec<(u32, Rows)>,
+    id: &str,
+) -> laravel::Result<Response> {
+    let (mut parts, body) = response.into_http().into_parts();
+    // Not a page: a redirect, an error, or a notice that the assets changed.
+    if !parts.headers.contains_key("x-inertia") {
+        return Ok(Response::from_http(http::Response::from_parts(parts, body)));
+    }
+    let page = to_bytes(body, usize::MAX).await?;
+    let named = named(&page, streams)?;
+    let first = format!("{}\n", std::str::from_utf8(&page)?);
+    lines_follow(&mut parts.headers);
+    parts
+        .headers
+        .insert("x-rsc-content", HeaderValue::from_str(id)?);
+    let rows = labelled(named).map(|row| row + "\n");
+    Ok(streamed(parts, stream::iter([first]).chain(rows)))
 }
 
 /// Stream request: the rows alone, one JSON line each, labelled with the name

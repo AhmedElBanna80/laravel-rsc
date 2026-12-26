@@ -1,6 +1,6 @@
 // Does <Suspense> in an .rsx file behave as in Next.js? Fallbacks at once, then
 // each slow part when it is ready. Run with ../run.sh.
-import { APP_SCRIPT, BASE_URL, check, contentRequests, finish, happens, hydrated, info, launch, watch } from './support.mjs';
+import { alterVisits, APP_SCRIPT, BASE_URL, check, contentRequests, finish, happens, hydrated, info, launch, visitPlainly, watch } from './support.mjs';
 
 const browser = await launch();
 const FALLBACKS = '.availability > p, .rating.muted';
@@ -79,7 +79,7 @@ const groups = {
     check('a navigation: slow parts appear one by one', after.length >= 2 && after.at(-1).t - after[0].t > 500);
     check('a navigation keeps client state',
       (await page.getByRole('button', { name: 'Remove Kasteel Ter Hooie from favorites' }).count()) === 1 && (await page.getByRole('searchbox').inputValue()) === 'gent' && (await page.locator('.layout-counter').textContent()) === 'Layout clicks: 1');
-    check('a navigation is two requests: the visit, then one stream', requests.join() === 'inertia,stream', requests.join());
+    check('a navigation is one request', requests.join() === 'inertia', requests.join());
 
     // Typing quickly: every visit but the last is overtaken.
     await page.getByRole('searchbox').fill('');
@@ -110,10 +110,10 @@ const groups = {
     await page.getByRole('button', { name: 'Refresh' }).click();
     check('a refresh brings the new version', await happens(page.waitForFunction(() => document.querySelector('.rendered').textContent !== window.__renders)));
     check('a refresh shows no fallbacks and keeps client state', (await page.evaluate(() => window.__flashes)) === 0 && (await page.getByRole('button', { name: 'Remove Kasteel Ter Hooie from favorites' }).count()) === 1);
-    check('a refresh makes one stream request for both props', requests.join() === 'inertia,stream', requests.join());
+    check('a refresh is one request, for both props', requests.join() === 'inertia', requests.join());
 
     // A refresh that fails leaves the page as it is.
-    await page.route(BASE_URL + '/compare', (route) => (route.request().headers()['x-rsc-stream'] ? route.fulfill({ status: 500, body: 'no' }) : route.continue()));
+    await alterVisits(page, BASE_URL + '/compare', ([first]) => [first, '']);
     await page.getByRole('button', { name: 'Refresh' }).click();
     const reported = await happens(page.waitForEvent('pageerror', { timeout: 3000 }));
     check('a refresh that fails is reported, and what is on screen stays', reported && (await page.locator(REVIEWS).count()) === 2 && (await page.locator('.error').count()) === 0);
@@ -164,18 +164,47 @@ const groups = {
       const { page } = await open('/compare', document((html) => html.slice(0, html.indexOf('(self.__rsc=')).replace(/<script[^>]*>$/, '')));
       check('a document that is cut off: an error instead of endless waiting', await shownError(page, 2));
     }
+    const visitCompare = async (prepare) => {
+      const opened = await open('/', prepare);
+      await loaded(opened.page);
+      opened.requests.length = 0;
+      await opened.page.getByRole('link', { name: 'Compare' }).click();
+      return opened;
+    };
+    const compare = BASE_URL + '/compare';
+    const reloaded = (page) => happens(page.locator('.compare').waitFor().then(() => loaded(page)));
+    const outdated = { status: 409, headers: { 'X-Inertia-Location': compare } };
     {
-      const { page } = await open('/', (page) => page.route(BASE_URL + '/compare', (route) => (route.request().headers()['x-rsc-stream'] ? route.fulfill({ status: 500, body: 'no' }) : route.continue())));
-      await loaded(page);
-      await page.getByRole('link', { name: 'Compare' }).click();
+      const { page } = await visitCompare((page) => alterVisits(page, compare, ([first]) => [first, '']));
+      check('a visit that is cut off: an error, and the page around it stays', (await shownError(page, 2)) && (await page.locator('.topbar').count()) === 1);
+    }
+    {
+      const { page, problems } = await visitCompare(async (page) => {
+        await page.addInitScript(() => document.addEventListener('inertia:networkError', () => (window.__failed = true)));
+        await alterVisits(page, compare, ([first]) => [first.slice(0, 200)]);
+      });
+      check("a visit that is cut off in the middle of the page: Inertia's networkError event", (await happens(page.waitForFunction(() => window.__failed, null, { timeout: 3000 }))) && new URL(page.url()).pathname === '/', problems.join(' | ').slice(0, 300));
+    }
+    {
+      const { page, requests } = await visitCompare((page) => page.route(compare, (route) => (route.request().headers()['x-inertia'] ? route.fulfill(outdated) : route.continue())));
+      check('assets that are out of date: the page is loaded again, once', (await reloaded(page)) && requests.join() === 'inertia,document', requests.join());
+    }
+    {
+      const { page } = await visitCompare((page) => page.route(compare, (route) => route.fulfill({ status: 500, contentType: 'text/html', body: '<p>Server on fire</p>' })));
+      check("a visit that fails: Inertia's own window with the answer", await happens(page.frameLocator('dialog iframe').getByText('Server on fire').waitFor({ timeout: 3000 })));
+    }
+    // Without the extended client.
+    {
+      const { page, requests } = await visitCompare((page) => visitPlainly(page, compare));
+      check("an app's own client: the slow parts come with a second request", (await reloaded(page)) && requests.join() === 'inertia,stream', requests.join());
+    }
+    {
+      const { page } = await visitCompare((page) => visitPlainly(page, compare, { status: 500, body: 'no' }));
       check('a stream request that fails: an error, and the page around it stays', (await shownError(page, 2)) && (await page.locator('.topbar').count()) === 1);
     }
     {
-      const { page, requests } = await open('/', (page) => page.route(BASE_URL + '/compare', (route) => (route.request().headers()['x-rsc-stream'] ? route.fulfill({ status: 409, headers: { 'X-Inertia-Location': BASE_URL + '/compare' } }) : route.continue())));
-      await loaded(page);
-      requests.length = 0;
-      await page.getByRole('link', { name: 'Compare' }).click();
-      check('assets that are out of date: the page is loaded again, once', (await happens(page.locator('.compare').waitFor().then(() => loaded(page)))) && requests.join() === 'inertia,stream,document', requests.join());
+      const { page, requests } = await visitCompare((page) => visitPlainly(page, compare, outdated));
+      check('assets that are out of date by then: the page is loaded again, once', (await reloaded(page)) && requests.join() === 'inertia,stream,document', requests.join());
     }
   },
 };

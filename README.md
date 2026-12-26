@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.7, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.8, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -71,8 +71,8 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
      lazy: ['FavoriteButton'], // code that is fetched when a page first shows it
    })
    ```
-7. **`app.tsx` and `ssr.tsx`**: call `mountWithServerContent` and
-   `preloadServerContent`. See the example's
+7. **`app.tsx` and `ssr.tsx`**: call `mountWithServerContent` in the first, and
+   `renderPages` from `inertia-rsc/server` in the second. See the example's
    [app.tsx](examples/venues/resources/js/app.tsx) and
    [ssr.tsx](examples/venues/resources/js/ssr.tsx).
 
@@ -134,10 +134,17 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 `Result`. Its props must be owned or `'static`, because it outlives the handler.
 `{reviews(venue).await}` works too.
 
-- **First visit:** one response, which stays open. The page can be used meanwhile.
-- **Navigation:** the page appears with its fallbacks, then the browser makes a second
-  request for the slow parts. The handler runs for both, so it must not change data. The
-  first run starts the slow work and then cancels it.
+- **First visit:** one response, which stays open. The page can be used meanwhile. Each
+  slow part comes as HTML, made by Inertia's Node process, so it is visible before the
+  scripts have loaded.
+- **Crawlers** get the page when all of it is ready, with everything in its place. They
+  are known by their `User-Agent`. Where a part fails, they get its fallback.
+- **Navigation:** one request too. The page appears with its fallbacks, and the slow parts
+  follow in the same answer.
+- **A second request** for the slow parts is made after going back to a page, for a page
+  that was prefetched more than a minute before, and after every navigation if the app
+  gives Inertia an HTTP client of its own. The handler then
+  runs again, so it must not change data.
 - **`router.reload()`:** what is on screen stays until the new version is ready. If the
   request fails, it stays and the error is reported. A slow part that fails in Rust is
   shown as failed, also when it was fine before.
@@ -147,7 +154,8 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 - With a Content-Security-Policy, call `laravel::view::use_csp_nonce`: the inline scripts
   that carry the slow parts use that nonce.
 - A proxy that buffers responses delays the slow parts. Middleware that compresses must
-  come before `inertia_rsc::install!`: it cannot add to a compressed page.
+  come before `inertia_rsc::install!`. After it, pages are sent without compression,
+  because nothing can be added to a compressed page.
 - In production, React cannot tell a slow part from a client component that failed in
   Node, so that failure is not reported. The development build does report it.
 
@@ -322,7 +330,7 @@ is, and the slow parts of that page.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.7
+## Limits of 0.8
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
@@ -330,8 +338,12 @@ is, and the slow parts of that page.
   send it since 2023, and only over HTTPS or to `localhost`.
 - Objects that an action takes or returns are not compared field by field with a type you
   write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
-- Without JavaScript, a visitor sees the fallbacks (0.8).
-- Do not show flash messages in server content: after a navigation, the second request no
+- Without JavaScript, a visitor sees the fallbacks, as in Next.js: a small script moves
+  each part to its place. Crawlers are the exception.
+- With several Node processes behind one address, as with Inertia's `cluster: true`, slow parts may reach one that has not
+  rendered the page. The browser then draws them itself, once the scripts have loaded.
+- Vite's dev server prints a line `SSR slow parts` for each exchange about them.
+- Do not show flash messages in server content: where a second request is needed, it no
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is a build

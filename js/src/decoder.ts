@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 
 import * as scripts from './clients.js';
 import { read } from './flight.js';
-import { addLines, followDocument, requestRows, Rows } from './rows.js';
+import { addLines, requestRows, Rows } from './rows.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. Show it with `<Rsc>`. */
 export type ServerContent = {
@@ -67,11 +67,11 @@ function once(content: ServerContent): ReadableStream<Uint8Array> {
   });
 }
 
-/** Decode the first page's content. Slow parts are added as the document arrives. */
-export function decodeDocument(contents: ServerContent[]): Tree[] {
+/** Decode the first page's content. If it has slow parts, those go to `rows`. */
+export function decodeDocument(contents: ServerContent[]): { trees: Tree[]; rows: Rows | undefined } {
   const open = contents.filter((content) => content.open !== undefined && !refusal(content));
-  if (open.length > 0) {
-    const rows = new Rows();
+  const rows = open.length > 0 ? new Rows() : undefined;
+  if (rows) {
     const trees = new Map<number, Tree>(); // One content can be in two props.
     for (const content of open) {
       const number = content.open!;
@@ -83,9 +83,8 @@ export function decodeDocument(contents: ServerContent[]): Tree[] {
       decoded.set(content, tree);
       followed.add(content);
     }
-    followDocument(rows);
   }
-  return contents.map(decode);
+  return { trees: contents.map(decode), rows };
 }
 
 /** One request brings the slow parts of all content of one response. */
@@ -96,6 +95,8 @@ type Request = {
   abort: AbortController;
   /** The rows continue what the content itself holds. Otherwise they repeat it. */
   continues: boolean;
+  /** Call it when a page shows the content. Until then it waits for one. */
+  found?: () => void;
 };
 /** By the `id` that content of the same response shares. */
 const requests = new Map<string, Request>();
@@ -138,12 +139,24 @@ export function requestTree(
   }
   const joined = request;
   const hold = () => use(id, joined);
-  return { tree, ended: rows.ended(name), leave: hold(), hold };
+  const leave = hold();
+  request.found?.();
+  return { tree, ended: rows.ended(name), leave, hold };
 }
 
-/** `stream` with `first` in front of it. */
-const after = (first: string, stream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> =>
-  stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ start: (rows) => rows.enqueue(new TextEncoder().encode(first)) }));
+/** `stream` with `first` in front of it. That is read even if `stream` has failed. */
+function after(first: string, stream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const rows = stream.getReader();
+  return new ReadableStream({
+    start: (joined) => joined.enqueue(new TextEncoder().encode(first)),
+    pull: async (joined) => {
+      const { done, value } = await rows.read();
+      if (done) joined.close();
+      else joined.enqueue(value);
+    },
+    cancel: (reason) => rows.cancel(reason),
+  });
+}
 
 /** One more user of a request. Without any, it is stopped. Returns how to leave. */
 function use(id: string, request: Request): () => void {
@@ -159,15 +172,24 @@ function use(id: string, request: Request): () => void {
   };
 }
 
+/** Longer than Inertia keeps a page that it fetched in advance, by default. */
+const UNUSED = 60_000;
+
 /**
- * The slow parts of the content with this `id` come with the answer to an action,
- * so they need no request. Call the result when the page has them.
+ * The slow parts of the content with this `id` come in the same answer as the page,
+ * so they need no request. If the page is never shown, they are given up.
  */
-export function slowPartsFrom(lines: AsyncIterable<string>, id: string, abort: AbortController): () => void {
+export function slowPartsFrom(lines: AsyncIterable<string>, id: string, abort: AbortController): void {
   const request: Request = { rows: new Rows(), trees: new Map(), users: 0, abort, continues: true };
   requests.set(id, request);
   void addLines(request.rows, lines, abort.signal);
-  return use(id, request);
+  const leave = use(id, request);
+  const unused = setTimeout(leave, UNUSED);
+  request.found = () => {
+    delete request.found;
+    clearTimeout(unused);
+    leave();
+  };
 }
 
 /** Settles when all slow parts of a page have arrived, or will not. */

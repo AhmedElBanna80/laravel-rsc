@@ -1,0 +1,100 @@
+// The exchange between Rust and Inertia's Node process. Run with `npm test`.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+
+import { createElement, Suspense } from 'react';
+
+// What the Vite plugin does.
+registerHooks({
+  load: (url, context, next) =>
+    url.endsWith('/dist/clients.js')
+      ? { format: 'module', shortCircuit: true, source: "export const clients = {}, build = 'b', dev = false;" }
+      : next(url, context),
+});
+
+const { renderPages } = await import('../dist/server.js');
+const { Rsc } = await import('../dist/index.js');
+
+const Page = ({ content }) => createElement('main', null, createElement(Rsc, { content }));
+const render = renderPages({ resolve: () => Page });
+const message = ($rsc) => render({ component: 'slow parts', props: {}, url: '', $rsc });
+const visit = (content) =>
+  render({ component: 'Page', url: '/', version: null, props: { errors: {}, content: { $rsc: 2, build: 'b', dev: false, url: '/', ...content } } });
+
+/** A page with a fallback, whose slow part is row 2. */
+const open = (id) =>
+  visit({ id, open: 1, flight: '1:"$Sreact.suspense"\n0:["$","$1",null,{"fallback":["$","i",null,{"children":"Loading"}],"children":"$L2"}]\n' });
+
+test('content without slow parts is rendered whole, without a mark', async () => {
+  const { body } = await visit({ flight: '0:["$","p",null,{"children":"All of it"}]\n' });
+  assert.match(body, /<main><p>All of it<\/p><\/main>/);
+  assert.doesNotMatch(body, /rsc-html|<!--[0-9a-f-]{36}-->/);
+});
+
+test('a slow part becomes HTML when its row has come', async () => {
+  const { body } = await open('one');
+  assert.match(body, /<i>Loading<\/i>.*<!--rsc-html:one-->$/s);
+  const waiting = message({ id: 'one', wait: true });
+  await message({ id: 'one', rows: [[1, '2:["$","b",null,{"children":"Ready"}]\n'], [1, null]], end: true });
+  let answer = await waiting;
+  let html = answer.body;
+  while (!answer.head.includes('done')) html += (answer = await message({ id: 'one', wait: true })).body;
+  assert.match(html, /<b>Ready<\/b>/);
+  assert.match(html, /<script nonce="one">/);
+  assert.deepEqual(await message({ id: 'one', wait: true }), { head: ['done'], body: '' });
+});
+
+test('a process that has not rendered the page says so at once', async () => {
+  assert.deepEqual(await message({ id: 'elsewhere', wait: true }), { head: ['done'], body: '' });
+});
+
+test('a page that Rust no longer asks about is given up', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  await open('left');
+  context.mock.timers.tick(30_000);
+  context.mock.timers.tick(10_000);
+  assert.equal(globalThis.__rscRenderings.size, 0);
+});
+
+test('rows that never complete a part do not keep the document open', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  await open('stuck');
+  await message({ id: 'stuck', rows: [], end: true });
+  const waiting = message({ id: 'stuck', wait: true });
+  context.mock.timers.tick(5_000);
+  assert.ok((await waiting).head.includes('done'));
+});
+
+// Inertia's server mutes warnings during each request, and puts back what it found.
+// That goes wrong when a request starts during another one and ends after it.
+test('waiting for slow parts leaves warnings as they were', async () => {
+  const warn = console.warn;
+  const asInertia = async (work) => {
+    const found = console.warn;
+    console.warn = () => {};
+    try {
+      return await work();
+    } finally {
+      console.warn = found;
+    }
+  };
+  await asInertia(() => open('warn'));
+  const rows = asInertia(() => message({ id: 'warn', rows: [[1, '2:["$","b",null,{}]\n'], [1, null]], end: true }));
+  const waiting = asInertia(() => message({ id: 'warn', wait: true }));
+  await Promise.all([waiting, rows]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(console.warn, warn);
+});
+
+test('a component that waits forever in Node does not keep the page waiting', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const error = context.mock.method(console, 'error', () => {});
+  const Forever = () => { throw new Promise(() => {}); };
+  const page = renderPages({ resolve: () => () => createElement(Suspense, { fallback: 'Hold on' }, createElement(Forever)) });
+  const rendered = page({ component: 'Page', url: '/', version: null, props: { errors: {} } });
+  await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+  context.mock.timers.tick(4_000);
+  assert.match((await rendered).body, /Hold on/);
+  assert.deepEqual(error.mock.calls.map(({ arguments: [e] }) => e.message), ['The render was aborted by the server without a reason.']);
+});

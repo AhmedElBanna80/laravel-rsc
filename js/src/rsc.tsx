@@ -31,7 +31,7 @@ function Content({ content }: { content: ServerContent }): ReactNode {
   // Node renders in one pass and cannot wait for a decode that starts now.
   if (typeof document === 'undefined' && !isDecoded(content)) {
     throw new Error(
-      'This server content was not decoded before Node rendered the page. Call `await preloadServerContent(page.props)` in ssr.tsx, and pass the content as a top-level page prop.',
+      'This server content was not decoded before Node rendered the page. Use `renderPages` from `inertia-rsc/server` in ssr.tsx, and pass the content as a top-level page prop.',
     );
   }
   return <Shown content={content} />;

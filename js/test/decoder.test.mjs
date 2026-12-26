@@ -20,7 +20,7 @@ const content = (fields) => ({ $rsc: 2, build: 'b', dev: false, url: '/', ...fie
 test('the same open content in two props is decoded once', async () => {
   globalThis.__rsc = [[1, '1:"late"\n'], [1, null]];
   const twice = [1, 2].map(() => content({ flight: '0:["$","p",null,{"children":"$L1"}]\n', open: 1, id: 'x' }));
-  const [a, b] = decodeDocument(twice);
+  const { trees: [a, b] } = decodeDocument(twice);
   assert.equal((await a).type, 'p');
   assert.equal(await a, await b);
 });

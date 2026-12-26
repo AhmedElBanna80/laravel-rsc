@@ -48,14 +48,14 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       order: 'post', // After laravel-vite-plugin has set the app's entry files.
       handler: ({ build, optimizeDeps }, { command }) => ({
         // A linked package has a node_modules of its own. Two Reacts do not work.
-        resolve: { dedupe: ['react', 'react-dom', 'react-server-dom-webpack', '@inertiajs/react'] },
+        resolve: { dedupe: ['react', 'react-dom', 'react-server-dom-webpack', '@inertiajs/react', '@inertiajs/core'] },
         optimizeDeps: {
           // Vite looks here for npm packages to prepare. Without the components it
           // would find theirs later, and load the page again.
           entries: [...entryFiles(optimizeDeps?.entries ?? build?.rolldownOptions?.input ?? build?.rollupOptions?.input), `${clientDir}/*.{tsx,jsx}`],
           // Prepared in advance, this package would not see the plugin's file.
           exclude: ['inertia-rsc'],
-          include: ['react-server-dom-webpack/client.browser', 'react-dom/client', '@inertiajs/react'],
+          include: ['react-server-dom-webpack/client.browser', 'react-dom/client', '@inertiajs/react', '@inertiajs/core'],
         },
         ssr: {
           // Built for Node, React's decoder must be in the same file: an import
