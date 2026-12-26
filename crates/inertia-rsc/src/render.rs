@@ -51,7 +51,7 @@ impl Rsc {
     pub async fn render(&self, node: impl IntoNode) -> Result<ServerContent, RenderFailed> {
         let Some(prepared) = &self.prepared else {
             return Err(RenderFailed::now(
-                "`Rsc` needs its middleware: add `web.append(inertia_rsc::middleware!());` before Inertia's middleware".into(),
+                "`Rsc` needs its middleware: add `inertia_rsc::install!(middleware);` before Inertia's middleware".into(),
             ));
         };
         // Vite's dev server serves React's development build, which needs the
@@ -96,7 +96,7 @@ impl Rsc {
                 None => break,
             }
         }
-        if prepared.kind == Kind::FirstVisit {
+        if matches!(prepared.kind, Kind::FirstVisit | Kind::Action) {
             prepared.leave(number, Rows::produce(rows, writer));
         }
         Ok(content(first, true))

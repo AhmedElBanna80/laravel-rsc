@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use inertia_rsc::{action, redirect, ActionContext, FieldErrors, FormData};
+use laravel::http::UploadedFile;
 use laravel::validation::{Validate, ValidationError};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -13,6 +14,8 @@ pub struct Note {
     pub id: u32,
     pub text: String,
     pub written_by: Option<&'static str>,
+    /// The name and size of the photo. This example does not keep the photo itself.
+    pub photo: Option<String>,
     /// For the owner of the guest book. Never sent to the browser.
     #[allow(dead_code)]
     pub reported: bool,
@@ -23,6 +26,7 @@ static NOTES: LazyLock<Mutex<Vec<Note>>> = LazyLock::new(|| {
         id: 1,
         text: "Lovely garden".into(),
         written_by: Some("the gardener"),
+        photo: None,
         reported: false,
     }])
 });
@@ -47,16 +51,18 @@ pub struct NoteState {
 struct NewNote {
     #[validate(required, max_length(200))]
     text: String,
+    #[validate(max_kilobytes(500))]
+    photo: Option<UploadedFile>,
 }
 
 /// Write in the guest book.
 #[action]
 pub async fn add_note(
-    cx: ActionContext,
+    _cx: ActionContext,
     _before: NoteState,
     form: FormData,
 ) -> laravel::Result<NoteState> {
-    let note: NewNote = match form.validate(&cx).await {
+    let note: NewNote = match form.validate().await {
         Ok(note) => note,
         Err(ValidationError::Invalid(errors)) => {
             return Ok(NoteState {
@@ -71,6 +77,9 @@ pub async fn add_note(
         id,
         text: note.text,
         written_by: None,
+        photo: note
+            .photo
+            .map(|photo| format!("{}, {} bytes", photo.client_name(), photo.size())),
         reported: false,
     });
     Ok(NoteState { errors: None })

@@ -1,18 +1,22 @@
 // Calling a Rust function from the browser.
 
-import { router } from '@inertiajs/react';
+import { http, router } from '@inertiajs/react';
 
 import { ActionError, connect } from './action.js';
-import { slowPartsArrived } from './decoder.js';
+import { ARGS, encode, query } from './arguments.js';
+import { slowPartsArrived, slowPartsFrom } from './decoder.js';
+import { parseId } from './registry.js';
+import { readLines } from './rows.js';
 
 /** The last call that was made. Calls run one at a time, in order, as in Next.js. */
 let last: Promise<unknown> = Promise.resolve();
 
 /** React calls this for each use of a server action. */
-export async function callServer(id: string, args: unknown[]): Promise<unknown> {
+export async function callServer(text: string, args: unknown[]): Promise<unknown> {
   // Now, not when its turn comes: the form may have changed by then.
-  const body = JSON.stringify({ id, args: args.map(encode) });
-  const call = last.then(() => run(body));
+  const { id, bound } = parseId(text);
+  const body = bodyOf([...bound, ...args]);
+  const call = last.then(() => run(id, body));
   last = call.catch(() => {});
   const { result, slowParts } = await call;
   // The next call need not wait for these.
@@ -22,36 +26,104 @@ export async function callServer(id: string, args: unknown[]): Promise<unknown> 
 
 connect(callServer);
 
+let version: string | null = null;
+/** The version of the app's assets, for Inertia's check that they are up to date. */
+export const setVersion = (current: string | null): void => void (version = current);
+
+/** JSON, or, for a form, its own fields and files with the arguments next to them. */
+function bodyOf(args: unknown[]): string | FormData {
+  let form: FormData | undefined;
+  const encoded = encode(args, (found) => {
+    if (form !== undefined) throw new Error('A server action can receive one FormData, not two.');
+    form = found;
+    return { $form: 0 };
+  });
+  const json = JSON.stringify(encoded);
+  if (form === undefined) return json;
+  const body = new FormData();
+  body.append(ARGS, json);
+  for (const [name, value] of form) if (!name.startsWith('$')) body.append(name, value);
+  return body;
+}
+
 /** The answer, once the page is up to date except for its slow parts. */
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
+type Head = { result?: unknown; redirect?: string; page?: boolean; content?: string };
 
-async function run(body: string): Promise<Answer> {
+const here = () => location.pathname + location.search;
+
+async function run(id: string, body: string | FormData): Promise<Answer> {
   const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
-  const response = await fetch('/_rsc/action', {
+  const page = here();
+  const abort = new AbortController();
+  const response = await fetch(`${page}${location.search ? '&' : '?'}${query(id)}`, {
     method: 'POST',
     headers: {
-      // Not JSON: Laravel would take the call itself for the submitted form.
-      'Content-Type': 'application/x-rsc-action',
+      'X-Rsc-Action': '1',
       Accept: 'application/json',
+      // Not JSON: Laravel would take the arguments for the request's input.
+      ...(typeof body === 'string' && { 'Content-Type': 'application/x-rsc-action' }),
+      ...(version !== null && { 'X-Inertia-Version': version }),
       ...(token && { 'X-XSRF-TOKEN': decodeURIComponent(token) }),
     },
     body,
+    signal: abort.signal,
   });
-  const answer = (await response.json().catch(() => null)) ?? {};
   if (!response.ok) {
-    throw new ActionError(answer.message || `The server action failed (status ${response.status}).`, response.status, answer.errors);
+    const { message, errors } = (await response.json().catch(() => null)) ?? {};
+    throw new ActionError(message || `The server action failed (status ${response.status}).`, response.status, errors);
   }
-  // Pages that were fetched before may show what the action has changed.
-  router.flushAll();
-  if (typeof answer.redirect === 'string') return follow(new URL(answer.redirect, location.href));
-  if (response.redirected || !('result' in answer)) {
+  if (!response.headers.has('X-Rsc-Action') || !response.body) {
     // For example a middleware that sends visitors to a login page.
     throw new ActionError(`The server action was not answered by inertia-rsc, but by ${response.url}.`, response.status, undefined);
   }
-  const { slowParts, ignored } = await visited((options) => router.reload(options));
+  const lines = readLines(response.body);
+  const next = async () => (await lines.next()).value ?? '';
+  const head = JSON.parse(await next()) as Head;
+  if (head.redirect === undefined && head.page === undefined) return { result: head.result };
+
+  // Pages that were fetched before may show what the action has changed.
+  router.flushAll();
+  if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
+  const made = head.page ? await next() : undefined;
+  let headers: Record<string, string> | undefined;
+  let leave: (() => void) | undefined;
+  if (made === undefined || here() !== page) {
+    abort.abort(); // The visitor is on another page by now, or the server made none.
+  } else {
+    headers = answering(made);
+    if (head.content !== undefined) leave = slowPartsFrom(lines, head.content, abort);
+  }
+  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers && { headers }) }));
+  leave?.();
   // Inertia ignores the answer to a reload when the app has a new version.
   if (ignored) location.reload();
-  return { result: answer.result, slowParts };
+  return { result: head.result, slowParts };
+}
+
+const ANSWER = 'X-Rsc-Answer';
+/** The page that the next visit with this number in its headers gets. */
+let answer = { number: 0, page: '' };
+let client: ReturnType<typeof http.getClient> | undefined;
+
+/**
+ * Headers for an Inertia visit that is not sent: its answer, `page`, is already
+ * here. Everything else about the visit is Inertia's own.
+ */
+function answering(page: string): Record<string, string> {
+  // Not when the page loads: the app may choose a client of its own first.
+  if (http.getClient() !== client) {
+    const own = http.getClient();
+    client = {
+      request(config: { headers?: Record<string, unknown> }) {
+        if (config.headers?.[ANSWER] !== String(answer.number)) return own.request(config);
+        return http.processResponse({ status: 200, data: answer.page, headers: { 'x-inertia': 'true' } });
+      },
+    };
+    http.setClient(client);
+  }
+  answer = { number: answer.number + 1, page };
+  return { [ANSWER]: String(answer.number) };
 }
 
 async function follow(url: URL): Promise<Answer> {
@@ -104,30 +176,4 @@ function visited(visit: (options: Options) => void, stays = true): Promise<{ slo
     // The app stopped it, in a listener of Inertia's `before` event.
     if (running === 0) resolve({});
   });
-}
-
-const isExact = (value: unknown) => Number.isSafeInteger(value) || (Number.isFinite(value) && !Number.isInteger(value));
-
-/** What JSON would change without a word is an error here. */
-function encode(value: unknown): unknown {
-  if (value === undefined || value === null) return null;
-  if (typeof value === 'string' || typeof value === 'boolean' || isExact(value)) return value;
-  if (typeof value === 'object') {
-    if (value instanceof FormData) {
-      const fields = [...value];
-      if (fields.some(([, field]) => typeof field !== 'string')) {
-        throw new Error('A server action cannot receive files yet. Upload them with an Inertia form.');
-      }
-      return { $form: fields };
-    }
-    if (value instanceof Date) return value.toISOString();
-    if (Array.isArray(value)) return value.map(encode);
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype === Object.prototype || prototype === null) {
-      const fields = Object.entries(value).filter(([, field]) => field !== undefined);
-      return Object.fromEntries(fields.map(([name, field]) => [name, encode(field)]));
-    }
-  }
-  const kind = typeof value === 'object' ? value.constructor?.name : typeof value === 'number' ? String(value) : typeof value;
-  throw new Error(`A server action cannot receive this value: ${kind}. Pass plain objects, arrays, texts, numbers, dates or a FormData.`);
 }

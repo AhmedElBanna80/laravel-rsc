@@ -7,3 +7,13 @@ declare module 'react-server-dom-webpack/client.browser' {
   };
   export default client;
 }
+
+declare module 'react-server-dom-webpack/client.edge' {
+  const client: {
+    createFromReadableStream<T>(
+      stream: ReadableStream<Uint8Array>,
+      options: { serverConsumerManifest: { moduleMap: null; moduleLoading: null; serverModuleMap: object } },
+    ): PromiseLike<T>;
+  };
+  export default client;
+}

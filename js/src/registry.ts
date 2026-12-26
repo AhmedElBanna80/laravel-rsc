@@ -7,6 +7,7 @@
 //
 // Adapted from rust-rsc's npm package (MIT OR Apache-2.0, LICENSE-rust-rsc).
 
+import { inNode } from './action.js';
 import { clients } from './clients.js';
 
 type Tracked = Promise<unknown> & { status?: string; value?: unknown };
@@ -41,12 +42,28 @@ function load(name: string): Tracked {
   return found;
 }
 
+/** In Node, a "module" whose id starts with this is a server action. */
+export const FUNCTION = 'action ';
+
+/** `text` has the action's id and then, if there are any, its bound arguments. */
+export function parseId(text: string): { id: string; bound: unknown[] } {
+  const end = text.indexOf(' ');
+  return end < 0 ? { id: text, bound: [] } : { id: text.slice(0, end), bound: JSON.parse(text.slice(end)) as unknown[] };
+}
+
+function action(text: string): unknown {
+  const { id, bound } = parseId(text);
+  // React wants to add properties of its own, which cannot tell the bound arguments
+  // in time. It is told that it did.
+  return new Proxy(inNode(id, bound), { defineProperty: () => true });
+}
+
 const globals = globalThis as unknown as {
   __webpack_require__?: ((id: string) => unknown) & { u: (chunk: string) => string };
   __webpack_chunk_load__?: (chunk: string) => Promise<unknown>;
 };
 
 if (globals.__webpack_require__ === undefined) {
-  globals.__webpack_require__ = Object.assign((id: string) => load(id), { u: () => '' });
+  globals.__webpack_require__ = Object.assign((id: string) => (id.startsWith(FUNCTION) ? action(id.slice(FUNCTION.length)) : load(id)), { u: () => '' });
   globals.__webpack_chunk_load__ = () => Promise.resolve();
 }

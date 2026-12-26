@@ -48,7 +48,8 @@ export function contentRequests(page) {
   const requests = [];
   page.on('request', (request) => {
     const headers = request.headers();
-    if (headers['x-rsc-stream']) requests.push('stream');
+    if (headers['x-rsc-action']) requests.push('action');
+    else if (headers['x-rsc-stream']) requests.push('stream');
     else if (headers['x-inertia'] === 'true') requests.push('inertia');
     else if (request.resourceType() === 'document') requests.push('document');
   });

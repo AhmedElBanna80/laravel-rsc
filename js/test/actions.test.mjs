@@ -2,63 +2,93 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { router } = await import('@inertiajs/react');
+const { http, router } = await import('@inertiajs/react');
 const { ActionError, serverAction } = await import('../dist/action.js');
 const { callServer } = await import('../dist/actions.js');
 globalThis.document = { cookie: '' }; // After Inertia's client, which expects a real one.
 globalThis.location = new URL('http://app.test/page');
 
 const sent = [];
-const answers = (answer, fields = {}) => {
-  globalThis.fetch = async (_, { body, headers }) => {
-    sent.push({ ...JSON.parse(body), type: headers['Content-Type'] });
-    return { ok: true, status: 200, redirected: false, url: 'http://app.test/login', json: async () => answer, ...fields };
+const ours = { 'X-Rsc-Action': '1' };
+/** Answers each call with these lines. */
+const answers = (...lines) => {
+  globalThis.fetch = async (url, { body, headers }) => {
+    sent.push({ url, body, headers });
+    return new Response(lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { headers: ours });
   };
 };
 
 test('an answer that is not from inertia-rsc is an error', async () => {
-  answers({ hello: 1 });
+  globalThis.fetch = async () => new Response('<p>Sign in</p>');
   await assert.rejects(callServer('a', []), ActionError);
-  answers({ result: 1 }, { redirected: true });
-  await assert.rejects(callServer('a', []), /http:\/\/app\.test\/login/);
-  answers(null);
-  await assert.rejects(callServer('a', []), ActionError);
+  globalThis.fetch = async () => Response.json({ message: 'No', errors: { text: ['Too long'] } }, { status: 422 });
+  await assert.rejects(callServer('a', []), { message: 'No', status: 422, errors: { text: ['Too long'] } });
 });
 
 test('arguments are sent as JSON, and in a type that Laravel does not read', async () => {
-  answers({});
+  answers({ result: 1 });
+  const date = new Date(0);
+  assert.equal(await callServer('app::a [7]', [{ date, gone: undefined }, undefined]), 1);
+  const { url, body, headers } = sent.at(-1);
+  assert.equal(url, '/page?_rsc_action=app%3A%3Aa');
+  assert.deepEqual(JSON.parse(body), [7, { date: '1970-01-01T00:00:00.000Z' }, null]);
+  assert.equal(headers['Content-Type'], 'application/x-rsc-action');
+});
+
+test('a form is sent with its own fields and files', async () => {
+  answers({ result: null });
   const form = new FormData();
   form.append('box', 'a');
   form.append('box', 'b');
-  const date = new Date(0);
-  await assert.rejects(callServer('a', [{ form, date, gone: undefined }, undefined, [1, null]]));
-  assert.deepEqual(sent.at(-1), {
-    id: 'a',
-    args: [{ form: { $form: [['box', 'a'], ['box', 'b']] }, date: '1970-01-01T00:00:00.000Z' }, null, [1, null]],
-    type: 'application/x-rsc-action',
-  });
+  form.append('$ACTION_KEY', 'x');
+  form.append('photo', new File(['x'], 'a.png'));
+  await callServer('a', [{ errors: null }, form]);
+  const { body, headers } = sent.at(-1);
+  assert.equal(headers['Content-Type'], undefined, 'fetch writes the boundary');
+  assert.deepEqual([...body.keys()], ['$args', 'box', 'box', 'photo']);
+  assert.equal(body.get('$args'), '[{"errors":null},{"$form":0}]');
+  assert.equal(body.get('photo').name, 'a.png');
+  await assert.rejects(callServer('a', [form, new FormData()]), /not two/);
+});
+
+test('React can not replace what an action in Node says about itself', async () => {
+  await import('../dist/registry.js');
+  const save = __webpack_require__('action app::save [1]');
+  Object.defineProperties(save, { $$FORM_ACTION: { value: null }, $$IS_SIGNATURE_EQUAL: { value: null }, bind: { value: null } });
+  const { data } = save.bind(null, 'x').$$FORM_ACTION();
+  assert.deepEqual([...data.values()], ['[1,"x"]']);
+});
+
+test('in Node an action tells React how to write a form', () => {
+  const { document } = globalThis;
+  delete globalThis.document;
+  const save = serverAction('app::save');
+  globalThis.document = document;
+  const plain = save.$$FORM_ACTION();
+  assert.deepEqual([plain.action, plain.method, plain.encType, [...plain.data]], ['?_rsc_action=app%3A%3Asave', 'POST', 'multipart/form-data', []]);
+  const { action, data } = save.bind(null, 1).bind(null, 'x').$$FORM_ACTION();
+  const number = /&_rsc_args=(\d+)$/.exec(action)[1];
+  assert.deepEqual([...data], [[`$args:${number}`, '[1,"x"]']]);
+  assert.throws(() => save.bind(null, new Map()).$$FORM_ACTION());
 });
 
 test('a value that JSON would silently change is refused before anything is sent', async () => {
-  answers({});
-  const file = new FormData();
-  file.append('file', new Blob(['x']));
+  answers({ result: 1 });
   const before = sent.length;
-  for (const value of [new Map(), new Set(), () => {}, NaN, 1n, 2 ** 53, Symbol('x'), { deep: [new Map()] }, new (class Venue {})()]) {
+  for (const value of [new Map(), new Set(), () => {}, NaN, 1n, 2 ** 53, Symbol('x'), new Blob(['x']), { deep: [new Map()] }, new (class Venue {})()]) {
     await assert.rejects(callServer('a', [value]), /cannot receive this value/);
   }
-  await assert.rejects(callServer('a', [file]), /files/);
   assert.equal(sent.length, before);
 });
 
 test('calls run one at a time, also after one that failed', async () => {
   const order = [];
-  globalThis.fetch = async (_, { body }) => {
-    const { id } = JSON.parse(body);
+  globalThis.fetch = async (url) => {
+    const id = url.at(-1);
     order.push(`${id} starts`);
     await new Promise((resolve) => setTimeout(resolve, 10));
     order.push(`${id} ends`);
-    return { ok: false, status: 500, json: async () => ({}) };
+    return new Response('', { status: 500 });
   };
   await Promise.allSettled([callServer('a', []), callServer('b', [])]);
   assert.deepEqual(order, ['a starts', 'a ends', 'b starts', 'b ends']);
@@ -67,9 +97,28 @@ test('calls run one at a time, also after one that failed', async () => {
 test('pages that were fetched before the action are forgotten', async (t) => {
   const flush = t.mock.method(router, 'flushAll', () => {});
   t.mock.method(router, 'reload', () => assert.equal(flush.mock.callCount(), 1));
-  answers({ result: 7 });
+  answers({ result: 7, page: false });
   assert.equal(await serverAction('a')(1), 7);
   assert.equal(flush.mock.callCount(), 1);
+});
+
+test('the page that comes with the answer reaches Inertia without a request', async (t) => {
+  t.mock.method(router, 'flushAll', () => {});
+  const asked = [];
+  const own = { request: async (config) => asked.push(config.url) };
+  http.setClient(own);
+  const received = [];
+  t.mock.method(router, 'reload', ({ headers }) => {
+    received.push(http.getClient().request({ url: 'reload', headers }));
+    http.getClient().request({ url: 'another visit', headers: {} });
+  });
+  answers({ result: 7, page: true }, { component: 'Venues' });
+  assert.equal(await callServer('a', []), 7);
+  const { status, data } = await received[0];
+  assert.deepEqual([status, JSON.parse(data), asked], [200, { component: 'Venues' }, ['another visit']]);
+  answers({ result: 8 });
+  assert.equal(await callServer('a', []), 8);
+  assert.equal(received.length, 1, 'an action can leave the page as it is');
 });
 
 test('a redirect to another site does not hold up later calls', async (t) => {

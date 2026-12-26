@@ -3,10 +3,11 @@ use inertia_rsc::rust_rsc::{el, props as rsc_props, suspense, Props};
 use inertia_rsc::{action, ActionContext, FormData, Rsc};
 use laravel::auth::{Authenticated, UserProvider};
 use laravel::hash::PasswordHash;
+use laravel::http::{Request, Response, UploadedFile};
 use laravel::inertia::{self, props, Page};
 use laravel::session::Session;
 use laravel::testing::prelude::*;
-use laravel::testing::TestResponse;
+use laravel::testing::{TestRequest, TestResponse};
 use laravel::validation::Validate;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -15,6 +16,8 @@ use super::{debug_app, production_app};
 
 pub fn routes(route: &mut Router) {
     route.get("/with-actions", with_actions);
+    route.get("/calls", calls_page);
+    route.get("/members", members_page);
 }
 
 #[derive(Clone)]
@@ -73,8 +76,8 @@ struct Strict {
 
 /// Passes a validation error on, instead of returning the messages.
 #[action]
-async fn strict(cx: ActionContext, form: FormData) -> laravel::Result<String> {
-    Ok(form.validate::<Strict>(&cx).await?.text)
+async fn strict(_: ActionContext, form: FormData) -> laravel::Result<String> {
+    Ok(form.validate::<Strict>().await?.text)
 }
 
 #[action]
@@ -107,23 +110,240 @@ async fn with_actions(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("Venues", props! { content => content }))
 }
 
+/// What an action did is on the page that comes back with its answer.
+async fn calls_page(session: Session, rsc: Rsc, request: Request) -> laravel::Result<Page> {
+    let calls = session.get::<u32>("calls").unwrap_or(0);
+    let content = rsc
+        .render(suspense("wait", async move {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            el("p", (), format!("{calls} calls, slowly"))
+        }))
+        .await?;
+    let seen = format!("{} {}", request.method(), request.full_url());
+    Ok(inertia::render(
+        "Venues",
+        props! { calls => calls, seen => seen, content => content },
+    ))
+}
+
+/// Sends guests away.
+async fn members_page(user: Option<Authenticated<User>>) -> laravel::Result<Response> {
+    if user.is_none() {
+        return Ok(Redirect::to("/login").into_response());
+    }
+    Ok(inertia::render("Venues", props! {}).into_response())
+}
+
+/// Tells the browser that the page has not changed.
+#[action]
+async fn quiet(cx: ActionContext) -> laravel::Result<u32> {
+    cx.skip_refresh();
+    Ok(7)
+}
+
+#[derive(Deserialize, Validate)]
+#[validate(anyone)]
+struct Album {
+    #[validate(required)]
+    title: String,
+    #[validate(required, max_kilobytes(100))]
+    photo: UploadedFile,
+}
+
+#[action]
+async fn upload(_: ActionContext, by: String, form: FormData) -> laravel::Result<String> {
+    let album = form.validate::<Album>().await?;
+    let photo = album.photo.bytes().await?;
+    let (name, size) = (album.photo.client_name(), photo.len());
+    Ok(format!("{} by {by}: {name}, {size} bytes", album.title))
+}
+
 /// The content type keeps Laravel from reading the body as the request's input.
 const CALL: &str = "application/x-rsc-action";
 
-async fn call(app: &Application, id: &str, args: Value) -> TestResponse {
-    let name = |module: &str| format!("venues::{module}::{id}");
-    let id = match id {
-        "who_am_i" | "count" | "panics" | "optional" | "boxes" | "strict" | "large" => {
-            name("tests::actions")
-        }
-        _ => name("actions"),
+/// Where an action is called: a page, with the action in the query.
+fn address(page: &str, action: &str) -> String {
+    let own = "who_am_i count panics optional boxes strict large quiet upload";
+    let module = if own.split(' ').any(|name| name == action) {
+        "venues::tests::actions"
+    } else {
+        "venues::actions"
     };
-    app.post("/_rsc/action")
+    let and = if page.contains('?') { '&' } else { '?' };
+    format!("{page}{and}_rsc_action={module}::{action}")
+}
+
+/// A call by the script, on the page `/calls`.
+fn request(app: &Application, action: &str, args: Value) -> TestRequest {
+    from_script(app.post(&address("/calls", action)))
+        .header("Content-Type", CALL)
+        .body(args.to_string())
+}
+
+fn from_script(request: TestRequest) -> TestRequest {
+    request
+        .header("X-Rsc-Action", "1")
+        .header("X-Inertia-Version", super::streaming::version())
         .header("Sec-Fetch-Site", "same-origin")
         .header("Accept", "application/json")
+}
+
+/// A form with the fields as a browser writes them. `name;filename` is a file.
+fn multipart(request: TestRequest, fields: &[(&str, &str)]) -> TestRequest {
+    let mut body = String::new();
+    for (name, value) in fields {
+        let name = name.replace(';', "\"; filename=\"");
+        body +=
+            &format!("--b\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");
+    }
+    request
+        .header("Content-Type", "multipart/form-data; boundary=b")
+        .body(body + "--b--\r\n")
+}
+
+/// The answer to a call: the result, the page, and the rows of its slow parts.
+struct Answer {
+    head: Value,
+    page: Value,
+    rows: Vec<Value>,
+}
+
+fn answer(response: &TestResponse) -> Answer {
+    response.assert_ok().assert_header("X-Rsc-Action", "1");
+    let text = response.text();
+    let mut lines = text.lines().map(|line| serde_json::from_str(line).unwrap());
+    let head: Value = lines.next().unwrap();
+    let page = if head["page"] == true {
+        lines.next().unwrap()
+    } else {
+        Value::Null
+    };
+    Answer {
+        head,
+        page,
+        rows: lines.collect(),
+    }
+}
+
+/// What the function returned.
+async fn result(app: &Application, action: &str, args: Value) -> Value {
+    answer(&request(app, action, args).await).head["result"].clone()
+}
+
+async fn call(app: &Application, action: &str, args: Value) -> TestResponse {
+    request(app, action, args).await
+}
+
+#[laravel::test(app = debug_app)]
+async fn the_answer_has_the_result_the_page_and_its_slow_parts(app: Application) {
+    let response = from_script(app.post(&address("/calls?q=a%20b", "count")))
         .header("Content-Type", CALL)
-        .body(json!({ "id": id, "args": args }).to_string())
+        .body("[]")
+        .await;
+    let Answer { head, page, rows } = answer(&response);
+    assert_eq!(head["result"], 1);
+    // The page is made after the action, in the same request and session.
+    assert_eq!(page["component"], "Venues");
+    assert_eq!(page["props"]["calls"], 1);
+    assert_eq!(page["url"], "/calls?q=a%20b");
+    let seen = page["props"]["seen"].as_str().unwrap();
+    assert!(
+        seen.starts_with("GET ") && seen.ends_with("/calls?q=a%20b"),
+        "{seen}"
+    );
+    // The browser recognizes the slow parts by the id of the content.
+    let content = &page["props"]["content"];
+    assert_eq!(content["open"], 1);
+    assert_eq!(content["url"], "/calls?q=a%20b");
+    assert_eq!(head["content"], content["id"]);
+    assert!(rows[0].to_string().contains("1 calls, slowly"), "{rows:?}");
+    assert_eq!(rows.last().unwrap(), &json!(["content", null]));
+    response.assert_session_has("calls", 1);
+}
+
+#[laravel::test(app = debug_app)]
+async fn an_action_can_leave_the_page_as_it_is(app: Application) {
+    let response = call(&app, "quiet", json!([])).await;
+    assert_eq!(response.text().trim(), r#"{"result":7}"#);
+}
+
+/// The action may have signed the visitor out. The browser then asks for the page itself.
+#[laravel::test(app = debug_app)]
+async fn a_page_that_sends_the_visitor_away_is_left_out(app: Application) {
+    let request = from_script(app.post(&address("/members", "count")));
+    let response = request.header("Content-Type", CALL).body("[]").await;
+    let Answer { head, .. } = answer(&response);
+    assert_eq!(head, json!({ "result": 1, "page": false }));
+}
+
+#[laravel::test(app = debug_app)]
+async fn files_arrive_with_the_other_fields_of_the_form(app: Application) {
+    let fields = |title| {
+        [
+            ("title", title),
+            ("photo;garden.png", "pixels"),
+            ("$args", r#"["Sam",{"$form":0}]"#),
+        ]
+    };
+    let send = |title| {
+        multipart(
+            from_script(app.post(&address("/calls", "upload"))),
+            &fields(title),
+        )
+    };
+    let answer = answer(&send("Garden").await);
+    assert_eq!(answer.head["result"], "Garden by Sam: garden.png, 6 bytes");
+    send("")
         .await
+        .assert_status(422)
+        .assert_json_path("errors.title.0", "The title field is required.");
+}
+
+/// A form that is sent before the scripts run, or without any.
+fn from_browser(app: &Application, address: &str, fields: &[(&str, &str)]) -> TestRequest {
+    multipart(app.post(address), fields).header("Sec-Fetch-Site", "same-origin")
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_form_works_without_a_script(app: Application) {
+    let to = address("/calls", "count") + "&_rsc_args=3";
+    let response = from_browser(&app, &to, &[("$args:3", r#"["label"]"#), ("$args:4", "no")]).await;
+    response
+        .assert_status(303)
+        .assert_header("Location", "/calls")
+        .assert_session_has("calls", 1);
+    // The address in the form has no room for the page's own query.
+    let request = from_browser(&app, &address("/calls", "quiet"), &[]);
+    let response = request
+        .header("Referer", "http://localhost:8000/calls?q=1")
+        .await;
+    response.assert_header("Location", "/calls?q=1");
+    let request = from_browser(&app, &address("/calls", "quiet"), &[]);
+    let response = request
+        .header("Referer", "https://elsewhere.test/other?q=1")
+        .await;
+    response.assert_header("Location", "/calls");
+    let response = from_browser(&app, &address("/calls", "leave"), &[]).await;
+    response.assert_status(303).assert_header("Location", "/");
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_form_without_a_script_has_its_fields_and_files(app: Application) {
+    let to = address("/calls", "upload") + "&_rsc_args=1";
+    let fields = [
+        ("$args:1", r#"["Sam"]"#),
+        ("title", ""),
+        ("photo;a.png", "x"),
+    ];
+    let response = from_browser(&app, &to, &fields)
+        .header("Referer", "http://localhost:8000/calls")
+        .await;
+    // Laravel's own way: back to the form, with the messages in the session.
+    response
+        .assert_redirect_to("/calls")
+        .assert_invalid(&["title"]);
+    let response = from_browser(&app, &address("/calls", "fail"), &[]).await;
+    response.assert_internal_server_error();
 }
 
 /// The rows of a finished piece of content, by id.
@@ -160,26 +380,37 @@ async fn an_action_is_written_as_a_server_function(app: Application) {
             "{flight}"
         );
     }
-    // `$` starts a reference in React's format, so text that has one is escaped.
+    // The bound arguments are in the id: then nothing in it is a reference.
     let row: Value = serde_json::from_str(functions[0].1).unwrap();
-    assert_eq!(row["id"], "venues::tests::actions::count");
-    assert_eq!(row["bound"], json!(["$$x \"q\" </script>"]));
+    let id = r#"venues::tests::actions::count ["$x \"q\" </script>"]"#;
+    assert_eq!(row, json!({ "id": id, "bound": null }));
     // The function comes before what refers to it.
     assert!(flight.find("::count").unwrap() < flight.find("\"action\"").unwrap());
 }
 
 #[laravel::test(app = debug_app)]
 async fn calls_from_elsewhere_are_refused(app: Application) {
-    let body = json!({ "id": "venues::actions::like", "args": [1] });
-    let forged = app
-        .post("/_rsc/action")
-        .header("Sec-Fetch-Site", "cross-site")
-        .header("Content-Type", CALL)
-        .body(body.to_string());
-    forged.await.assert_forbidden();
-    // What a form on another site could send, where no other check applies.
-    let json = app.post("/_rsc/action").json(&body);
-    json.await.assert_status(415);
+    let before = crate::actions::notes().len();
+    for site in ["cross-site", "same-site", "none"] {
+        let to = address("/calls", "remove_note") + "&_rsc_args=1";
+        let form = multipart(app.post(&to), &[("$args:1", "[1]")]);
+        form.header("Sec-Fetch-Site", site).await.assert_forbidden();
+        let script = app
+            .post(&to)
+            .header("X-Rsc-Action", "1")
+            .header("Sec-Fetch-Site", site);
+        script
+            .header("Content-Type", CALL)
+            .body("[1]")
+            .await
+            .assert_forbidden();
+    }
+    assert_eq!(crate::actions::notes().len(), before);
+    // Opening an address never calls anything.
+    app.get(&address("/calls", "count"))
+        .await
+        .assert_ok()
+        .assert_session_missing("calls");
 }
 
 #[laravel::test(app = debug_app)]
@@ -199,40 +430,49 @@ async fn arguments_are_checked(app: Application) {
         .await
         .assert_client_error();
     // As in JavaScript: an extra argument is ignored, a missing one is nothing.
-    let response = call(&app, "optional", json!([1])).await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "result": [1, null] }));
-    let response = call(&app, "optional", json!([1, 2, { "$form": [] }])).await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "result": [1, 2] }));
+    assert_eq!(result(&app, "optional", json!([1])).await, json!([1, null]));
+    assert_eq!(
+        result(&app, "optional", json!([1, 2, { "x": [] }])).await,
+        json!([1, 2])
+    );
+    // A form that was announced but not sent.
+    call(&app, "boxes", json!([{ "$form": 0 }]))
+        .await
+        .assert_status(422);
 }
 
 #[laravel::test(app = debug_app)]
 async fn a_form_is_validated_with_laravels_rules(app: Application) {
     let save = async |text: &str| {
-        let form = json!({ "$form": [["text", text]] });
-        call(&app, "add_note", json!([{ "errors": null }, form])).await
+        let fields = [
+            ("text", text),
+            ("$args", r#"[{"errors":null},{"$form":0}]"#),
+        ];
+        answer(
+            &multipart(
+                from_script(app.post(&address("/calls", "add_note"))),
+                &fields,
+            )
+            .await,
+        )
+        .head
     };
-    let response = save("").await;
-    response
-        .assert_ok()
-        .assert_json_path("result.errors.text.0", "The text field is required.");
-    let response = save("Thank you & <b>goodbye</b> +1").await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "result": { "errors": null } }));
+    assert_eq!(
+        save("").await["result"]["errors"]["text"][0],
+        "The text field is required."
+    );
+    assert_eq!(
+        save("Thank you & <b>goodbye</b> +1").await["result"]["errors"],
+        Value::Null
+    );
     let notes = crate::actions::notes();
     assert_eq!(notes.last().unwrap().text, "Thank you & <b>goodbye</b> +1");
 }
 
 #[laravel::test(app = debug_app)]
 async fn an_action_can_redirect(app: Application) {
-    let response = call(&app, "leave", json!([])).await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "redirect": "/" }));
+    let Answer { head, .. } = answer(&call(&app, "leave", json!([])).await);
+    assert_eq!(head, json!({ "redirect": "/" }));
 }
 
 #[laravel::test(app = debug_app)]
@@ -240,24 +480,9 @@ async fn an_action_knows_the_signed_in_user(app: Application) {
     call(&app, "who_am_i", json!([]))
         .await
         .assert_unauthorized();
-    let response = app
-        .post("/_rsc/action")
-        .acting_as(&User { name: "Sam" })
-        .header("Sec-Fetch-Site", "same-origin")
-        .header("Accept", "application/json")
-        .header("Content-Type", CALL)
-        .body(json!({ "id": "venues::tests::actions::who_am_i", "args": [] }).to_string())
-        .await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "result": "Sam" }));
-}
-
-#[laravel::test(app = debug_app)]
-async fn an_action_can_use_the_session(app: Application) {
-    let first = call(&app, "count", json!([])).await;
-    first.assert_exact_json(json!({ "result": 1 }));
-    first.assert_session_has("calls", 1);
+    let sam = User { name: "Sam" };
+    let response = request(&app, "who_am_i", json!([])).acting_as(&sam).await;
+    assert_eq!(answer(&response).head["result"], "Sam");
 }
 
 #[laravel::test(app = production_app)]
@@ -297,45 +522,34 @@ impl UserProvider for Users {
     }
 }
 
-/// Without a `Sec-Fetch-Site` that vouches for the request, Laravel looks for a token, and
-/// reads the request's input to find one.
+/// Without a `Sec-Fetch-Site` that vouches for the request, Laravel looks for a token.
 #[laravel::test(app = debug_app)]
-async fn a_form_is_validated_when_only_a_token_is_sent(app: Application) {
+async fn a_token_vouches_for_a_call_too(app: Application) {
     let page = app.get("/guest-book").await;
     let token = page.cookie("XSRF-TOKEN").unwrap();
-    let form = json!({ "$form": [["text", "By token"]] });
-    let body = json!({ "id": "venues::actions::add_note", "args": [{ "errors": null }, form], "text": "" });
-    let request = |token: &str| {
-        app.post("/_rsc/action")
-            .with_cookies_from(&page)
-            .header("Sec-Fetch-Site", "cross-site")
-            .header("Accept", "application/json")
-            .header("Content-Type", CALL)
+    let send = |token: &str| {
+        let request = app
+            .post(&address("/calls", "boxes"))
+            .with_cookies_from(&page);
+        multipart(request, &[("box", "a"), ("$args", r#"[{"$form":0}]"#)])
+            .header("X-Rsc-Action", "1")
+            .header("Sec-Fetch-Site", "none")
             .header("X-CSRF-TOKEN", token)
-            .body(body.to_string())
     };
-    request("wrong").await.assert_forbidden();
-    let response = request(&token).await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "result": { "errors": null } }));
+    send("wrong").await.assert_forbidden();
+    assert_eq!(answer(&send(&token).await).head["result"], json!(["a"]));
 }
 
 #[laravel::test(app = debug_app)]
 async fn a_form_field_can_have_several_values(app: Application) {
-    let form = json!({ "$form": [["box", "a"], ["other", "x"], ["box", "b"]] });
-    let response = call(&app, "boxes", json!([form])).await;
-    response
-        .assert_ok()
-        .assert_exact_json(json!({ "result": ["a", "b"] }));
-}
-
-#[laravel::test(app = debug_app)]
-async fn a_validation_error_that_is_passed_on_has_the_messages(app: Application) {
-    let response = call(&app, "strict", json!([{ "$form": [["text", ""]] }])).await;
-    response
-        .assert_status(422)
-        .assert_json_path("errors.text.0", "The text field is required.");
+    let fields = [
+        ("box", "a"),
+        ("other", "x"),
+        ("box", "b"),
+        ("$args", r#"[{"$form":0}]"#),
+    ];
+    let response = multipart(from_script(app.post(&address("/calls", "boxes"))), &fields).await;
+    assert_eq!(answer(&response).head["result"], json!(["a", "b"]));
 }
 
 /// JavaScript would turn it into another number, perhaps another record's id.

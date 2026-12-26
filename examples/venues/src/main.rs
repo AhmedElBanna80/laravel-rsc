@@ -109,7 +109,6 @@ fn web(route: &mut Router) {
     route.get("/guest-book", guest_book_page);
     route.get("/failures", failures_page);
     route.get("/deferred-content", deferred_content);
-    inertia_rsc::route_actions(route);
     #[cfg(test)]
     tests::routes(route);
 }
@@ -120,8 +119,8 @@ fn configure() -> ApplicationBuilder {
             routing.web(web);
         })
         .with_middleware(|middleware, _| {
+            inertia_rsc::install!(middleware);
             middleware.web(|web| {
-                web.append(inertia_rsc::middleware!());
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

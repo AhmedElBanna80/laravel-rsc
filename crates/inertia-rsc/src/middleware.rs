@@ -1,15 +1,19 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
-use laravel::axum::http::{HeaderMap, Method};
+use laravel::axum::body::Body;
+use laravel::axum::http::{self, HeaderMap, Method};
 use laravel::http::{Middleware, Next, Request, Response};
+use serde_json::json;
 
+use crate::actions::{self, Outcome};
+use crate::call::{self, Call};
 use crate::stream::{self, Rows};
 use crate::typescript;
 
 /// Prepares each request for [`Rsc`](crate::Rsc), and sends slow
-/// `<Suspense>` parts after the page. Create it with
-/// [`middleware!`](crate::middleware!).
+/// `<Suspense>` parts after the page. Runs actions in front of the page they were
+/// called on. Added by [`install!`](crate::install!).
 #[derive(Debug, Clone)]
 pub struct RscMiddleware {
     build: &'static str,
@@ -26,6 +30,8 @@ pub(crate) enum Kind {
     Visit,
     /// The browser asks for them, after a `Visit`.
     Stream,
+    /// The answer to an action, with the page in it. It can stay open for them.
+    Action,
     /// A partial reload or a form: wait for them.
     Complete,
 }
@@ -107,24 +113,71 @@ impl Middleware for RscMiddleware {
             static WRITE: Once = Once::new();
             WRITE.call_once(|| typescript::write(Path::new(self.app)));
         }
-        let mut request = request.into_http();
-        let kind = Kind::of(request.method(), request.headers());
+        let Some(call) = request.extension::<Arc<Call>>().cloned() else {
+            let kind = Kind::of(request.method(), request.headers());
+            let request = request.into_http();
+            let (response, prepared) = self.page(request, kind, next).await;
+            // Dropping rows cancels the work behind them.
+            let streams = prepared.take();
+            return match kind {
+                Kind::FirstVisit if !streams.is_empty() => {
+                    stream::after_html(response, streams).await
+                }
+                Kind::Stream => stream::instead_of_json(response, streams, self.build).await,
+                _ => Ok(response),
+            };
+        };
+
+        let (parts, body) = request.into_http().into_parts();
+        let page = parts.clone();
+        let request = Request::from_http(http::Request::from_parts(parts, body));
+        let outcome = actions::run(&call, request).await?;
+        if !call.from_script {
+            // So that loading the page again does not send the form again.
+            let url = match outcome {
+                Outcome::Redirect(url) => url,
+                Outcome::Returned { .. } => Call::page(&page),
+            };
+            return see_other(&url);
+        }
+        match outcome {
+            Outcome::Redirect(url) => Ok(stream::answer(json!({ "redirect": url }))),
+            Outcome::Returned {
+                result,
+                refresh: false,
+            } => Ok(stream::answer(json!({ "result": result }))),
+            Outcome::Returned { result, .. } => {
+                let (response, prepared) = self.page(call::visit(page), Kind::Action, next).await;
+                stream::with_page(response, result, prepared.id.clone(), prepared.take()).await
+            }
+        }
+    }
+}
+
+impl RscMiddleware {
+    /// The app's answer to a request for a page, and what its handler left behind.
+    async fn page(
+        &self,
+        mut request: http::Request<Body>,
+        kind: Kind,
+        next: Next,
+    ) -> (Response, Arc<Prepared>) {
         let url = request
             .uri()
             .path_and_query()
             .map_or_else(|| "/".to_owned(), ToString::to_string);
         let prepared = Arc::new(Prepared::new(self.build, kind, url));
         request.extensions_mut().insert(prepared.clone());
-
-        let response = next.run(Request::from_http(request)).await;
-        // Dropping rows cancels the work behind them.
-        let streams = prepared.take();
-        match kind {
-            Kind::FirstVisit if !streams.is_empty() => stream::after_html(response, streams).await,
-            Kind::Stream => stream::instead_of_json(response, streams, self.build).await,
-            _ => Ok(response),
-        }
+        (next.run(Request::from_http(request)).await, prepared)
     }
+}
+
+fn see_other(url: &str) -> laravel::Result<Response> {
+    let response = http::Response::builder()
+        .status(http::StatusCode::SEE_OTHER)
+        .header(http::header::LOCATION, url)
+        .body(Body::empty())?;
+    Ok(Response::from_http(response))
 }
 
 #[cfg(test)]

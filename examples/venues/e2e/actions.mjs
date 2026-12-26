@@ -11,7 +11,6 @@ async function open(prepare = async () => {}) {
   page.setDefaultTimeout(8000);
   const problems = watch(page);
   const requests = contentRequests(page);
-  page.on('request', (request) => request.url().endsWith('/_rsc/action') && requests.push('action'));
   await prepare(page);
   await page.goto(PAGE, { waitUntil: 'commit' });
   return { page, problems, requests };
@@ -59,7 +58,15 @@ try {
   await add.waitFor();
   check('the form is reset, as React does', (await page.locator('input[name=text]').inputValue()) === '');
   check('client state and page elements are kept', (await page.locator('.layout-counter').textContent()) === 'Layout clicks: 1' && (await page.evaluate(() => window.__h1 === document.querySelector('h1'))));
-  check('one action is three requests', requests.join() === 'action,inertia,stream', requests.join());
+  check('one action is one request', requests.join() === 'action', requests.join());
+
+  await page.locator('input[name=text]').fill('With a photo');
+  await page.locator('input[name=photo]').setInputFiles({ name: 'garden.png', mimeType: 'image/png', buffer: Buffer.alloc(3000) });
+  await add.click();
+  await shows(page, before + 2);
+  check('a file arrives with the other fields', (await notes(page).last().locator('.photo').textContent()) === 'garden.png, 3000 bytes');
+  await notes(page).last().getByRole('button').click();
+  await shows(page, before + 1);
 
   await notes(page).last().getByRole('button').click();
   await shows(page, before);
@@ -97,20 +104,13 @@ try {
     await page.evaluate(() => [...document.querySelectorAll('.notes li')].slice(-2).forEach((note) => note.querySelector('button').click()));
     const removed = await happens(shows(page, count));
     const calls = requests.filter((request) => request !== 'stream').join();
-    check('two forms submitted at once are sent one after the other', removed && calls === 'action,inertia,action,inertia', calls);
+    check('two forms submitted at once are sent one after the other', removed && calls === 'action,action', calls);
     check('and neither fails', problems.length === 0, problems.join(' | ').slice(0, 400));
   }
 
   {
     // The slow part of a page is still on its way when an action refreshes it.
-    let streams = 0;
-    const { page, problems } = await open((page) =>
-      page.route('**/guest-book', async (route) => {
-        // Refreshes take longer than usual, so that the first version is seen.
-        if (route.request().headers()['x-rsc-stream'] && ++streams > 1) await new Promise((resolve) => setTimeout(resolve, 600));
-        await route.continue();
-      }),
-    );
+    const { page, problems } = await open();
     await page.waitForFunction(hydrated('.note-form'));
     await page.locator('.leave button').click();
     await page.waitForURL(`${BASE_URL}/`);
@@ -118,10 +118,8 @@ try {
     await page.locator('.counting').waitFor();
     await page.waitForFunction(hydrated('.like'));
     await page.locator('.like').click();
-    await page.waitForRequest((request) => !!request.headers()['x-rsc-stream']);
-    const early = await happens(page.locator('.summary').waitFor({ timeout: 550 }));
-    check('a refresh does not stop the slow parts of the page on screen', early);
-    check('and the refresh arrives', await happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned)));
+    check('an action while slow parts are still on their way: it is answered', await happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned)));
+    check('and all slow parts are shown', (await happens(page.locator('.summary').waitFor())) && (await page.locator('.counting').count()) === 0);
     check('without errors', problems.length === 0, problems.join(' | ').slice(0, 400));
   }
 
@@ -139,8 +137,14 @@ try {
     check('a refresh that the app itself stops does not keep the action pending', await answered());
 
     const refreshes = (url) => url.pathname === '/guest-book';
+    // Rust leaves the page out when it could not make it. The browser then asks.
     const instead = (answer) =>
-      page.route(refreshes, (route) => (route.request().headers()['x-inertia'] ? route.fulfill(answer) : route.continue()));
+      page.route(refreshes, async (route) => {
+        const headers = route.request().headers();
+        if (headers['x-rsc-action']) await route.fulfill({ headers: { 'X-Rsc-Action': '1' }, body: '{"result":5,"page":false}\n' });
+        else if (headers['x-inertia']) await route.fulfill(answer);
+        else await route.continue();
+      });
     await page.reload();
     await ready();
     await instead({ status: 500, body: '<p>Out of order</p>' });
@@ -157,8 +161,7 @@ try {
   }
 
   {
-    // Known limit: React reports a mismatch for <SubmitButton> here, and draws
-    // it again. See "Limits" in the README.
+    // The browser sends such a form itself, as it does without JavaScript.
     let release;
     const gate = new Promise((resolve) => (release = resolve));
     const { page } = await open((page) =>
@@ -170,12 +173,32 @@ try {
     await notes(page).first().waitFor();
     const count = await notes(page).count();
     let calls = 0;
-    page.on('request', (request) => request.url().endsWith('/_rsc/action') && calls++);
+    page.on('request', (request) => request.method() === 'POST' && calls++);
     await notes(page).first().getByRole('button').click();
     release();
     const removed = await happens(shows(page, count - 1));
-    check('a form submitted before React has started is sent once it has, one time', removed && calls === 1, `${calls} calls`);
+    check('a form submitted before React has started is sent, one time', removed && calls === 1, `${calls} calls`);
     check('and the page works afterwards', await happens(page.locator('.like:not([disabled])').click()));
+  }
+
+  {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(PAGE);
+    const count = await notes(page).count();
+    await page.locator('input[name=text]').fill('Without JavaScript & more');
+    await page.locator('input[name=photo]').setInputFiles({ name: 'old.png', mimeType: 'image/png', buffer: Buffer.alloc(20) });
+    await page.getByRole('button', { name: 'Add note' }).click();
+    const added = notes(page).nth(count);
+    check('without JavaScript: a form with useActionState and a file works', (await happens(added.waitFor())) && (await added.locator('span').textContent()) === 'Without JavaScript & more' && (await added.locator('.photo').textContent()) === 'old.png, 20 bytes');
+    check('without JavaScript: the address is the page itself', page.url() === PAGE, page.url());
+    await added.getByRole('button').click();
+    await page.waitForLoadState();
+    check('without JavaScript: a bound argument works', (await notes(page).count()) === count);
+    await page.locator('.leave button').click();
+    check('without JavaScript: an action can redirect', await happens(page.waitForURL(`${BASE_URL}/`)));
+    await context.close();
   }
 } catch (error) {
   check('ran to the end', false, error.message.split('\n')[0]);
