@@ -36,7 +36,7 @@ const PLACE = `<!--${randomUUID()}-->`;
  *     createServer(renderPages({ resolve: (name) => pages[`./pages/${name}.tsx`] }));
  */
 export function renderPages({ setup = ({ App, props }) => <App {...props} />, ...options }: RenderPagesOptions) {
-  return async (page: Page): Promise<Rendered | undefined> => {
+  return leavingWarnings(async (page: Page): Promise<Rendered | undefined> => {
     const message = (page as unknown as { $rsc?: Message }).$rsc;
     if (message !== undefined) return answer(message);
 
@@ -65,14 +65,36 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const html = await rendering.start();
     const mark = id === undefined ? '' : `<!--rsc-html:${id}-->`;
     return { head, body: rendered.body.replace(PLACE, () => html) + mark };
-  };
+  });
 }
 
 /**
  * Pages whose slow parts are still to come, by the id of their content. For the
  * whole process: Vite's dev server can load this file again for each request.
  */
-const renderings = ((globalThis as unknown as { __rscRenderings?: Map<string, Rendering> }).__rscRenderings ??= new Map());
+const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number };
+const renderings = (shared.__rscRenderings ??= new Map());
+
+/**
+ * Inertia's server mutes `console.warn` during each request, and then puts back what
+ * it found. Requests that wait for HTML overlap, and what one of them found can be the
+ * mute of another. So the real one is put back when no request is left.
+ */
+function leavingWarnings<T>(render: (page: Page) => Promise<T>): (page: Page) => Promise<T> {
+  return async (page) => {
+    shared.__rscRunning = (shared.__rscRunning ?? 0) + 1;
+    try {
+      return await render(page);
+    } finally {
+      shared.__rscRunning--;
+      // Inertia first puts back what it found.
+      setImmediate(() => {
+        if (shared.__rscRunning === 0) console.warn = warn;
+      });
+    }
+  };
+}
+const warn = (shared.__rscWarn ??= console.warn);
 
 /** Rust asks again well within this time, unless the visitor has left. */
 const ABANDONED = 30_000;
@@ -80,6 +102,8 @@ const ABANDONED = 30_000;
 const WAIT = 10_000;
 /** What React may still need after the last row. */
 const FINISH = 5_000;
+/** For the page itself. Inertia's gateway gives up after five seconds. */
+const START = 4_000;
 
 class Rendering {
   readonly #app: ReactElement;
@@ -100,6 +124,8 @@ class Rendering {
   /** The page as far as it is ready: with slow parts to come, their fallbacks. */
   start(): Promise<string> {
     return new Promise((resolve, reject) => {
+      // Then what is still waiting is left to the browser.
+      const late = setTimeout(() => this.#abort(), START);
       const { pipe, abort } = renderToPipeableStream(this.#app, {
         // Rust puts the real nonce there, or none.
         ...(this.#id !== undefined && { nonce: this.#id }),
@@ -112,12 +138,19 @@ class Rendering {
           if (digest === undefined && !this.#done) console.error(error);
           return digest;
         },
-        onShellError: reject,
+        onShellError: (error) => {
+          clearTimeout(late);
+          reject(error);
+        },
         [this.#id === undefined ? 'onAllReady' : 'onShellReady']: () => {
-          // React writes what it has during this call.
-          pipe(this.#output());
-          resolve(this.#take());
-          if (this.#id !== undefined && !this.#done) this.#stay(this.#id);
+          clearTimeout(late);
+          // After React is done here: it may be in the middle of `abort`.
+          queueMicrotask(() => {
+            // React writes what it has during this call.
+            pipe(this.#output());
+            resolve(this.#take());
+            if (this.#id !== undefined && !this.#done) this.#stay(this.#id);
+          });
         },
       });
       this.#abort = abort;

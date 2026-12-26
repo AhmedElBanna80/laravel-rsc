@@ -34,7 +34,7 @@ impl Rsc {
     /// Returns as soon as everything outside `<Suspense>` is ready. The content
     /// of each `<Suspense>` follows when it is ready, while its fallback shows.
     /// Partial reloads, deferred props and requests other than `GET` cannot
-    /// stream: for those it waits for everything.
+    /// stream: for those it waits for everything. So it does for crawlers.
     ///
     /// When an app has an HTTP client of its own for Inertia, the browser makes two
     /// requests for a page with slow parts, and the handler runs for both. The first
@@ -87,8 +87,14 @@ impl Rsc {
             // The value is not sent, but it tells the middleware the prop's name.
             return Ok(content(String::new(), true));
         }
-        // Whatever is ready now belongs to the first piece.
         let mut first = String::new();
+        if prepared.kind == Kind::Crawler {
+            while let Some(row) = rows.next().await {
+                first.push_str(&writer.text(&row));
+            }
+            return Ok(content(first, false));
+        }
+        // Whatever is ready now belongs to the first piece.
         loop {
             match rows.next().now_or_never() {
                 Some(Some(row)) => first.push_str(&writer.text(&row)),

@@ -1,6 +1,8 @@
 // Inertia's HTTP client, extended. It answers some visits itself with a page that is
 // already here, and lets others bring the slow parts of their page along.
 
+// @ts-ignore: with TypeScript's Node rules, the types of this package do not resolve.
+import * as inertia from '@inertiajs/core';
 import { http } from '@inertiajs/react';
 
 import { slowPartsFrom } from './decoder.js';
@@ -8,6 +10,13 @@ import { readLines } from './rows.js';
 
 type Config = { method: string; url: string; data?: unknown; params?: unknown; headers?: Record<string, unknown>; signal?: AbortSignal };
 type Answer = { status: number; data: string; headers: Record<string, string> };
+type InertiaError = new (message: string, ...more: unknown[]) => Error;
+const { HttpCancelledError, HttpNetworkError, HttpResponseError, mergeDataIntoQueryString } = inertia as unknown as {
+  HttpCancelledError: InertiaError;
+  HttpNetworkError: InertiaError;
+  HttpResponseError: InertiaError;
+  mergeDataIntoQueryString: (method: 'get', url: string, data: unknown) => [url: string, data: unknown];
+};
 type Client = { request: (config: Config) => Promise<Answer> };
 
 const getClient = () => http.getClient() as unknown as Client;
@@ -29,7 +38,7 @@ export function extendClient(): void {
         return processed({ status: 200, data: answer.page, headers: { 'x-inertia': 'true' } });
       }
       // An app's own client may do things that this one does not know of.
-      return own instanceof InertiaClient && isVisit(config) ? visit(config, own) : own.request(config);
+      return own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config);
     },
   };
   http.setClient(extended as unknown as Parameters<typeof http.setClient>[0]);
@@ -48,12 +57,10 @@ function isVisit({ method, headers = {}, data, params }: Config): boolean {
   return method.toLowerCase() === 'get' && 'X-Inertia' in headers && !('X-Inertia-Partial-Component' in headers) && data == null && params == null;
 }
 
-/** One request brings the page and then its slow parts. */
-async function visit(config: Config, own: Client): Promise<Answer> {
-  const { url, headers, signal } = (await http.processRequest(config as never)) as unknown as Config;
-  // Inertia's own client reports what goes wrong to the app's `http.onError`, and so
-  // does this one. Inertia itself needs no particular class of error.
-  const report = (error: Error, more: object) => http.processError(Object.assign(error, { url }, more) as never);
+/** One request brings the page and then its slow parts. The rest is as in Inertia's own client. */
+async function visit(config: Config): Promise<Answer> {
+  const { params, headers, signal, url: address } = (await http.processRequest(config as never)) as unknown as Config;
+  const url = params == null ? address : mergeDataIntoQueryString('get', address, params)[0];
   const abort = new AbortController();
   const cancel = () => abort.abort();
   signal?.addEventListener('abort', cancel);
@@ -76,17 +83,17 @@ async function visit(config: Config, own: Client): Promise<Answer> {
       slowPartsFrom(lines, id, abort);
     }
     answer = { status: response.status, data, headers: Object.fromEntries(response.headers) };
+    if (response.status >= 400) throw new HttpResponseError(`Request failed with status ${response.status}`, answer, url);
   } catch (error) {
-    // Inertia's own client knows how to say that a visit was cancelled. It sends nothing.
-    if (signal?.aborted) return own.request(config);
-    await report(error as Error, { name: 'HttpNetworkError' });
-    throw error;
+    let failure = error as Error;
+    if (!(failure instanceof HttpResponseError)) {
+      failure = signal?.aborted ? new HttpCancelledError('Request was cancelled', url) : new HttpNetworkError('Network error', url, error);
+    }
+    await http.processError(failure as never);
+    throw failure;
   } finally {
     // From here on, whoever shows the slow parts decides.
     signal?.removeEventListener('abort', cancel);
   }
-  if (answer.status < 400) return processed(answer);
-  // Returned, not thrown: Inertia does the same with both.
-  await report(new Error(`Request failed with status ${answer.status}`), { name: 'HttpResponseError', response: answer });
-  return answer;
+  return processed(answer);
 }

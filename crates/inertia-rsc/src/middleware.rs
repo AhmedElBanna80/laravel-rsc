@@ -33,7 +33,10 @@ pub(crate) enum Kind {
     Stream,
     /// The browser reads the page and then the rows of its slow parts, line by line.
     Lines,
-    /// A partial reload, a form or a crawler: wait for them.
+    /// A crawler: wait for them. One that fails is a gap in the page, as it is for
+    /// a visitor.
+    Crawler,
+    /// A partial reload or a form: wait for them.
     Complete,
 }
 
@@ -50,7 +53,7 @@ impl Kind {
         } else if headers.contains_key("x-inertia") || *method == Method::HEAD {
             Kind::Visit
         } else if is_crawler(headers) {
-            Kind::Complete
+            Kind::Crawler
         } else {
             Kind::FirstVisit
         }
@@ -196,6 +199,10 @@ impl RscMiddleware {
             .map_or_else(|| "/".to_owned(), ToString::to_string);
         let prepared = Arc::new(Prepared::new(self.build, kind, url));
         request.extensions_mut().insert(prepared.clone());
+        if matches!(kind, Kind::FirstVisit | Kind::Lines | Kind::Stream) {
+            // Middleware after this one must not compress what may have to be added to.
+            request.headers_mut().remove(http::header::ACCEPT_ENCODING);
+        }
         (next.run(Request::from_http(request)).await, prepared)
     }
 }

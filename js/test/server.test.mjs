@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 
-import { createElement } from 'react';
+import { createElement, Suspense } from 'react';
 
 // What the Vite plugin does.
 registerHooks({
@@ -64,4 +64,37 @@ test('rows that never complete a part do not keep the document open', async (con
   const waiting = message({ id: 'stuck', wait: true });
   context.mock.timers.tick(5_000);
   assert.ok((await waiting).head.includes('done'));
+});
+
+// Inertia's server mutes warnings during each request, and puts back what it found.
+// That goes wrong when a request starts during another one and ends after it.
+test('waiting for slow parts leaves warnings as they were', async () => {
+  const warn = console.warn;
+  const asInertia = async (work) => {
+    const found = console.warn;
+    console.warn = () => {};
+    try {
+      return await work();
+    } finally {
+      console.warn = found;
+    }
+  };
+  await asInertia(() => open('warn'));
+  const rows = asInertia(() => message({ id: 'warn', rows: [[1, '2:["$","b",null,{}]\n'], [1, null]], end: true }));
+  const waiting = asInertia(() => message({ id: 'warn', wait: true }));
+  await Promise.all([waiting, rows]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(console.warn, warn);
+});
+
+test('a component that waits forever in Node does not keep the page waiting', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const error = context.mock.method(console, 'error', () => {});
+  const Forever = () => { throw new Promise(() => {}); };
+  const page = renderPages({ resolve: () => () => createElement(Suspense, { fallback: 'Hold on' }, createElement(Forever)) });
+  const rendered = page({ component: 'Page', url: '/', version: null, props: { errors: {} } });
+  await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+  context.mock.timers.tick(4_000);
+  assert.match((await rendered).body, /Hold on/);
+  assert.deepEqual(error.mock.calls.map(({ arguments: [e] }) => e.message), ['The render was aborted by the server without a reason.']);
 });

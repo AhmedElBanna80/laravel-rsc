@@ -26,6 +26,7 @@ pub fn routes(route: &mut Router) {
     route.get("/not-found", not_found);
     route.get("/by-name", by_name);
     route.get("/no-boundary", no_boundary);
+    route.get("/encoding", encoding);
 }
 
 /// A part that arrives `ms` milliseconds later.
@@ -51,6 +52,12 @@ async fn two(rsc: Rsc) -> laravel::Result<Page> {
         "Venues",
         props! { a => a, plain => plain, b => b },
     ))
+}
+
+/// What middleware that compresses would see.
+async fn encoding(request: Request) -> String {
+    let accepted = request.header("accept-encoding");
+    format!("accepts {}", accepted.unwrap_or("nothing"))
 }
 
 async fn at_once(rsc: Rsc) -> laravel::Result<Page> {
@@ -369,6 +376,34 @@ async fn a_crawler_waits_for_everything(app: Application) {
         .await;
     let html = response.text();
     assert!(html.contains("late") && !html.contains("__rsc"), "{html}");
+}
+
+/// As for a visitor: one broken part must not take a page out of a search index.
+#[laravel::test(app = production_app)]
+async fn a_crawler_gets_the_page_around_a_part_that_fails(app: Application) {
+    let response = app
+        .get("/slow-failing")
+        .header("User-Agent", "Mozilla/5.0 (compatible; bingbot/2.0)")
+        .await;
+    response.assert_ok().assert_dont_see("no reviews");
+    assert!(response.text().contains(":E{"), "{}", response.text());
+    response.assert_reported::<inertia_rsc::RenderFailed>();
+}
+
+/// Nothing can be added to a page that was compressed.
+#[laravel::test(app = debug_app)]
+async fn a_page_that_may_get_slow_parts_is_not_compressed(app: Application) {
+    let get = || app.get("/encoding").header("Accept-Encoding", "gzip");
+    get().await.assert_see("accepts nothing");
+    let visit = || inertia_visit(&app, "/encoding").header("Accept-Encoding", "gzip");
+    visit()
+        .header("X-Rsc-Visit", "1")
+        .await
+        .assert_see("accepts nothing");
+    visit()
+        .header("X-Inertia-Partial-Component", "Venues")
+        .await
+        .assert_see("accepts gzip");
 }
 
 #[laravel::test(app = debug_app)]
