@@ -1,3 +1,4 @@
+pub mod actions;
 mod streaming;
 
 use inertia_rsc::rust_rsc::{el, render_to_string, Node};
@@ -7,6 +8,12 @@ use laravel::testing::prelude::*;
 
 fn app(debug: &str) -> Application {
     crate::configure()
+        .with_auth(|auth, _| {
+            auth.session::<actions::Users>();
+        })
+        .with_services(|app| {
+            app.instance(actions::Users);
+        })
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),
@@ -25,6 +32,7 @@ fn production_app() -> Application {
 
 pub fn routes(route: &mut Router) {
     route.get("/failing", failing);
+    actions::routes(route);
     streaming::routes(route);
 }
 

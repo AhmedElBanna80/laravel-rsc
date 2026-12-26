@@ -1,6 +1,6 @@
 {
   "name": "inertia-rsc",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
   "type": "module",

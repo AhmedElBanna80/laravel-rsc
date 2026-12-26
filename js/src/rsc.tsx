@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { Component, startTransition, use, useEffect, useState, type ReactNode } from 'react';
 
-import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent } from './decoder.js';
+import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 
 export type RscProps = {
   content: ServerContent;
@@ -31,9 +31,11 @@ function Content({ content }: { content: ServerContent }): ReactNode {
   return <Shown content={content} />;
 }
 
+type Version = { content: ServerContent; tree: Tree; hold?: () => () => void };
+
 function Shown({ content }: { content: ServerContent }): ReactNode {
   const { props, version } = usePage();
-  const [shown, setShown] = useState(() => ({ content, tree: decode(content) }));
+  const [shown, setShown] = useState<Version>(() => ({ content, tree: decode(content) }));
   // The same page again: a reload, or a refresh after a change. As in Next.js,
   // what is on screen stays until the new version is there.
   const refreshing = content !== shown.content && content.url === shown.content.url && needsRequest(content);
@@ -44,24 +46,22 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
       return;
     }
     let current = true;
-    // The same content can be in two props. Rust labels it with the first name.
-    const name = Object.keys(props).find((key) => (props[key] as ServerContent | null)?.id === content.id);
-    if (name === undefined) {
-      reportError(new Error('The slow parts of this server content cannot be asked for: it is not a top-level prop of the page.'));
-      return;
-    }
-    const { tree, ended, cancel } = requestTree(content.url, name, version);
+    const { tree, ended, leave, hold } = requestTree(content, props, version);
     // In a transition, so that React does not go back to a fallback for a part
     // that is on screen.
-    const show = () => current && startTransition(() => setShown({ content, tree }));
+    const show = () => current && startTransition(() => setShown({ content, tree, hold }));
     // A refresh waits for all of it, so that a failure changes nothing.
     if (refreshing) ended.then(show, reportError);
     else tree.then(show, show);
     return () => {
       current = false;
-      cancel();
+      leave();
     };
   }, [content]);
+
+  // While a newer version is on its way, this one is still on screen and may
+  // still be receiving slow parts of its own.
+  useEffect(() => shown.hold?.(), [shown]);
 
   return use(content === shown.content || refreshing ? shown.tree : decode(content));
 }

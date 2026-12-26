@@ -5,6 +5,7 @@ import './registry.js'; // First: installs the globals the decoder reads when it
 import type { ReactNode } from 'react';
 import FlightClient from 'react-server-dom-webpack/client.browser';
 
+import { callServer } from './actions.js';
 import { followDocument, requestRows, Rows } from './rows.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. Show it with `<Rsc>`. */
@@ -87,39 +88,71 @@ export function decodeDocument(contents: ServerContent[]): Tree[] {
   return contents.map(decode);
 }
 
-/** One request for all open content that asks for it at the same moment. */
+/** One request brings the slow parts of all content of one response. */
 type Request = { rows: Rows; trees: Map<string, Tree>; users: number; abort: AbortController };
-const starting = new Map<string, Request>();
+/** By the `id` that content of the same response shares. */
+const requests = new Map<string, Request>();
 
 /**
- * Ask for open content again, this time with its slow parts. `name` is its page
- * prop. `ended` settles when all of it has arrived, or will not.
+ * Ask for open content again, this time with its slow parts. `ended` settles
+ * when all of it has arrived, or will not. `leave` when it is no longer needed.
+ * `hold` keeps the request for one more user, and returns that one's `leave`.
  */
-export function requestTree(url: string, name: string, version: string | null): { tree: Tree; ended: Promise<void>; cancel: () => void } {
-  let request = starting.get(url);
+export function requestTree(
+  content: ServerContent,
+  props: Record<string, unknown>,
+  version: string | null,
+): { tree: Tree; ended: Promise<void>; leave: () => void; hold: () => () => void } {
+  const id = content.id!;
+  // Rust labels each content with the name of its prop, the first one if it is
+  // in several.
+  const same = (value: unknown) => isServerContent(value) && value.id === id && value.open === content.open;
+  const name = Object.keys(props).find((key) => same(props[key]));
+  if (name === undefined) {
+    const failed = Promise.reject<never>(new Error('The slow parts of this server content cannot be asked for: it is not a top-level prop of the page.'));
+    failed.catch(() => {});
+    return { tree: failed, ended: failed, leave: () => {}, hold: () => () => {} };
+  }
+
+  let request = requests.get(id);
   if (request === undefined) {
     const created: Request = { rows: new Rows(), trees: new Map(), users: 0, abort: new AbortController() };
-    starting.set(url, (request = created));
+    requests.set(id, (request = created));
+    // In a moment: React's strict mode asks, leaves, and asks again.
     queueMicrotask(() => {
-      starting.delete(url);
-      if (created.users > 0) void requestRows(created.rows, url, version, created.abort.signal);
+      if (created.users > 0) void requestRows(created.rows, content.url, version, created.abort.signal);
     });
   }
-  const { trees, rows } = request;
+  const { rows, trees } = request;
   let tree = trees.get(name);
   if (tree === undefined) trees.set(name, (tree = read(rows.stream(name))));
-  request.users++;
   const joined = request;
-  return {
-    tree,
-    ended: rows.ended(name),
-    cancel: () => {
-      if (--joined.users === 0 && starting.get(url) !== joined) joined.abort.abort();
-    },
+  const hold = () => {
+    joined.users++;
+    return () => {
+      joined.users--;
+      // In a moment: another user may be about to take over.
+      setTimeout(() => {
+        if (joined.users > 0) return;
+        joined.abort.abort();
+        if (requests.get(id) === joined) requests.delete(id);
+      });
+    };
   };
+  return { tree, ended: rows.ended(name), leave: hold(), hold };
 }
 
-const read = (stream: ReadableStream<Uint8Array>): Tree => FlightClient.createFromReadableStream<ReactNode>(stream);
+/** Settles when all slow parts of a page have arrived, or will not. */
+export async function slowPartsArrived(props: Record<string, unknown>, version: string | null): Promise<void> {
+  const joined = Object.values(props)
+    .filter(isServerContent)
+    .filter(needsRequest)
+    .map((content) => requestTree(content, props, version));
+  await Promise.allSettled(joined.map(({ ended }) => ended));
+  joined.forEach(({ leave }) => leave());
+}
+
+const read = (stream: ReadableStream<Uint8Array>): Tree => FlightClient.createFromReadableStream<ReactNode>(stream, { callServer });
 
 function formatError(content: ServerContent): Promise<never> | undefined {
   if (content.$rsc === FORMAT && typeof content.flight === 'string') return undefined;

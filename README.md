@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.2, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.3, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -90,13 +90,105 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 - In production, React cannot tell a slow part from a client component that failed in
   Node, so that failure is not reported. The development build does report it.
 
-## Limits of 0.2
+## Server actions
 
+Rust functions that the browser calls, as in Next.js. `#[action]` takes the place of
+`'use server'`:
+
+```rust
+// src/notes.rs
+use inertia_rsc::{action, ActionContext};
+
+/// Removes one note.
+#[action]
+pub async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> {
+    let user = cx.extract::<Authenticated<User>>().await?;
+    // ... may this user remove this note?
+    Ok(())
+}
+```
+
+```rust
+// once, in the `web` routes and outside any prefix: finds every #[action]
+inertia_rsc::route_actions(route);
+
+// an .rsx file. `bind` with a text does not compile, because `id` is a number.
+<form action={remove_note.bind(note.id)}><SubmitButton /></form>
+<NoteForm save={add_note} />
+```
+
+> **Anyone can call an action with any arguments**, also when no page shows it. Bound
+> arguments are visible and can be changed. Check permission and validate in each action.
+
+**The TypeScript interface** is written from the Rust functions, one file for each Rust
+module: `src/notes.rs` gives `resources/js/server/notes.ts`. A client component, or an
+Inertia page without server components, can import from it:
+
+```tsx
+import { addNote, removeNote } from '../server/notes';
+
+<button onClick={() => startTransition(() => removeNote(note.id))}>Remove</button>
+
+// or take it as a prop from an .rsx file
+export default function NoteForm({ save }: { save: typeof addNote }) { … }
+```
+
+A wrong call is an error in `tsc`. Structs that an action takes or returns need
+`#[derive(ts_rs::TS)]`, so add `ts-rs = "12"` to the app. The files are written at the
+first request after you start the app in development, and by this test, which also fails
+in CI when you forgot to commit them:
+
+```rust
+#[test]
+fn the_typescript_interface_is_up_to_date() {
+    inertia_rsc::check_typescript!();
+}
+```
+
+Do not edit them, and keep them out of your formatter.
+
+> **The middleware of a page does not protect the actions on it.** Each call goes to
+> `/_rsc/action`, so only the `web` middleware runs, and middleware that looks at the URL
+> sees that one. Check in the action itself who is calling.
+
+- `useActionState`, `useFormStatus`, `useTransition` and calling the function from an
+  event handler work as in Next.js. The call is pending until the page is up to date.
+  Calls run one at a time, in order.
+- A `<form>` gives a `FormData`. `form.validate::<NewNote>(&cx).await` applies Laravel's
+  rules. Return the messages as `FieldErrors`, or use `?`: the call then fails with an
+  `ActionError` that has `status` and `errors`.
+- After each action the page is refreshed, slow parts included, and the call is pending
+  until then. There is no `revalidatePath` to call, and no way yet to skip it (0.7).
+- `return Err(inertia_rsc::redirect("/"))` goes to another page. It starts that page anew,
+  also when it is the same one. Return a value to keep what the visitor typed.
+- An action that fails is logged by Laravel. For a form, or a call inside a transition,
+  `errorFallback` takes the place of the content, unless your component catches the
+  error. A call straight from `onClick` must catch it itself, as in React.
+- Whole numbers beyond 2^53, such as some ids, do not fit in JavaScript. Sending one is an
+  error, in both directions. Use a `String`.
+- In Rust an action is a constant. In a file that has or imports an action called `like`,
+  `let like = …` does not compile. To use the same code from Rust, put it in a function
+  of its own.
+- After you move or rename an action, a page that was open before the update gets an
+  `ActionError` with status 404 until it is loaded again.
+- A page that is refreshed again and again, faster than its slow part takes, never shows
+  a newer version of that part.
+- See [actions.rs](examples/venues/src/actions.rs) and
+  [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
+
+## Limits of 0.3
+
+- An action takes three requests: the call, the page, its slow parts (0.7). It needs
+  JavaScript, and cannot receive files (0.7).
+- The build does not check that a component given `add_note` declares its prop as
+  `typeof addNote` (0.5). Arguments of a wrong type are refused when the call arrives.
+- If a form in `.rsx` contains a client component that uses `useFormStatus` and is
+  submitted before React has started, React reports a hydration mismatch and draws that
+  component again. The action still runs once.
 - Without JavaScript, a visitor sees the fallbacks (0.8).
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.
 - A slow part cannot change the session; the response has already started.
-- No server actions (0.3). Inertia's forms work as usual.
 - Client components are registered by hand in both entry files (0.4), and their props
   are not checked (0.5).
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is not

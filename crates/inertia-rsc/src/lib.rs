@@ -15,14 +15,25 @@
 pub use rust_rsc;
 pub use rust_rsc::Node;
 
+mod actions;
 mod content;
 mod middleware;
 mod render;
 mod stream;
+mod typescript;
 
+#[doc(hidden)]
+pub use actions::{action_types, run_action, ActionFn, Registered};
+pub use actions::{redirect, route_actions, Action, ActionContext, FieldErrors, FormData};
 pub use content::ServerContent;
+pub use inertia_rsc_macros::action;
+#[doc(hidden)]
+pub use inventory;
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
+
+#[doc(hidden)]
+pub use typescript::{check_typescript, Types};
 
 use std::future::Future;
 
@@ -35,7 +46,24 @@ use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 #[macro_export]
 macro_rules! middleware {
     () => {
-        $crate::RscMiddleware::new(env!("INERTIA_RSC_BUILD"))
+        $crate::RscMiddleware::new(env!("INERTIA_RSC_BUILD"), env!("CARGO_MANIFEST_DIR"))
+    };
+}
+
+/// For a test: is the committed TypeScript interface of the app's actions, in
+/// `resources/js/server`, up to date? If not, the test writes it and fails, so
+/// that you commit it. With the environment variable `CI` it only fails.
+///
+/// ```ignore
+/// #[test]
+/// fn the_typescript_interface_is_up_to_date() {
+///     inertia_rsc::check_typescript!();
+/// }
+/// ```
+#[macro_export]
+macro_rules! check_typescript {
+    () => {
+        $crate::check_typescript(env!("CARGO_MANIFEST_DIR"))
     };
 }
 

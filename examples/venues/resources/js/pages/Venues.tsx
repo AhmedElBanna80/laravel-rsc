@@ -15,6 +15,7 @@ export default function Venues({ query, content }: { query: string; content: Ser
         <strong>Inertia page (.tsx)</strong>
         <Link href="/">All venues</Link>
         <Link href="/compare">Compare</Link>
+        <Link href="/guest-book">Guest book</Link>
         <button className="layout-counter" onClick={() => setClicks(clicks + 1)}>
           Layout clicks: {clicks}
         </button>
