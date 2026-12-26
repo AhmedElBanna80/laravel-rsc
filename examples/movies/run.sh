@@ -37,9 +37,8 @@ if [ "$MODE" = development ]; then
   node_modules/.bin/vite & SSR=$!
 else
   rm -f public/hot
-  npx vite build --logLevel warn & CLIENT=$!
+  npx vite build --logLevel warn
   npx vite build --ssr --logLevel warn
-  wait $CLIENT
   NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
 fi
 $BIN serve & APP=$!
