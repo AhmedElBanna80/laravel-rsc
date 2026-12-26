@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { normalizePath, type Logger, type Plugin } from 'vite';
+import { normalizePath, type Logger, type Plugin, type ViteDevServer } from 'vite';
 
 import { componentFiles, componentName, describe, write, type Description } from './props/reader.js';
 
@@ -32,9 +32,11 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
   let root: string;
   let dev: boolean;
   let description: Description | undefined;
+  let watcher: ViteDevServer['watcher'] | undefined;
   const update = () => {
     description = describe(root, folder);
     write(description);
+    watcher?.add(description.inputs); // Types can be in files outside the app's folder.
     return description;
   };
   const isClient = (path: string) => normalizePath(parse(path).dir) === folder && componentName(path) !== undefined;
@@ -69,8 +71,12 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
     },
     configureServer(server) {
       if (!existsSync(folder)) return;
-      server.watcher.add(folder); // It may be outside the app's own folder.
+      watcher = server.watcher;
+      watcher.add(folder); // It may be outside the app's own folder.
       report(server.config.logger, update());
+    },
+    buildStart() {
+      if (!dev) description = undefined; // `vite build --watch` builds again.
     },
     resolveId(source, importer) {
       return source === './clients.js' && importer && normalizePath(importer).startsWith(PACKAGE) ? CLIENTS : undefined;

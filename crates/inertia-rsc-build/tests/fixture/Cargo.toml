@@ -10,6 +10,7 @@ publish = false
 inertia-rsc = { path = "../../../inertia-rsc" }
 laravel-rust.workspace = true
 serde.workspace = true
+ts-rs.workspace = true
 
 [build-dependencies]
 inertia-rsc-build = { path = "../.." }

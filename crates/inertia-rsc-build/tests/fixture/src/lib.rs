@@ -38,6 +38,11 @@ pub struct Detail {
     pub internal_cost: f64,
 }
 
+pub struct Style {
+    pub tone: &'static str,
+    pub size: Option<&'static str>,
+}
+
 #[derive(serde::Serialize)]
 pub struct Opening {
     pub day: &'static str,
@@ -64,6 +69,14 @@ pub async fn refresh(_cx: ActionContext) -> laravel::Result<()> {
 #[action]
 pub async fn clear(_cx: ActionContext, _form: FormData) -> laravel::Result<()> {
     Ok(())
+}
+#[derive(serde::Serialize, ts_rs::TS)]
+pub struct Found {
+    pub tone: String,
+}
+#[action]
+pub async fn find(_cx: ActionContext, _id: u32) -> laravel::Result<Option<Found>> {
+    Ok(None)
 }
 #[action]
 pub async fn sort_number(_cx: ActionContext, _by: u32) -> laravel::Result<u32> {
@@ -182,7 +195,35 @@ mod tests {
 
     #[test]
     fn actions_are_accepted_as_functions() {
-        has(&flight(pages::actions_page()), &[r#""options":["name"]"#]);
+        let flight = flight(pages::actions_page());
+        for name in ["onChange", "onClear", "onClose"] {
+            let action = format!("\"{name}\":\"rsc-action-");
+            assert!(flight.contains(&action), "no {name} in {flight}");
+        }
+    }
+
+    #[test]
+    fn mixed_types_that_may_be_null() {
+        has(
+            &flight(pages::panel_page("info", vec!["warning"])),
+            &[
+                r#""tones":["warning"],"extra":1"#,
+                r#""extra":null"#,
+                r#""extra":"x""#,
+            ],
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "allows only [\"info\", \"warning\"]")]
+    fn a_text_in_an_object_is_checked_too() {
+        pages::panel_page("danger", vec![]);
+    }
+
+    #[test]
+    #[should_panic(expected = "allows only [\"info\", \"warning\"]")]
+    fn a_text_in_a_list_is_checked_too() {
+        pages::panel_page("info", vec!["danger"]);
     }
 
     #[test]

@@ -3,6 +3,7 @@
   "format": 1,
   "build": "dcfcd4d057fef5df",
   "inputs": {
+    "../../tsconfig.json": "3dfeebd8c2606721",
     "components/FavoriteButton.tsx": "6e910133655260a9",
     "components/LatestNote.tsx": "69f9729f6cc27dfb",
     "components/LikeButton.tsx": "e0c8c873c912c73c",

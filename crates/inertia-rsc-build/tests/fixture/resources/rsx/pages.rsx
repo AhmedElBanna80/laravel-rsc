@@ -44,6 +44,15 @@ pub fn actions_page() -> Node {
     </main>
 }
 
+pub fn panel_page(tone: &'static str, tones: Vec<&str>) -> Node {
+    let style = Style { tone, size: None };
+    <main>
+        <Panel style={&style} tones={tones} extra={Some(1)} find={find}>text</Panel>
+        <Panel style={&style} extra={None::<u32>}>{tone}</Panel>
+        <Panel style={&style} extra="x">text</Panel>
+    </main>
+}
+
 pub fn tone_page(tone: &str) -> Node {
     <Badge label="x" tone={tone} />
 }

@@ -153,9 +153,10 @@ impl Prop {
     /// and `T | null`, which take the plain value or an `Option` of it.
     pub(crate) fn absent(&self) -> (&Ty, Option<&'static str>) {
         match &self.ty {
-            Ty::Nullable { inner } => (inner, Some("Null")),
             // Any value, an `Option` too.
             Ty::Json => (&self.ty, None),
+            Ty::Nullable { inner } if matches!(**inner, Ty::Json) => (inner, None),
+            Ty::Nullable { inner } => (inner, Some("Null")),
             ty => (ty, self.optional.then_some("Undefined")),
         }
     }
@@ -172,6 +173,15 @@ impl Ty {
             Ty::Object { .. } => true,
             Ty::Array { item: inner } | Ty::Nullable { inner } => inner.has_object(),
             _ => false,
+        }
+    }
+
+    /// The only texts allowed, also for a list of texts.
+    pub(crate) fn texts(&self) -> Option<&[String]> {
+        match self {
+            Ty::Strings { values } => Some(values),
+            Ty::Array { item: inner } | Ty::Nullable { inner } => inner.texts(),
+            _ => None,
         }
     }
 
@@ -250,6 +260,10 @@ impl Ty {
                         format!(
                             "client::field::{name}::{rust}(::core::clone::Clone::clone(&{from}))"
                         )
+                    };
+                    let value = match inner.texts() {
+                        Some(texts) => format!("{CHECK}::one_of({value}, &{texts:?})"),
+                        None => value,
                     };
                     code.push_str(&format!(".with({:?}, {value})", field.name));
                 }

@@ -58,6 +58,58 @@ test('an optional function inside an object is left out', () => {
   assert.deepEqual(shape('{ id: number; onOpen?: () => void }').fields.map(({ name }) => name), ['id']);
 });
 
+test('an object is never sent whole because of one difficult field', () => {
+  // `json` would write out the whole Rust struct, with its private fields.
+  const venue = '{ id: number; name: string; secret: string }';
+  const names = (type) => shape(type).fields?.map(({ name }) => name);
+  assert.deepEqual(names(`Pick<${venue}, 'id' | 'name'>`), ['id', 'name']);
+  assert.deepEqual(names(`Omit<${venue}, 'secret'>`), ['id', 'name']);
+  assert.deepEqual(names(`Readonly<${venue}>`), ['id', 'name', 'secret']);
+  assert.deepEqual(names(`${venue} & { extra: number }`), ['id', 'name', 'secret', 'extra']);
+  for (const field of ["'aria-label': string", "'aria-label'?: string", 'self: string', 'at?: Date', 'userId: number; user_id: number']) {
+    assert.equal(shape(`{ id: number; ${field} }`).kind, 'unsupported', field);
+  }
+});
+
+test('a type that contains itself is refused, with a way out', () => {
+  const { components } = read({ 'A.tsx': 'type Tree = { id: number; children: Tree[] };\nexport default function A(props: { tree: Tree }) { return null; }' });
+  assert.match(components.A.props[0].type.reason, /contains itself.*`unknown`/);
+});
+
+test('an inline object is named after its prop, in a way that Rust allows', () => {
+  assert.equal(props("{ 'data-config': { a: number } }")[0].type.name, 'ADataConfig');
+});
+
+test('texts and numbers with extras', () => {
+  assert.deepEqual(shape("number & { __brand: 'Id' }"), { kind: 'number' });
+  assert.deepEqual(shape("'a' | (string & {})"), { kind: 'string' });
+});
+
+test('lists of nodes, and functions that make nodes', () => {
+  assert.deepEqual(shape('React.ReactNode[]'), { kind: 'array', item: { kind: 'node' } });
+  assert.deepEqual(shape('React.ReactElement | null'), { kind: 'nullable', inner: { kind: 'node' } });
+  for (const type of ['() => React.ReactNode', '() => boolean', '() => string | undefined', '() => 1 | 2']) {
+    assert.equal(shape(type).kind, 'unsupported', type);
+  }
+  assert.equal(shape('() => string | Promise<string>').kind, 'function');
+});
+
+test('functions with any number of arguments', () => {
+  const number = { kind: 'nullable', inner: { kind: 'number' } };
+  assert.deepEqual(shape('(a: string, ...ids: number[]) => void').params, [{ kind: 'string' }, number, number, number, number, number]);
+});
+
+test('an object that an action answers may be null', () => {
+  assert.deepEqual(shape('() => Promise<{ id: number } | null>').result, { kind: 'json' });
+});
+
+test('a component that is there twice, and settings that leave out .jsx', () => {
+  const code = 'export default function A() { return null; }';
+  const { components, inputs } = read({ 'A.tsx': code, 'A.jsx': code });
+  assert.match(components.A.error, /A\.jsx and A\.tsx/);
+  assert.ok('components/A.jsx' in inputs && 'components/A.tsx' in inputs && '../tsconfig.json' in inputs);
+});
+
 test('functions that a Rust action can stand for', () => {
   assert.deepEqual(shape('(by: number, form: FormData, note?: string) => Promise<{ id: number }>'), {
     kind: 'function',

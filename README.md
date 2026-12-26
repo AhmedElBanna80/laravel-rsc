@@ -99,9 +99,12 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   `client::VenueSummary { id: 1, name: "…" }`.
 - **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
   object must be an `Option`.
+- **Refused:** objects that contain themselves, and objects with a field that a Rust struct
+  cannot have, such as `aria-label`. Declare those as `unknown` to send any value.
 - **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked.
 - **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
-  types from packages accept every value that can be written as JSON. A text for
+  types from packages accept every value that can be written as JSON. A struct is then
+  sent whole. A text for
   `'info' | 'warning'` that comes from a variable is checked when the page is made, in
   debug builds only.
 - **Errors in types** name the generated file, with the line of your `.rsx` file.

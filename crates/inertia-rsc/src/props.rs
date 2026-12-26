@@ -162,13 +162,18 @@ pub fn maybe<Ts, Kind, T: MaybeAccepts<Ts, Kind>>(value: T, none: Value) -> Valu
 ///
 /// Panics in debug builds when it is not one of `allowed`.
 pub fn one_of(value: Value, allowed: &[&str]) -> Value {
-    if cfg!(debug_assertions) {
-        if let Value::String(text) = &value {
-            assert!(
+    fn check(value: &Value, allowed: &[&str]) {
+        match value {
+            Value::Array(items) => items.iter().for_each(|item| check(item, allowed)),
+            Value::String(text) => assert!(
                 allowed.contains(&text.as_str()),
                 "a client component was given the text {text:?}, but its .tsx file allows only {allowed:?}"
-            );
+            ),
+            _ => {}
         }
+    }
+    if cfg!(debug_assertions) {
+        check(&value, allowed);
     }
     value
 }

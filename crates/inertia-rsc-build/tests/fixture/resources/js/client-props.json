@@ -1,13 +1,15 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "ef3882f60ef2d0a0",
+  "build": "4bb1d96cbbe87458",
   "inputs": {
+    "../../tsconfig.json": "881f2c08c8b986db",
     "components/Badge.tsx": "cfe051906c3ef7d4",
     "components/Calendar.tsx": "dfc95b313293f1b5",
     "components/Dialog.tsx": "40972885427d9580",
     "components/FavoriteButton.tsx": "7363270953e678ca",
     "components/Meta.tsx": "dbec11a5d86c07b8",
+    "components/Panel.tsx": "2e4460f4ebdf2cf9",
     "components/Rating.tsx": "9b6dccd6aa9570c0",
     "components/SortMenu.tsx": "a1ca99620344dd94",
     "components/Tag.tsx": "2fafdd63d1f781e7",
@@ -116,6 +118,98 @@
           "optional": false,
           "type": {
             "kind": "json"
+          }
+        }
+      ]
+    },
+    "Panel": {
+      "props": [
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "style",
+          "optional": false,
+          "type": {
+            "kind": "object",
+            "name": "Style",
+            "fields": [
+              {
+                "name": "tone",
+                "optional": false,
+                "type": {
+                  "kind": "strings",
+                  "values": [
+                    "info",
+                    "warning"
+                  ]
+                }
+              },
+              {
+                "name": "size",
+                "optional": true,
+                "type": {
+                  "kind": "strings",
+                  "values": [
+                    "large",
+                    "small"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "tones",
+          "optional": true,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "strings",
+              "values": [
+                "info",
+                "warning"
+              ]
+            }
+          }
+        },
+        {
+          "name": "extra",
+          "optional": true,
+          "type": {
+            "kind": "nullable",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "name": "footers",
+          "optional": true,
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "node"
+            }
+          }
+        },
+        {
+          "name": "find",
+          "optional": true,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "number"
+              }
+            ],
+            "result": {
+              "kind": "json"
+            }
           }
         }
       ]

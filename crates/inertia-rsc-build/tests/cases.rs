@@ -50,6 +50,10 @@ fn names_and_missing_props() {
             "<SortMenu> is missing its required prop `onChange`",
         ),
         (
+            "<Panel style={s}><b>x</b></Panel>",
+            "the children of <Panel> are declared as string, so it cannot have elements in it",
+        ),
+        (
             "<Calendar />",
             "<Calendar> cannot be used in an .rsx file: its required prop `day` is a Date",
         ),

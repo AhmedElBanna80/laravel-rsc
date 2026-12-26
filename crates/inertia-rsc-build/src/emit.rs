@@ -172,8 +172,8 @@ impl<'a> Emitter<'a> {
             ));
             return Ok(());
         }
-        let allowed = match (ty, &a.value) {
-            (Ty::Strings { values }, AttrValue::Expr(_)) => Some(values),
+        let allowed = match &a.value {
+            AttrValue::Expr(_) => ty.texts(),
             _ => None,
         };
         if allowed.is_some() {
@@ -351,8 +351,25 @@ fn check(e: &Element, component: &Component) -> std::result::Result<(), String> 
         }
     }
     let children = !e.children.is_empty();
-    if children && !component.props.iter().any(|prop| prop.name == "children") {
-        return Err(format!("<{name}> does not take children. {}", known()));
+    if children {
+        let prop = component.props.iter().find(|prop| prop.name == "children");
+        let Some(prop) = prop else {
+            return Err(format!("<{name}> does not take children. {}", known()));
+        };
+        let elements = e.children.iter().any(|c| matches!(c, Child::Element(_)));
+        let what = match prop.absent().0 {
+            Ty::Node | Ty::Json => None,
+            Ty::Array { item } if matches!(**item, Ty::Node | Ty::Json) => None,
+            Ty::String | Ty::Strings { .. } | Ty::Number if !elements => None,
+            Ty::String | Ty::Strings { .. } | Ty::Number => Some("elements"),
+            _ => Some("children"),
+        };
+        if let Some(what) = what {
+            let ty = prop.ty.describe();
+            return Err(format!(
+                "the children of <{name}> are declared as {ty}, so it cannot have {what} in it"
+            ));
+        }
     }
     for prop in component.props.iter().filter(|prop| !prop.optional) {
         if let Ty::Unsupported { reason } = &prop.ty {

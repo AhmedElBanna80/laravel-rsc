@@ -131,7 +131,7 @@ fn client_components(dir: &Path) -> io::Result<Manifest> {
     }
     for (name, component) in &manifest.components {
         if let Some(error) = &component.unchecked {
-            println!("cargo:warning=what <{name}> is given is not checked, because of an error in its file: {error}");
+            println!("cargo:warning=what <{name}> is given is not checked, because of an error in its file. Fix it and run `npx inertia-rsc props`. {error}");
         }
     }
     Ok(manifest)
