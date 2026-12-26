@@ -1,0 +1,10 @@
+[package]
+name = "rsc-props"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "PROTOTYPE: types that let rustc check client component props"
+
+[dependencies]
+rust-rsc = { workspace = true }
+serde = "1"

@@ -1,0 +1,18 @@
+[package]
+name = "venues"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+inertia-rsc = { path = "../../crates/inertia-rsc" }
+laravel-rust.workspace = true
+serde.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+rust-rsc.workspace = true
+
+[build-dependencies]
+inertia-rsc-build = { path = "../../crates/inertia-rsc-build" }

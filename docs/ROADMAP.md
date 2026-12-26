@@ -1,0 +1,42 @@
+# Versions up to 1.0
+
+The aim: a developer who knows Next.js can use server components and server actions in
+a Laravel Rust app with Inertia, with little to relearn. The design is in
+[designs/inertia-rsc.md](designs/inertia-rsc.md).
+
+Each version is usable on its own, ends with its tests passing in production and
+development mode, and stops for the author's review. The milestone numbers are those of
+the design.
+
+| Version | What a developer gets | Next.js counterpart | Evidence so far |
+|---|---|---|---|
+| **0.1** (milestones 1, 2) | `.rsx` server components on Inertia pages, client components inside them, hydration, navigation answered by Rust alone, failures on Laravel's error pages | Server and client components | **Built** |
+| **0.2** (3) | `<Suspense>` streams: fallback at once, each part when it is ready. Inline scripts carry Laravel's CSP nonce | Streaming, `loading` states | Prototype, 22 of 22 |
+| **0.3** (6) | Server actions: `<form action>`, `bind`, `useActionState`, `useFormStatus`, redirects, refresh after an action; the signed-in user and Laravel validation inside an action | Server Actions | Prototype, 18 of 19 |
+| **0.4** (4) | The Vite plugin: a file in the components folder is a client component, nothing to register. Mismatched builds are detected | `'use client'` without registration | None |
+| **0.5** (5) | Props checked for type and serialization against the `.tsx` file; Rust structs passed as they are; action arguments checked too | TypeScript across the boundary | Prototype, 25 of 25 (not for actions) |
+| **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | None |
+| **0.7** (new) | Actions in one request; forms that work without JavaScript; file uploads | The same | None |
+| **0.8** (new) | Streamed parts as HTML, so they work without JavaScript and for search engines; navigation in one request | The same | None. Needs Inertia's Node rendering replaced or extended, so it starts with a decision by the author |
+| **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | None |
+| **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | None |
+
+0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
+0.7 to 0.9 close the known differences from Next.js.
+
+## Changes to the approved design
+
+- **Server actions come before the Vite plugin and the prop check**, because they are
+  part of the goal and already prototyped.
+- **0.7, 0.8 and 0.9 are new.** The design lists their contents as deferred.
+- **Milestone 0 is spread out.** Each untested item is tried in the version that needs it.
+- **1.0 publishes.** The design waits for an app outside this repository to use the
+  library first (decision 12). Whether that condition still holds is open.
+- **A page title is set with Inertia's `<Head>`**, not with `<title>` in `.rsx`:
+  Inertia manages the title and removes the one React adds.
+
+## Not planned for 1.0
+
+Next.js's file conventions (`layout.tsx`, `loading.tsx`, `error.tsx`): pages stay
+Inertia pages. Caching (`'use cache'`, static generation). Actions written inside a
+component that capture its variables.

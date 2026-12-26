@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <!-- PROTOTYPE: there is no favicon; this stops the browser asking for one. -->
+        <link rel="icon" href="data:,">
+        {{ vite_react_refresh() }}
+        {{ vite("resources/js/app.tsx") }}
+        {{ inertia_head }}
+    </head>
+    <body>
+        {{ inertia }}
+    </body>
+</html>

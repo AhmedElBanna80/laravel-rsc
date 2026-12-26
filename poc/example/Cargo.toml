@@ -1,0 +1,15 @@
+[package]
+name = "example"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rust-rsc = { workspace = true, features = ["axum"] }
+rust-rsc-jsx = { path = "../runtime" }
+laravel-rust = { version = "0.5", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }
+
+[build-dependencies]
+rust-rsc-jsx-compiler = { path = "../compiler" }

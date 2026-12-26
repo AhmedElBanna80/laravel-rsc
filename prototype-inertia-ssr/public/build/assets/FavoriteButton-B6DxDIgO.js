@@ -1,0 +1,1 @@
+import{a,i,n}from"./app-BDkjvB8q.js";var r=a(i(),1),t=n();function e({name:a}){let[i,n]=r.useState(!1);return t.jsx(`button`,{className:`favorite`,"aria-pressed":i,"aria-label":i?`Remove ${a} from favorites`:`Add ${a} to favorites`,onClick:()=>n(!i),children:i?`♥`:`♡`})}export{e as default};

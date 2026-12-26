@@ -1,0 +1,43 @@
+{
+  "resources/js/app.tsx": {
+    "file": "assets/app-BDkjvB8q.js",
+    "name": "app",
+    "src": "resources/js/app.tsx",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/components/FavoriteButton.tsx",
+      "resources/js/pages/Slow.tsx",
+      "resources/js/pages/Venues.tsx"
+    ],
+    "css": [
+      "assets/app-Cq8L8xhL.css"
+    ]
+  },
+  "resources/js/components/FavoriteButton.tsx": {
+    "file": "assets/FavoriteButton-B6DxDIgO.js",
+    "name": "FavoriteButton",
+    "src": "resources/js/components/FavoriteButton.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.tsx"
+    ]
+  },
+  "resources/js/pages/Slow.tsx": {
+    "file": "assets/Slow-CdnrRi8S.js",
+    "name": "Slow",
+    "src": "resources/js/pages/Slow.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.tsx"
+    ]
+  },
+  "resources/js/pages/Venues.tsx": {
+    "file": "assets/Venues-CjD24Zm-.js",
+    "name": "Venues",
+    "src": "resources/js/pages/Venues.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.tsx"
+    ]
+  }
+}

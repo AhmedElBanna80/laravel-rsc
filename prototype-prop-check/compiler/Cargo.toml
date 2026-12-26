@@ -1,0 +1,9 @@
+[package]
+name = "prop-check-compiler"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "PROTOTYPE copy of poc/compiler that checks client component props"
+
+[dependencies]
+serde_json = "1"

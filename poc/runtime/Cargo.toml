@@ -1,0 +1,12 @@
+[package]
+name = "rust-rsc-jsx"
+version = "0.1.0"
+edition = "2021"
+description = "Runtime helpers used by code generated from .rsx files"
+license = "MIT OR Apache-2.0"
+
+[features]
+axum = ["rust-rsc/axum"]
+
+[dependencies]
+rust-rsc = { workspace = true }

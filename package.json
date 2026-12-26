@@ -1,0 +1,26 @@
+{
+  "name": "inertia-rsc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./js/dist/index.d.ts", "default": "./js/dist/index.js" }
+  },
+  "files": ["js/dist", "js/LICENSE-rust-rsc"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-server-dom-webpack": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "7.1.2"
+  }
+}

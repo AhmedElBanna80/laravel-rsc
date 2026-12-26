@@ -1,0 +1,8 @@
+[package]
+name = "rust-rsc-jsx-compiler"
+version = "0.1.0"
+edition = "2021"
+description = "Compiles JSX inside Rust (.rsx files) to rust-rsc builder calls"
+license = "MIT OR Apache-2.0"
+
+[dependencies]

@@ -1,0 +1,19 @@
+# PROTOTYPE: throwaway code that answers one question. See README.md.
+[package]
+name = "prototype-inertia-ssr"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+rust-rsc = { git = "https://github.com/jnsdnnls/rust-rsc", rev = "fe9ec90" }
+rust-rsc-jsx = { path = "../poc/runtime" }
+laravel-rust = "=0.5.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+
+[build-dependencies]
+rust-rsc-jsx-compiler = { path = "../poc/compiler" }

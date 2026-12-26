@@ -1,0 +1,15 @@
+[package]
+name = "prop-check-example"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rust-rsc = { workspace = true }
+rust-rsc-jsx = { path = "../../poc/runtime" }
+rsc-props = { path = "../runtime" }
+serde = { version = "1", features = ["derive"] }
+futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
+
+[build-dependencies]
+prop-check-compiler = { path = "../compiler" }

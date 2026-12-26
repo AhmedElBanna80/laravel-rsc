@@ -1,0 +1,29 @@
+{
+  "name": "prototype-inertia-ssr",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE: throwaway. See README.md.",
+  "scripts": {
+    "build": "vite build && vite build --ssr",
+    "ssr": "node bootstrap/ssr/app.js",
+    "verify": "node e2e/verify.mjs",
+    "verify:slow": "node e2e/slow.mjs",
+    "prototype": "./prototype.sh"
+  },
+  "dependencies": {
+    "@inertiajs/react": "3.12.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-server-dom-webpack": "19.3.1"
+  },
+  "devDependencies": {
+    "@inertiajs/vite": "3.12.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "laravel-vite-plugin": "3.2.2",
+    "playwright-core": "1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "8.4.6"
+  }
+}

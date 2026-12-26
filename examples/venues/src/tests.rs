@@ -1,0 +1,73 @@
+use inertia_rsc::rust_rsc::{el, render_to_string, suspense, Node};
+use inertia_rsc::Rsc;
+use laravel::inertia::{self, props, Page};
+use laravel::testing::prelude::*;
+
+fn app(debug: &str) -> Application {
+    crate::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "testing"),
+            ("APP_DEBUG", debug),
+            ("INERTIA_SSR", "false"),
+            ("SESSION_DRIVER", "memory"),
+        ])
+        .create()
+}
+fn debug_app() -> Application {
+    app("true")
+}
+fn production_app() -> Application {
+    app("false")
+}
+
+pub fn routes(route: &mut Router) {
+    route.get("/failing", failing);
+}
+
+async fn failing(rsc: Rsc) -> laravel::Result<Page> {
+    async fn slow() -> Node {
+        tokio::task::yield_now().await;
+        panic!("the reviews service is down")
+    }
+    let content = rsc
+        .render(el("main", (), suspense("wait", async { slow().await })))
+        .await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+/// JSX must produce the same bytes as rust-rsc's hand-written builders.
+#[tokio::test]
+async fn same_output_as_handwritten() {
+    for query in ["", "brugge", "nothing matches"] {
+        let jsx = render_to_string(crate::pages::venues_page(query)).await;
+        let hand = render_to_string(crate::handwritten::venues_page(query)).await;
+        assert!(jsx.contains("\"$\""), "{jsx}");
+        assert_eq!(jsx, hand, "query {query:?}");
+    }
+}
+
+#[laravel::test(app = debug_app)]
+async fn the_page_carries_server_content(app: Application) {
+    app.get("/?q=gent")
+        .await
+        .assert_ok()
+        .assert_see("$rsc")
+        .assert_see("Kasteel Ter Hooie");
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_failure_shows_the_debug_page(app: Application) {
+    app.get("/failing")
+        .await
+        .assert_internal_server_error()
+        .assert_see("the reviews service is down");
+}
+
+#[laravel::test(app = production_app)]
+async fn a_failure_in_production_shows_no_details(app: Application) {
+    app.get("/failing")
+        .await
+        .assert_internal_server_error()
+        .assert_dont_see("the reviews service is down");
+}

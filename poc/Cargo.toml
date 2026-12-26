@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["runtime", "compiler", "example"]
+
+[workspace.dependencies]
+rust-rsc = { git = "https://github.com/jnsdnnls/rust-rsc", rev = "fe9ec90" }
