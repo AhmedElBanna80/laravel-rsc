@@ -1,5 +1,6 @@
 // The same table as a server component and as an ordinary Inertia page.
 // `../run.sh measure` prints a table for docs/measurements.md.
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
@@ -29,13 +30,17 @@ async function scripts(page) {
     import { createInertiaApp } from '@inertiajs/react';
     ${rsc ? "import { mountWithServerContent as mount } from 'inertia-rsc';" : "import { hydrateRoot as mount } from 'react-dom/client';"}
     import Page from '/resources/js/pages/${page}.tsx';
-    createInertiaApp({ resolve: () => Page, setup: ({ el, App, props }) => void mount(el, <App {...props} />, ${rsc ? 'props' : ''}) });`;
+    createInertiaApp({ resolve: () => Page, setup: ${rsc ? 'mount' : '({ el, App, props }) => void mount(el, <App {...props} />)'} });`;
   const { default: inertiaRsc } = await import('inertia-rsc/vite');
+  // A folder with only the component of this page.
+  const folder = 'node_modules/.measure/components';
+  mkdirSync(folder, { recursive: true });
+  copyFileSync('resources/js/components/FavoriteButton.tsx', `${folder}/FavoriteButton.tsx`);
   const { output } = await build({
     configFile: false,
     logLevel: 'error',
     plugins: [
-      ...(rsc ? [inertiaRsc()] : []),
+      ...(rsc ? [inertiaRsc({ clientDir: folder })] : []),
       { name: 'entry', resolveId: (id) => (id === 'entry.tsx' ? '/entry.tsx' : undefined), load: (id) => (id === '/entry.tsx' ? code : undefined) },
     ],
     oxc: { jsx: { runtime: 'automatic' } },

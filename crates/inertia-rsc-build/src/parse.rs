@@ -5,7 +5,12 @@ use crate::Error;
 
 #[derive(Debug)]
 pub enum Piece {
-    Rust { code: String, line: usize },
+    Rust {
+        code: String,
+        line: usize,
+        /// Its identifiers and keywords, and each `;`. Not what is in texts or comments.
+        words: Vec<String>,
+    },
     Jsx(Element),
 }
 
@@ -48,6 +53,8 @@ type Result<T> = std::result::Result<T, Error>;
 pub struct Parser {
     src: Vec<char>,
     pos: usize,
+    /// Of the Rust that is being read.
+    words: Vec<String>,
 }
 
 fn ident_start(c: char) -> bool {
@@ -62,6 +69,7 @@ impl Parser {
         Parser {
             src: source.chars().collect(),
             pos: 0,
+            words: Vec::new(),
         }
     }
 
@@ -147,11 +155,13 @@ impl Parser {
                 } else {
                     // b"..", c".." and b'..' are handled by the next iteration.
                     expr_start = matches!(word.as_str(), "return" | "break");
+                    self.words.push(word);
                 }
             } else {
                 match c {
                     '{' => depth += 1,
                     '}' => depth = depth.saturating_sub(1),
+                    ';' => self.words.push(";".to_owned()),
                     _ => {}
                 }
                 let arrow = c == '>' && self.pos > 0 && self.at(self.pos - 1) == '=';
@@ -167,11 +177,12 @@ impl Parser {
         Ok((pieces, significant))
     }
 
-    fn push_rust(&self, pieces: &mut Vec<Piece>, start: usize) {
+    fn push_rust(&mut self, pieces: &mut Vec<Piece>, start: usize) {
         if start < self.pos {
             pieces.push(Piece::Rust {
                 code: self.src[start..self.pos].iter().collect(),
                 line: self.line_col(start).0,
+                words: std::mem::take(&mut self.words),
             });
         }
     }

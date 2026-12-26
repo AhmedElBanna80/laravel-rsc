@@ -53,7 +53,7 @@ impl<'a> Emitter<'a> {
     fn pieces(&mut self, pieces: &[Piece]) -> Result<()> {
         for piece in pieces {
             match piece {
-                Piece::Rust { code, line } => {
+                Piece::Rust { code, line, .. } => {
                     while self.line < *line {
                         self.put("\n");
                     }
@@ -156,7 +156,7 @@ impl<'a> Emitter<'a> {
     /// nor this file has another one.
     fn client(&self, name: &str) -> Option<&'a Component> {
         let own = self.clients.components.get(name);
-        own.or_else(|| manifest::built_in(name).filter(|_| !suggest::is_named(name, self.file)))
+        own.or_else(|| manifest::built_in(name).filter(|_| !suggest::is_defined(name, self.file)))
     }
 
     fn client_component(&mut self, e: &Element, component: &Component) -> Result<()> {
@@ -250,6 +250,14 @@ impl<'a> Emitter<'a> {
         if key.is_some() {
             self.put(&format!("{RT}::keyed("));
         }
+        // First, so that an error in it is reported on its own line. `match` and not
+        // `let`, which would drop what the value borrows from.
+        let spread = attr(e, SPREAD);
+        if let Some(a) = spread {
+            self.put("match ");
+            self.value(a)?;
+            self.put(" { __spread => ");
+        }
         self.put(&format!("{RT}::component!({path}("));
         let has_children = !e.children.is_empty();
         if has_children || e.attrs.iter().any(|a| a.name != "key") {
@@ -274,14 +282,20 @@ impl<'a> Emitter<'a> {
                 self.put("children: ");
                 self.fragment(&e.children)?;
             }
-            if let Some(a) = attr(e, SPREAD) {
+            if spread.is_some() {
                 // Rust wants it last, and the other fields win too.
-                self.put(if has_children { ", .." } else { ".." });
-                self.value(a)?;
+                self.put(if has_children {
+                    ", ..__spread"
+                } else {
+                    "..__spread"
+                });
             }
             self.put(" }");
         }
         self.put("))");
+        if spread.is_some() {
+            self.put(" }");
+        }
         if let Some(key) = key {
             self.put(", ");
             self.value(key)?;

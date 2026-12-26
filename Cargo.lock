@@ -2489,7 +2489,6 @@ dependencies = [
  "inertia-rsc-build",
  "laravel-rust",
  "serde",
- "ts-rs",
 ]
 
 [[package]]
@@ -3506,7 +3505,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "ts-rs",
 ]
 
 [[package]]

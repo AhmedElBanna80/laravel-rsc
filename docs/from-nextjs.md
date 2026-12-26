@@ -7,7 +7,7 @@ details.
 |---|---|
 | Server component, `.tsx` without a directive | A Rust function in an `.rsx` file, `fn Card(props: CardProps) -> Node` |
 | `'use client'` | A `.tsx` file in `resources/js/components`. No directive, no import: `<SearchBox />` |
-| Props that can be sent to a client component | The same rule. The Rust build checks them against the `.tsx` file |
+| Props that can be sent to a client component | What JSON can hold, elements, and actions. Not `Date`, `Map`, `Set`, `BigInt`, or whole numbers beyond 2^53. The Rust build checks them against the `.tsx` file |
 | `async` server component | `async fn`, or `{load().await}` inside `<Suspense>` |
 | `<Suspense fallback>` | The same, streamed as HTML on a first visit |
 | `loading.tsx` | A `<Suspense>` around the content |
@@ -24,6 +24,7 @@ details.
 | `cookies()`, `headers()` | Laravel's helpers and extractors |
 | `useRouter()`, `router.refresh()` | Inertia's `router`, `router.reload()` |
 | `{...props}` | `{...props}` as the first attribute, on HTML elements and server components |
+| `notFound()` | `abort(404)` in the handler, before rendering |
 | `<title>` or `metadata` | Inertia's `<Head>` in the page |
 
 ## Not here

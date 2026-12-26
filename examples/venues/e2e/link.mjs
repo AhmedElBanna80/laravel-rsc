@@ -38,8 +38,10 @@ try {
     await page.close();
   }
   {
-    const { page, requests, link } = await open();
+    const { page, problems, requests, link } = await open();
     await page.route('https://example.com/', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Elsewhere</h1>' }));
+    const href = (name) => link(name).evaluate((a) => a.href);
+    check('odd addresses are left to the browser, and do no harm', (await href('With spaces')) === 'https://example.com/spaced' && (await link('Not an address').count()) === 1 && problems.length === 0, problems.join(' | ').slice(0, 300));
     await link('Another site').hover();
     await page.waitForTimeout(300);
     check('another site: nothing is fetched in advance', requests.length === 0, requests.join());

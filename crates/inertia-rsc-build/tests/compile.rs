@@ -192,7 +192,7 @@ fn spread_attributes() {
     );
     assert_eq!(
         ok("= <Card {...Card::plain()} v={v}>a</Card>"),
-        r#"= component!(Card(CardProps { v: v, children: fragment([text("a"), ]), ..Card::plain() }))"#
+        r#"= match Card::plain() { __spread => component!(Card(CardProps { v: v, children: fragment([text("a"), ]), ..__spread })) }"#
     );
     let cases = [
         (
@@ -234,6 +234,18 @@ fn a_link_is_built_in() {
     assert!(fails("= <Lnik href=\"/\">x</Lnik>").contains("Did you mean <Link>?"));
     let source = "// Link to it\n/* Link */ let s = \"a Link\"; let x = <Link href=\"/\"/>;";
     assert!(ok(source).contains("client_with_children(\"Link\""));
+    for source in [
+        "let c = '\"'; let s = \"a \\\" fn Link\"; let x = <Link href=\"/\"/>;",
+        "/* a /* b */ use x::Link; */ let y = Nav::Link; let x = <Link href=\"/\"/>;",
+        "use site::Link as Other; let x = <Link href=\"/\"/>;",
+    ] {
+        assert!(
+            ok(source).contains("client_with_children(\"Link\""),
+            "{source}"
+        );
+    }
     // One of the app's own.
+    assert!(ok("let c = '\"'; use a::{B, Link}; let x = <Link/>;").contains("component!(Link())"));
+    assert!(ok("fn Link() -> Node { x }\nlet x = <Link/>;").contains("component!(Link())"));
     assert!(ok("use crate::Link;\nlet x = <Link/>;").contains("component!(Link())"));
 }

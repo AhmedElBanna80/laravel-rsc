@@ -34,23 +34,21 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    ```rust
    fn main() {
-       inertia_rsc_build::Compiler::new("resources/rsx")
-           .client_dir("resources/js/components")
-           .run_or_exit();
+       inertia_rsc_build::Compiler::new("resources/rsx").run_or_exit();
    }
    ```
-3. **Middleware**, after the app's own and before Inertia's. Actions run at this point, so
-   `web` middleware that comes later does not guard them:
+
+   The client folder is `resources/js/components`. For another one, give the same path to
+   `.client_dir(...)` here and to `clientDir` in `vite.config.ts`.
+3. **Middleware**, with Inertia's, after the app's own. Actions run at this point, so `web`
+   middleware that comes later does not guard them:
 
    ```rust
    .with_middleware(|middleware, _| {
        middleware.web(|web| {
            web.append(RequireActiveAccount); // your own, if you have any
        });
-       inertia_rsc::install!(middleware);
-       middleware.web(|web| {
-           web.append(inertia::middleware(HandleInertiaRequests));
-       });
+       inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
    })
    ```
 4. **A handler**. A failure in the content shows Laravel's error page.
@@ -64,18 +62,17 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
    }
    ```
 5. **The page**: `<Rsc content={content} />`, with an optional `errorFallback`.
-6. **`vite.config.ts`**: `inertiaRsc()` in the plugins, with the same folder as in
-   `build.rs`. There is no list of client components to keep.
+6. **`vite.config.ts`**: `inertiaRsc()` in the plugins. There is no list of client
+   components to keep.
 
    ```ts
    import inertiaRsc from 'inertia-rsc/vite';
 
    inertiaRsc({
-     clientDir: 'resources/js/components', // the default
      lazy: ['FavoriteButton'], // code that is fetched when a page first shows it
    })
    ```
-7. **`app.tsx` and `ssr.tsx`**: call `mountWithServerContent` in the first, and
+7. **`app.tsx` and `ssr.tsx`**: `setup: mountWithServerContent` in the first, and
    `renderPages` from `inertia-rsc/server` in the second. See the example's
    [app.tsx](examples/venues/resources/js/app.tsx) and
    [ssr.tsx](examples/venues/resources/js/ssr.tsx).
@@ -132,8 +129,11 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **`<Link href="/venues">`** is Inertia's link, without an import. `prefetch` fetches the page
   when the pointer rests on the link, and `cacheFor="1m"` says how long it is used. An address
   outside the app becomes an ordinary link. It also takes `replace`, `preserveScroll`,
-  `preserveState`, `viewTransition`, and the usual attributes. A client component or function
-  of your own called `Link` takes its place.
+  `preserveState`, `viewTransition`, `className`, `id`, `title`, `target`, `rel`, `style`,
+  `aria-label` and `aria-current`. A client component of your own called `Link` takes its
+  place, and so does a function in the file, or one that a `use` line names.
+- **`ssrFallback`** on a client component is shown in its place while its code is still being
+  fetched (`lazy`), and in the HTML when it fails in Node.
 - **`{...values}`** passes many attributes. It must come first, and the others win over it. On
   an HTML element it takes `inertia_rsc::Props`; on a server component it is Rust's
   `..values`, such as `<Card {...CardProps::default()} title="x" />`. A client component does
@@ -274,7 +274,7 @@ export default function NoteForm({ save }: { save: typeof addNote }) { … }
 ```
 
 A wrong call is an error in `tsc`. Structs that an action takes or returns need
-`#[derive(ts_rs::TS)]`, so add `ts-rs = "12"` to the app. The files are written at the
+`#[inertia_rsc::typescript]` above their `#[derive(...)]`. The files are written at the
 first request after you start the app in development, and by this test, which also fails
 in CI when you forgot to commit them. Put it in the crate that has the actions, under
 `src`:
@@ -295,7 +295,7 @@ Do not edit them, and keep them out of your formatter.
 
 That middleware sees a call as a `GET` of the page. `inertia_rsc::is_action(&request)` tells
 them apart, for example to refuse changes. If you changed Laravel's check for forged
-requests, give it to `install!` as a second argument.
+requests, give it to `install!` too: `forgery = ...`.
 
 There is no route to add. One request brings what the function returned, the page as it now
 is, and the slow parts of that page.
@@ -365,6 +365,8 @@ is, and the slow parts of that page.
 - Vite's dev server prints a line `SSR slow parts` for each exchange about them.
 - Do not show flash messages in server content: where a second request is needed, it no
   longer has them. Show them in the Inertia page.
+- An error of a server component reaches Laravel as a failure to render, status 500, whatever
+  it was before. Decide about a "not found" page in the handler.
 - A slow part cannot change the session; the response has already started.
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is a build
   error, except in an SVG picture: Inertia manages the title, so it would not be updated on

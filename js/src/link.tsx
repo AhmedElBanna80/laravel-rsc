@@ -21,12 +21,13 @@ const never = () => () => {};
 
 /** Inertia's link, or an ordinary one when it leads out of this app. */
 export default function Link(props: LinkProps) {
-  const { href } = props;
+  // What the browser ignores in an address, Inertia would take for part of it.
+  const href = props.href.trim().replace(/[\t\n\r]/g, '');
   // `/venues`, `?q=gent`, `#top`. An address with a scheme or a host is compared, but
   // only in the browser: Node does not know the app's own address.
   const relative = !/^([a-z][a-z\d+.-]*:|[\\/]{2})/i.test(href);
-  const inside = useSyncExternalStore(never, () => relative || new URL(href, location.href).origin === location.origin, () => relative);
-  if (inside) return <InertiaLink {...props} />;
+  const inside = useSyncExternalStore(never, () => relative || (URL.canParse(href, location.href) && new URL(href, location.href).origin === location.origin), () => relative);
+  if (inside) return <InertiaLink {...props} href={href} />;
   const { prefetch, cacheFor, replace, preserveScroll, preserveState, viewTransition, ...anchor } = props;
-  return <a {...anchor} />;
+  return <a {...anchor} href={href} />;
 }

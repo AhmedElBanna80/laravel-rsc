@@ -1,4 +1,4 @@
-//! The `#[action]` attribute. Use it through the `inertia-rsc` crate.
+//! The `#[action]` and `#[typescript]` attributes. Use it through the `inertia-rsc` crate.
 
 use proc_macro::TokenStream;
 use quote::quote;
@@ -26,6 +26,27 @@ pub fn action(options: TokenStream, item: TokenStream) -> TokenStream {
     expand(options, function)
         .unwrap_or_else(Error::into_compile_error)
         .into()
+}
+
+/// For a struct or enum that an action takes or returns: its TypeScript type is written
+/// next to the action. Put it above `#[derive(...)]`.
+///
+/// The type follows serde's attributes. Those of the crate ts-rs, such as
+/// `#[ts(optional)]`, work as well.
+#[proc_macro_attribute]
+pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
+    if !options.is_empty() {
+        let options = proc_macro2::TokenStream::from(options);
+        let error = Error::new(options.span(), "#[typescript] takes no options");
+        return error.into_compile_error().into();
+    }
+    let item = proc_macro2::TokenStream::from(item);
+    quote! {
+        #[derive(::inertia_rsc::ts_rs::TS)]
+        #[ts(crate = "::inertia_rsc::ts_rs")]
+        #item
+    }
+    .into()
 }
 
 fn expand(

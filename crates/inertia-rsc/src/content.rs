@@ -25,11 +25,3 @@ pub struct ServerContent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) id: Option<String>,
 }
-
-impl ServerContent {
-    /// React's description of the content (the Flight format). Slow parts may
-    /// be missing: see [`Rsc::render`](crate::Rsc::render).
-    pub fn flight(&self) -> &str {
-        &self.flight
-    }
-}

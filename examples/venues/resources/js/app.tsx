@@ -5,7 +5,5 @@ import '../css/app.css';
 
 createInertiaApp({
   resolve: (name) => import.meta.glob<ResolvedComponent>('./pages/**/*.tsx')[`./pages/${name}.tsx`]!(),
-  setup({ el, App, props }) {
-    void mountWithServerContent(el!, <App {...props} />, props);
-  },
+  setup: mountWithServerContent,
 });

@@ -19,36 +19,32 @@ pub fn tag<'a>(name: &str, file: &[Piece], clients: &'a Manifest) -> Option<&'a 
 }
 
 /// Does the file's own Rust code have a word `name`?
-pub fn is_named(name: &str, file: &[Piece]) -> bool {
-    file.iter().any(|piece| names(piece, name))
-}
-
-fn names(piece: &Piece, name: &str) -> bool {
-    match piece {
-        Piece::Rust { code, .. } => words(code).any(|word| word == name),
+fn is_named(name: &str, file: &[Piece]) -> bool {
+    file.iter().any(|piece| match piece {
+        Piece::Rust { words, .. } => words.iter().any(|word| word == name),
         Piece::Jsx(_) => false,
-    }
+    })
 }
 
-/// The words of Rust code, without comments and strings.
-fn words(code: &str) -> impl Iterator<Item = &str> {
-    let mut rest = code;
-    let parts = std::iter::from_fn(move || {
-        if rest.is_empty() {
-            return None;
-        }
-        let skipped = [("//", "\n"), ("/*", "*/"), ("\"", "\"")]
-            .into_iter()
-            .filter_map(|(start, end)| Some((rest.find(start)?, start, end)))
-            .min();
-        let Some((at, start, end)) = skipped else {
-            return Some(std::mem::take(&mut rest));
+/// Does the file define or import a function `name`?
+pub fn is_defined(name: &str, file: &[Piece]) -> bool {
+    file.iter().any(|piece| {
+        let Piece::Rust { words, .. } = piece else {
+            return false;
         };
-        let (part, after) = (&rest[..at], &rest[at + start.len()..]);
-        rest = after.find(end).map_or("", |to| &after[to + end.len()..]);
-        Some(part)
-    });
-    parts.flat_map(|part| part.split(|c: char| !c.is_alphanumeric() && c != '_'))
+        let mut import = false;
+        words.iter().enumerate().any(|(at, word)| {
+            let next = words.get(at + 1).map(String::as_str);
+            match word.as_str() {
+                "use" => import = true,
+                ";" => import = false,
+                "fn" => return next == Some(name),
+                // `use site::Link as Other` gives it another name.
+                word => return import && word == name && next != Some("as"),
+            }
+            false
+        })
+    })
 }
 
 /// How many letters were added, left out, replaced, or swapped with the next one.

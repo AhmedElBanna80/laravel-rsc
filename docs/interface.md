@@ -7,32 +7,44 @@ reach it.
 **`inertia-rsc`**
 
 - `Rsc` as a handler argument, `Rsc::render`, `ServerContent`, `RenderFailed` and its `id`
-- `rsx_mod!`, `install!`, `check_typescript!`, `is_action`
-- `Node` and `Props`
-- `#[action]`, `ActionContext`, `FormData`, `FieldErrors`, `redirect`
-- `client::Name { .. }` in each `.rsx` module, for objects given to client components
+- `rsx_mod!`, `install!` with `inertia` and `forgery`, `check_typescript!`, `is_action`
+- `Node` as a type, and `Props::new` and `with`
+- `#[action]`, `Action` as the type of a prop and its `bind`, `#[typescript]`,
+  `ActionContext`, `FormData`, `FieldErrors`, `redirect`
 
 **`inertia-rsc-build`**
 
-- `Compiler::new`, `client_dir`, `run`, `run_or_exit`
+- `Compiler::new`, `client_dir`, `run`, `run_or_exit`, and the default folder
 
 **The npm package**
 
-- `inertia-rsc`: `mountWithServerContent`, `Rsc`, `ActionError` and their types
+- `inertia-rsc`: `mountWithServerContent`, `Rsc` and their types. What is in a
+  `ServerContent` is not covered
+- `inertia-rsc/action`: `ActionError`, for client components. The main entry has it too
 - `inertia-rsc/server`: `renderPages`
 - `inertia-rsc/vite`: the plugin, with `clientDir` and `lazy`
-- `inertia-rsc/error-boundary`: `ErrorBoundary`
+- `inertia-rsc/error-boundary`: `ErrorBoundary`, whose fallback gets `error` and `retry`
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**
 
 - JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}` as the first
   attribute
-- the names of modules and components that come from files and folders
+- `<Card />` calls `Card` with a `CardProps`, and what is inside it is the field `children`
+- the names of modules and components that come from files and folders. The name `client` in
+  an `.rsx` module is taken
 
 **Between the parts.** The Rust crates and the npm package must have the same version. What
 they send each other, the headers, `client-props.json` and the files in
 `resources/js/server` are written and read by them only.
+
+**Other packages.** `inertia-rsc` 1.x follows new versions of laravel-rust, which is not at
+1.0 itself: a minor version can ask for a newer one, and its types (`laravel::Result`,
+`Request`) are in this interface. React's versions are pinned, because the format between
+server and browser is not covered by React's own promises.
+
+`client::Name { .. }`, for objects given to client components by hand, can break when the
+`.tsx` type gets another field, so it is not covered.
 
 `inertia_rsc::rust_rsc` is there for code that builds nodes by hand. It follows rust-rsc and
 is not covered.

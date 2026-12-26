@@ -136,10 +136,7 @@ fn configure() -> ApplicationBuilder {
             middleware.web(|web| {
                 web.append(tests::ReadOnly);
             });
-            inertia_rsc::install!(middleware);
-            middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests));
-            });
+            inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
         })
 }
 
