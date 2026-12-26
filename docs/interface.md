@@ -11,6 +11,8 @@ reach it.
 - `Node` as a type, and `Props::new`, `with` and `with_all`
 - `#[action]`, `Action` as the type of a prop and its `bind`, `#[typescript]`,
   `ActionContext`, `FormData`, `FieldErrors`, `redirect`
+- `cached`, `update_tag` and `revalidate_tag`, since 1.1. How they are stored is not covered:
+  after an update, cached data may be made again
 
 **`inertia-rsc-build`**
 

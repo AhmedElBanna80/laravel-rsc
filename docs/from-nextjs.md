@@ -20,6 +20,9 @@ details.
 | `'use server'` | `#[action]` on a Rust function. TypeScript functions are written from it |
 | `<form action={save}>`, `useActionState`, `useFormStatus`, `bind` | The same |
 | `revalidatePath` after an action | Not needed: the page is refreshed, unless the action calls `cx.skip_refresh()` |
+| `'use cache'` in a function that reads data, `cacheTag`, `cacheLife` | `cached(key, tags, time, async \|\| …)`. You write the key yourself. After the time the next visitor waits, as with only `expire` in `cacheLife` |
+| `updateTag('films')` | `update_tag("films").await?` |
+| `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
 | `redirect('/x')` in an action | `return redirect("/x")` |
 | `cookies()`, `headers()` | Laravel's helpers and extractors |
 | `useRouter()`, `router.refresh()` | Inertia's `router`, `router.reload()` |
@@ -29,7 +32,7 @@ details.
 
 ## Not here
 
-- `'use cache'`, static generation, partial prerendering.
+- `'use cache'` on a component or a page, static generation, partial prerendering.
 - File conventions for routes: routes are Laravel's.
 - Actions written inside a component that capture its variables. Pass them with `bind`.
 

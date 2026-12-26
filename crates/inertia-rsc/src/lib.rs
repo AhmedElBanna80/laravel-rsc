@@ -15,6 +15,7 @@
 pub use rust_rsc::{Node, Props};
 
 mod actions;
+mod cache;
 mod call;
 mod content;
 mod middleware;
@@ -30,6 +31,7 @@ mod typescript;
 #[doc(hidden)]
 pub use actions::{action_types, run_action, ActionFn, Registered};
 pub use actions::{redirect, Action, ActionContext, FieldErrors, FormData};
+pub use cache::{cached, revalidate_tag, update_tag};
 pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};

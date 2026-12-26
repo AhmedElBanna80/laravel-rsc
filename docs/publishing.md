@@ -1,4 +1,4 @@
-# Publishing 1.0
+# Publishing
 
 Everything is built and tested. `tests/fresh-app/run.sh` packs the crates and the npm
 package, installs them in a new app outside this repository, and checks it in a browser.
