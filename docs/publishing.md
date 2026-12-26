@@ -4,13 +4,13 @@ Everything is built and tested. `tests/fresh-app/run.sh` packs the crates and th
 package, installs them in a new app outside this repository, and checks it in a browser.
 These steps are left to the author, because they cannot be undone or are a choice.
 
-1. **Choose the licence.** Put it in `license` in `Cargo.toml` (`[workspace.package]`, and
-   `license.workspace = true` in the three crates) and in `package.json`, and add its text,
-   in each crate's folder too: only what is in there is packed. crates.io refuses a crate
-   without a licence. If it is another one than MIT OR Apache-2.0, the field of `inertia-rsc`
-   must name both, such as `BSD-3-Clause AND (MIT OR Apache-2.0)`. The files from rust-rsc keep their own, MIT OR
-   Apache-2.0: `crates/inertia-rsc/src/rust_rsc/LICENSE-*` and `js/LICENSE-rust-rsc`.
-2. **Create the public repository**, and name it in `repository` in the same places.
+1. **The licence is chosen: MIT.** The text is in `LICENSE`, and again in each crate's
+   folder, because only what is in there is packed. The copied files of rust-rsc are under
+   MIT OR Apache-2.0, so MIT covers them too; their notices stay with them:
+   `crates/inertia-rsc/src/rust_rsc/LICENSE-*` and `js/LICENSE-rust-rsc`.
+2. **Create the public repository**, and name it in `repository` in `Cargo.toml`
+   (`[workspace.package]`, and `repository.workspace = true` in the three crates) and in
+   `package.json`.
 3. **Check that the names are free:** `inertia-rsc`, `inertia-rsc-build` and
    `inertia-rsc-macros` on crates.io, `inertia-rsc` on npm.
 4. **Decide on the condition** from the design: first an app outside this repository that

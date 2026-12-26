@@ -401,3 +401,8 @@ MODE=development examples/venues/run.sh         # real browser, Vite's dev serve
 tests/fresh-app/run.sh                          # a new app from the packages
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). It contains parts of
+[rust-rsc](https://github.com/jnsdnnls/rust-rsc) (MIT OR Apache-2.0), with their own notices.

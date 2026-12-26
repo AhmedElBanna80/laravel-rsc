@@ -4,6 +4,7 @@ description = "Compiles .rsx files (Rust with JSX) for inertia-rsc. Used from bu
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
