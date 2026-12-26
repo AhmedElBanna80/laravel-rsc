@@ -30,15 +30,22 @@ else
   NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
 fi
 trap 'kill $SSR $APP 2>/dev/null' EXIT
-sleep 2
 $BIN serve & APP=$!
-sleep 2
+for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
+  until nc -z localhost $port 2>/dev/null; do sleep 0.2; done
+done
 
 if [ "$1" = serve ]; then
   wait
 else
+  LOGS=$(mktemp -d)
   STATUS=0
-  node e2e/content.mjs || STATUS=1
-  node e2e/hydration.mjs || STATUS=1 # Last: it stops the Node process.
+  # At the same time, except that in production `hydration` stops the Node process.
+  node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
+  if [ "$MODE" = development ]; then node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & HYDRATION=$!; fi
+  node e2e/streaming.mjs || STATUS=1
+  wait $CONTENT || STATUS=1
+  if [ "$MODE" = development ]; then wait $HYDRATION || STATUS=1; else node e2e/hydration.mjs || STATUS=1; fi
+  cat "$LOGS"/*
   exit $STATUS
 fi

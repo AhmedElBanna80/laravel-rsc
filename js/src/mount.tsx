@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
-import { decode, isServerContent } from './decoder.js';
+import { decode, decodeDocument, isServerContent } from './decoder.js';
 
 type PageProps = Record<string, unknown>;
 
@@ -23,9 +23,22 @@ export async function mountWithServerContent(
   app: ReactElement,
   props: { initialPage: { props: PageProps } },
 ): Promise<void> {
-  await preloadServerContent(props.initialPage.props);
+  const contents = Object.values(props.initialPage.props).filter(isServerContent);
+  await Promise.allSettled(decodeDocument(contents));
   // Take over the HTML Node rendered. Without it (server rendering is off, or
   // the Node process is down) the page is rendered here instead.
-  if (el.hasChildNodes()) hydrateRoot(el, app);
-  else createRoot(el).render(app);
+  if (!el.hasChildNodes()) return createRoot(el).render(app);
+  const streams = contents.some((content) => content.open !== undefined);
+  hydrateRoot(el, app, streams ? { onRecoverableError } : {});
+}
+
+/**
+ * Node renders in one pass, so it hands over each slow part as "not finished on
+ * the server". React reports that for every such part. Here it is expected, so
+ * only that report is dropped. Any other goes where React would send it.
+ */
+function onRecoverableError(error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/#419\b|could not finish this Suspense boundary|does not support Suspense/.test(message)) return;
+  reportError(error);
 }

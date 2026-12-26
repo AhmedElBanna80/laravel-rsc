@@ -14,6 +14,7 @@ export default function Venues({ query, content }: { query: string; content: Ser
       <nav className="topbar">
         <strong>Inertia page (.tsx)</strong>
         <Link href="/">All venues</Link>
+        <Link href="/compare">Compare</Link>
         <button className="layout-counter" onClick={() => setClicks(clicks + 1)}>
           Layout clicks: {clicks}
         </button>

@@ -88,6 +88,11 @@ pub fn search(query: &str) -> Vec<&'static Venue> {
         .collect()
 }
 
+/// The venue with this id, if there is one.
+pub fn find(id: u32) -> Option<&'static Venue> {
+    VENUES.iter().find(|venue| venue.id == id)
+}
+
 /// Review summary for a venue. Slower for some venues, so they stream in one by one.
 pub async fn reviews(venue: &Venue) -> Reviews {
     sleep(Duration::from_millis(300 + 200 * u64::from(venue.id))).await;

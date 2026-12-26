@@ -2,18 +2,20 @@ use std::convert::Infallible;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use rust_rsc::{render_to_string_with, IntoNode, RenderOptions};
+use rust_rsc::{render_to_string_with, render_with, IntoNode, RenderOptions};
 
-use crate::middleware::Prepared;
+use crate::middleware::{Kind, Prepared};
+use crate::stream::Rows;
 use crate::ServerContent;
 
 /// Renders server components for the current request. Take it as a handler
 /// argument.
 #[derive(Debug, Clone)]
 pub struct Rsc {
-    prepared: Option<Prepared>,
+    prepared: Option<Arc<Prepared>>,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Rsc {
@@ -21,7 +23,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Rsc {
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
         Ok(Rsc {
-            prepared: parts.extensions.get().copied(),
+            prepared: parts.extensions.get().cloned(),
         })
     }
 }
@@ -29,15 +31,23 @@ impl<S: Send + Sync> FromRequestParts<S> for Rsc {
 impl Rsc {
     /// Render a server component into a value for an Inertia prop.
     ///
-    /// Waits until everything is ready, including the content of each
-    /// `<Suspense>`.
+    /// Returns as soon as everything outside `<Suspense>` is ready. The content
+    /// of each `<Suspense>` follows when it is ready, while its fallback shows.
+    /// Partial reloads, deferred props and requests other than `GET` cannot
+    /// stream: for those it waits for everything.
+    ///
+    /// When a visitor navigates to the page, the browser makes two requests and
+    /// the handler runs for both. A handler that renders several pieces of
+    /// content must render them in the same order each time.
     ///
     /// # Errors
     ///
-    /// Fails when any part of the content fails or panics. Pass the error on
-    /// with `?`, and Laravel logs it and shows its error page.
+    /// Fails when the middleware is missing, and, where it waits for everything,
+    /// when any part fails or panics. Pass the error on with `?`, and Laravel
+    /// logs it and shows its error page. A part that fails after the page has
+    /// been sent is reported to Laravel, and the page shows its `errorFallback`.
     pub async fn render(&self, node: impl IntoNode) -> Result<ServerContent, RenderFailed> {
-        let Some(prepared) = self.prepared else {
+        let Some(prepared) = &self.prepared else {
             return Err(RenderFailed(
                 "`Rsc` needs its middleware: add `web.append(inertia_rsc::middleware!());` before Inertia's middleware".into(),
             ));
@@ -46,15 +56,49 @@ impl Rsc {
         // development form of the output. The refresh preamble is only there
         // while that server runs.
         let dev = !laravel::view::vite_react_refresh().as_str().is_empty();
-        render(node, prepared.build, dev).await
+        let number = prepared.number();
+        let content = |flight, open: bool| ServerContent {
+            version: FORMAT,
+            build: prepared.build,
+            dev,
+            url: prepared.url.clone(),
+            flight,
+            open: open.then_some(number),
+        };
+        if prepared.kind == Kind::Complete {
+            return Ok(content(complete(node, dev).await?, false));
+        }
+
+        let options = RenderOptions::new().dev(dev).on_error(|error| {
+            laravel::report(RenderFailed(error.message.clone()));
+            None
+        });
+        let mut rows = render_with(node, options);
+        if prepared.kind == Kind::Stream {
+            prepared.leave(number, Rows::produce(rows));
+            return Ok(content(String::new(), false)); // Not sent.
+        }
+        // Whatever is ready now belongs to the first piece.
+        let mut first = String::new();
+        loop {
+            match rows.next().now_or_never() {
+                Some(Some(row)) => first.push_str(&String::from_utf8_lossy(&row)),
+                Some(None) => return Ok(content(first, false)),
+                None => break,
+            }
+        }
+        if prepared.kind == Kind::FirstVisit {
+            prepared.leave(number, Rows::produce(rows));
+        }
+        Ok(content(first, true))
     }
 }
 
-async fn render(
-    node: impl IntoNode,
-    build: &'static str,
-    dev: bool,
-) -> Result<ServerContent, RenderFailed> {
+/// The version of [`ServerContent`]'s form, known to the npm package too.
+const FORMAT: u8 = 2;
+
+/// Everything, including the content of each `<Suspense>`.
+async fn complete(node: impl IntoNode, dev: bool) -> Result<String, RenderFailed> {
     // rust-rsc writes a failure into otherwise successful output. Nothing has
     // been sent yet, so report the first one as an error instead.
     let failure = Arc::new(Mutex::new(None));
@@ -71,12 +115,7 @@ async fn render(
         .take();
     match failure {
         Some(message) => Err(RenderFailed(message)),
-        None => Ok(ServerContent {
-            version: 1,
-            build,
-            dev,
-            flight,
-        }),
+        None => Ok(flight),
     }
 }
 
@@ -109,12 +148,8 @@ mod tests {
 
     #[tokio::test]
     async fn output_is_what_rust_rsc_writes() {
-        let content = render(page(), "b1", false).await.unwrap();
-        assert_eq!(content.flight(), render_to_string(page()).await);
-        assert_eq!(
-            serde_json::to_value(&content).unwrap(),
-            serde_json::json!({ "$rsc": 1, "build": "b1", "dev": false, "flight": content.flight() })
-        );
+        let flight = complete(page(), false).await.unwrap();
+        assert_eq!(flight, render_to_string(page()).await);
     }
 
     #[tokio::test]
@@ -124,7 +159,7 @@ mod tests {
             panic!("no database")
         }
         let node = el("main", (), suspense("wait", async { broken().await }));
-        let error = render(node, "b1", false).await.unwrap_err();
+        let error = complete(node, false).await.unwrap_err();
         assert!(error.to_string().contains("no database"), "{error}");
     }
 }

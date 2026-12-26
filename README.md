@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.1, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.2, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -59,9 +59,34 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0 and React 19.3.1.
 
 Run Inertia's Node process with `NODE_ENV=production`.
 
-## Limits of 0.1
+## Slow parts
 
-- `<Suspense>` waits for its content; its fallback is never shown. Streaming is 0.2.
+As in Next.js, the page is sent at once and each slow part follows when it is ready:
+
+```rust
+<Suspense fallback={<p>Loading reviews…</p>}>
+    {reviews(venue).await}
+</Suspense>
+```
+
+- **First visit:** one response, which stays open. The page can be used meanwhile.
+- **Navigation:** the page appears with its fallbacks, then the browser makes a second
+  request for the slow parts. The handler runs for both, so it must not change data, and
+  it must render its contents in the same order each time.
+- **`router.reload()`:** what is on screen stays until the new version is ready.
+- **Partial reloads, deferred props, `POST`:** wait for everything.
+- A slow part that fails is reported to Laravel, and `errorFallback` takes the place of
+  that `<Rsc>`. Failures outside `<Suspense>` show Laravel's error page.
+- With a Content-Security-Policy, call `laravel::view::use_csp_nonce`: the inline scripts
+  that carry the slow parts use that nonce.
+- A proxy or middleware that buffers or compresses whole responses delays the slow parts.
+
+## Limits of 0.2
+
+- Without JavaScript, a visitor sees the fallbacks (0.8).
+- Do not show flash messages in server content: after a navigation, the second request no
+  longer has them. Show them in the Inertia page.
+- A slow part cannot change the session; the response has already started.
 - No server actions (0.3). Inertia's forms work as usual.
 - Client components are registered by hand in both entry files (0.4), and their props
   are not checked (0.5).
@@ -76,7 +101,7 @@ Run Inertia's Node process with `NODE_ENV=production`.
 ## Work on it
 
 ```sh
+examples/venues/run.sh                          # real browser, built scripts; run this first
 cargo test --workspace                          # Rust
-examples/venues/run.sh                          # real browser, built scripts
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
 ```

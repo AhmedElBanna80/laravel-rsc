@@ -123,7 +123,10 @@ fn version() -> &'static str {
     VERSION.get_or_init(|| {
         std::thread::spawn(|| {
             tokio::runtime::Runtime::new().unwrap().block_on(async {
-                let response = debug_app().get("/at-once").header("X-Inertia", "true").await;
+                let response = debug_app()
+                    .get("/at-once")
+                    .header("X-Inertia", "true")
+                    .await;
                 match response.header("x-inertia-version") {
                     Some(version) => version.to_owned(),
                     None => String::new(),
@@ -151,7 +154,9 @@ async fn a_first_visit_sends_the_page_then_a_script_per_row(app: Application) {
         .assert_header("x-accel-buffering", "no")
         .assert_header_missing("content-length");
     let html = response.text();
-    let shell = html.find("__rsc_shell=1").expect("the shell marker");
+    let shell = html
+        .find(r#"<script type="module""#)
+        .expect("the app's script");
     let first = html.find("(self.__rsc=").expect("a row");
     assert!(shell < first);
     assert!(html[..shell].contains(r#""open":1"#) || html[..shell].contains("open&quot;:1"));
@@ -165,12 +170,14 @@ async fn a_first_visit_sends_the_page_then_a_script_per_row(app: Application) {
     assert_eq!(rows[1], (1, None));
 }
 
+/// So it starts when the page is there, without waiting for the slow parts.
 #[laravel::test(app = debug_app)]
-async fn module_scripts_do_not_wait_for_the_whole_document(app: Application) {
+async fn the_app_script_comes_between_the_page_and_the_rows(app: Application) {
     let html = app.get("/one").await.text();
-    let scripts = html.matches(r#"<script type="module""#).count();
-    assert!(scripts > 0);
-    assert_eq!(html.matches(r#"<script type="module" async"#).count(), scripts);
+    let script = html.find(r#"<script type="module" async"#).unwrap();
+    assert!(html.find("data-page").unwrap() < script);
+    assert!(script < html.find("(self.__rsc=").unwrap());
+    assert_eq!(html.matches(r#"<script type="module""#).count(), 1);
 }
 
 #[laravel::test(app = debug_app)]
@@ -195,8 +202,11 @@ async fn content_without_slow_parts_does_not_stream(app: Application) {
 async fn inline_scripts_carry_the_csp_nonce(app: Application) {
     let html = app.get("/nonce").await.text();
     assert_eq!(inline_rows(&html).len(), 2);
-    assert!(html.contains(r#"<script nonce="n0nce">self.__rsc_shell=1"#), "{html}");
-    assert_eq!(html.matches(r#"<script nonce="n0nce">(self.__rsc="#).count(), 2);
+    assert_eq!(
+        html.matches(r#"<script nonce="n0nce">(self.__rsc="#)
+            .count(),
+        2
+    );
 }
 
 #[laravel::test(app = debug_app)]
@@ -207,7 +217,10 @@ async fn an_inertia_visit_gets_the_first_piece_as_json(app: Application) {
         .assert_json_path("props.content.open", 1)
         .assert_json_path("props.content.url", "/one?q=a%20b");
     let flight = response.json()["props"]["content"]["flight"].to_string();
-    assert!(flight.contains("wait") && !flight.contains("late"), "{flight}");
+    assert!(
+        flight.contains("wait") && !flight.contains("late"),
+        "{flight}"
+    );
 }
 
 #[laravel::test(app = debug_app)]
@@ -220,7 +233,9 @@ async fn an_inertia_visit_cancels_the_slow_work(app: Application) {
 
 #[laravel::test(app = debug_app)]
 async fn a_stream_request_gets_every_row_as_numbered_lines(app: Application) {
-    let response = inertia_visit(&app, "/two").header("X-Rsc-Stream", "1").await;
+    let response = inertia_visit(&app, "/two")
+        .header("X-Rsc-Stream", "1")
+        .await;
     response
         .assert_ok()
         .assert_header_contains("content-type", "application/x-ndjson")
@@ -228,7 +243,12 @@ async fn a_stream_request_gets_every_row_as_numbered_lines(app: Application) {
         .assert_header("x-accel-buffering", "no")
         .assert_header_missing("content-length");
     let rows = lines(&response);
-    let of = |n: u64| -> Vec<_> { rows.iter().filter(|(m, _)| *m == n).map(|(_, r)| r.clone()).collect() };
+    let of = |n: u64| -> Vec<_> {
+        rows.iter()
+            .filter(|(m, _)| *m == n)
+            .map(|(_, r)| r.clone())
+            .collect()
+    };
     assert!(of(1)[0].as_ref().unwrap().contains("wait"));
     assert!(of(1)[1].as_ref().unwrap().contains("first prop"));
     assert!(of(2)[0].as_ref().unwrap().contains("nothing slow"));
@@ -294,7 +314,11 @@ async fn a_failing_slow_part_is_reported_and_hidden_from_the_browser(app: Applic
     let response = app.get("/slow-failing").await;
     response.assert_ok().assert_dont_see("no reviews");
     let rows = inline_rows(&response.text());
-    assert!(rows.iter().any(|(_, row)| row.as_ref().is_some_and(|r| r.contains(":E{"))), "{rows:?}");
+    assert!(
+        rows.iter()
+            .any(|(_, row)| row.as_ref().is_some_and(|r| r.contains(":E{"))),
+        "{rows:?}"
+    );
     assert_eq!(rows.last(), Some(&(1, None)));
     response.assert_reported::<inertia_rsc::RenderFailed>();
 }

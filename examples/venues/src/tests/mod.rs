@@ -37,7 +37,7 @@ async fn failing(rsc: Rsc) -> laravel::Result<Page> {
 }
 
 /// JSX must produce the same bytes as rust-rsc's hand-written builders.
-#[tokio::test]
+#[tokio::test(start_paused = true)] // The delays in data.rs take no time.
 async fn same_output_as_handwritten() {
     for query in ["", "brugge", "nothing matches"] {
         let jsx = render_to_string(crate::pages::venues_page(query)).await;

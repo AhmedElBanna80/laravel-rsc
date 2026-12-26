@@ -18,6 +18,7 @@ pub use rust_rsc::Node;
 mod content;
 mod middleware;
 mod render;
+mod stream;
 
 pub use content::ServerContent;
 pub use middleware::RscMiddleware;
