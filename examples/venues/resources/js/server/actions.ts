@@ -1,6 +1,6 @@
 // Rust functions that the browser can call. Written by inertia-rsc from each
 // function marked #[action]. Do not edit or format this file.
-import { serverAction as $serverAction } from 'inertia-rsc';
+import { serverAction as $serverAction } from 'inertia-rsc/action';
 
 /**
  * Laravel's validation messages, by field.

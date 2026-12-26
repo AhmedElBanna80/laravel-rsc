@@ -198,6 +198,7 @@ async fn a_first_visit_sends_the_page_then_a_script_per_row(app: Application) {
     response
         .assert_ok()
         .assert_header("x-accel-buffering", "no")
+        .assert_header("x-rsc-build", env!("INERTIA_RSC_BUILD"))
         .assert_header_missing("content-length");
     let html = response.text();
     let shell = html

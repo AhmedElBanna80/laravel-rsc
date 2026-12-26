@@ -15,6 +15,7 @@ npm --prefix ../.. run --silent build
 # The installed package is a copy; bring it up to date.
 rm -rf node_modules/inertia-rsc/js/dist node_modules/.vite
 cp -R ../../js/dist node_modules/inertia-rsc/js/dist
+cp ../../package.json node_modules/inertia-rsc/package.json
 npx tsc --noEmit
 [ -f .env ] || cp .env.example .env
 cargo build --quiet -p venues
@@ -42,12 +43,22 @@ else
   STATUS=0
   # At the same time, except that in production `hydration` stops the Node process.
   node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
-  if [ "$MODE" = development ]; then node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & HYDRATION=$!; fi
   node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!
+  # In development `plugin` makes every open page load again, so it runs alone.
+  if [ "$MODE" = development ]; then
+    node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & OTHER=$!
+  else
+    node e2e/plugin.mjs > "$LOGS/plugin" 2>&1 & OTHER=$!
+  fi
   node e2e/streaming.mjs || STATUS=1
   wait $CONTENT || STATUS=1
   wait $ACTIONS || STATUS=1
-  if [ "$MODE" = development ]; then wait $HYDRATION || STATUS=1; else node e2e/hydration.mjs || STATUS=1; fi
+  wait $OTHER || STATUS=1
+  if [ "$MODE" = development ]; then
+    MODE=development node e2e/plugin.mjs || STATUS=1
+  else
+    node e2e/hydration.mjs || STATUS=1
+  fi
   cat "$LOGS"/*
   exit $STATUS
 fi

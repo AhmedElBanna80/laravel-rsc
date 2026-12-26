@@ -1,0 +1,65 @@
+// The Vite plugin: is a new file a client component at once, and are scripts
+// and Rust binaries that do not belong together noticed? Run with ../run.sh.
+import { rm, writeFile } from 'node:fs/promises';
+import { BASE_URL, check, finish, happens, hydrated, launch, watch } from './support.mjs';
+
+const browser = await launch();
+const isList = (response) => decodeURIComponent(response.url()).includes('inertia-rsc:clients');
+const DEVELOPMENT = process.env.MODE === 'development';
+
+try {
+  if (DEVELOPMENT) {
+    const page = await browser.newPage();
+    let clients;
+    page.on('response', (response) => isList(response) && (clients = response));
+    const lists = async (name) => (await clients.text()).includes(name);
+    await page.goto(`${BASE_URL}/guest-book`);
+    await page.waitForFunction(hydrated('.like'));
+    check('the plugin lists the components in the folder', (await lists('LikeButton')) && !(await lists('AddedByCheck')));
+
+    const file = new URL('../resources/js/components/AddedByCheck.tsx', import.meta.url);
+    const again = () => page.waitForResponse((response) => isList(response));
+    try {
+      const added = again();
+      await writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n');
+      check('a new file is a client component without a restart', (await happens(added)) && (await lists('AddedByCheck')));
+      await page.waitForFunction(hydrated('.like'));
+    } finally {
+      const removed = again();
+      await rm(file, { force: true });
+      check('and a removed file is not one any more', (await happens(removed)) && !(await lists('AddedByCheck')));
+    }
+  } else {
+    // A Rust binary with other client components than the scripts.
+    const visit = async (times) => {
+      const page = await browser.newPage();
+      const errors = watch(page);
+      let documents = 0;
+      await page.route(`${BASE_URL}/`, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace(/("build":")[0-9a-f]{16}/g, documents++ < times ? '$1ffffffffffffffff' : '$&');
+        await route.fulfill({ response, body });
+      });
+      await page.goto(BASE_URL, { waitUntil: 'commit' });
+      return { page, errors, documents: () => documents };
+    };
+    {
+      const { page, errors, documents } = await visit(1);
+      await happens(page.waitForFunction(() => performance.getEntriesByType('navigation')[0]?.type === 'reload'));
+      check('scripts of another build: the page is loaded again', await happens(page.waitForFunction(hydrated('.search'))));
+      check('one time, and without an error', documents() === 2 && errors.length === 0, `${documents()} documents ${errors.join(' | ').slice(0, 200)}`);
+    }
+    {
+      const { page, errors, documents } = await visit(9);
+      const told = await happens(page.waitForEvent('console', { predicate: (message) => message.text().includes('ffffffffffffffff'), timeout: 5000 }));
+      await page.waitForTimeout(500);
+      check('if that does not help, an error names both builds', told || errors.some((error) => error.includes('ffffffffffffffff')), errors.join(' | ').slice(0, 200));
+      check('and the page is not loaded over and over', documents() === 2, `${documents()} documents`);
+    }
+  }
+} catch (error) {
+  check('ran to the end', false, error.message.split('\n')[0]);
+} finally {
+  await browser.close();
+}
+finish();

@@ -1,9 +1,18 @@
 // What cannot be seen in a page of the example. Run with `npm test`.
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 
+// What the Vite plugin does.
+registerHooks({
+  load: (url, context, next) =>
+    url.endsWith('/dist/clients.js')
+      ? { format: 'module', shortCircuit: true, source: "export const clients = {}, build = 'b', dev = false;" }
+      : next(url, context),
+});
+
 const { decodeDocument } = await import('../dist/decoder.js');
-const { lazyClient, registerClientComponents } = await import('../dist/registry.js');
+const scripts = await import('../dist/clients.js');
 globalThis.document = { readyState: 'complete' }; // After Inertia's client, which expects a real one.
 
 const content = (fields) => ({ $rsc: 2, build: 'b', dev: false, url: '/', ...fields });
@@ -18,12 +27,12 @@ test('the same open content in two props is decoded once', async () => {
 
 test('a client component whose code failed to load is loaded again next time', async () => {
   let calls = 0;
-  registerClientComponents({
-    Late: lazyClient(async () => {
+  scripts.clients.Late = {
+    load: async () => {
       if (++calls === 1) throw new Error('offline');
       return { default: () => null };
-    }),
-  });
+    },
+  };
   await assert.rejects(globalThis.__webpack_require__('Late'));
   await globalThis.__webpack_require__('Late');
   assert.equal(calls, 2);

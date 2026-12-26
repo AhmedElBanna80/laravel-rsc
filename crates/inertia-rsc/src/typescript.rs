@@ -12,7 +12,7 @@ use crate::actions::{id, registered, FormData, Registered};
 const HEAD: &str = "\
 // Rust functions that the browser can call. Written by inertia-rsc from each
 // function marked #[action]. Do not edit or format this file.
-import { serverAction as $serverAction } from 'inertia-rsc';
+import { serverAction as $serverAction } from 'inertia-rsc/action';
 ";
 
 /// Where the files go, in the app's folder.
