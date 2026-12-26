@@ -1,7 +1,11 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.8, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.9, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+[Coming from Next.js](docs/from-nextjs.md) ·
+[Measured against an ordinary Inertia page](docs/measurements.md) ·
+[The interface](docs/interface.md)
 
 ```rust
 // resources/rsx/pages.rsx
@@ -25,8 +29,8 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
 1. **`Cargo.toml`**: `inertia-rsc` as a dependency and `inertia-rsc-build` as a build
    dependency.
-2. **`build.rs`**. Each `.tsx` file in the client folder is a client component, named
-   after the file.
+2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
+   client component, named after the file.
 
    ```rust
    fn main() {
@@ -76,9 +80,10 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
    [app.tsx](examples/venues/resources/js/app.tsx) and
    [ssr.tsx](examples/venues/resources/js/ssr.tsx).
 
-Every `.tsx` or `.jsx` file directly in the client folder whose name starts with a capital
-letter is a client component, and needs a default export. Keep other files, such as
-helpers, elsewhere or in lower case. After you add one, Vite has it at once; Rust compiles
+Every `.tsx` or `.jsx` file in the client folder whose name starts with a capital letter is a
+client component, and needs a default export. The name is that of the file alone:
+`components/venues/Card.tsx` is `<Card>`, and two of one name are an error. Keep other
+files, such as helpers, elsewhere, in lower case, or in a folder that starts with `_`. After you add one, Vite has it at once; Rust compiles
 again before an `.rsx` file can use it.
 
 Rust and the scripts carry an id of the client components and their props. In production, when the
@@ -119,6 +124,20 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **When a component has a TypeScript error**, for example because it imports an action
   that Rust has not written yet, the Rust build warns and does not check it. `vite build`
   stops.
+
+## Files, links and attributes
+
+- **Folders:** `rsx_mod!(venues::card);` loads `resources/rsx/venues/card.rsx` as the module
+  `card`. As with `use`, only the last name counts.
+- **`<Link href="/venues">`** is Inertia's link, without an import. `prefetch` fetches the page
+  when the pointer rests on the link, and `cacheFor="1m"` says how long it is used. An address
+  outside the app becomes an ordinary link. It also takes `replace`, `preserveScroll`,
+  `preserveState`, `viewTransition`, and the usual attributes. A client component or function
+  of your own called `Link` takes its place.
+- **`{...values}`** passes many attributes. It must come first, and the others win over it. On
+  an HTML element it takes `inertia_rsc::Props`; on a server component it is Rust's
+  `..values`, such as `<Card {...CardProps::default()} title="x" />`. A client component does
+  not take it, because each of its props is checked by name.
 
 ## Slow parts
 
@@ -330,7 +349,7 @@ is, and the slow parts of that page.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.8
+## Limits of 0.9
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
@@ -340,8 +359,9 @@ is, and the slow parts of that page.
   write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
 - Without JavaScript, a visitor sees the fallbacks, as in Next.js: a small script moves
   each part to its place. Crawlers are the exception.
-- With several Node processes behind one address, as with Inertia's `cluster: true`, slow parts may reach one that has not
-  rendered the page. The browser then draws them itself, once the scripts have loaded.
+- With several Node processes behind one address, as with Inertia's `cluster: true`, slow
+  parts may reach one that has not rendered the page. The browser then draws them itself,
+  once the scripts have loaded.
 - Vite's dev server prints a line `SSR slow parts` for each exchange about them.
 - Do not show flash messages in server content: where a second request is needed, it no
   longer has them. Show them in the Inertia page.
@@ -352,8 +372,6 @@ is, and the slow parts of that page.
   which Inertia does not apply it to.
 - Server content must be a top-level page prop. Do not use `$rsc` as a key in your own
   props.
-- A plain `<a>` in `.rsx` reloads the page. Wrap Inertia's `Link` in a client component.
-- `.rsx` files and client components cannot be in subfolders.
 
 ## Work on it
 
@@ -362,4 +380,5 @@ examples/venues/run.sh                          # real browser, built scripts; r
 cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
+examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 ```

@@ -18,7 +18,7 @@ the design.
 | **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | **Built** |
 | **0.7** (new) | Actions in one request; forms that work without JavaScript; file uploads | The same | **Built** |
 | **0.8** (new) | Streamed parts as HTML, visible before the scripts have loaded; everything in place for search engines; navigation in one request | The same | **Built** |
-| **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | None |
+| **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | **Built** |
 | **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | None |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
@@ -73,6 +73,10 @@ the design.
   rendered through Inertia's own gateway, and Rust then exchanges rows for HTML with the
   same address. When Node cannot go on, the browser draws the slow parts as before.
   Without JavaScript a person still sees the fallbacks, as in Next.js.
+- **Links, folders and spread (0.9).** `<Link>` is built in, where the design leaves it to
+  the app. It fetches a page in advance on hover and only when asked, as Inertia does.
+  `{...values}` must be the first attribute: rust-rsc's props cannot be merged from
+  outside, and Rust's own `..values` works the same way.
 
 ## Not planned for 1.0
 

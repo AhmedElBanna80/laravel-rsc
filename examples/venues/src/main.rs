@@ -4,11 +4,13 @@ mod actions;
 mod data;
 #[cfg(test)]
 mod handwritten;
+mod measure;
 #[cfg(test)]
 mod tests;
 inertia_rsc::rsx_mod!(pages);
 inertia_rsc::rsx_mod!(venues::compare);
 inertia_rsc::rsx_mod!(links);
+inertia_rsc::rsx_mod!(table);
 inertia_rsc::rsx_mod!(guest_book);
 inertia_rsc::rsx_mod!(failures);
 
@@ -114,6 +116,9 @@ fn web(route: &mut Router) {
     route.get("/", venues);
     route.get("/compare", compare_venues);
     route.get("/links", links_page);
+    route.get("/measure", measure::start);
+    route.get("/measure/rsc", measure::rsc);
+    route.get("/measure/inertia", measure::inertia);
     route.get("/guest-book", guest_book_page);
     route.get("/failures", failures_page);
     route.get("/deferred-content", deferred_content);

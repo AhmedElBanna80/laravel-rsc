@@ -36,6 +36,7 @@ pub use content::ServerContent;
 pub use inertia_rsc_macros::action;
 #[doc(hidden)]
 pub use inventory;
+#[doc(hidden)]
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
 

@@ -116,7 +116,7 @@ test('a component that is there twice, and settings that leave out .jsx', () => 
 test('components in folders', () => {
   const code = 'export default function A() { return null; }';
   const { components, inputs } = read({ 'venues/parts/A.tsx': code, '_drafts/B.tsx': code, 'C.tsx': code });
-  assert.deepEqual(Object.keys(components), ['C', 'A'].sort());
+  assert.deepEqual(Object.keys(components).sort(), ['A', 'C']);
   assert.ok('components/venues/parts/A.tsx' in inputs);
   assert.match(read({ 'a/A.tsx': code, 'b/A.tsx': code }).components.A.error, /a\/A\.tsx and b\/A\.tsx/);
 });

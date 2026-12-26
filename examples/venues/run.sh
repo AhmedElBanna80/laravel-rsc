@@ -4,10 +4,13 @@
 #   ./run.sh                    built scripts, Inertia's Node process
 #   MODE=development ./run.sh   Vite's dev server
 #   ./run.sh serve              only start the servers, on http://localhost:8000
+#   ./run.sh measure            compare with an ordinary Inertia page, optimized build
 set -e
 cd "$(dirname "$0")"
 MODE=${MODE:-production}
 BIN=../../target/debug/venues
+PROFILE=
+[ "$1" = measure ] && BIN=../../target/release/venues PROFILE=--release
 
 [ -d ../../node_modules ] || npm --prefix ../.. install --no-audit --no-fund
 npm --prefix ../.. run --silent build
@@ -19,7 +22,7 @@ cp ../../package.json node_modules/inertia-rsc/package.json
 npx tsc --noEmit
 node ../../js/dist/props/cli.js props # The dev server does this too. Rust needs it first.
 [ -f .env ] || cp .env.example .env
-cargo build --quiet -p venues
+cargo build --quiet $PROFILE -p venues
 grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 if [ "$MODE" = development ]; then
@@ -39,6 +42,8 @@ done
 
 if [ "$1" = serve ]; then
   wait
+elif [ "$1" = measure ]; then
+  node e2e/measure.mjs
 else
   LOGS=$(mktemp -d)
   STATUS=0
