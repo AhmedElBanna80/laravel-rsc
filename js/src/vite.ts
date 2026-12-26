@@ -79,7 +79,10 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       if (!dev) description = undefined; // `vite build --watch` builds again.
     },
     resolveId(source, importer) {
-      return source === './clients.js' && importer && normalizePath(importer).startsWith(PACKAGE) ? CLIENTS : undefined;
+      if (!importer || !normalizePath(importer).startsWith(PACKAGE)) return undefined;
+      if (source === './clients.js') return CLIENTS;
+      const node = source === './flight.js' && this.environment.config.consumer === 'server';
+      return node ? this.resolve('./flight-node.js', importer) : undefined;
     },
     load(id) {
       if (id !== CLIENTS) return undefined;

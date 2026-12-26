@@ -3,11 +3,10 @@
 import './registry.js'; // First: installs the globals the decoder reads when it loads.
 
 import type { ReactNode } from 'react';
-import FlightClient from 'react-server-dom-webpack/client.browser';
 
-import { callServer } from './actions.js';
 import * as scripts from './clients.js';
-import { followDocument, requestRows, Rows } from './rows.js';
+import { read } from './flight.js';
+import { addLines, followDocument, requestRows, Rows } from './rows.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. Show it with `<Rsc>`. */
 export type ServerContent = {
@@ -90,7 +89,14 @@ export function decodeDocument(contents: ServerContent[]): Tree[] {
 }
 
 /** One request brings the slow parts of all content of one response. */
-type Request = { rows: Rows; trees: Map<string, Tree>; users: number; abort: AbortController };
+type Request = {
+  rows: Rows;
+  trees: Map<string, Tree>;
+  users: number;
+  abort: AbortController;
+  /** The rows continue what the content itself holds. Otherwise they repeat it. */
+  continues: boolean;
+};
 /** By the `id` that content of the same response shares. */
 const requests = new Map<string, Request>();
 
@@ -117,7 +123,7 @@ export function requestTree(
 
   let request = requests.get(id);
   if (request === undefined) {
-    const created: Request = { rows: new Rows(), trees: new Map(), users: 0, abort: new AbortController() };
+    const created: Request = { rows: new Rows(), trees: new Map(), users: 0, abort: new AbortController(), continues: false };
     requests.set(id, (request = created));
     // In a moment: React's strict mode asks, leaves, and asks again.
     queueMicrotask(() => {
@@ -126,21 +132,42 @@ export function requestTree(
   }
   const { rows, trees } = request;
   let tree = trees.get(name);
-  if (tree === undefined) trees.set(name, (tree = read(rows.stream(name))));
+  if (tree === undefined) {
+    const stream = rows.stream(name);
+    trees.set(name, (tree = read(request.continues ? after(content.flight, stream) : stream)));
+  }
   const joined = request;
-  const hold = () => {
-    joined.users++;
-    return () => {
-      joined.users--;
-      // In a moment: another user may be about to take over.
-      setTimeout(() => {
-        if (joined.users > 0) return;
-        joined.abort.abort();
-        if (requests.get(id) === joined) requests.delete(id);
-      });
-    };
-  };
+  const hold = () => use(id, joined);
   return { tree, ended: rows.ended(name), leave: hold(), hold };
+}
+
+/** `stream` with `first` in front of it. */
+const after = (first: string, stream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> =>
+  stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ start: (rows) => rows.enqueue(new TextEncoder().encode(first)) }));
+
+/** One more user of a request. Without any, it is stopped. Returns how to leave. */
+function use(id: string, request: Request): () => void {
+  request.users++;
+  return () => {
+    request.users--;
+    // In a moment: another user may be about to take over.
+    setTimeout(() => {
+      if (request.users > 0) return;
+      request.abort.abort();
+      if (requests.get(id) === request) requests.delete(id);
+    });
+  };
+}
+
+/**
+ * The slow parts of the content with this `id` come with the answer to an action,
+ * so they need no request. Call the result when the page has them.
+ */
+export function slowPartsFrom(lines: AsyncIterable<string>, id: string, abort: AbortController): () => void {
+  const request: Request = { rows: new Rows(), trees: new Map(), users: 0, abort, continues: true };
+  requests.set(id, request);
+  void addLines(request.rows, lines, abort.signal);
+  return use(id, request);
 }
 
 /** Settles when all slow parts of a page have arrived, or will not. */
@@ -152,8 +179,6 @@ export async function slowPartsArrived(props: Record<string, unknown>, version: 
   await Promise.allSettled(joined.map(({ ended }) => ended));
   joined.forEach(({ leave }) => leave());
 }
-
-const read = (stream: ReadableStream<Uint8Array>): Tree => FlightClient.createFromReadableStream<ReactNode>(stream, { callServer });
 
 /** A rejected promise for content that these scripts cannot show. */
 function refusal({ $rsc, flight, build, dev }: ServerContent): Promise<never> | undefined {

@@ -7,12 +7,13 @@ use std::task::{Context, Poll};
 use futures_util::stream::{self, select_all, Stream, StreamExt};
 use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::header::{
-    CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG,
+    CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG, SET_COOKIE,
 };
 use laravel::axum::http::{self, HeaderMap, HeaderValue};
 use laravel::http::Response;
 use rust_rsc::RscStream;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value as Json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -119,27 +120,78 @@ pub(crate) async fn instead_of_json(
     if parts.headers.remove("x-inertia").is_none() {
         return Ok(Response::from_http(http::Response::from_parts(parts, body)));
     }
-    let page: PageProps = serde_json::from_slice(&to_bytes(body, usize::MAX).await?)?;
-    let named = streams
-        .into_iter()
-        .filter_map(|(number, rows)| {
-            // Content in two props is one value; the first name will do for both.
-            let name = page.props.iter().find(|(_, value)| {
-                value.get("$rsc").is_some() && value["open"].as_u64() == Some(number.into())
-            })?;
-            Some((name.0.clone(), rows))
-        })
-        .collect();
+    let named = named(&to_bytes(body, usize::MAX).await?, streams)?;
 
-    stays_open(&mut parts.headers);
     parts
         .headers
         .insert("x-rsc-build", HeaderValue::from_static(build));
-    parts.headers.insert(
+    lines_follow(&mut parts.headers);
+    Ok(streamed(parts, labelled(named).map(|row| row + "\n")))
+}
+
+/// The answer to an action, with nothing after it.
+pub(crate) fn answer(head: Json) -> Response {
+    let (mut parts, ()) = http::Response::new(()).into_parts();
+    lines_follow(&mut parts.headers);
+    parts.headers.insert(ACTION, HeaderValue::from_static("1"));
+    streamed(parts, stream::iter([format!("{head}\n")]))
+}
+
+/// The answer to an action, then the page as Inertia made it, then its slow parts:
+/// one JSON line each. `id` is the one that the page's open content has.
+pub(crate) async fn with_page(
+    response: Response,
+    result: Json,
+    id: String,
+    streams: Vec<(u32, Rows)>,
+) -> laravel::Result<Response> {
+    let (mut parts, body) = response.into_http().into_parts();
+    // Not a page: a redirect, an error, or a notice that the assets changed. The
+    // browser asks for the page itself, and then does what Inertia always does.
+    if parts.headers.remove("x-inertia").is_none() {
+        let mut answer = answer(json!({ "result": result, "page": false }));
+        for cookie in parts.headers.get_all(SET_COOKIE) {
+            answer.headers_mut().append(SET_COOKIE, cookie.clone());
+        }
+        return Ok(answer);
+    }
+    let page = to_bytes(body, usize::MAX).await?;
+    let mut head = json!({ "result": result, "page": true });
+    if !streams.is_empty() {
+        head["content"] = id.into();
+    }
+    let named = named(&page, streams)?;
+    let first = format!("{head}\n{}\n", std::str::from_utf8(&page)?);
+
+    parts.status = http::StatusCode::OK;
+    lines_follow(&mut parts.headers);
+    parts.headers.insert(ACTION, HeaderValue::from_static("1"));
+    let rows = labelled(named).map(|row| row + "\n");
+    Ok(streamed(parts, stream::iter([first]).chain(rows)))
+}
+
+/// Tells the browser that the answer is an action's, and not some page.
+const ACTION: &str = "x-rsc-action";
+
+/// Rows by the name of the prop that they belong to in `page`.
+fn named(page: &[u8], streams: Vec<(u32, Rows)>) -> laravel::Result<Vec<(String, Rows)>> {
+    let page: PageProps = serde_json::from_slice(page)?;
+    let named = streams.into_iter().filter_map(|(number, rows)| {
+        // Content in two props is one value; the first name will do for both.
+        let name = page.props.iter().find(|(_, value)| {
+            value.get("$rsc").is_some() && value["open"].as_u64() == Some(number.into())
+        })?;
+        Some((name.0.clone(), rows))
+    });
+    Ok(named.collect())
+}
+
+fn lines_follow(headers: &mut HeaderMap) {
+    stays_open(headers);
+    headers.insert(
         CONTENT_TYPE,
         HeaderValue::from_static("application/x-ndjson; charset=utf-8"),
     );
-    Ok(streamed(parts, labelled(named).map(|row| row + "\n")))
 }
 
 #[derive(Deserialize)]

@@ -106,17 +106,31 @@ export async function requestRows(rows: Rows, { url, build }: { url: string; bui
     if (!response.body || !response.headers.get('Content-Type')?.includes('ndjson')) {
       throw new Error(`The server content of ${url} could not be loaded (status ${response.status}).`);
     }
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let rest = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const lines = (rest + value).split('\n');
-      rest = lines.pop()!;
-      for (const line of lines) rows.add(JSON.parse(line) as LabelledRow);
-    }
-    rows.stop(new Error(`The response for ${url} ended before all of its server content had arrived.`));
+    await addLines(rows, readLines(response.body), signal);
   } catch (error) {
     if (!signal.aborted) rows.stop(error instanceof Error ? error : new Error(String(error)));
+  }
+}
+
+/** Every row in `lines`. Content that has not ended by then has failed. */
+export async function addLines(rows: Rows, lines: AsyncIterable<string>, signal: AbortSignal): Promise<void> {
+  try {
+    for await (const line of lines) rows.add(JSON.parse(line) as LabelledRow);
+    rows.stop(new Error('The response ended before all of its server content had arrived.'));
+  } catch (error) {
+    if (!signal.aborted) rows.stop(error instanceof Error ? error : new Error(String(error)));
+  }
+}
+
+export async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string, void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
+    rest = lines.pop()!;
+    yield* lines;
   }
 }

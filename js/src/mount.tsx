@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
+import { setVersion } from './actions.js';
 import { decode, decodeDocument, isServerContent } from './decoder.js';
 
 type PageProps = Record<string, unknown>;
@@ -21,8 +22,9 @@ export async function preloadServerContent(props: PageProps): Promise<void> {
 export async function mountWithServerContent(
   el: HTMLElement,
   app: ReactElement,
-  props: { initialPage: { props: PageProps } },
+  props: { initialPage: { props: PageProps; version?: string | null } },
 ): Promise<void> {
+  setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   await Promise.allSettled(decodeDocument(contents));
   // Take over the HTML Node rendered. Without it (server rendering is off, or

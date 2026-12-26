@@ -9,6 +9,7 @@ pub fn guest_book() -> Node {
         <ul className="notes">
             {actions::notes().into_iter().map(|note| <li key={note.id}>
                 <span>{note.text}</span>
+                {note.photo.map(|photo| <small className="photo muted">{photo}</small>)}
                 <form action={remove_note.bind(note.id)}>
                     <SubmitButton label="Remove" />
                 </form>

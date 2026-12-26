@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.6, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 0.7, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```rust
 // resources/rsx/pages.rsx
@@ -35,11 +35,19 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
            .run_or_exit();
    }
    ```
-3. **Middleware**, before Inertia's:
+3. **Middleware**, after the app's own and before Inertia's. Actions run at this point, so
+   `web` middleware that comes later does not guard them:
 
    ```rust
-   web.append(inertia_rsc::middleware!());
-   web.append(inertia::middleware(HandleInertiaRequests));
+   .with_middleware(|middleware, _| {
+       middleware.web(|web| {
+           web.append(RequireActiveAccount); // your own, if you have any
+       });
+       inertia_rsc::install!(middleware);
+       middleware.web(|web| {
+           web.append(inertia::middleware(HandleInertiaRequests));
+       });
+   })
    ```
 4. **A handler**. A failure in the content shows Laravel's error page.
 
@@ -139,7 +147,7 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 - With a Content-Security-Policy, call `laravel::view::use_csp_nonce`: the inline scripts
   that carry the slow parts use that nonce.
 - A proxy that buffers responses delays the slow parts. Middleware that compresses must
-  come before `inertia_rsc::middleware!()`: it cannot add to a compressed page.
+  come before `inertia_rsc::install!`: it cannot add to a compressed page.
 - In production, React cannot tell a slow part from a client component that failed in
   Node, so that failure is not reported. The development build does report it.
 
@@ -217,9 +225,6 @@ pub async fn remove_note(cx: ActionContext, id: u32) -> laravel::Result<()> {
 ```
 
 ```rust
-// once, in the `web` routes and outside any prefix: finds every #[action]
-inertia_rsc::route_actions(route);
-
 // an .rsx file. `bind` with a text does not compile, because `id` is a number.
 <form action={remove_note.bind(note.id)}><SubmitButton /></form>
 <NoteForm save={add_note} />
@@ -256,19 +261,51 @@ fn the_typescript_interface_is_up_to_date() {
 
 Do not edit them, and keep them out of your formatter.
 
-> **The middleware of a page does not protect the actions on it.** Each call goes to
-> `/_rsc/action`, so only the `web` middleware runs, and middleware that looks at the URL
-> sees that one. Check in the action itself who is calling.
+> **The middleware of a page does not protect the actions on it.** A call goes to the
+> address of the page it is on, as in Next.js, but a caller can choose any page. The action
+> runs after the `web` middleware that was added before `install!`, and before the page's
+> own. Check in the action itself who is calling.
+
+That middleware sees a call as a `GET` of the page. `inertia_rsc::is_action(&request)` tells
+them apart, for example to refuse changes. If you changed Laravel's check for forged
+requests, give it to `install!` as a second argument.
+
+There is no route to add. One request brings what the function returned, the page as it now
+is, and the slow parts of that page.
 
 - `useActionState`, `useFormStatus`, `useTransition` and calling the function from an
   event handler work as in Next.js. The call is pending until the page is up to date.
   Calls run one at a time, in order.
-- A `<form>` gives a `FormData`. `form.validate::<NewNote>(&cx).await` applies Laravel's
-  rules. Return the messages as `FieldErrors`, or use `?`: the call then fails with an
-  `ActionError` that has `status` and `errors`.
-- After each action the page is refreshed, slow parts included, and the call is pending
-  until then. There is no `revalidatePath` to call, and no way yet to skip it (0.7).
-- `return Err(inertia_rsc::redirect("/"))` goes to another page. It starts that page anew,
+- A `<form>` gives a `FormData`. For a form that shows the messages itself:
+
+  ```rust
+  #[action]
+  pub async fn add_note(_cx: ActionContext, _before: NoteState, form: FormData) -> laravel::Result<NoteState> {
+      let note = match form.check::<NewNote>().await? { // Laravel's rules
+          Ok(note) => note,
+          Err(errors) => return Ok(NoteState { errors: Some(errors) }),
+      };
+      // FieldErrors::default().with("text", "…") is a message of your own.
+      …
+  }
+  ```
+
+  `form.validate::<NewNote>().await?` fails instead, with an `ActionError` that has `status`
+  and `errors`. `form.get("text")` is the text as it was typed, not trimmed by Laravel.
+- After each action that succeeds the page is refreshed. Unlike in Next.js there is no
+  `revalidatePath` to call. The call is pending until the slowest part of the page has
+  arrived, so on a page with a slow part each button is slow. `cx.skip_refresh()` leaves
+  the page as it is, for example after a search, and the call ends at once.
+- The page that comes with the answer does not see cookies that the action has set, only
+  the session.
+- **Files:** a field of type `laravel::http::UploadedFile` in the struct that you give to
+  `validate`, with rules such as `max_kilobytes(500)`. Laravel's limits for uploads apply.
+- **Without JavaScript**, or before it has loaded, a form still works: the browser sends it,
+  and then goes back to the page. What the function returned is not shown then. Laravel's
+  validation messages are in the page's `errors` prop, so show those too, as
+  [NoteForm.tsx](examples/venues/resources/js/components/NoteForm.tsx) does. This needs
+  Inertia's Node process. Buttons with `onClick` need JavaScript.
+- `return inertia_rsc::redirect("/")` goes to another page. It starts that page anew,
   also when it is the same one. Return a value to keep what the visitor typed.
 - An action that fails is logged by Laravel. For a form, or a call inside a transition,
   `errorFallback` takes the place of the content, unless your component catches the
@@ -285,15 +322,14 @@ Do not edit them, and keep them out of your formatter.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.6
+## Limits of 0.7
 
-- An action takes three requests: the call, the page, its slow parts (0.7). It needs
-  JavaScript, and cannot receive files (0.7).
+- An action that redirects takes a second request, for the new page.
+- An action can receive one `FormData`. A file must be in it.
+- Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
+  send it since 2023, and only over HTTPS or to `localhost`.
 - Objects that an action takes or returns are not compared field by field with a type you
   write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
-- If a form in `.rsx` contains a client component that uses `useFormStatus` and is
-  submitted before React has started, React reports a hydration mismatch and draws that
-  component again. The action still runs once.
 - Without JavaScript, a visitor sees the fallbacks (0.8).
 - Do not show flash messages in server content: after a navigation, the second request no
   longer has them. Show them in the Inertia page.

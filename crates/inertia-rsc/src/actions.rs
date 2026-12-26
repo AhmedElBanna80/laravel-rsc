@@ -4,21 +4,20 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use futures_util::future::{BoxFuture, FutureExt};
-use laravel::axum::body::{Body, Bytes};
-use laravel::axum::extract::{FromRequest, FromRequestParts, Json as JsonBody};
-use laravel::axum::http::{self, header, request::Parts, HeaderValue};
-use laravel::http::{Request, Response};
-use laravel::routing::Router;
+use laravel::axum::extract::FromRequestParts;
+use laravel::axum::http::{self, request::Parts};
+use laravel::http::Request;
 use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
 use rust_rsc::Value;
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value as Json};
 use ts_rs::TS;
 
+use crate::call::Call;
 use crate::typescript::Types;
 
 /// A function that the browser can call, as a value for a prop:
@@ -123,24 +122,14 @@ static MARK: LazyLock<String> =
 
 impl<Function> From<Action<Function>> for Value {
     fn from(action: Action<Function>) -> Value {
-        let bound: Vec<_> = action.bound.iter().map(escaped).collect();
-        let row = json!({ "id": id(action.module, action.name), "bound": bound });
+        // React has a place of its own for bound arguments, but reads them later.
+        // In the id, Node has them at once, for forms that work without a script.
+        let mut id = id(action.module, action.name);
+        if !action.bound.is_empty() {
+            id = format!("{id} {}", Json::Array(action.bound));
+        }
+        let row = json!({ "id": id, "bound": null });
         Value::from(format!("{}{row}", *MARK))
-    }
-}
-
-/// In React's format, a string that starts with `$` is a reference.
-fn escaped(value: &Json) -> Json {
-    match value {
-        Json::String(text) if text.starts_with('$') => Json::String(format!("${text}")),
-        Json::Array(items) => items.iter().map(escaped).collect(),
-        Json::Object(fields) => Json::Object(
-            fields
-                .iter()
-                .map(|(name, value)| (name.clone(), escaped(value)))
-                .collect(),
-        ),
-        other => other.clone(),
     }
 }
 
@@ -150,11 +139,6 @@ pub(crate) fn link(rows: String, next: &mut u32) -> String {
     let start = format!("\"{}", *MARK);
     if !rows.contains(&start) {
         return rows;
-    }
-    if !ROUTED.load(Ordering::Relaxed) {
-        laravel::report(laravel::Error::msg(
-            "this page has actions, but nothing answers them: add `inertia_rsc::route_actions(route);` to the `web` routes",
-        ));
     }
     let (mut functions, mut out, mut rest) = (String::new(), String::new(), rows.as_str());
     while let Some(at) = rest.find(&start) {
@@ -176,6 +160,7 @@ pub(crate) fn link(rows: String, next: &mut u32) -> String {
 #[derive(Debug, Clone)]
 pub struct ActionContext {
     parts: Parts,
+    skip_refresh: Arc<AtomicBool>,
 }
 
 impl ActionContext {
@@ -183,8 +168,9 @@ impl ActionContext {
     /// `cx.extract::<Authenticated<User>>().await?` or
     /// `cx.extract::<Session>().await?`.
     ///
-    /// The request is the call, not the page: its URL is not the page's, and
-    /// middleware of the page's route has not run.
+    /// The request has the address of the page, but **do not rely on it** for what
+    /// the visitor may do: a caller can choose any page. Middleware of the page's
+    /// route runs after the action.
     ///
     /// # Errors
     ///
@@ -200,60 +186,135 @@ impl ActionContext {
             .await
             .map_err(Into::into)
     }
+
+    /// The page stays as it is: it is not made again after this action. Use it when
+    /// nothing on the page has changed, for example after a search.
+    pub fn skip_refresh(&self) {
+        self.skip_refresh.store(true, Ordering::Relaxed);
+    }
 }
 
-/// The fields of a submitted form. In TypeScript: `FormData`.
-#[derive(Debug, Clone, Deserialize, TS)]
+/// The fields and files of a submitted form. In TypeScript: `FormData`.
+#[derive(Debug, Clone, TS)]
 #[ts(type = "FormData")]
-pub struct FormData {
-    #[serde(rename = "$form")]
-    fields: Vec<(String, String)>,
+pub struct FormData(#[ts(skip)] Arc<Form>);
+
+#[derive(Debug)]
+pub(crate) struct Form {
+    pub(crate) texts: Vec<(String, String)>,
+    /// Has the form as its input, files included.
+    pub(crate) request: Request,
+    /// The messages, if the form was found invalid.
+    invalid: Mutex<Option<InvalidInput>>,
+}
+
+impl Form {
+    pub(crate) fn new(texts: Vec<(String, String)>, request: Request) -> Self {
+        Self {
+            texts,
+            request,
+            invalid: Mutex::default(),
+        }
+    }
+
+    /// Stands for the form among the arguments: `{"$form": 0}`.
+    pub(crate) const MARK: &str = "$form";
+}
+
+tokio::task_local! {
+    /// The form of the call that is running.
+    static FORM: Option<Arc<Form>>;
+}
+
+impl<'de> Deserialize<'de> for FormData {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mark = BTreeMap::<String, IgnoredAny>::deserialize(deserializer)?;
+        let form = FORM.try_with(Clone::clone).ok().flatten();
+        match form {
+            Some(form) if mark.contains_key(Form::MARK) => Ok(Self(form)),
+            _ => Err(D::Error::custom("expected a form")),
+        }
+    }
 }
 
 impl FormData {
-    /// The first value of a field.
+    /// The first text in a field, as the visitor typed it: Laravel's middleware that
+    /// trims texts only works for [`validate`](Self::validate). That gives files too.
     pub fn get(&self, name: &str) -> Option<&str> {
-        let field = self.fields.iter().find(|(field, _)| field == name);
+        let field = self.0.texts.iter().find(|(field, _)| field == name);
         field.map(|(_, value)| value.as_str())
     }
 
-    /// Every value of a field, for example of checkboxes that share a name.
+    /// Every text in a field, for example of checkboxes that share a name.
     pub fn get_all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
-        let fields = self.fields.iter().filter(move |(field, _)| field == name);
+        let fields = self.0.texts.iter().filter(move |(field, _)| field == name);
         fields.map(|(_, value)| value.as_str())
     }
 
     /// Read the form into a type with Laravel's validation rules, as
-    /// `Request::validate` does.
+    /// `Request::validate` does. A field of type `laravel::http::UploadedFile` is a
+    /// file.
     ///
     /// # Errors
     ///
     /// [`ValidationError::Invalid`] has the messages for each field. Return them
     /// to the form, or pass the error on with `?`: the call then fails in the
-    /// browser, with the messages in the error's `errors`.
-    pub async fn validate<T>(&self, cx: &ActionContext) -> Result<T, ValidationError>
+    /// browser, with the messages in the error's `errors`. Without a script, the
+    /// visitor goes back to the page, with the messages in Inertia's `errors`.
+    pub async fn validate<T>(&self) -> Result<T, ValidationError>
     where
         T: DeserializeOwned + ValidatesRequest + Send,
     {
-        let body = serde_urlencoded::to_string(&self.fields)
-            .map_err(|error| ValidationError::Failed(error.into()))?;
-        let mut parts = cx.parts.clone();
-        parts.headers.remove(header::CONTENT_LENGTH);
-        parts.headers.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("application/x-www-form-urlencoded"),
-        );
-        let request = http::Request::from_parts(parts, Body::from(body));
-        let request = Request::from_request(request, &())
-            .await
-            .map_err(|_| ValidationError::Failed(refused("the form cannot be read")))?;
-        request.validate().await
+        let result = self.0.request.validate().await;
+        if let Err(ValidationError::Invalid(invalid)) = &result {
+            let mut slot = self
+                .0
+                .invalid
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            *slot = Some(invalid.clone());
+        }
+        result
+    }
+
+    /// [`validate`](Self::validate), for a form that shows the messages itself, with
+    /// `useActionState`:
+    ///
+    /// ```ignore
+    /// let note = match form.check::<NewNote>().await? {
+    ///     Ok(note) => note,
+    ///     Err(errors) => return Ok(NoteState { errors: Some(errors) }),
+    /// };
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Fails when the form cannot be checked, for example without a database.
+    pub async fn check<T>(&self) -> laravel::Result<Result<T, FieldErrors>>
+    where
+        T: DeserializeOwned + ValidatesRequest + Send,
+    {
+        match self.validate().await {
+            Ok(value) => Ok(Ok(value)),
+            Err(ValidationError::Invalid(invalid)) => Ok(Err(invalid.into())),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 
 /// Laravel's validation messages, by field.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FieldErrors(BTreeMap<String, Vec<String>>);
+
+impl FieldErrors {
+    /// Add a message of your own:
+    /// `FieldErrors::default().with("email", "This address is taken.")`.
+    #[must_use]
+    pub fn with(mut self, field: impl Into<String>, message: impl Into<String>) -> Self {
+        self.0.entry(field.into()).or_default().push(message.into());
+        self
+    }
+}
 
 /// For what an action returns: `errors.into()`, with the errors of
 /// [`ValidationError::Invalid`].
@@ -268,11 +329,15 @@ impl From<InvalidInput> for FieldErrors {
     }
 }
 
-/// Send the visitor to another page: `return Err(redirect("/"))`.
+/// Send the visitor to another page: `return redirect("/")`.
 ///
 /// To stay on the page, return a value instead: the page is refreshed anyway.
-pub fn redirect(url: impl Into<String>) -> laravel::Error {
-    RedirectTo(url.into()).into()
+///
+/// # Errors
+///
+/// Always: that is how it ends the action, whatever the action returns.
+pub fn redirect<T>(url: impl Into<String>) -> laravel::Result<T> {
+    Err(RedirectTo(url.into()).into())
 }
 
 #[derive(Debug)]
@@ -307,34 +372,13 @@ pub(crate) fn id(module: &str, name: &str) -> String {
     format!("{module}::{name}")
 }
 
-static ROUTED: AtomicBool = AtomicBool::new(false);
-
-/// Not `application/json`: Laravel would read that body as the request's input,
-/// which is then what a form is validated from. And a form on another site can
-/// not send this type.
-const CONTENT_TYPE: &str = "application/x-rsc-action";
-
-/// Add the route through which the browser calls every function marked
-/// [`#[action]`](crate::action). Put it among the `web` routes, so that sessions
-/// and the CSRF check apply, and not in a group with a prefix.
-pub fn route_actions(route: &mut Router) {
-    ROUTED.store(true, Ordering::Relaxed);
-    route.post("/_rsc/action", answer);
+/// What an action did.
+pub(crate) enum Outcome {
+    Returned { result: Json, refresh: bool },
+    Redirect(String),
 }
 
-#[derive(Deserialize)]
-struct Call {
-    id: String,
-    args: Vec<Json>,
-}
-
-async fn answer(parts: Parts, body: Bytes) -> laravel::Result<Response> {
-    let content_type = parts.headers.get(header::CONTENT_TYPE);
-    if content_type.is_none_or(|value| value != CONTENT_TYPE) {
-        return Err(laravel::abort_with(415, "This is not a call to an action."));
-    }
-    let call: Call = serde_json::from_slice(&body)
-        .map_err(|_| laravel::abort_with(400, "This is not a call to an action."))?;
+pub(crate) async fn run(call: &Call, request: Request) -> laravel::Result<Outcome> {
     let Some(action) = registered().find(|action| id(action.module, action.name) == call.id) else {
         // Most likely a page from before the last deployment.
         return Err(laravel::abort_with(
@@ -342,17 +386,36 @@ async fn answer(parts: Parts, body: Bytes) -> laravel::Result<Response> {
             "This page is from before the last update of the app. Load it again.",
         ));
     };
-    let answer = match (action.run)(ActionContext { parts }, call.args).await {
-        Ok(result) => json!({ "result": result }),
-        Err(error) => match error.downcast_ref::<RedirectTo>() {
-            Some(RedirectTo(url)) => json!({ "redirect": url }),
-            None => return Err(error),
-        },
+    let (parts, body) = request.into_http().into_parts();
+    let cx = ActionContext {
+        parts: parts.clone(),
+        skip_refresh: Arc::default(),
     };
-    Ok(Response::new(JsonBody(answer)))
+    let skip_refresh = cx.skip_refresh.clone();
+    let request = Request::from_http(http::Request::from_parts(parts, body));
+    let (args, form) = call.read(request).await?;
+    // Arguments are read when it starts.
+    let outcome = FORM.scope(form.clone(), (action.run)(cx, args)).await;
+    if let (false, Ok(_), Some(form)) = (call.from_script, &outcome, form) {
+        // Nobody sees what it returned. Laravel takes the messages to the page.
+        let mut invalid = form.invalid.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(invalid) = invalid.take() {
+            return Err(ValidationError::Invalid(invalid).into());
+        }
+    }
+    match outcome {
+        Ok(result) => Ok(Outcome::Returned {
+            result,
+            refresh: !skip_refresh.load(Ordering::Relaxed),
+        }),
+        Err(error) => match error.downcast_ref::<RedirectTo>() {
+            Some(RedirectTo(url)) => Ok(Outcome::Redirect(url.clone())),
+            None => Err(error),
+        },
+    }
 }
 
-fn refused(message: impl Into<String>) -> laravel::Error {
+pub(crate) fn refused(message: impl Into<String>) -> laravel::Error {
     laravel::abort_with(422, message)
 }
 
