@@ -5,11 +5,17 @@ use crate::data::{self, Score, Sort};
 use crate::seeder;
 
 fn app() -> Application {
+    with_cache("memory")
+}
+fn app_with_database_cache() -> Application {
+    with_cache("database")
+}
+fn with_cache(store: &str) -> Application {
     crate::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),
-            ("CACHE_STORE", "memory"),
+            ("CACHE_STORE", store),
             ("DB_CONNECTION", "sqlite"),
             ("DATABASE_URL", "sqlite::memory:"),
             ("INERTIA_SSR", "false"),
@@ -76,6 +82,15 @@ async fn a_visitor_has_one_rating_and_can_take_it_back(_app: Application) {
 
 #[laravel::test(app = app)]
 async fn lists_are_cached_until_a_visitor_changes_something(_app: Application) {
+    lists_are_cached().await;
+}
+
+#[laravel::test(app = app_with_database_cache)]
+async fn lists_are_cached_in_the_database(_app: Application) {
+    lists_are_cached().await;
+}
+
+async fn lists_are_cached() {
     let heat = seeder::id("Heat").await.unwrap();
     let likes = async || data::search("Crime", "", Sort::Title).await.unwrap()[0].likes;
     assert_eq!(likes().await, 0);

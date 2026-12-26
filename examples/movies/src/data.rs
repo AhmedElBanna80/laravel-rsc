@@ -82,7 +82,8 @@ pub async fn genres() -> laravel::Result<Vec<String>> {
 }
 
 /// Movies of a genre, or of all genres when it is empty, that have the text in their
-/// title or in a review.
+/// title or in a review. SQLite's `lower` only knows the letters a to z: "amélie" finds
+/// Amélie, "AMÉLIE" does not.
 pub async fn search(genre: &str, text: &str, sort: Sort) -> laravel::Result<Vec<Movie>> {
     let genre = genre.to_owned();
     let mut movies = if text.is_empty() {

@@ -6,6 +6,7 @@
 //! all data with the tag, in every store that Laravel has.
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
 use laravel::cache;
@@ -35,6 +36,10 @@ const LOCK_LIFE: Duration = Duration::from_secs(60);
 /// in: every visitor who uses the same key gets the same data.
 ///
 /// `make` may run after the response, so it owns what it uses.
+///
+/// Do not call it in a database transaction that has changed the data: others would get
+/// what may still be rolled back. If the database has read replicas, let `make` read from
+/// the write connection, because a replica may still have the old data after an update.
 ///
 /// # Errors
 ///
@@ -123,7 +128,18 @@ struct Found<T> {
 }
 
 fn stamp_key(tag: &str, kind: &str) -> String {
-    format!("inertia-rsc:tag:{tag}:{kind}")
+    format!("inertia-rsc:tag:{}:{kind}", short(tag))
+}
+
+/// A long name by its hash: a database has room for 255 characters. Two names with the
+/// same hash would only have data made again more often.
+fn short(name: &str) -> String {
+    if name.len() <= 100 {
+        return name.to_owned();
+    }
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    format!("#{:016x}", hasher.finish())
 }
 
 /// Never the same twice. A counter could start again after the store has dropped it, and
@@ -144,9 +160,13 @@ async fn look<T: DeserializeOwned>(
     let mut values = cache::many::<Value>(&keys).await?.into_iter();
     let entry = values.next().flatten();
     let mut now = Stamps::new();
-    for (tag, keys) in tags.iter().zip(keys[1..].chunks(2)) {
-        let updated = existing(&keys[0], values.next().flatten()).await?;
-        let revalidated = existing(&keys[1], values.next().flatten()).await?;
+    for tag in tags {
+        // A tag without a stamp gets one here, which `keep` stores.
+        let mut next = || match values.next().flatten() {
+            Some(Value::String(stamp)) => stamp,
+            _ => stamp(),
+        };
+        let (updated, revalidated) = (next(), next());
         now.insert(
             tag.clone(),
             Stamp {
@@ -172,19 +192,6 @@ async fn look<T: DeserializeOwned>(
     Ok((found, now))
 }
 
-/// The stamp that was read, or a first one.
-async fn existing(key: &str, read: Option<Value>) -> Result<String> {
-    if let Some(Value::String(stamp)) = read {
-        return Ok(stamp);
-    }
-    let first = stamp();
-    if cache::add(key, &first, STAMP_LIFE).await? {
-        return Ok(first);
-    }
-    // Someone else was first.
-    Ok(cache::get(key).await?.unwrap_or(first))
-}
-
 async fn make_again<T, F, Fut>(
     key: String,
     tags: Vec<String>,
@@ -196,7 +203,7 @@ where
     F: FnOnce() -> Fut + Send + 'static,
     Fut: Future<Output = Result<T>> + Send + 'static,
 {
-    let lock = cache::lock(&format!("inertia-rsc:cached:{key}"), LOCK_LIFE)?;
+    let lock = cache::lock(&format!("inertia-rsc:cached:{}", short(&key)), LOCK_LIFE)?;
     lock.get(|| async {
         let (found, stamps) = look::<T>(&key, &tags).await?;
         if !found.is_some_and(|found| found.fresh) {
@@ -208,6 +215,9 @@ where
     Ok(())
 }
 
+/// Stores the data, and the stamps that its tags did not have yet. Not before the data was
+/// made: a visitor who asks for what does not exist leaves nothing behind. If a tag has got
+/// another stamp meanwhile, that one stays, and this data is too old.
 async fn keep<T: Serialize>(
     key: &str,
     value: T,
@@ -218,6 +228,15 @@ async fn keep<T: Serialize>(
         value: serde_json::to_value(&value)?,
         tags,
     };
+    for (tag, stamp) in &entry.tags {
+        cache::add(&stamp_key(tag, "updated"), &stamp.updated, STAMP_LIFE).await?;
+        cache::add(
+            &stamp_key(tag, "revalidated"),
+            &stamp.revalidated,
+            STAMP_LIFE,
+        )
+        .await?;
+    }
     cache::put(key, &entry, ttl).await?;
     Ok(value)
 }

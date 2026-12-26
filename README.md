@@ -367,8 +367,7 @@ is, and the slow parts of that page.
 
 ## Cached data
 
-Laravel's cache has no tags. These three functions add them, for every store except the
-one that keeps nothing:
+Laravel's cache has no tags. These three functions add them:
 
 ```rust
 use inertia_rsc::{cached, revalidate_tag, update_tag};
@@ -394,12 +393,19 @@ pub async fn rename(_cx: ActionContext, id: i64, title: String) -> laravel::Resu
   the new data is made in the background meanwhile. It also works outside an action.
 - **Put everything that the data depends on in the key**, above all who is signed in.
   Visitors with the same key get the same data. Text that visitors type makes a new entry
-  each time, so check it first or do not cache it.
+  each time, so check it first or do not cache it. The same goes for tags.
 - The data must be `Serialize` and `Deserialize`. It is stored in Laravel's default store.
   `memory` is separate in each server process, and a tag changed in one is not changed in
   another: use `database` or `redis` when there are more.
+- With the `failover` store, a tag that changes while the main store is down is forgotten when
+  it is back. Old data can then return, until its time is over.
+- When its time is over, the next visitor waits for new data. If many visitors come at that
+  moment, or after `update_tag`, each of them makes it, as with Laravel's `cache::remember`.
 - Change a tag after a database transaction, not inside it. `laravel::db::after_commit` can
-  do that. Otherwise another visitor may put the old data back.
+  do that. Otherwise another visitor may put the old data back. Do not call `cached` inside a
+  transaction that has changed the data either.
+- If the database has read replicas, read from the write connection inside `cached`. A replica
+  may still have the old data just after an update.
 - With `cx.skip_refresh()`, pages that this browser has prefetched stay as they were too.
 
 [examples/movies](examples/movies) uses all of this: [data.rs](examples/movies/src/data.rs).

@@ -20,7 +20,7 @@ details.
 | `'use server'` | `#[action]` on a Rust function. TypeScript functions are written from it |
 | `<form action={save}>`, `useActionState`, `useFormStatus`, `bind` | The same |
 | `revalidatePath` after an action | Not needed: the page is refreshed, unless the action calls `cx.skip_refresh()` |
-| `'use cache'` in a function that reads data, `cacheTag`, `cacheLife` | `cached(key, tags, time, async \|\| …)`. You write the key yourself |
+| `'use cache'` in a function that reads data, `cacheTag`, `cacheLife` | `cached(key, tags, time, async \|\| …)`. You write the key yourself. After the time the next visitor waits, as with only `expire` in `cacheLife` |
 | `updateTag('films')` | `update_tag("films").await?` |
 | `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
 | `redirect('/x')` in an action | `return redirect("/x")` |

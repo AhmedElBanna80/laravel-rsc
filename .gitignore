@@ -17,6 +17,7 @@ node-compile-cache/
 # Built by the npm "prepare" script.
 js/dist/
 
-# Built by examples/venues/run.sh
-examples/venues/public/build/
-examples/venues/bootstrap/ssr/
+# Built by the examples' run.sh
+examples/*/public/build/
+examples/*/public/hot
+examples/*/bootstrap/ssr/

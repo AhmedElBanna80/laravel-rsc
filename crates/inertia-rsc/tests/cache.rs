@@ -160,6 +160,12 @@ async fn a_failure_is_not_kept(_app: Application) {
         Err::<u32, _>(laravel::abort(503))
     });
     assert!(failing.await.is_err());
+    // Nor its tags: visitors could fill the cache by asking for what does not exist.
+    for kind in ["updated", "revalidated"] {
+        assert!(!cache::has(&format!("inertia-rsc:tag:films:{kind}"))
+            .await
+            .unwrap());
+    }
     assert_eq!(
         Source::default().read("films", &["films"]).await.unwrap(),
         1
@@ -171,5 +177,56 @@ async fn forget_removes_one_key(_app: Application) {
     let source = Source::default();
     source.read("films", &["films"]).await.unwrap();
     cache::forget("films").await.unwrap();
+    assert_eq!(source.read("films", &["films"]).await.unwrap(), 2);
+}
+
+/// The new data that is being made in the background is old by the time it is stored.
+#[laravel::test(app = app)]
+async fn an_update_during_a_revalidation_is_not_lost(_app: Application) {
+    let made = Arc::new(AtomicU32::new(0));
+    let read = || {
+        let made = made.clone();
+        cached("films", ["films"], 10.minutes(), async move || {
+            let this = made.fetch_add(1, Ordering::SeqCst) + 1;
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            Ok(this)
+        })
+    };
+    read().await.unwrap();
+    revalidate_tag("films").await.unwrap();
+    assert_eq!(read().await.unwrap(), 1);
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    update_tag("films").await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    assert_eq!(read().await.unwrap(), 3);
+}
+
+/// A database has no room for long keys, and the names for tags and locks are longer.
+#[laravel::test(app = app)]
+async fn long_names_get_short_keys(_app: Application) {
+    let (tag, other) = ("é".repeat(200), "è".repeat(200));
+    let source = Source::default();
+    source.read("one", &[&tag]).await.unwrap();
+    source.read("two", &[&other]).await.unwrap();
+    assert!(!cache::has(&format!("inertia-rsc:tag:{tag}:updated"))
+        .await
+        .unwrap());
+    update_tag(&tag).await.unwrap();
+    assert_eq!(source.read("one", &[&tag]).await.unwrap(), 3);
+    assert_eq!(source.read("two", &[&other]).await.unwrap(), 2);
+}
+
+fn app_without_cache() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([("APP_ENV", "testing"), ("CACHE_STORE", "discard")])
+        .create()
+}
+
+#[laravel::test(app = app_without_cache)]
+async fn a_store_that_keeps_nothing_works(_app: Application) {
+    let source = Source::default();
+    assert_eq!(source.read("films", &["films"]).await.unwrap(), 1);
+    update_tag("films").await.unwrap();
     assert_eq!(source.read("films", &["films"]).await.unwrap(), 2);
 }
