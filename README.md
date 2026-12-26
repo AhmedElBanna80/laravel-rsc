@@ -1,7 +1,8 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 0.9, not published. What comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Version 1.0, not published yet: [docs/publishing.md](docs/publishing.md). How it got here:
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 [Coming from Next.js](docs/from-nextjs.md) ·
 [Measured against an ordinary Inertia page](docs/measurements.md) ·
@@ -25,7 +26,8 @@ Rust and its code is never sent to the browser.
 ## Set up
 
 Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
-[examples/venues](examples/venues) is a complete app.
+[examples/venues](examples/venues) is a complete app, and
+[tests/fresh-app/template](tests/fresh-app/template) the smallest one.
 
 1. **`Cargo.toml`**: `inertia-rsc` as a dependency and `inertia-rsc-build` as a build
    dependency.
@@ -51,7 +53,8 @@ Needs Rust 1.99, laravel-rust 0.5.0, @inertiajs/react 3.12.0, React 19.3.1 and V
        inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
    })
    ```
-4. **A handler**. A failure in the content shows Laravel's error page.
+4. **A handler**. A failure in the content shows Laravel's error page, and an error of Laravel
+   keeps its status: `Err(laravel::abort(404))` in an async component is a page "not found".
 
    ```rust
    inertia_rsc::rsx_mod!(pages);
@@ -134,9 +137,10 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   place, and so does a function in the file, or one that a `use` line names.
 - **`ssrFallback`** on a client component is shown in its place while its code is still being
   fetched (`lazy`), and in the HTML when it fails in Node.
-- **`{...values}`** passes many attributes. It must come first, and the others win over it. On
-  an HTML element it takes `inertia_rsc::Props`; on a server component it is Rust's
-  `..values`, such as `<Card {...CardProps::default()} title="x" />`. A client component does
+- **`{...values}`** passes many attributes. On an HTML element it takes `inertia_rsc::Props`,
+  and what is written later wins, as in React. On a server component it is Rust's `..values`,
+  such as `<Card {...CardProps::default()} title="x" />`: it must come first, and the others
+  win over it. A client component does
   not take it, because each of its props is checked by name.
 
 ## Slow parts
@@ -349,7 +353,7 @@ is, and the slow parts of that page.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
-## Limits of 0.9
+## Limits of 1.0
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
@@ -365,8 +369,8 @@ is, and the slow parts of that page.
 - Vite's dev server prints a line `SSR slow parts` for each exchange about them.
 - Do not show flash messages in server content: where a second request is needed, it no
   longer has them. Show them in the Inertia page.
-- An error of a server component reaches Laravel as a failure to render, status 500, whatever
-  it was before. Decide about a "not found" page in the handler.
+- A "not found" from inside a `<Suspense>` comes after the page has started, so its status
+  stays 200, as in Next.js.
 - A slow part cannot change the session; the response has already started.
 - Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is a build
   error, except in an SVG picture: Inertia manages the title, so it would not be updated on
@@ -382,5 +386,6 @@ examples/venues/run.sh                          # real browser, built scripts; r
 cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
+tests/fresh-app/run.sh                          # a new app from the packages
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 ```
