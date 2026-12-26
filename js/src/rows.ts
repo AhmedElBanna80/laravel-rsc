@@ -1,28 +1,46 @@
 // Rows of server content that arrive after the page: from inline scripts on a
 // first visit, from one extra request after a navigation.
 
-/** `[number of the content, row]`. A `null` row ends that content. */
-type NumberedRow = [number, string | null];
-type Part = { stream: ReadableStream<Uint8Array>; controller: ReadableStreamDefaultController<Uint8Array>; done: boolean };
+/**
+ * On a first visit, the number the content has in that response. After a
+ * navigation the response is another one, and the name of the prop is used.
+ */
+export type Label = number | string;
+/** A `null` row ends that content. */
+type LabelledRow = [Label, string | null];
+type Part = {
+  stream: ReadableStream<Uint8Array>;
+  controller: ReadableStreamDefaultController<Uint8Array>;
+  done: boolean;
+  /** Settles with the last row, or with the failure. */
+  ended: Promise<void>;
+  end: (failure?: Error) => void;
+};
 
 const encoder = new TextEncoder();
 
 /** Hands each row to the stream of the content it belongs to. */
 export class Rows {
-  readonly #parts = new Map<number, Part>();
+  readonly #parts = new Map<Label, Part>();
   #failure: Error | undefined;
 
   /** The rows of one content. Each stream can be read once. */
-  stream(number: number): ReadableStream<Uint8Array> {
-    return this.#part(number).stream;
+  stream(label: Label): ReadableStream<Uint8Array> {
+    return this.#part(label).stream;
   }
 
-  add([number, row]: NumberedRow): void {
-    const part = this.#part(number);
+  /** Settles when all rows of one content have arrived, or will not. */
+  ended(label: Label): Promise<void> {
+    return this.#part(label).ended;
+  }
+
+  add([label, row]: LabelledRow): void {
+    const part = this.#part(label);
     if (part.done) return;
     if (row !== null) return part.controller.enqueue(encoder.encode(row));
     part.done = true;
     part.controller.close();
+    part.end();
   }
 
   /** Nothing more will come. Content that has not ended has failed. */
@@ -31,13 +49,18 @@ export class Rows {
     for (const part of this.#parts.values()) fail(part, this.#failure);
   }
 
-  #part(number: number): Part {
-    let part = this.#parts.get(number);
+  #part(label: Label): Part {
+    let part = this.#parts.get(label);
     if (part === undefined) {
       let controller!: Part['controller'];
       const stream = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c), cancel: () => void (part!.done = true) });
-      part = { stream, controller, done: false };
-      this.#parts.set(number, part);
+      let end!: Part['end'];
+      const ended = new Promise<void>((resolve, reject) => {
+        end = (failure) => (failure ? reject(failure) : resolve());
+      });
+      ended.catch(() => {}); // The stream fails too.
+      part = { stream, controller, done: false, ended, end };
+      this.#parts.set(label, part);
       if (this.#failure) fail(part, this.#failure);
     }
     return part;
@@ -48,11 +71,12 @@ function fail(part: Part, failure: Error): void {
   if (part.done) return;
   part.done = true;
   part.controller.error(failure);
+  part.end(failure);
 }
 
 /** The rows that inline scripts add to the document, already there or still to come. */
 export function followDocument(rows: Rows): void {
-  const holder = globalThis as unknown as { __rsc?: NumberedRow[] };
+  const holder = globalThis as unknown as { __rsc?: LabelledRow[] };
   const queue = (holder.__rsc ??= []);
   queue.splice(0).forEach((row) => rows.add(row));
   queue.push = (...added) => {
@@ -77,7 +101,8 @@ export async function requestRows(rows: Rows, url: string, version: string | nul
       window.location.assign(response.headers.get('X-Inertia-Location') ?? url);
       return;
     }
-    if (!response.ok || !response.body || !response.headers.get('Content-Type')?.includes('ndjson')) {
+    // Any status: a "not found" page can have slow parts too.
+    if (!response.body || !response.headers.get('Content-Type')?.includes('ndjson')) {
       throw new Error(`The server content of ${url} could not be loaded (status ${response.status}).`);
     }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -87,7 +112,7 @@ export async function requestRows(rows: Rows, url: string, version: string | nul
       if (done) break;
       const lines = (rest + value).split('\n');
       rest = lines.pop()!;
-      for (const line of lines) rows.add(JSON.parse(line) as NumberedRow);
+      for (const line of lines) rows.add(JSON.parse(line) as LabelledRow);
     }
     rows.stop(new Error(`The response for ${url} ended before all of its server content had arrived.`));
   } catch (error) {

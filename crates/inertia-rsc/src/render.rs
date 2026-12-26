@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use rust_rsc::{render_to_string_with, render_with, IntoNode, RenderOptions};
+use rust_rsc::{render_to_string_with, render_with, IntoNode, Node, RenderOptions};
 
 use crate::middleware::{Kind, Prepared};
 use crate::stream::Rows;
@@ -36,9 +36,9 @@ impl Rsc {
     /// Partial reloads, deferred props and requests other than `GET` cannot
     /// stream: for those it waits for everything.
     ///
-    /// When a visitor navigates to the page, the browser makes two requests and
-    /// the handler runs for both. A handler that renders several pieces of
-    /// content must render them in the same order each time.
+    /// When a visitor navigates to the page, the browser makes two requests, and
+    /// the handler runs for both. The first one starts the slow work and then
+    /// cancels it.
     ///
     /// # Errors
     ///
@@ -64,8 +64,12 @@ impl Rsc {
             url: prepared.url.clone(),
             flight,
             open: open.then_some(number),
+            id: open.then(|| laravel::str::random(16)),
         };
-        if prepared.kind == Kind::Complete {
+        let node = node.into_node();
+        let waits = prepared.kind == Kind::Complete
+            || prepared.kind != Kind::Stream && suspends_the_page(&node);
+        if waits {
             return Ok(content(complete(node, dev).await?, false));
         }
 
@@ -76,13 +80,14 @@ impl Rsc {
         let mut rows = render_with(node, options);
         if prepared.kind == Kind::Stream {
             prepared.leave(number, Rows::produce(rows));
-            return Ok(content(String::new(), false)); // Not sent.
+            // The value is not sent, but it tells the middleware the prop's name.
+            return Ok(content(String::new(), true));
         }
         // Whatever is ready now belongs to the first piece.
         let mut first = String::new();
         loop {
             match rows.next().now_or_never() {
-                Some(Some(row)) => first.push_str(&String::from_utf8_lossy(&row)),
+                Some(Some(row)) => first.push_str(&text(&row)),
                 Some(None) => return Ok(content(first, false)),
                 None => break,
             }
@@ -92,6 +97,31 @@ impl Rsc {
         }
         Ok(content(first, true))
     }
+}
+
+/// Is there an async component with no `<Suspense>` around it? Nothing can be
+/// shown in its place, so the page waits, as in Next.js.
+fn suspends_the_page(node: &Node) -> bool {
+    match node {
+        Node::Lazy(_) => true,
+        Node::Element(element) => element.children.iter().any(suspends_the_page),
+        Node::Fragment(nodes) | Node::List(nodes) => nodes.iter().any(suspends_the_page),
+        // A `<Suspense>` shows its fallback for whatever is in it.
+        _ => false,
+    }
+}
+
+/// Stands for React's `<Fragment>`, which rust-rsc cannot write with a key.
+pub(crate) const FRAGMENT: &str = "inertia-rsc:fragment";
+
+/// A chunk of rust-rsc's output, with React's own fragments in it. Text and
+/// props cannot look like one: rust-rsc writes their quotes as `\"`, and a
+/// string that is only `$` as `"$$"`.
+pub(crate) fn text(chunk: &[u8]) -> String {
+    String::from_utf8_lossy(chunk).replace(
+        &format!("[\"$\",\"{FRAGMENT}\","),
+        "[\"$\",\"$Sreact.fragment\",",
+    )
 }
 
 /// The version of [`ServerContent`]'s form, known to the npm package too.
@@ -115,7 +145,7 @@ async fn complete(node: impl IntoNode, dev: bool) -> Result<String, RenderFailed
         .take();
     match failure {
         Some(message) => Err(RenderFailed(message)),
-        None => Ok(flight),
+        None => Ok(text(flight.as_bytes())),
     }
 }
 
@@ -133,7 +163,7 @@ impl std::error::Error for RenderFailed {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_rsc::{el, render_to_string, suspense, Node};
+    use rust_rsc::{el, render_to_string, suspense};
 
     fn page() -> Node {
         el(
@@ -161,5 +191,20 @@ mod tests {
         let node = el("main", (), suspense("wait", async { broken().await }));
         let error = complete(node, false).await.unwrap_err();
         assert!(error.to_string().contains("no database"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_key_works_on_whatever_a_component_returns() {
+        let pair = || rust_rsc::fragment(["a", "b"]);
+        let flight = complete(rust_rsc::list([crate::keyed(pair(), 7)]), false)
+            .await
+            .unwrap();
+        assert_eq!(
+            flight,
+            "0:[[\"$\",\"$Sreact.fragment\",\"7\",{\"children\":[\"a\",\"b\"]}]]\n"
+        );
+        let imitation = "[\"$\",\"inertia-rsc:fragment\",";
+        let flight = complete(el("p", (), imitation), false).await.unwrap();
+        assert_eq!(flight, render_to_string(el("p", (), imitation)).await);
     }
 }

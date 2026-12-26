@@ -9,9 +9,10 @@ use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::header::{
     CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG,
 };
-use laravel::axum::http::{self, HeaderMap, HeaderValue, StatusCode};
+use laravel::axum::http::{self, HeaderMap, HeaderValue};
 use laravel::http::Response;
 use rust_rsc::RscStream;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -32,7 +33,7 @@ impl Rows {
         let (send, rows) = mpsc::unbounded_channel();
         let task = laravel::task::spawn(async move {
             while let Some(row) = source.next().await {
-                let row = String::from_utf8_lossy(&row).into_owned();
+                let row = crate::render::text(&row);
                 if send.send(Some(row)).is_err() {
                     return;
                 }
@@ -57,11 +58,11 @@ impl Stream for Rows {
     }
 }
 
-/// `[number, row]` as JSON for each row, in the order they become ready.
+/// `[label, row]` as JSON for each row, in the order they become ready.
 /// A `null` row ends that piece of content.
-fn numbered(streams: Vec<(u32, Rows)>) -> impl Stream<Item = String> {
-    select_all(streams.into_iter().map(|(number, rows)| {
-        rows.map(move |row| serde_json::to_string(&(number, row)).expect("strings serialize"))
+fn labelled<L: Serialize>(streams: Vec<(L, Rows)>) -> impl Stream<Item = String> {
+    select_all(streams.into_iter().map(|(label, rows)| {
+        rows.map(move |row| serde_json::to_string(&(&label, row)).expect("strings serialize"))
     }))
 }
 
@@ -75,18 +76,24 @@ pub(crate) async fn after_html(
         .headers
         .get(CONTENT_TYPE)
         .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
-    // The handler may have rendered content and then answered with something else.
-    if parts.status != StatusCode::OK || !html || parts.headers.contains_key(CONTENT_ENCODING) {
+    if !html || parts.headers.contains_key(CONTENT_ENCODING) {
         return Ok(Response::from_http(http::Response::from_parts(parts, body)));
     }
     let html = String::from_utf8(to_bytes(body, usize::MAX).await?.into())?;
+    // The handler may have rendered content and then answered with something else.
+    if !html.contains("$rsc") {
+        return Ok(Response::from_http(http::Response::from_parts(
+            parts,
+            Body::from(html),
+        )));
+    }
     let (page, end) = html.split_at(html.rfind("</body>").unwrap_or(html.len()));
 
     let nonce = laravel::view::csp_nonce();
     let script = script_tag(nonce.as_deref());
     let page = scripts_last(page);
     let end = end.to_owned();
-    let rows = numbered(streams).map(move |row| {
+    let rows = labelled(streams).map(move |row| {
         // A row may hold `</script>` or `<!--`.
         let row = row.replace('<', "\\u003c");
         format!("{script}(self.__rsc=self.__rsc||[]).push({row})</script>")
@@ -97,20 +104,41 @@ pub(crate) async fn after_html(
     Ok(streamed(parts, chunks))
 }
 
-/// Stream request: the rows alone, one JSON line each.
-pub(crate) fn instead_of_json(response: Response, streams: Vec<(u32, Rows)>) -> Response {
+/// Stream request: the rows alone, one JSON line each, labelled with the name
+/// of the prop. The numbers are of no use here: Inertia prepares props at the
+/// same time, so they can differ from those of the request before.
+pub(crate) async fn instead_of_json(
+    response: Response,
+    streams: Vec<(u32, Rows)>,
+) -> laravel::Result<Response> {
     let (mut parts, body) = response.into_http().into_parts();
-    // A redirect, an error, or a notice that the assets are out of date.
-    if parts.status != StatusCode::OK {
-        return Response::from_http(http::Response::from_parts(parts, body));
+    // Not a page: a redirect, an error, or a notice that the assets changed.
+    if parts.headers.remove("x-inertia").is_none() {
+        return Ok(Response::from_http(http::Response::from_parts(parts, body)));
     }
+    let page: PageProps = serde_json::from_slice(&to_bytes(body, usize::MAX).await?)?;
+    let named = streams
+        .into_iter()
+        .filter_map(|(number, rows)| {
+            // Content in two props is one value; the first name will do for both.
+            let name = page.props.iter().find(|(_, value)| {
+                value.get("$rsc").is_some() && value["open"].as_u64() == Some(number.into())
+            })?;
+            Some((name.0.clone(), rows))
+        })
+        .collect();
+
     stays_open(&mut parts.headers);
-    parts.headers.remove("x-inertia");
     parts.headers.insert(
         CONTENT_TYPE,
         HeaderValue::from_static("application/x-ndjson; charset=utf-8"),
     );
-    streamed(parts, numbered(streams).map(|row| row + "\n"))
+    Ok(streamed(parts, labelled(named).map(|row| row + "\n")))
+}
+
+#[derive(Deserialize)]
+struct PageProps {
+    props: serde_json::Map<String, serde_json::Value>,
 }
 
 fn streamed(
@@ -142,66 +170,152 @@ fn script_tag(nonce: Option<&str>) -> String {
 /// last slow part. `async` lifts that, but the script must still find the page
 /// around it, so the module scripts also move to the end of the page.
 ///
-/// `async` gives up the order between scripts too. That matters on Vite's dev
-/// server only: the app's script fails when it runs before React's refresh
-/// preamble. There, each script with a `src` becomes one that waits for it.
+/// Only what the app's view wrote is touched, not what is in Inertia's element.
 fn scripts_last(html: &str) -> String {
-    const MODULE: &str = "<script type=\"module\"";
-    const END: &str = "</script>";
-    let development = html.contains("$RefreshReg$");
-    let mut rest = html;
+    let data = html.find("data-page=").unwrap_or(html.len());
+    let head = html[..data].rfind('<').unwrap_or(data);
+    let foot = html[head..].rfind("</div>").map_or(head, |at| head + at);
+
     let mut page = String::with_capacity(html.len() + 256);
-    let mut scripts = String::new();
-    while let Some(start) = rest.find(MODULE) {
-        let script = &rest[start + MODULE.len()..];
-        let Some(end) = script.find(END) else { break };
-        page.push_str(&rest[..start]);
-        let (script, after) = script.split_at(end + END.len());
-        scripts.push_str(MODULE);
-        scripts.push_str(" async");
-        let changed = development.then(|| waiting(script)).flatten();
-        scripts.push_str(changed.as_deref().unwrap_or(script));
-        rest = after;
+    let mut scripts = Vec::new();
+    take_modules(&html[..head], &mut page, &mut scripts);
+    page.push_str(&html[head..foot]);
+    take_modules(&html[foot..], &mut page, &mut scripts);
+
+    if let [(attributes, code)] = scripts[..] {
+        return format!("{page}<script async{attributes}>{code}</script>");
     }
-    page + rest + &scripts
+    for (at, (attributes, code)) in scripts.iter().enumerate() {
+        page.push_str(&in_turn(at, attributes, code));
+    }
+    page
 }
 
-/// ` src="URL" nonce="…"></script>…` with the URL imported after the preamble.
-fn waiting(script: &str) -> Option<String> {
-    let (attributes, rest) = script.split_once('>')?;
-    let (before, source) = attributes.split_once(" src=\"")?;
-    let (url, after) = source.split_once('"')?;
-    Some(format!(
-        "{before}{after}>while(!window.$RefreshReg$)await new Promise(r=>setTimeout(r));\
-         await import(\"{url}\"){rest}"
-    ))
+/// Copy `html` to `page`, except the module scripts: their attributes and code
+/// go to `scripts`.
+fn take_modules<'a>(mut html: &'a str, page: &mut String, scripts: &mut Vec<(&'a str, &'a str)>) {
+    const END: &str = "</script>";
+    while let Some(start) = html
+        .find("<script")
+        .into_iter()
+        .chain(html.find("<!--"))
+        .min()
+    {
+        page.push_str(&html[..start]);
+        html = &html[start..];
+        let end = if html.starts_with("<!--") { "-->" } else { END };
+        let Some(length) = html.find(end).map(|at| at + end.len()) else {
+            break;
+        };
+        let (element, rest) = html.split_at(length);
+        html = rest;
+        let script = element
+            .strip_prefix("<script")
+            .and_then(|script| script.strip_suffix(END)?.split_once('>'))
+            .filter(|(attributes, _)| {
+                let kind = attribute(attributes, "type");
+                kind.is_some_and(|(_, value, _)| value == "module")
+            });
+        match script {
+            Some(script) => scripts.push(script),
+            None => page.push_str(element),
+        }
+    }
+    page.push_str(html);
+}
+
+/// `async` gives up the order between scripts, and Vite's dev server depends on
+/// it: React's refresh preamble must run before the app. So each script waits
+/// for the one before, or, if that one failed, for the end of the document.
+fn in_turn(at: usize, attributes: &str, code: &str) -> String {
+    let wait = match at {
+        0 => String::new(),
+        _ => format!(
+            "while((self.__rsc_ran|0)<{at}&&document.readyState==='loading')\
+             await new Promise(r=>setTimeout(r));"
+        ),
+    };
+    let ran = at + 1;
+    match attribute(attributes, "src") {
+        // The browser checks `integrity` on the element only.
+        Some(_) if attribute(attributes, "integrity").is_some() => {
+            format!("<script async{attributes}>{code}</script>")
+        }
+        Some((before, url, after)) => {
+            let url = serde_json::to_string(&url.replace("&amp;", "&"))
+                .expect("strings serialize")
+                .replace('<', "\\u003c");
+            format!(
+                "<script async{before}{after}>{wait}await import({url})\
+                 \n;self.__rsc_ran={ran}</script>"
+            )
+        }
+        None => {
+            format!("<script async{attributes}>{wait}{code}\n;self.__rsc_ran={ran}</script>")
+        }
+    }
+}
+
+/// The text before ` name="value"`, the value, and the text after it.
+fn attribute<'a>(attributes: &'a str, name: &str) -> Option<(&'a str, &'a str, &'a str)> {
+    ['"', '\''].into_iter().find_map(|quote| {
+        let (before, rest) = attributes.split_once(&format!(" {name}={quote}"))?;
+        let (value, after) = rest.split_once(quote)?;
+        Some((before, value, after))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const INERTIA: &str = r#"<script data-page="app" type="application/json">{}</script>"#;
+
     #[test]
-    fn module_scripts_come_last() {
-        let html = r#"<script type="module" src="/a.js"></script><script src="/b.js"></script><p>"#;
+    fn the_app_script_comes_last_and_starts_early() {
+        let html = format!(
+            r#"<head><script type="module" src="/a.js"></script><script src="/b.js"></script></head>{INERTIA}<div id="app"><p></p></div>"#
+        );
         assert_eq!(
-            scripts_last(html),
-            r#"<script src="/b.js"></script><p><script type="module" async src="/a.js"></script>"#
+            scripts_last(&html),
+            format!(
+                r#"<head><script src="/b.js"></script></head>{INERTIA}<div id="app"><p></p></div><script async type="module" src="/a.js"></script>"#
+            )
         );
     }
 
     #[test]
-    fn on_the_dev_server_scripts_wait_for_the_preamble() {
-        let html = concat!(
-            r#"<script type="module" nonce="n">window.$RefreshReg$ = () => {};</script>"#,
-            r#"<script type="module" src="http://localhost:5173/app.tsx" nonce="n"></script><p>"#
+    fn attributes_can_be_in_any_order() {
+        let html = format!(r#"<script src="/a.js" type='module'></script>{INERTIA}<div></div>"#);
+        assert!(
+            scripts_last(&html).ends_with(r#"<script async src="/a.js" type='module'></script>"#)
         );
+    }
+
+    #[test]
+    fn comments_and_the_content_itself_are_left_alone() {
+        let html = format!(
+            r#"<!-- <script type="module" src="/old.js"></script> -->{INERTIA}<div id="app"><script type="module">1</script></div>"#
+        );
+        assert_eq!(scripts_last(&html), html);
+    }
+
+    #[test]
+    fn several_scripts_keep_their_order() {
+        let html = format!(
+            r#"<script type="module" nonce="n">one</script><script type="module" src="/two.js" nonce="n"></script>{INERTIA}<div></div>"#
+        );
+        let out = scripts_last(&html);
+        let scripts = &out[out.find("</div>").unwrap() + 6..];
         assert_eq!(
-            scripts_last(html),
+            scripts,
             concat!(
-                r#"<p><script type="module" async nonce="n">window.$RefreshReg$ = () => {};</script>"#,
-                r#"<script type="module" async nonce="n">while(!window.$RefreshReg$)await new Promise(r=>setTimeout(r));"#,
-                r#"await import("http://localhost:5173/app.tsx")</script>"#
+                r#"<script async type="module" nonce="n">one"#,
+                "\n;self.__rsc_ran=1</script>",
+                r#"<script async type="module" nonce="n">"#,
+                "while((self.__rsc_ran|0)<1&&document.readyState==='loading')await new Promise(r=>setTimeout(r));",
+                r#"await import("/two.js")"#,
+                "\n;self.__rsc_ran=2</script>",
             )
         );
     }

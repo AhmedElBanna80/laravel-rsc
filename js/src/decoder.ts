@@ -18,6 +18,8 @@ export type ServerContent = {
   readonly flight: string;
   /** Slow parts are still to come, under this number. */
   readonly open?: number;
+  /** With `open`: different in each response, so that Inertia sees a new prop. */
+  readonly id?: string;
 };
 
 /** Server content as React elements. A failure is a rejected promise. */
@@ -69,9 +71,15 @@ export function decodeDocument(contents: ServerContent[]): Tree[] {
   const open = contents.filter((content) => content.open !== undefined && !formatError(content));
   if (open.length > 0) {
     const rows = new Rows();
+    const trees = new Map<number, Tree>(); // One content can be in two props.
     for (const content of open) {
-      rows.add([content.open!, content.flight]);
-      decoded.set(content, read(rows.stream(content.open!)));
+      const number = content.open!;
+      let tree = trees.get(number);
+      if (tree === undefined) {
+        rows.add([number, content.flight]);
+        trees.set(number, (tree = read(rows.stream(number))));
+      }
+      decoded.set(content, tree);
       followed.add(content);
     }
     followDocument(rows);
@@ -80,13 +88,14 @@ export function decodeDocument(contents: ServerContent[]): Tree[] {
 }
 
 /** One request for all open content that asks for it at the same moment. */
-type Request = { rows: Rows; trees: Map<number, Tree>; users: number; abort: AbortController };
+type Request = { rows: Rows; trees: Map<string, Tree>; users: number; abort: AbortController };
 const starting = new Map<string, Request>();
 
-/** Ask for open content again, this time with its slow parts. */
-export function requestTree(content: ServerContent, version: string | null): { tree: Tree; cancel: () => void } {
-  const { url } = content;
-  const number = content.open!;
+/**
+ * Ask for open content again, this time with its slow parts. `name` is its page
+ * prop. `ended` settles when all of it has arrived, or will not.
+ */
+export function requestTree(url: string, name: string, version: string | null): { tree: Tree; ended: Promise<void>; cancel: () => void } {
   let request = starting.get(url);
   if (request === undefined) {
     const created: Request = { rows: new Rows(), trees: new Map(), users: 0, abort: new AbortController() };
@@ -97,12 +106,13 @@ export function requestTree(content: ServerContent, version: string | null): { t
     });
   }
   const { trees, rows } = request;
-  let tree = trees.get(number);
-  if (tree === undefined) trees.set(number, (tree = read(rows.stream(number))));
+  let tree = trees.get(name);
+  if (tree === undefined) trees.set(name, (tree = read(rows.stream(name))));
   request.users++;
   const joined = request;
   return {
     tree,
+    ended: rows.ended(name),
     cancel: () => {
       if (--joined.users === 0 && starting.get(url) !== joined) joined.abort.abort();
     },

@@ -112,6 +112,14 @@ const groups = {
     check('a refresh shows no fallbacks and keeps client state', (await page.evaluate(() => window.__flashes)) === 0 && (await page.getByRole('button', { name: 'Remove Kasteel Ter Hooie from favorites' }).count()) === 1);
     check('a refresh makes one stream request for both props', requests.join() === 'inertia,stream', requests.join());
 
+    // A refresh that fails leaves the page as it is.
+    await page.route(BASE_URL + '/compare', (route) => (route.request().headers()['x-rsc-stream'] ? route.fulfill({ status: 500, body: 'no' }) : route.continue()));
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    const reported = await happens(page.waitForEvent('pageerror', { timeout: 3000 }));
+    check('a refresh that fails is reported, and what is on screen stays', reported && (await page.locator(REVIEWS).count()) === 2 && (await page.locator('.error').count()) === 0);
+    await page.unroute(BASE_URL + '/compare');
+    problems.length = 0;
+
     // Back and forward.
     await page.getByRole('link', { name: 'All venues' }).click();
     await page.waitForFunction(() => document.querySelectorAll('.card').length === 6);

@@ -109,7 +109,7 @@ impl Middleware for RscMiddleware {
         let streams = prepared.take();
         match kind {
             Kind::FirstVisit if !streams.is_empty() => stream::after_html(response, streams).await,
-            Kind::Stream => Ok(stream::instead_of_json(response, streams)),
+            Kind::Stream => stream::instead_of_json(response, streams).await,
             _ => Ok(response),
         }
     }

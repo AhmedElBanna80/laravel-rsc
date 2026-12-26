@@ -65,21 +65,30 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 
 ```rust
 <Suspense fallback={<p>Loading reviews…</p>}>
-    {reviews(venue).await}
+    <Reviews venue={venue} />
 </Suspense>
 ```
 
+`Reviews` is an `async fn Reviews(props: ReviewsProps) -> Node`, or one that returns a
+`Result`. Its props must be owned or `'static`, because it outlives the handler.
+`{reviews(venue).await}` works too.
+
 - **First visit:** one response, which stays open. The page can be used meanwhile.
 - **Navigation:** the page appears with its fallbacks, then the browser makes a second
-  request for the slow parts. The handler runs for both, so it must not change data, and
-  it must render its contents in the same order each time.
-- **`router.reload()`:** what is on screen stays until the new version is ready.
+  request for the slow parts. The handler runs for both, so it must not change data. The
+  first run starts the slow work and then cancels it.
+- **`router.reload()`:** what is on screen stays until the new version is ready. If that
+  fails, it stays and the error is reported.
+- An async component without a `<Suspense>` around it makes the whole page wait.
 - **Partial reloads, deferred props, `POST`:** wait for everything.
 - A slow part that fails is reported to Laravel, and `errorFallback` takes the place of
   that `<Rsc>`. Failures outside `<Suspense>` show Laravel's error page.
 - With a Content-Security-Policy, call `laravel::view::use_csp_nonce`: the inline scripts
   that carry the slow parts use that nonce.
-- A proxy or middleware that buffers or compresses whole responses delays the slow parts.
+- A proxy that buffers responses delays the slow parts. Middleware that compresses must
+  come before `inertia_rsc::middleware!()`: it cannot add to a compressed page.
+- In production, React cannot tell a slow part from a client component that failed in
+  Node, so that failure is not reported. The development build does report it.
 
 ## Limits of 0.2
 
@@ -103,5 +112,6 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 ```sh
 examples/venues/run.sh                          # real browser, built scripts; run this first
 cargo test --workspace                          # Rust
+npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
 ```

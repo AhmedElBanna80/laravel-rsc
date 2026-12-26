@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use inertia_rsc::rust_rsc::{el, lazy, suspense, Node};
 use inertia_rsc::Rsc;
+use laravel::axum::http::StatusCode;
 use laravel::http::Response;
 use laravel::inertia::{self, props, Page};
 use laravel::testing::prelude::*;
@@ -22,6 +23,9 @@ pub fn routes(route: &mut Router) {
     route.get("/moved", moved);
     route.get("/slow-failing", slow_failing);
     route.get("/deferred", deferred);
+    route.get("/not-found", not_found);
+    route.get("/by-name", by_name);
+    route.get("/no-boundary", no_boundary);
 }
 
 /// A part that arrives `ms` milliseconds later.
@@ -101,6 +105,47 @@ async fn deferred(rsc: Rsc) -> Page {
     )
 }
 
+async fn not_found(rsc: Rsc) -> laravel::Result<Response> {
+    let content = rsc.render(el("main", (), slow(20, "similar"))).await?;
+    let page = inertia::render("Venues", props! { content => content });
+    Ok((StatusCode::NOT_FOUND, page).into_response())
+}
+
+/// Inertia prepares these at the same time, and each request finishes them in
+/// another order.
+async fn by_name(rsc: Rsc) -> Page {
+    static REQUESTS: AtomicUsize = AtomicUsize::new(0);
+    let turn = REQUESTS.fetch_add(1, Ordering::SeqCst) as u64 % 2;
+    let other = rsc.clone();
+    inertia::render(
+        "Venues",
+        props! {
+            a => inertia::lazy(async move || {
+                sleep(Duration::from_millis(20 * turn)).await;
+                rsc.render(el("main", (), slow(20, "first prop"))).await.expect("renders")
+            }),
+            b => inertia::lazy(async move || {
+                sleep(Duration::from_millis(20 * (1 - turn))).await;
+                other.render(el("main", (), slow(20, "second prop"))).await.expect("renders")
+            }),
+        },
+    )
+}
+
+/// An async component that is not inside a `<Suspense>`.
+async fn no_boundary(rsc: Rsc) -> laravel::Result<Page> {
+    let node = el(
+        "main",
+        (),
+        lazy(async {
+            sleep(Duration::from_millis(20)).await;
+            el("p", (), "waited for")
+        }),
+    );
+    let content = rsc.render(node).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
 /// The rows that arrive as inline scripts: `(prop number, row)`; `None` ends a prop.
 fn inline_rows(html: &str) -> Vec<(u64, Option<String>)> {
     html.split("(self.__rsc=self.__rsc||[]).push(")
@@ -138,7 +183,7 @@ fn version() -> &'static str {
     })
 }
 
-fn lines(response: &TestResponse) -> Vec<(u64, Option<String>)> {
+fn lines(response: &TestResponse) -> Vec<(String, Option<String>)> {
     response
         .text()
         .lines()
@@ -155,7 +200,7 @@ async fn a_first_visit_sends_the_page_then_a_script_per_row(app: Application) {
         .assert_header_missing("content-length");
     let html = response.text();
     let shell = html
-        .find(r#"<script type="module""#)
+        .find(r#"<script async type="module""#)
         .expect("the app's script");
     let first = html.find("(self.__rsc=").expect("a row");
     assert!(shell < first);
@@ -174,10 +219,10 @@ async fn a_first_visit_sends_the_page_then_a_script_per_row(app: Application) {
 #[laravel::test(app = debug_app)]
 async fn the_app_script_comes_between_the_page_and_the_rows(app: Application) {
     let html = app.get("/one").await.text();
-    let script = html.find(r#"<script type="module" async"#).unwrap();
+    let script = html.find(r#"<script async type="module""#).unwrap();
     assert!(html.find("data-page").unwrap() < script);
     assert!(script < html.find("(self.__rsc=").unwrap());
-    assert_eq!(html.matches(r#"<script type="module""#).count(), 1);
+    assert_eq!(html.matches(r#" type="module""#).count(), 1);
 }
 
 #[laravel::test(app = debug_app)]
@@ -232,7 +277,7 @@ async fn an_inertia_visit_cancels_the_slow_work(app: Application) {
 }
 
 #[laravel::test(app = debug_app)]
-async fn a_stream_request_gets_every_row_as_numbered_lines(app: Application) {
+async fn a_stream_request_gets_every_row_as_named_lines(app: Application) {
     let response = inertia_visit(&app, "/two")
         .header("X-Rsc-Stream", "1")
         .await;
@@ -243,17 +288,17 @@ async fn a_stream_request_gets_every_row_as_numbered_lines(app: Application) {
         .assert_header("x-accel-buffering", "no")
         .assert_header_missing("content-length");
     let rows = lines(&response);
-    let of = |n: u64| -> Vec<_> {
+    let of = |n: &str| -> Vec<_> {
         rows.iter()
-            .filter(|(m, _)| *m == n)
+            .filter(|(m, _)| m == n)
             .map(|(_, r)| r.clone())
             .collect()
     };
-    assert!(of(1)[0].as_ref().unwrap().contains("wait"));
-    assert!(of(1)[1].as_ref().unwrap().contains("first prop"));
-    assert!(of(2)[0].as_ref().unwrap().contains("nothing slow"));
-    assert!(of(3)[1].as_ref().unwrap().contains("third prop"));
-    for n in 1..=3 {
+    assert!(of("a")[0].as_ref().unwrap().contains("wait"));
+    assert!(of("a")[1].as_ref().unwrap().contains("first prop"));
+    assert!(of("plain")[0].as_ref().unwrap().contains("nothing slow"));
+    assert!(of("b")[1].as_ref().unwrap().contains("third prop"));
+    for n in ["a", "plain", "b"] {
         assert_eq!(of(n).last(), Some(&None), "prop {n} ends");
     }
 }
@@ -321,4 +366,53 @@ async fn a_failing_slow_part_is_reported_and_hidden_from_the_browser(app: Applic
     );
     assert_eq!(rows.last(), Some(&(1, None)));
     response.assert_reported::<inertia_rsc::RenderFailed>();
+}
+
+/// Inertia keeps the old prop when the new one is equal, and then nothing would
+/// ask for the slow parts, which may have changed.
+#[laravel::test(app = debug_app)]
+async fn open_content_differs_in_each_response(app: Application) {
+    let id = |response: &TestResponse| response.json()["props"]["content"]["id"].to_string();
+    let first = inertia_visit(&app, "/one").await;
+    let second = inertia_visit(&app, "/one").await;
+    assert!(id(&first).len() > 10);
+    assert_ne!(id(&first), id(&second));
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_page_with_another_status_streams_too(app: Application) {
+    let first = app.get("/not-found").await;
+    first.assert_not_found();
+    assert_eq!(inline_rows(&first.text()).len(), 2);
+    let stream = inertia_visit(&app, "/not-found")
+        .header("X-Rsc-Stream", "1")
+        .await;
+    stream.assert_not_found();
+    assert_eq!(lines(&stream).len(), 3);
+}
+
+#[laravel::test(app = debug_app)]
+async fn slow_parts_are_matched_by_prop_name(app: Application) {
+    for _ in 0..2 {
+        let response = inertia_visit(&app, "/by-name")
+            .header("X-Rsc-Stream", "1")
+            .await;
+        for (name, row) in lines(&response) {
+            let other = if name == "a" {
+                "second prop"
+            } else {
+                "first prop"
+            };
+            assert!(!row.unwrap_or_default().contains(other), "{name}");
+        }
+    }
+}
+
+#[laravel::test(app = debug_app)]
+async fn an_async_component_without_suspense_is_waited_for(app: Application) {
+    inertia_visit(&app, "/no-boundary")
+        .await
+        .assert_ok()
+        .assert_see("waited for")
+        .assert_json_missing_path("props.content.open");
 }

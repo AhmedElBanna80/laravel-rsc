@@ -53,14 +53,14 @@ fn components() {
         ok("= <Fav name={n} ssrFallback=\"x\" />"),
         r#"= client_with_children("Fav", Props::new().with("name", n), ()).fallback("x")"#
     );
-    assert_eq!(ok("= <Foot />"), "= IntoNode::into_node(Foot())");
+    assert_eq!(ok("= <Foot />"), "= component!(Foot())");
     assert_eq!(
         ok("= <ui.Card key={1} v={v}>a</ui.Card>"),
-        r#"= IntoNode::into_node(ui::Card(ui::CardProps { v: v, children: fragment([text("a"), ]) })).key(1)"#
+        r#"= keyed(component!(ui::Card(ui::CardProps { v: v, children: fragment([text("a"), ]) })), 1)"#
     );
     assert_eq!(
         ok("= <Suspense fallback=\"…\">{load().await}</Suspense>"),
-        r#"= suspense("…", async move { load().await })"#
+        r#"= suspense("…", async move { content!(load().await) })"#
     );
 }
 

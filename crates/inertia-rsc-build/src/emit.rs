@@ -83,8 +83,12 @@ impl<'a> Emitter<'a> {
                 // Children run in their own async block, so `.await` works in them.
                 self.put(", async move { ");
                 match e.children.as_slice() {
-                    // Passed through as is: it may be a Result.
-                    [Child::Expr(pieces)] => self.pieces(pieces)?,
+                    // Unlike elsewhere, this may be a Result.
+                    [Child::Expr(pieces)] => {
+                        self.put(&format!("{RT}::content!("));
+                        self.pieces(pieces)?;
+                        self.put(")");
+                    }
                     [only] => self.child(only)?,
                     many => self.fragment(many)?,
                 }
@@ -131,7 +135,11 @@ impl<'a> Emitter<'a> {
     /// `<Footer />` becomes `Footer()`.
     fn server_component(&mut self, e: &Element) -> Result<()> {
         let path = e.name.replace('.', "::");
-        self.put(&format!("{RSC}::IntoNode::into_node({path}("));
+        let key = attr(e, "key");
+        if key.is_some() {
+            self.put(&format!("{RT}::keyed("));
+        }
+        self.put(&format!("{RT}::component!({path}("));
         let has_children = !e.children.is_empty();
         if has_children || e.attrs.iter().any(|a| a.name != "key") {
             self.put(&format!("{path}Props {{ "));
@@ -154,7 +162,12 @@ impl<'a> Emitter<'a> {
             self.put(" }");
         }
         self.put("))");
-        self.key(e)
+        if let Some(key) = key {
+            self.put(", ");
+            self.value(key)?;
+            self.put(")");
+        }
+        Ok(())
     }
 
     fn key(&mut self, e: &Element) -> Result<()> {

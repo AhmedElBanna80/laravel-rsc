@@ -12,13 +12,22 @@ pub fn venue(venue: &'static Venue, rendered: u64) -> Node {
         </header>
         <p className="muted">{format!("{} · up to {} guests", venue.city, venue.capacity)}</p>
         <Suspense fallback={<p className="rating muted">Loading reviews…</p>}>
-            {reviews(venue).await}
+            <Reviews venue={venue} rendered={rendered} />
         </Suspense>
-        <small className="rendered muted">{format!("Version {rendered}")}</small>
     </article>
 }
 
-async fn reviews(venue: &'static Venue) -> Node {
+struct ReviewsProps {
+    venue: &'static Venue,
+    rendered: u64,
+}
+
+/// An async component. The version is only in this slow part, so that a refresh
+/// has to bring it.
+async fn Reviews(ReviewsProps { venue, rendered }: ReviewsProps) -> Node {
     let reviews = data::reviews(venue).await;
-    <p className="rating">{format!("★ {:.1} · {} reviews", reviews.average, reviews.count)}</p>
+    <>
+        <p className="rating">{format!("★ {:.1} · {} reviews", reviews.average, reviews.count)}</p>
+        <small className="rendered muted">{format!("Version {rendered}")}</small>
+    </>
 }

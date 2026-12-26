@@ -34,8 +34,11 @@ export async function mountWithServerContent(
 
 /**
  * Node renders in one pass, so it hands over each slow part as "not finished on
- * the server". React reports that for every such part. Here it is expected, so
- * only that report is dropped. Any other goes where React would send it.
+ * the server", and React reports every such part. Here that is expected, so the
+ * report is dropped on pages with slow parts.
+ *
+ * In production React uses the same number, 419, for a client component that
+ * failed in Node. That report is lost as well; the development build has it.
  */
 function onRecoverableError(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);

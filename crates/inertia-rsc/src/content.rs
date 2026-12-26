@@ -19,6 +19,11 @@ pub struct ServerContent {
     /// There is more to come, and this is the number it carries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) open: Option<u32>,
+    /// Different in each response, when there is more to come. Inertia keeps
+    /// the old prop when the new one is equal, and the browser would then not
+    /// ask for the slow parts, which may have changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<String>,
 }
 
 impl ServerContent {

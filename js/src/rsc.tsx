@@ -32,7 +32,7 @@ function Content({ content }: { content: ServerContent }): ReactNode {
 }
 
 function Shown({ content }: { content: ServerContent }): ReactNode {
-  const { version } = usePage();
+  const { props, version } = usePage();
   const [shown, setShown] = useState(() => ({ content, tree: decode(content) }));
   // The same page again: a reload, or a refresh after a change. As in Next.js,
   // what is on screen stays until the new version is there.
@@ -44,11 +44,19 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
       return;
     }
     let current = true;
-    const { tree, cancel } = requestTree(content, version);
+    // The same content can be in two props. Rust labels it with the first name.
+    const name = Object.keys(props).find((key) => (props[key] as ServerContent | null)?.id === content.id);
+    if (name === undefined) {
+      reportError(new Error('The slow parts of this server content cannot be asked for: it is not a top-level prop of the page.'));
+      return;
+    }
+    const { tree, ended, cancel } = requestTree(content.url, name, version);
     // In a transition, so that React does not go back to a fallback for a part
     // that is on screen.
     const show = () => current && startTransition(() => setShown({ content, tree }));
-    tree.then(show, show);
+    // A refresh waits for all of it, so that a failure changes nothing.
+    if (refreshing) ended.then(show, reportError);
+    else tree.then(show, show);
     return () => {
       current = false;
       cancel();
