@@ -410,6 +410,135 @@ async fn each_language_has_its_own(_app: Application) {
     }
 }
 
+/// Comments on comments. JSON is read to a depth of 128.
+#[laravel::test(app = app)]
+async fn deep_content_and_data_can_be_cached(_app: Application) {
+    counter!(MADE);
+    #[use_cache]
+    async fn Deep() -> Result<Node> {
+        next(&MADE);
+        Ok((0..200).fold(text("deepest"), |inside, _| el("div", (), inside)))
+    }
+    let first = html(Deep().await.unwrap()).await;
+    assert_eq!(first.matches("\"div\"").count(), 200);
+    assert_eq!(html(Deep().await.unwrap()).await, first);
+    assert_eq!(count(&MADE), 1);
+
+    // Data goes through serde, which has the limit. It is made each time, and no error.
+    #[use_cache]
+    async fn deep() -> Result<serde_json::Value> {
+        Ok((0..200).fold(serde_json::Value::Null, |inside, _| {
+            serde_json::json!([inside])
+        }))
+    }
+    assert_eq!(deep().await.unwrap(), deep().await.unwrap());
+}
+
+/// JSON writes all of these as `null`.
+#[laravel::test(app = app)]
+async fn numbers_that_json_does_not_have_are_different_keys(_app: Application) {
+    #[use_cache]
+    async fn at_most(price: Option<f64>) -> Result<String> {
+        Ok(format!("{price:?}"))
+    }
+    let all = [
+        None,
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+        Some(f64::NEG_INFINITY),
+        Some(1.0),
+    ];
+    for price in all {
+        assert_eq!(at_most(price).await.unwrap(), format!("{price:?}"));
+    }
+}
+
+/// The order in a `HashMap` is another one each time.
+#[laravel::test(app = app)]
+async fn the_order_in_a_map_does_not_matter(_app: Application) {
+    counter!(MADE);
+    #[use_cache]
+    async fn made(filters: std::collections::HashMap<String, u32>) -> Result<usize> {
+        next(&MADE);
+        Ok(filters.len())
+    }
+    for _ in 0..10 {
+        let filters = (0..20).map(|number| (number.to_string(), number)).collect();
+        assert_eq!(made(filters).await.unwrap(), 20);
+    }
+    assert_eq!(count(&MADE), 1);
+}
+
+/// Texts cannot imitate another list of arguments.
+#[laravel::test(app = app)]
+async fn arguments_cannot_run_into_each_other(_app: Application) {
+    #[derive(Clone, Debug, Serialize)]
+    enum Choice {
+        One(String),
+        Two { text: String },
+        Three,
+    }
+    #[use_cache]
+    async fn shown(a: String, b: Vec<Choice>) -> Result<String> {
+        Ok(format!("{a:?} {b:?}"))
+    }
+    let one = |text: &str| Choice::One(text.into());
+    let two = |text: &str| Choice::Two { text: text.into() };
+    let lists = [
+        vec![],
+        vec![one("x"), one("y")],
+        vec![one("x\",\"y")],
+        vec![one("x")],
+        vec![two("x")],
+        vec![Choice::Three],
+    ];
+    for a in ["", "x", "\"", "\\", "],["] {
+        for b in &lists {
+            let expected = format!("{a:?} {b:?}");
+            assert_eq!(shown(a.into(), b.clone()).await.unwrap(), expected);
+        }
+    }
+}
+
+/// Reads for a tag itself, and then uses something cached that is newer.
+#[laravel::test(app = app)]
+async fn an_update_between_two_reads_is_not_lost(_app: Application) {
+    #[use_cache]
+    async fn inner(by: String) -> Result<u32> {
+        let _ = by;
+        cache_tag("films");
+        Ok(0)
+    }
+    counter!(FIRST);
+    #[use_cache]
+    async fn named_first() -> Result<u32> {
+        cache_tag("films");
+        let made = next(&FIRST);
+        if made == 1 {
+            update_tag("films").await?;
+        }
+        inner("first".into()).await?;
+        Ok(made)
+    }
+    counter!(LAST);
+    #[use_cache]
+    async fn named_last() -> Result<u32> {
+        let made = next(&LAST);
+        if made == 1 {
+            update_tag("films").await?;
+        }
+        inner("last".into()).await?;
+        cache_tag("films");
+        Ok(made)
+    }
+    assert_eq!(named_first().await.unwrap(), 1);
+    assert_eq!(named_first().await.unwrap(), 2);
+    assert_eq!(named_first().await.unwrap(), 2);
+    assert_eq!(named_last().await.unwrap(), 1);
+    assert_eq!(named_last().await.unwrap(), 2);
+    assert_eq!(named_last().await.unwrap(), 2);
+}
+
 /// A token of one visitor in the cache would be sent to all others.
 #[laravel::test(app = app_with_route)]
 async fn the_csrf_token_is_not_cached(app: Application) {

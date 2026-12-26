@@ -56,9 +56,9 @@ renders them each time. Measure again with
 
 | | Cached data | `#[use_cache]` component |
 |---|---|---|
-| The table, 10 rows | 0.03 ms | 0.06 to 0.08 ms |
-| The table, 1000 rows | 2.5 ms | 5.2 ms |
-| One line with a total of 1000 rows | 0.83 ms | 0.006 ms |
+| The table, 10 rows | 0.03 ms | 0.04 ms |
+| The table, 1000 rows | 2.0 ms | 3.4 ms |
+| One line with a total of 1000 rows | 0.24 ms | 0.007 ms |
 
 Rendering in Rust is fast, and elements are larger than the values in them, so **a cached
 component is slower when it shows all that it has read**. It is much faster when it reads much

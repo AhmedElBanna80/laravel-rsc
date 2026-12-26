@@ -65,7 +65,8 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
 /// }
 /// ```
 ///
-/// - **The arguments are the key**, so they implement `Serialize`, and are owned. So are the
+/// - **The arguments are the key**, so they implement `Serialize`, and are owned. A field that
+///   serde skips, or that a model hides, is not in the key. So are the
 ///   language, the address of the site and the program itself. **Pass in whatever else the
 ///   result depends on**, above all who is signed in: everyone else with the same arguments
 ///   gets the same result.
@@ -134,7 +135,6 @@ fn expand_cached(
         calls.push(quote_spanned!(argument.ty.span()=> .argument(&mut #name)));
     }
     let name = &signature.ident;
-    let text = name.to_string().replace("r#", "");
     let visibility = std::mem::replace(&mut function.vis, syn::Visibility::Inherited);
     // Documentation, `#[allow]` and the like are for the function that others see.
     let attributes = std::mem::take(&mut function.attrs);
@@ -144,7 +144,7 @@ fn expand_cached(
         #(#attributes)*
         #visibility async fn #name(#(mut #names: #types),*) -> #output {
             #function
-            ::inertia_rsc::CacheCall::new(concat!(module_path!(), "::", #text, ":", line!(), ":", column!()))
+            ::inertia_rsc::CacheCall::new(&#make, concat!(line!(), ":", column!()))
                 #(#calls)*
                 .run(move || #make(#(#names),*))
                 .await
@@ -167,10 +167,11 @@ pub fn cache_props(item: TokenStream) -> TokenStream {
     let (generics, arguments, conditions) = item.generics.split_for_impl();
     quote! {
         impl #generics ::inertia_rsc::CacheProps for #name #arguments #conditions {
-            fn key(&self) -> ::laravel::Result<::inertia_rsc::CacheKey> {
-                ::std::result::Result::Ok(::inertia_rsc::CacheKey::Array(::std::vec![
+            fn key(&self) -> ::laravel::Result<::std::string::String> {
+                let keys: ::std::vec::Vec<::std::string::String> = ::std::vec![
                     #(::inertia_rsc::CacheProps::key(&self.#fields)?),*
-                ]))
+                ];
+                ::inertia_rsc::CacheProps::key(&keys)
             }
             fn take(&mut self, passed: &mut ::std::vec::Vec<::inertia_rsc::Node>) {
                 #(::inertia_rsc::CacheProps::take(&mut self.#fields, passed);)*

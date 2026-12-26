@@ -18,6 +18,7 @@ mod actions;
 mod cache;
 mod call;
 mod content;
+mod key;
 mod middleware;
 mod node;
 #[doc(hidden)]
@@ -43,8 +44,6 @@ pub use inventory;
 #[doc(hidden)]
 pub use middleware::RscMiddleware;
 pub use render::{RenderFailed, Rsc};
-#[doc(hidden)]
-pub use serde_json::Value as CacheKey;
 #[doc(hidden)]
 pub use use_cache::CacheCall;
 pub use use_cache::CacheProps;

@@ -23,7 +23,7 @@ details.
 | `'use cache'` in a component or a function | `#[use_cache]` above it. Arguments are the key and `children` are passed through, as in Next.js. A whole page cannot be cached |
 | `cacheTag('films')` | `cache_tag("films")` |
 | `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
-| `cookies()` in `'use cache'` is an error | A `Session` cannot be an argument, because it is not `Serialize` |
+| `cookies()` in `'use cache'` is an error | A `Session` cannot be an argument, and a result with the CSRF token is refused. Other things that belong to the request, such as `laravel::context::get`, are **not** noticed: pass them in |
 | `updateTag('films')` | `update_tag("films").await?` |
 | `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
 | `redirect('/x')` in an action | `return redirect("/x")` |

@@ -204,6 +204,8 @@ tokio::task_local! {
 
 /// What is known so far about something that is being made.
 struct Scope {
+    /// When that started, in microseconds.
+    started: i64,
     /// The stamps from before it was started, also of tags that it may not get.
     before: Stamps,
     /// `None`: named by `cache_tag`, and not known before.
@@ -229,18 +231,23 @@ impl Scope {
     /// Something cached was used: what is made with it is as old, and expires with it.
     fn uses(&mut self, tags: &Stamps, life: CacheLife) {
         for (tag, stamp) in tags {
-            let known = self.tags.entry(tag.clone()).or_default();
-            match known {
-                // Two moments, so one of them is old. No stamp is ever empty.
-                Some(known) => {
-                    if known.updated != stamp.updated {
-                        known.updated.clear();
-                    }
-                    if known.revalidated != stamp.revalidated {
-                        known.revalidated.clear();
-                    }
-                }
-                None => *known = Some(stamp.clone()),
+            self.name(tag.clone());
+            let started = self.started;
+            // Two moments, so one of them is old. No stamp is ever empty. What was read
+            // before this may be older too, if the tag has changed since the start.
+            let settle = |known: Option<&String>, stamp: &String| match known {
+                Some(known) if known != stamp => String::new(),
+                None if time_of(stamp) >= started => String::new(),
+                _ => stamp.clone(),
+            };
+            if let Some(known) = self.tags.get_mut(tag) {
+                *known = Some(Stamp {
+                    updated: settle(known.as_ref().map(|known| &known.updated), &stamp.updated),
+                    revalidated: settle(
+                        known.as_ref().map(|known| &known.revalidated),
+                        &stamp.revalidated,
+                    ),
+                });
             }
         }
         self.used = self.used.shortest(life);
@@ -272,16 +279,16 @@ pub trait CacheValue: Sized + Send + 'static {
     fn settle(&mut self) -> BoxFuture<'_, Result<()>> {
         Box::pin(std::future::ready(Ok(())))
     }
-    fn write(&self) -> Result<Value>;
-    fn read(value: Value) -> Option<Self>;
+    fn write(&self) -> Result<String>;
+    fn read(text: &str) -> Option<Self>;
 }
 
 impl<T: Serialize + DeserializeOwned + Send + 'static> CacheValue for T {
-    fn write(&self) -> Result<Value> {
-        Ok(serde_json::to_value(self)?)
+    fn write(&self) -> Result<String> {
+        Ok(serde_json::to_string(self)?)
     }
-    fn read(value: Value) -> Option<Self> {
-        serde_json::from_value(value).ok()
+    fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
     }
 }
 
@@ -297,7 +304,8 @@ struct Stamp {
 /// What is in the cache under the key.
 #[derive(Serialize, Deserialize)]
 struct Entry {
-    value: Value,
+    /// As text, so that whatever is wrong with it, the entry can be read.
+    value: String,
     arguments: String,
     tags: Stamps,
     /// In microseconds.
@@ -419,7 +427,7 @@ async fn look<T: CacheValue>(place: &Place) -> Result<(Option<Found<T>>, Stamps)
         revalidate: entry.revalidate,
         expire: entry.expire,
     };
-    let found = T::read(entry.value).map(|value| Found {
+    let found = T::read(&entry.value).map(|value| Found {
         value,
         fresh,
         tags: entry.tags,
@@ -485,6 +493,7 @@ where
 {
     let started = now();
     let mut scope = Scope {
+        started,
         before: stamps,
         tags: BTreeMap::new(),
         life: place.life,
@@ -543,7 +552,7 @@ async fn with_late_stamps(tags: BTreeMap<String, Option<Stamp>>, started: i64) -
 /// Stores the data, and the stamps that its tags did not have yet. Not before the data was
 /// made: a visitor who asks for what does not exist leaves nothing behind. If a tag has got
 /// another stamp meanwhile, that one stays, and this data is too old.
-async fn keep(place: &Place, value: Value, tags: &Stamps, life: CacheLife) -> Result<()> {
+async fn keep(place: &Place, value: String, tags: &Stamps, life: CacheLife) -> Result<()> {
     refuse_secrets(&value)?;
     let entry = Entry {
         value,
@@ -567,11 +576,11 @@ async fn keep(place: &Place, value: Value, tags: &Stamps, life: CacheLife) -> Re
 }
 
 /// The CSRF token is of one visitor, and can be had without an argument that shows it.
-fn refuse_secrets(value: &Value) -> Result<()> {
+fn refuse_secrets(value: &str) -> Result<()> {
     let Ok(token) = laravel::session::csrf_token() else {
         return Ok(());
     };
-    if !token.is_empty() && value.to_string().contains(&token) {
+    if !token.is_empty() && value.contains(&token) {
         return Err(laravel::Error::msg(
             "the CSRF token of one visitor cannot be cached for all: write it outside the cached function, or pass it in as `children`",
         ));

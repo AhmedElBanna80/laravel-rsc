@@ -6,11 +6,11 @@ use std::sync::OnceLock;
 
 use futures_util::future::{try_join_all, BoxFuture};
 use laravel::Result;
-use serde::Serialize;
-use serde_json::{json, Value as Json};
+use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Action};
 use crate::cache::{find_or_make, CacheValue, Place};
+use crate::key::key_of;
 use crate::rust_rsc::{
     ClientReference, Element, ElementType, LazyState, Node, Props, RenderError, SuspenseNode, Value,
 };
@@ -40,28 +40,28 @@ use crate::rust_rsc::{
 pub trait CacheProps {
     /// This value in the key.
     #[doc(hidden)]
-    fn key(&self) -> Result<Json>;
+    fn key(&self) -> Result<String>;
     /// Takes out what is passed through, and leaves its number.
     #[doc(hidden)]
     fn take(&mut self, _passed: &mut Vec<Node>) {}
 }
 
 impl<T: Serialize> CacheProps for T {
-    fn key(&self) -> Result<Json> {
-        Ok(serde_json::to_value(self)?)
+    fn key(&self) -> Result<String> {
+        Ok(key_of(self)?)
     }
 }
 
 impl<Function> CacheProps for Action<Function> {
-    fn key(&self) -> Result<Json> {
-        Ok(Json::String(self.row()))
+    fn key(&self) -> Result<String> {
+        Ok(self.row())
     }
 }
 
 /// Not a part of the key: the function cannot look into it.
 impl CacheProps for Node {
-    fn key(&self) -> Result<Json> {
-        Ok(Json::Null)
+    fn key(&self) -> Result<String> {
+        Ok(String::new())
     }
     fn take(&mut self, passed: &mut Vec<Node>) {
         let number = passed.len();
@@ -72,16 +72,17 @@ impl CacheProps for Node {
 /// One call of a cached function.
 #[doc(hidden)]
 pub struct CacheCall {
-    name: &'static str,
-    arguments: Vec<Json>,
+    name: String,
+    arguments: Vec<String>,
     passed: Vec<Node>,
     failed: Option<laravel::Error>,
 }
 
 impl CacheCall {
-    pub fn new(name: &'static str) -> Self {
+    /// `function` has the module, and the type around it if there is one.
+    pub fn new<F>(_function: &F, place: &str) -> Self {
         Self {
-            name,
+            name: format!("{}:{place}", std::any::type_name::<F>()),
             arguments: Vec::new(),
             passed: Vec::new(),
             failed: None,
@@ -108,13 +109,9 @@ impl CacheCall {
             return Err(error);
         }
         // The language and the address are what Laravel's helpers know without an argument.
-        let arguments = json!([
-            self.name,
-            laravel::lang::locale(),
-            laravel::url::to("/"),
-            self.arguments
-        ])
-        .to_string();
+        let known = (laravel::lang::locale(), laravel::url::to("/"));
+        let arguments = (self.name, known, self.arguments);
+        let arguments = key_of(&arguments)?;
         let mut hasher = DefaultHasher::new();
         (build(), &arguments).hash(&mut hasher);
         let place = Place {
@@ -223,12 +220,14 @@ impl CacheValue for Node {
         })
     }
 
-    fn write(&self) -> Result<Json> {
-        write(self)
+    fn write(&self) -> Result<String> {
+        let mut steps = Vec::new();
+        write(self, &mut steps)?;
+        Ok(serde_json::to_string(&steps)?)
     }
 
-    fn read(value: Json) -> Option<Self> {
-        read(value)
+    fn read(text: &str) -> Option<Self> {
+        read(serde_json::from_str(text).ok()?)
     }
 }
 
@@ -257,190 +256,227 @@ async fn settle_one(node: &mut Node) -> Result<()> {
     Ok(())
 }
 
-// A text is a JSON string, and whatever JSON has no form for is a list that starts with a
-// letter.
+/// A tree as a list of steps, each of which takes what earlier ones have made. Not as nested
+/// JSON, which can only be read to a depth of 128. Numbers are the bits of an `f64`, because
+/// JSON does not have them all.
+#[derive(Serialize, Deserialize)]
+enum Step {
+    // These make a node.
+    #[serde(rename = "0")]
+    Empty,
+    #[serde(rename = "t")]
+    Text(String),
+    #[serde(rename = "n")]
+    Number(u64),
+    /// Tag, key, and how many props and children to take.
+    #[serde(rename = "e")]
+    Host(String, Option<String>, usize, usize),
+    /// Name, export, key, and how many props and children to take.
+    #[serde(rename = "c")]
+    Client(String, String, Option<String>, usize, usize),
+    #[serde(rename = "f")]
+    Fragment(usize),
+    #[serde(rename = "l")]
+    List(usize),
+    /// Takes the fallback and the content.
+    #[serde(rename = "s")]
+    Suspense(Option<String>),
+    #[serde(rename = "p")]
+    Passed(usize),
+    // These make the value of a prop.
+    #[serde(rename = "N")]
+    Null,
+    #[serde(rename = "U")]
+    Undefined,
+    #[serde(rename = "B")]
+    Bool(bool),
+    #[serde(rename = "I")]
+    Int(i64),
+    #[serde(rename = "F")]
+    Float(u64),
+    #[serde(rename = "S")]
+    String(String),
+    #[serde(rename = "X")]
+    Action(String),
+    #[serde(rename = "A")]
+    Array(usize),
+    #[serde(rename = "O")]
+    Object(usize),
+    /// Takes a node.
+    #[serde(rename = "E")]
+    Node,
+    /// Takes a value, and makes a prop with this name.
+    #[serde(rename = "=")]
+    Prop(String),
+}
 
-fn write(node: &Node) -> Result<Json> {
-    Ok(match node {
-        Node::Empty => Json::Null,
-        Node::Text(text) => json!(text),
-        Node::Number(number) => write_number(*number),
+fn write(node: &Node, steps: &mut Vec<Step>) -> Result<()> {
+    let step = match node {
+        Node::Empty => Step::Empty,
+        Node::Text(text) => Step::Text(text.clone()),
+        Node::Number(number) => Step::Number(number.to_bits()),
         Node::Element(element) => {
-            let props = write_props(&element.props)?;
-            let children = write_all(&element.children)?;
+            let props = write_props(&element.props, steps)?;
+            write_all(&element.children, steps)?;
+            let (key, children) = (element.key.clone(), element.children.len());
             match &element.kind {
-                ElementType::Host(tag) => json!(["e", tag, element.key, props, children]),
+                ElementType::Host(tag) => Step::Host(tag.clone(), key, props, children),
                 ElementType::Client(ClientReference { id, export }) => {
-                    json!(["c", id, export, element.key, props, children])
+                    Step::Client(id.clone(), export.clone(), key, props, children)
                 }
             }
         }
-        Node::Fragment(nodes) => json!(["f", write_all(nodes)?]),
-        Node::List(nodes) => json!(["l", write_all(nodes)?]),
-        Node::Suspense(boundary) => json!([
-            "s",
-            boundary.key,
-            write(&boundary.fallback)?,
-            write(&boundary.content)?
-        ]),
-        Node::Passed(number) => json!(["p", number]),
+        Node::Fragment(nodes) => {
+            write_all(nodes, steps)?;
+            Step::Fragment(nodes.len())
+        }
+        Node::List(nodes) => {
+            write_all(nodes, steps)?;
+            Step::List(nodes.len())
+        }
+        Node::Suspense(boundary) => {
+            write(&boundary.fallback, steps)?;
+            write(&boundary.content, steps)?;
+            Step::Suspense(boundary.key.clone())
+        }
+        Node::Passed(number) => Step::Passed(*number),
         Node::Lazy(_) => return Err(laravel::Error::msg("a slow part was not awaited")),
-    })
+    };
+    steps.push(step);
+    Ok(())
 }
 
-fn write_all(nodes: &[Node]) -> Result<Json> {
-    nodes
-        .iter()
-        .map(write)
-        .collect::<Result<_>>()
-        .map(Json::Array)
+fn write_all(nodes: &[Node], steps: &mut Vec<Step>) -> Result<()> {
+    nodes.iter().try_for_each(|node| write(node, steps))
 }
 
-/// As text where JSON would lose something.
-fn write_number(number: f64) -> Json {
-    if number.fract() == 0.0 && number.abs() < 1e15 && !(number == 0.0 && number.is_sign_negative())
-    {
-        #[allow(clippy::cast_possible_truncation)]
-        return json!(number as i64);
+fn write_props(props: &Props, steps: &mut Vec<Step>) -> Result<usize> {
+    for (name, value) in props.iter() {
+        write_value(value, steps)?;
+        steps.push(Step::Prop(name.to_owned()));
     }
-    json!(["n", number.to_string()])
+    Ok(props.len())
 }
 
-fn write_props(props: &Props) -> Result<Json> {
-    let props = props
-        .iter()
-        .map(|(name, value)| Ok(json!([name, write_value(value)?])));
-    props.collect::<Result<_>>().map(Json::Array)
-}
-
-fn write_value(value: &Value) -> Result<Json> {
-    Ok(match value {
-        Value::Null => Json::Null,
-        Value::Undefined => json!(["u"]),
-        Value::Bool(value) => json!(value),
-        Value::Int(value) => json!(value),
-        Value::Float(value) => write_number(*value),
+fn write_value(value: &Value, steps: &mut Vec<Step>) -> Result<()> {
+    let step = match value {
+        Value::Null => Step::Null,
+        Value::Undefined => Step::Undefined,
+        Value::Bool(value) => Step::Bool(*value),
+        Value::Int(value) => Step::Int(*value),
+        Value::Float(value) => Step::Float(value.to_bits()),
         Value::String(text) => match actions::row_in(text) {
-            Some(row) => json!(["x", row]),
-            None => json!(text),
+            Some(row) => Step::Action(row.to_owned()),
+            None => Step::String(text.clone()),
         },
         Value::Array(items) => {
-            let items = items.iter().map(write_value).collect::<Result<Vec<_>>>()?;
-            json!(["a", items])
+            for item in items {
+                write_value(item, steps)?;
+            }
+            Step::Array(items.len())
         }
-        Value::Object(props) => json!(["o", write_props(props)?]),
-        Value::Node(node) => json!(["e", write(node)?]),
-    })
-}
-
-/// The first item and the others, of a list that has `length` of them.
-fn parts<const LENGTH: usize>(items: Vec<Json>) -> Option<[Json; LENGTH]> {
-    items.try_into().ok()
-}
-
-fn string(value: Json) -> Option<String> {
-    match value {
-        Json::String(text) => Some(text),
-        _ => None,
-    }
-}
-
-fn list(value: Json) -> Option<Vec<Json>> {
-    match value {
-        Json::Array(items) => Some(items),
-        _ => None,
-    }
-}
-
-fn read_number(text: &Json) -> Option<f64> {
-    text.as_str()?.parse().ok()
-}
-
-fn read(value: Json) -> Option<Node> {
-    let items = match value {
-        Json::Null => return Some(Node::Empty),
-        Json::String(text) => return Some(Node::Text(text)),
-        Json::Number(number) => return number.as_f64().map(Node::Number),
-        Json::Array(items) => items,
-        _ => return None,
+        Value::Object(props) => Step::Object(write_props(props, steps)?),
+        Value::Node(node) => {
+            write(node, steps)?;
+            Step::Node
+        }
     };
-    let element = |kind, key: Json, props, children| {
+    steps.push(step);
+    Ok(())
+}
+
+/// What the steps have made, and no later step has taken yet.
+#[derive(Default)]
+struct Made {
+    nodes: Vec<Node>,
+    values: Vec<Value>,
+    props: Vec<(String, Value)>,
+}
+
+fn last<T>(made: &mut Vec<T>, count: usize) -> Option<Vec<T>> {
+    Some(made.split_off(made.len().checked_sub(count)?))
+}
+
+/// `None` when these are not the steps of one tree.
+fn read(steps: Vec<Step>) -> Option<Node> {
+    let mut made = Made::default();
+    for step in steps {
+        made.step(step)?;
+    }
+    let node = made.nodes.pop()?;
+    let rest = made.nodes.len() + made.values.len() + made.props.len();
+    (rest == 0).then_some(node)
+}
+
+impl Made {
+    fn element(
+        &mut self,
+        kind: ElementType,
+        key: Option<String>,
+        props: usize,
+        children: usize,
+    ) -> Option<Node> {
         Some(Node::Element(Box::new(Element {
             kind,
-            key: string(key),
-            props: read_props(props)?,
-            children: read_all(children)?,
+            key,
+            props: Props::from_entries(last(&mut self.props, props)?),
+            children: last(&mut self.nodes, children)?,
         })))
-    };
-    let kind = items.first()?.as_str()?.to_owned();
-    match kind.as_str() {
-        "e" => {
-            let [_, tag, key, props, children] = parts(items)?;
-            element(ElementType::Host(string(tag)?), key, props, children)
-        }
-        "c" => {
-            let [_, id, export, key, props, children] = parts(items)?;
-            let reference = ClientReference {
-                id: string(id)?,
-                export: string(export)?,
-            };
-            element(ElementType::Client(reference), key, props, children)
-        }
-        "f" => parts(items).and_then(|[_, nodes]| Some(Node::Fragment(read_all(nodes)?))),
-        "l" => parts(items).and_then(|[_, nodes]| Some(Node::List(read_all(nodes)?))),
-        "s" => {
-            let [_, key, fallback, content] = parts(items)?;
-            Some(Node::Suspense(Box::new(SuspenseNode {
-                key: string(key),
-                fallback: read(fallback)?,
-                content: read(content)?,
-            })))
-        }
-        "p" => {
-            let [_, number] = parts(items)?;
-            usize::try_from(number.as_u64()?).ok().map(Node::Passed)
-        }
-        "n" => parts(items).and_then(|[_, text]| Some(Node::Number(read_number(&text)?))),
-        _ => None,
     }
-}
 
-fn read_all(nodes: Json) -> Option<Vec<Node>> {
-    list(nodes)?.into_iter().map(read).collect()
-}
-
-fn read_props(props: Json) -> Option<Props> {
-    let mut read = Vec::new();
-    for prop in list(props)? {
-        let [name, value] = parts(list(prop)?)?;
-        read.push((string(name)?, read_value(value)?));
+    fn step(&mut self, step: Step) -> Option<()> {
+        let node = match step {
+            Step::Empty => Node::Empty,
+            Step::Text(text) => Node::Text(text),
+            Step::Number(bits) => Node::Number(f64::from_bits(bits)),
+            Step::Host(tag, key, props, children) => {
+                self.element(ElementType::Host(tag), key, props, children)?
+            }
+            Step::Client(id, export, key, props, children) => {
+                let reference = ClientReference { id, export };
+                self.element(ElementType::Client(reference), key, props, children)?
+            }
+            Step::Fragment(count) => Node::Fragment(last(&mut self.nodes, count)?),
+            Step::List(count) => Node::List(last(&mut self.nodes, count)?),
+            Step::Suspense(key) => {
+                let content = self.nodes.pop()?;
+                let fallback = self.nodes.pop()?;
+                Node::Suspense(Box::new(SuspenseNode {
+                    key,
+                    fallback,
+                    content,
+                }))
+            }
+            Step::Passed(number) => Node::Passed(number),
+            Step::Prop(name) => {
+                self.props.push((name, self.values.pop()?));
+                return Some(());
+            }
+            value => {
+                let value = self.value(value)?;
+                self.values.push(value);
+                return Some(());
+            }
+        };
+        self.nodes.push(node);
+        Some(())
     }
-    Some(Props::from_entries(read))
-}
 
-fn read_value(value: Json) -> Option<Value> {
-    let items = match value {
-        Json::Null => return Some(Value::Null),
-        Json::Bool(value) => return Some(Value::Bool(value)),
-        Json::Number(number) => return number.as_i64().map(Value::Int),
-        Json::String(text) => return Some(Value::String(text)),
-        Json::Array(items) => items,
-        Json::Object(_) => return None,
-    };
-    let kind = items.first()?.as_str()?.to_owned();
-    if kind == "u" {
-        return Some(Value::Undefined);
-    }
-    let [_, value] = parts(items)?;
-    match kind.as_str() {
-        "n" => read_number(&value).map(Value::Float),
-        "x" => string(value).map(|row| Value::String(actions::mark(&row))),
-        "a" => {
-            let items: Option<_> = list(value)?.into_iter().map(read_value).collect();
-            items.map(Value::Array)
-        }
-        "o" => read_props(value).map(Value::Object),
-        "e" => read(value).map(Value::Node),
-        _ => None,
+    fn value(&mut self, step: Step) -> Option<Value> {
+        Some(match step {
+            Step::Null => Value::Null,
+            Step::Undefined => Value::Undefined,
+            Step::Bool(value) => Value::Bool(value),
+            Step::Int(value) => Value::Int(value),
+            Step::Float(bits) => Value::Float(f64::from_bits(bits)),
+            Step::String(text) => Value::String(text),
+            Step::Action(row) => Value::String(actions::mark(&row)),
+            Step::Array(count) => Value::Array(last(&mut self.values, count)?),
+            Step::Object(count) => {
+                Value::Object(Props::from_entries(last(&mut self.props, count)?))
+            }
+            Step::Node => Value::Node(self.nodes.pop()?),
+            _ => return None,
+        })
     }
 }

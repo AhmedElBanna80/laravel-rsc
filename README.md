@@ -394,12 +394,13 @@ pub async fn review(_cx: ActionContext, film: i64, body: String) -> laravel::Res
 - **The arguments are the key.** So are the language, the address of the site, and the
   program: a new version of the app does not use what an older one has stored.
 - **Pass in whatever else the result depends on**, above all who is signed in. Visitors with
-  the same arguments get the same result. A `Session` or the signed-in user from the request
-  cannot be an argument by accident: arguments implement `Serialize`. A result with the CSRF
-  token in it is an error. **Not noticed**: what the function gets in another way, such as
-  `laravel::context::get`, or the rights of the visitor that you checked outside it.
+  the same arguments get the same result. Two mistakes are errors: a `Session` as an argument,
+  because arguments implement `Serialize`, and a result with the CSRF token in it.
+  **Not noticed** is what the function gets in another way, such as `laravel::context::get` or
+  `laravel::view::csp_nonce`, and a field of an argument that serde skips or a model hides.
 - Text that visitors type makes a new entry each time, so check it first or do not cache it.
-  The same goes for tags.
+  The same goes for tags. So does the name of the site that a request asks for: let your web
+  server or Laravel accept only your own.
 - **`children` are passed through**: they are not cached, and not part of the key. Derive
   `CacheProps` instead of `Serialize` for props with a field of type `Node`.
 - **The first visitor waits for the whole component**, with the slow parts in it. Put a
@@ -420,7 +421,7 @@ made again in the background, as with Laravel's `cache::flexible`.
   the new one is made in the background meanwhile. It also works outside an action.
 
 **When it helps**: when much data gives little content, or when making it is slow. Reading a
-long table from the cache takes about twice as long as rendering it from cached rows
+long table from the cache takes longer than rendering it from cached rows
 ([measured](docs/measurements.md#cached-components)): for that, cache the data.
 
 `cached(key, tags, life, async || …)` does the same for data with a key you choose, for example
@@ -439,6 +440,8 @@ Good to know:
   inside a transaction that has changed the data either.
 - If the database has read replicas, read from the write connection inside a cached function.
   A replica may still have the old data just after an update.
+- The clocks of an app's servers should agree. When a tag changes while a function runs that
+  has not had this tag before, only the time tells that its result is old.
 - With `cx.skip_refresh()`, pages that this browser has prefetched stay as they were too.
 
 [examples/movies](examples/movies) uses all of this: [data.rs](examples/movies/src/data.rs) and
