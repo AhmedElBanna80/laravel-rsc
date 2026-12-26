@@ -1,7 +1,7 @@
 // What the page does with content it cannot show, and with ordinary props that
 // look a little like server content. Rust's answer is altered on its way to the
 // browser. Run with ../run.sh.
-import { alterVisits, BASE_URL, check, finish, launch, watch } from './support.mjs';
+import { alterVisits, BASE_URL, check, finish, launch, watch, hydrated } from './support.mjs';
 
 const browser = await launch();
 
@@ -9,6 +9,8 @@ async function visitWith(alter) {
   const page = await browser.newPage();
   const errors = watch(page);
   await page.goto(BASE_URL);
+  // What is typed before React has started is not a search.
+  await page.waitForFunction(hydrated('input[name=q]'));
   await page.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).click();
   await page.locator('.layout-counter').click();
   await alterVisits(page, /\?q=gent$/, ([first, ...rows]) => {
