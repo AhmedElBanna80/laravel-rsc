@@ -19,6 +19,7 @@ mod actions;
 mod call;
 mod content;
 mod middleware;
+mod node;
 #[doc(hidden)]
 pub mod props;
 mod render;

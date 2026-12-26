@@ -31,7 +31,8 @@ try {
   const inertiaVisits = [];
   page.on('response', async (response) => {
     if (response.request().headers()['x-inertia'] !== 'true') return;
-    const body = await response.text().catch(() => '');
+    // Playwright does not have the text of an answer that comes bit by bit. Once more, then.
+    const body = await (await page.request.get(response.url(), { headers: await response.request().allHeaders() })).text().catch(() => '');
     inertiaVisits.push({ url: response.url(), type: response.headers()['content-type'], hasFlight: body.includes('"flight"') });
   });
   {
@@ -106,6 +107,8 @@ try {
     await page.locator('.card h2').filter({ hasNotText: 'Kasteel Ter Hooie' }).first().waitFor({ state: 'detached' });
     info('navigation time, keystroke to new list', `${Math.round(performance.now() - started)} ms`);
 
+    // The text is there when the last slow part is there.
+    for (let i = 0; i < 100 && !inertiaVisits.some((v) => /\?q=/.test(v.url)); i++) await page.waitForTimeout(50);
     const visit = inertiaVisits[0];
     check('navigation is an Inertia visit answered with JSON holding Rust\'s output', !!visit && /json/.test(visit.type ?? '') && visit.hasFlight, visit ? `${visit.type}` : 'no visit seen');
     check('server-rendered list updated', (await page.locator('.card h2').allTextContents()).join() === 'Kasteel Ter Hooie');

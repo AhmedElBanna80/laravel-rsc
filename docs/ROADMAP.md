@@ -17,7 +17,7 @@ the design.
 | **0.5** (5) | Props checked for type and serialization against the `.tsx` file; Rust structs passed as they are; action arguments checked too | TypeScript across the boundary | **Built** |
 | **0.6** (7) | Clear errors: misspelled components, `<title>` in `.rsx`, a failing slow part; `<Deferred>` | `error` boundaries, dev overlay | **Built** |
 | **0.7** (new) | Actions in one request; forms that work without JavaScript; file uploads | The same | **Built** |
-| **0.8** (new) | Streamed parts as HTML, so they work without JavaScript and for search engines; navigation in one request | The same | None. Needs Inertia's Node rendering replaced or extended, so it starts with a decision by the author |
+| **0.8** (new) | Streamed parts as HTML, visible before the scripts have loaded; everything in place for search engines; navigation in one request | The same | **Built** |
 | **0.9** (new) | A link component with prefetching, subfolders for `.rsx` and components, spread attributes; measurements against a plain Inertia page; documentation; interfaces frozen | `next/link`, file layout | None |
 | **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | None |
 
@@ -69,6 +69,10 @@ the design.
   Two points were settled. The page is refreshed after each action, unless the action
   calls `cx.skip_refresh()`. The page's own middleware runs after the action: running it
   before would not protect the action, because the caller chooses the page.
+- **Streamed HTML (0.8).** Inertia's Node process is extended, not replaced: the page is
+  rendered through Inertia's own gateway, and Rust then exchanges rows for HTML with the
+  same address. When Node cannot go on, the browser draws the slow parts as before.
+  Without JavaScript a person still sees the fallbacks, as in Next.js.
 
 ## Not planned for 1.0
 

@@ -7,7 +7,7 @@
  */
 export type Label = number | string;
 /** A `null` row ends that content. */
-type LabelledRow = [Label, string | null];
+export type LabelledRow = [Label, string | null];
 type Part = {
   stream: ReadableStream<Uint8Array>;
   controller: ReadableStreamDefaultController<Uint8Array>;

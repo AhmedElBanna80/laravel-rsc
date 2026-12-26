@@ -1,7 +1,7 @@
 // What the page does with content it cannot show, and with ordinary props that
 // look a little like server content. Rust's answer is altered on its way to the
 // browser. Run with ../run.sh.
-import { BASE_URL, check, finish, launch, watch } from './support.mjs';
+import { alterVisits, BASE_URL, check, finish, launch, watch } from './support.mjs';
 
 const browser = await launch();
 
@@ -11,12 +11,10 @@ async function visitWith(alter) {
   await page.goto(BASE_URL);
   await page.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).click();
   await page.locator('.layout-counter').click();
-  await page.route(/\?q=gent$/, async (route) => {
-    if (route.request().headers()['x-rsc-stream']) return route.continue();
-    const response = await route.fetch();
-    const json = await response.json();
+  await alterVisits(page, /\?q=gent$/, ([first, ...rows]) => {
+    const json = JSON.parse(first);
     alter(json.props);
-    await route.fulfill({ response, json });
+    return [JSON.stringify(json), ...rows];
   });
   await page.locator('input[name=q]').fill('gent');
   await page.waitForURL(/\?q=gent$/);

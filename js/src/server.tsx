@@ -1,0 +1,199 @@
+// Inertia's Node process, for pages with server content. It renders the page with
+// its fallbacks, as Inertia expects, and then goes on: Rust brings the slow parts,
+// and gets the HTML that React makes of them. See crates/inertia-rsc/src/node.rs.
+//
+// Everything goes through the one function that Inertia's server calls.
+
+import { randomUUID } from 'node:crypto';
+import { Writable } from 'node:stream';
+
+import { createInertiaApp } from '@inertiajs/react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
+import { renderToPipeableStream } from 'react-dom/server';
+
+import { decodeDocument, isServerContent } from './decoder.js';
+import type { LabelledRow, Rows } from './rows.js';
+
+type Page = { component: string; props: Record<string, unknown>; url: string };
+type AppProps = { onHeadUpdate?: ((elements: string[]) => void) | undefined };
+type Setup = (options: { el: null; App: ComponentType<AppProps>; props: AppProps }) => ReactNode;
+/** What `createInertiaApp` takes, except `page` and `render`. */
+export type RenderPagesOptions = { resolve: (name: string) => unknown; setup?: Setup } & Record<string, unknown>;
+type Rendered = { head: string[]; body: string };
+
+/** From Rust: rows for a page that is being rendered, or a wait for its HTML. */
+type Message = { id: string; rows?: LabelledRow[]; end?: boolean; wait?: boolean };
+type Answer = Rendered;
+/** In the head of an answer: no more HTML will come. Vite's dev server adds lines of its own. */
+const DONE = 'done';
+
+/** Where the HTML goes in what Inertia returns. Nothing in a page can contain it. */
+const PLACE = `<!--${randomUUID()}-->`;
+
+/**
+ * For `createServer` in `ssr.tsx`. It takes the options of `createInertiaApp`:
+ *
+ *     createServer(renderPages({ resolve: (name) => pages[`./pages/${name}.tsx`] }));
+ */
+export function renderPages({ setup = ({ App, props }) => <App {...props} />, ...options }: RenderPagesOptions) {
+  return async (page: Page): Promise<Rendered | undefined> => {
+    const message = (page as unknown as { $rsc?: Message }).$rsc;
+    if (message !== undefined) return answer(message);
+
+    const contents = Object.values(page.props).filter(isServerContent);
+    const { trees, rows } = decodeDocument(contents);
+    // What cannot be decoded is reported by <Rsc>.
+    await Promise.allSettled(trees);
+
+    let head: string[] = [];
+    let app: ReactElement | undefined;
+    const create = createInertiaApp as unknown as (options: object) => Promise<Rendered | undefined>;
+    const rendered = await create({
+      ...options,
+      page,
+      setup: (given: Parameters<Setup>[0]) => setup({ ...given, props: { ...given.props, onHeadUpdate: (elements) => void (head = elements) } }),
+      // Inertia wants a text at once, and React needs a moment.
+      render: (element: ReactElement) => {
+        app = element;
+        return PLACE;
+      },
+    });
+    if (rendered === undefined || app === undefined) return rendered;
+
+    const id = rows && contents.find(({ open }) => open !== undefined)!.id!;
+    const rendering = new Rendering(app, rows, id);
+    const html = await rendering.start();
+    const mark = id === undefined ? '' : `<!--rsc-html:${id}-->`;
+    return { head, body: rendered.body.replace(PLACE, () => html) + mark };
+  };
+}
+
+/**
+ * Pages whose slow parts are still to come, by the id of their content. For the
+ * whole process: Vite's dev server can load this file again for each request.
+ */
+const renderings = ((globalThis as unknown as { __rscRenderings?: Map<string, Rendering> }).__rscRenderings ??= new Map());
+
+/** Rust asks again well within this time, unless the visitor has left. */
+const ABANDONED = 30_000;
+/** How long a request waits for HTML. Rust allows twice as much. */
+const WAIT = 10_000;
+/** What React may still need after the last row. */
+const FINISH = 5_000;
+
+class Rendering {
+  readonly #app: ReactElement;
+  readonly #rows: Rows | undefined;
+  readonly #id: string | undefined;
+  #html = '';
+  #done = false;
+  #wake: () => void = () => {};
+  #abort: () => void = () => {};
+  #abandoned: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(app: ReactElement, rows: Rows | undefined, id: string | undefined) {
+    this.#app = app;
+    this.#rows = rows;
+    this.#id = id;
+  }
+
+  /** The page as far as it is ready: with slow parts to come, their fallbacks. */
+  start(): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const { pipe, abort } = renderToPipeableStream(this.#app, {
+        // Rust puts the real nonce there, or none.
+        ...(this.#id !== undefined && { nonce: this.#id }),
+        // A large part goes in its place too. React would send it later, by script.
+        progressiveChunkSize: Infinity,
+        // What fails is drawn again in the browser, which gets the digest.
+        onError: (error: unknown) => {
+          const { digest } = error as { digest?: string };
+          // A digest means that Rust has logged it.
+          if (digest === undefined && !this.#done) console.error(error);
+          return digest;
+        },
+        onShellError: reject,
+        [this.#id === undefined ? 'onAllReady' : 'onShellReady']: () => {
+          // React writes what it has during this call.
+          pipe(this.#output());
+          resolve(this.#take());
+          if (this.#id !== undefined && !this.#done) this.#stay(this.#id);
+        },
+      });
+      this.#abort = abort;
+    });
+  }
+
+  #output(): Writable {
+    const decoder = new TextDecoder();
+    return new Writable({
+      write: (chunk: Uint8Array, _, next) => {
+        this.#html += decoder.decode(chunk, { stream: true });
+        // In a moment: React writes one part in several pieces.
+        setImmediate(() => this.#wake());
+        next();
+      },
+      final: (next) => {
+        this.#finish();
+        next();
+      },
+    });
+  }
+
+  #stay(id: string): void {
+    renderings.set(id, this);
+    this.touch();
+  }
+
+  /** Rust is still there. */
+  touch(): void {
+    clearTimeout(this.#abandoned);
+    if (!this.#done) this.#abandoned = setTimeout(() => this.#stop(), ABANDONED).unref();
+  }
+
+  add(rows: LabelledRow[], end: boolean): void {
+    rows.forEach((row) => this.#rows!.add(row));
+    if (end) setTimeout(() => this.#stop(), FINISH).unref();
+  }
+
+  async wait(): Promise<Answer> {
+    if (this.#html === '' && !this.#done) {
+      await new Promise<void>((resolve) => {
+        this.#wake = resolve;
+        setTimeout(resolve, WAIT).unref();
+      });
+    }
+    const answer = { head: this.#done ? [DONE] : [], body: this.#take() };
+    if (this.#done && this.#id !== undefined) renderings.delete(this.#id);
+    return answer;
+  }
+
+  #take(): string {
+    const html = this.#html;
+    this.#html = '';
+    return html;
+  }
+
+  #stop(): void {
+    if (this.#done) return;
+    this.#finish();
+    this.#abort();
+  }
+
+  #finish(): void {
+    this.#done = true;
+    clearTimeout(this.#abandoned);
+    this.#wake();
+    // The last HTML is still to be fetched.
+    setTimeout(() => this.#id !== undefined && renderings.delete(this.#id), WAIT).unref();
+  }
+}
+
+async function answer({ id, rows, end = false, wait }: Message): Promise<Answer> {
+  const rendering = renderings.get(id);
+  // For example with several Node processes: this one has not rendered the page.
+  if (rendering === undefined) return { head: [DONE], body: '' };
+  rendering.touch();
+  if (rows) rendering.add(rows, end);
+  return wait ? rendering.wait() : { head: [], body: '' };
+}

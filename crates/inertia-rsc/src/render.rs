@@ -36,9 +36,9 @@ impl Rsc {
     /// Partial reloads, deferred props and requests other than `GET` cannot
     /// stream: for those it waits for everything.
     ///
-    /// When a visitor navigates to the page, the browser makes two requests, and
-    /// the handler runs for both. The first one starts the slow work and then
-    /// cancels it.
+    /// When an app has an HTTP client of its own for Inertia, the browser makes two
+    /// requests for a page with slow parts, and the handler runs for both. The first
+    /// one starts the slow work and then cancels it.
     ///
     /// # Errors
     ///
@@ -96,7 +96,7 @@ impl Rsc {
                 None => break,
             }
         }
-        if matches!(prepared.kind, Kind::FirstVisit | Kind::Action) {
+        if matches!(prepared.kind, Kind::FirstVisit | Kind::Lines) {
             prepared.leave(number, Rows::produce(rows, writer));
         }
         Ok(content(first, true))

@@ -45,6 +45,7 @@ else
   # At the same time, except that in production `hydration` stops the Node process.
   node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
   node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!
+  node e2e/html.mjs > "$LOGS/html" 2>&1 & HTML=$!
   node e2e/errors.mjs > "$LOGS/errors" 2>&1 & ERRORS=$!
   # In development `plugin` makes every open page load again, so it runs alone.
   if [ "$MODE" = development ]; then
@@ -55,6 +56,7 @@ else
   node e2e/streaming.mjs || STATUS=1
   wait $CONTENT || STATUS=1
   wait $ACTIONS || STATUS=1
+  wait $HTML || STATUS=1
   wait $ERRORS || STATUS=1
   wait $OTHER || STATUS=1
   if [ "$MODE" = development ]; then

@@ -327,6 +327,50 @@ async fn a_partial_reload_waits_for_everything(app: Application) {
         .assert_json_missing_path("props.content.open");
 }
 
+/// The browser asks for this only when it can read the answer line by line.
+#[laravel::test(app = debug_app)]
+async fn a_visit_can_bring_its_slow_parts(app: Application) {
+    let visit = |url: &'static str| inertia_visit(&app, url).header("X-Rsc-Visit", "1");
+    let response = visit("/two").await;
+    response.assert_ok().assert_header("X-Inertia", "true");
+    let text = response.text();
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let content = &lines[0]["props"]["a"];
+    assert_eq!(content["open"], 1);
+    response.assert_header("X-Rsc-Content", content["id"].as_str().unwrap());
+    let labels: Vec<_> = lines[1..]
+        .iter()
+        .map(|row| row[0].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["b", "b", "a", "a"], "the quickest first");
+
+    // Without slow parts, and for a partial reload, it is an ordinary answer.
+    for response in [
+        visit("/no-boundary").await,
+        visit("/one")
+            .header("X-Inertia-Partial-Component", "Venues")
+            .header("X-Inertia-Partial-Data", "content")
+            .await,
+    ] {
+        response.assert_ok().assert_header_missing("X-Rsc-Content");
+        assert_eq!(response.json()["component"], "Venues");
+    }
+}
+
+/// It may not run scripts, and it is in no hurry.
+#[laravel::test(app = debug_app)]
+async fn a_crawler_waits_for_everything(app: Application) {
+    let response = app
+        .get("/one")
+        .header("User-Agent", "Mozilla/5.0 (compatible; bingbot/2.0)")
+        .await;
+    let html = response.text();
+    assert!(html.contains("late") && !html.contains("__rsc"), "{html}");
+}
+
 #[laravel::test(app = debug_app)]
 async fn a_deferred_prop_waits_for_everything(app: Application) {
     inertia_visit(&app, "/deferred")

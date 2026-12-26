@@ -4,7 +4,7 @@ members = ["crates/inertia-rsc", "crates/inertia-rsc-build", "crates/inertia-rsc
 exclude = ["poc", "prototype-inertia-ssr", "prototype-prop-check"]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 rust-version = "1.99"
 publish = false
@@ -14,7 +14,7 @@ rust-rsc = { git = "https://github.com/jnsdnnls/rust-rsc", rev = "fe9ec90" }
 laravel-rust = "=0.5.0"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 serde_urlencoded = "0.7"
 inventory = "0.3"
 multer = "=4.0.0-rc.1" # The one laravel-rust uses.

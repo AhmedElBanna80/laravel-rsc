@@ -56,6 +56,25 @@ export function contentRequests(page) {
   return requests;
 }
 
+/**
+ * Changes the answers to visits: `alter` gets the lines (the page, then its slow parts)
+ * and returns the new ones.
+ */
+export const alterVisits = (page, url, alter) =>
+  page.route(url, async (route) => {
+    if (route.request().headers()['x-inertia'] !== 'true') return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, body: alter((await response.text()).split('\n')).join('\n') });
+  });
+
+/** Visits as from an app with its own HTTP client: the slow parts need a second request. */
+export const visitPlainly = (page, url, stream) =>
+  page.route(url, (route) => {
+    const { 'x-rsc-visit': _, ...headers } = route.request().headers();
+    if (headers['x-rsc-stream'] && stream) return route.fulfill(stream);
+    return route.continue({ headers });
+  });
+
 /** For `waitForFunction` and `evaluate`: has React taken over this element? */
 export const hydrated = (selector) =>
   `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some((k) => k.startsWith('__reactFiber')); })()`;

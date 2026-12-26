@@ -1,10 +1,11 @@
 // Calling a Rust function from the browser.
 
-import { http, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 
 import { ActionError, connect } from './action.js';
 import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
+import { answering } from './http.js';
 import { parseId } from './registry.js';
 import { readLines } from './rows.js';
 
@@ -87,43 +88,16 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
-  let leave: (() => void) | undefined;
   if (made === undefined || here() !== page) {
     abort.abort(); // The visitor is on another page by now, or the server made none.
   } else {
     headers = answering(made);
-    if (head.content !== undefined) leave = slowPartsFrom(lines, head.content, abort);
+    if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);
   }
   const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers && { headers }) }));
-  leave?.();
   // Inertia ignores the answer to a reload when the app has a new version.
   if (ignored) location.reload();
   return { result: head.result, slowParts };
-}
-
-const ANSWER = 'X-Rsc-Answer';
-/** The page that the next visit with this number in its headers gets. */
-let answer = { number: 0, page: '' };
-let client: ReturnType<typeof http.getClient> | undefined;
-
-/**
- * Headers for an Inertia visit that is not sent: its answer, `page`, is already
- * here. Everything else about the visit is Inertia's own.
- */
-function answering(page: string): Record<string, string> {
-  // Not when the page loads: the app may choose a client of its own first.
-  if (http.getClient() !== client) {
-    const own = http.getClient();
-    client = {
-      request(config: { headers?: Record<string, unknown> }) {
-        if (config.headers?.[ANSWER] !== String(answer.number)) return own.request(config);
-        return http.processResponse({ status: 200, data: answer.page, headers: { 'x-inertia': 'true' } });
-      },
-    };
-    http.setClient(client);
-  }
-  answer = { number: answer.number + 1, page };
-  return { [ANSWER]: String(answer.number) };
 }
 
 async function follow(url: URL): Promise<Answer> {
