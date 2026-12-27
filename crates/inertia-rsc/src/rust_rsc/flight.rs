@@ -10,14 +10,15 @@
 //! * `I[id, chunks, export]` rows import client components; they are referenced as `"$L<row>"`.
 //! * `"$Sreact.suspense"` rows define the Suspense symbol, referenced as `"$<row>"`.
 //! * Content that is not ready yet is a lazy reference `"$L<row>"`; the row follows later.
+//! * A promise is a reference `"$@<row>"`; the row with its value follows later.
 //! * `E{...}` rows carry errors for lazy content.
 //! * Strings starting with `$` are escaped as `$$`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use super::node::{
-    ClientReference, Element, ElementType, LazyFuture, LazyState, Node, RenderError,
+    ClientReference, Element, ElementType, Lazy, LazyFuture, LazyState, Node, RenderError,
 };
 use super::render::{Encoder, RenderOptions};
 use super::value::Value;
@@ -33,6 +34,10 @@ pub(crate) struct FlightWriter {
     /// Rows that must be written before the row currently being serialized.
     head: String,
     pending: Vec<(u32, LazyFuture)>,
+    /// Is there a `<Suspense>` of the app around what is being written?
+    inside: bool,
+    /// The rows still to come that have one.
+    rows_inside: HashSet<u32>,
 }
 
 impl FlightWriter {
@@ -44,6 +49,8 @@ impl FlightWriter {
             suspense_symbol: None,
             head: String::new(),
             pending: Vec::new(),
+            inside: false,
+            rows_inside: HashSet::new(),
         }
     }
 
@@ -60,6 +67,7 @@ impl FlightWriter {
     /// Serialize a model row, preceded by any import/symbol rows it needs.
     pub(crate) fn row(&mut self, id: u32, node: &mut Node) -> String {
         let mut body = String::new();
+        self.inside = self.rows_inside.remove(&id);
         self.write_node(&mut body, node, VALIDATED);
         let mut out = std::mem::take(&mut self.head);
         let _ = write!(out, "{id:x}:");
@@ -109,6 +117,13 @@ impl FlightWriter {
             Node::Fragment(children) => self.write_array(out, children, VALIDATED),
             Node::List(items) => self.write_array(out, items, IN_LIST),
             Node::Element(element) => self.write_element(out, element, validated),
+            Node::Data(value) => self.write_value(out, value),
+            Node::Suspense(boundary) if self.inside && boundary.hides_a_promise() => {
+                if let Node::Element(element) = &mut boundary.content {
+                    element.key = boundary.key.clone();
+                    self.write_element(out, element, validated);
+                }
+            }
             Node::Suspense(boundary) => {
                 let symbol = self.suspense_symbol();
                 out.push_str("[\"$\",");
@@ -117,24 +132,36 @@ impl FlightWriter {
                 out.push_str(",{\"fallback\":");
                 self.write_node(out, &mut boundary.fallback, VALIDATED);
                 out.push_str(",\"children\":");
+                let inside = self.inside;
+                self.inside |= !boundary.is_of_client();
                 self.write_node(out, &mut boundary.content, VALIDATED);
+                self.inside = inside;
                 out.push('}');
                 self.write_dev_fields(out, validated);
                 out.push(']');
             }
             Node::Lazy(lazy) => {
-                let id = match std::mem::replace(&mut lazy.0, LazyState::Scheduled(0)) {
-                    LazyState::Future(future) => {
-                        let id = self.alloc();
-                        self.pending.push((id, future));
-                        id
-                    }
-                    LazyState::Scheduled(id) => id,
-                };
-                lazy.0 = LazyState::Scheduled(id);
+                let id = self.schedule(lazy);
+                if self.inside {
+                    self.rows_inside.insert(id);
+                }
                 let _ = write!(out, "\"$L{id:x}\"");
             }
         }
+    }
+
+    /// The row that will have it.
+    fn schedule(&mut self, lazy: &mut Lazy) -> u32 {
+        let id = match std::mem::replace(&mut lazy.0, LazyState::Scheduled(0)) {
+            LazyState::Future(future) => {
+                let id = self.alloc();
+                self.pending.push((id, future));
+                id
+            }
+            LazyState::Scheduled(id) => id,
+        };
+        lazy.0 = LazyState::Scheduled(id);
+        id
     }
 
     fn write_array(&mut self, out: &mut String, nodes: &mut [Node], validated: u8) {
@@ -231,6 +258,18 @@ impl FlightWriter {
                 out.push('}');
             }
             Value::Node(node) => self.write_node(out, node, VALIDATED),
+            Value::Promise(node) => {
+                if !matches!(**node, Node::Lazy(_)) {
+                    // From the cache: it is there already.
+                    let ready = std::mem::replace(&mut **node, Node::Empty);
+                    let ready = Box::pin(std::future::ready(Ok(ready)));
+                    **node = Node::Lazy(Lazy(LazyState::Future(ready)));
+                }
+                if let Node::Lazy(lazy) = &mut **node {
+                    let id = self.schedule(lazy);
+                    let _ = write!(out, "\"$@{id:x}\"");
+                }
+            }
         }
     }
 

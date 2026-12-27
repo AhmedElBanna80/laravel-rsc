@@ -105,19 +105,24 @@ fn count(number: i64, what: &str) -> String {
 }
 
 // The reviews have no Suspense around them, so they also appear without JavaScript.
-pub fn movie(movie: &Movie, mine: Option<Score>) -> Node {
+pub fn movie(movie: &Movie, visitor: Option<String>) -> Node {
+    let similar = data::similar(movie.clone()); // Not awaited: a promise.
     <main className="page">
         <p><Link href="/">← All movies</Link></p>
         <h1>{&movie.title}</h1>
         <p className="muted">{format!("{} · {}", movie.genre, movie.year)}</p>
         <p>{&movie.summary}</p>
         <div className="ratings">
-            <Rate movie={movie.id} score={Score::Like} label="👍 Like" count={movie.likes} mine={mine} />
-            <Rate movie={movie.id} score={Score::LikeVeryMuch} label="❤️ Like very much" count={movie.loves} mine={mine} />
+            <Rate movie={movie.id} score={Score::Like} label="👍 Like" count={movie.likes} visitor={visitor.clone()} />
+            <Rate movie={movie.id} score={Score::LikeVeryMuch} label="❤️ Like very much" count={movie.loves} visitor={visitor} />
         </div>
         <h2>Reviews</h2>
         <ReviewForm save={add_review.bind(movie.id)} />
         <Reviews movie={movie.id} />
+        <h2>Similar movies</h2>
+        <Suspense fallback={<p className="muted">Looking for similar movies…</p>}>
+            <Similar movies={similar} />
+        </Suspense>
     </main>
 }
 
@@ -126,17 +131,21 @@ struct RateProps {
     score: Score,
     label: &'static str,
     count: i64,
-    mine: Option<Score>,
+    visitor: Option<String>,
 }
 
 /// A form for one button, so it works before the scripts have loaded.
-fn Rate(props: RateProps) -> Node {
-    let chosen = props.mine == Some(props.score);
+async fn Rate(props: RateProps) -> laravel::Result<Node> {
+    let mine = match props.visitor {
+        Some(visitor) => data::score_of(visitor, props.movie).await?,
+        None => None,
+    };
+    let chosen = mine == Some(props.score);
     // Pressing it again takes the rating back.
     let next = if chosen { None } else { Some(props.score) };
-    <form action={rate.bind(props.movie).bind(next)}>
+    Ok(<form action={rate.bind(props.movie).bind(next)}>
         <RateButton label={props.label} count={props.count} chosen={chosen} />
-    </form>
+    </form>)
 }
 
 #[derive(serde::Serialize)]

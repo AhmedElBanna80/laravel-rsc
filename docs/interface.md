@@ -6,6 +6,7 @@ reach it.
 
 **`inertia-rsc`**
 
+- `#[once_per_request]`, since 1.3
 - `Rsc` as a handler argument, `Rsc::render`, `ServerContent`, `RenderFailed` and its `id`
 - `rsx_mod!`, `install!` with `inertia` and `forgery`, `check_typescript!`, `is_action`
 - `Node` as a type, and `Props::new`, `with` and `with_all`
@@ -32,6 +33,7 @@ reach it.
 **In `.rsx` files**
 
 - JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}`
+- a `Promise` prop of a client component takes a future of the value or of a `Result`, since 1.3
 - `<Card />` calls `Card` with a `CardProps`, and what is inside it is the field `children`
 - the names of modules and components that come from files and folders. The name `client` in
   an `.rsx` module is taken

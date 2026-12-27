@@ -25,9 +25,10 @@ try {
       await writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n');
       check('a new file is a client component without a restart', (await happens(added)) && (await lists('AddedByCheck')));
       check('and its props are written down for Rust', (await described()).AddedByCheck?.props.length === 0);
-      await writeFile(file, 'export default function AddedByCheck({ size }: { size: number }) {\n  return size;\n}\n');
       let props;
       for (let tries = 0; tries < 40 && !props?.length; tries++) {
+        // Again now and then: Vite's own watcher sometimes misses a change on macOS.
+        if (tries % 10 === 0) await writeFile(file, 'export default function AddedByCheck({ size }: { size: number }) {\n  return size;\n}\n');
         await new Promise((resolve) => setTimeout(resolve, 100));
         props = (await described()).AddedByCheck?.props;
       }

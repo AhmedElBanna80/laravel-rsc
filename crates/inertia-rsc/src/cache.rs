@@ -6,7 +6,7 @@
 //! all data with the tag, in every store that Laravel has.
 //!
 //! What is made inside something cached passes its tags and its time on to it.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,6 +19,8 @@ use laravel::Result;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::once::Store;
 
 /// Ten years. Data whose stamps are lost is made again, so this only has to be long.
 const STAMP_LIFE: Duration = Duration::from_secs(10 * 365 * 24 * 60 * 60);
@@ -64,6 +66,7 @@ where
 {
     let place = Place {
         key: key.to_owned(),
+        name: key.to_owned(),
         arguments: String::new(),
         tags: tags
             .into_iter()
@@ -177,11 +180,16 @@ pub fn cache_life(life: impl Into<CacheLife>) {
 /// Call it after a database transaction, not inside it. Otherwise another visitor may put
 /// the old data back before the change is committed.
 ///
+/// [`once_per_request`](crate::once_per_request) functions read again after it, so an action
+/// sees its own change.
+///
 /// # Errors
 ///
 /// Fails when the cache cannot be written.
 pub async fn update_tag(tag: &str) -> Result<()> {
-    cache::put(&stamp_key(tag, "updated"), stamp(), STAMP_LIFE).await
+    cache::put(&stamp_key(tag, "updated"), stamp(), STAMP_LIFE).await?;
+    crate::once::forget().await;
+    Ok(())
 }
 
 /// Has all data with this tag made again, without anyone waiting: the next visitor still
@@ -213,6 +221,10 @@ struct Scope {
     life: Option<CacheLife>,
     /// The shortest life of what was used.
     used: CacheLife,
+    /// Something in it belongs to one request, so it is not kept.
+    personal: bool,
+    /// What `#[once_per_request]` functions have read for it, apart from the request's.
+    store: Store,
 }
 
 impl Scope {
@@ -254,6 +266,11 @@ impl Scope {
     }
 }
 
+/// Where `#[once_per_request]` keeps values inside something that is being made.
+pub(crate) fn store() -> Option<Store> {
+    SCOPE.try_with(|scope| lock(scope).store.clone()).ok()
+}
+
 fn lock(scope: &Mutex<Scope>) -> MutexGuard<'_, Scope> {
     scope.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -261,6 +278,8 @@ fn lock(scope: &Mutex<Scope>) -> MutexGuard<'_, Scope> {
 /// Where something is kept.
 pub(crate) struct Place {
     pub(crate) key: String,
+    /// For messages.
+    pub(crate) name: String,
     /// Kept with it, and compared, when the key is only a hash of them.
     pub(crate) arguments: String,
     /// Known before it is made.
@@ -444,21 +463,35 @@ where
 {
     let around = SCOPE.try_with(Clone::clone).ok();
     let (found, stamps) = look::<T>(&place).await?;
-    let (value, tags, life) = match found {
+    let made = match found {
         // Old data inside something that is made now would make that old at once.
         Some(found) if found.fresh || around.is_none() => {
             if !found.fresh {
                 // This only fails while the server stops. The next visitor tries again.
                 let _ = laravel::task::background(make_again(place, make));
             }
-            (found.value, found.tags, found.life)
+            Made {
+                value: found.value,
+                tags: found.tags,
+                life: found.life,
+                personal: false,
+            }
         }
         _ => make_and_keep(&place, stamps, make).await?,
     };
     if let Some(around) = around {
-        lock(&around).uses(&tags, life);
+        let mut around = lock(&around);
+        around.uses(&made.tags, made.life);
+        around.personal |= made.personal;
     }
-    Ok(value)
+    Ok(made.value)
+}
+
+struct Made<T> {
+    value: T,
+    tags: Stamps,
+    life: CacheLife,
+    personal: bool,
 }
 
 async fn make_again<T, F, Fut>(place: Place, make: F) -> Result<()>
@@ -481,11 +514,7 @@ where
 }
 
 /// `stamps` are from before `make`. If a tag changes meanwhile, this data is too old.
-async fn make_and_keep<T, F, Fut>(
-    place: &Place,
-    stamps: Stamps,
-    make: F,
-) -> Result<(T, Stamps, CacheLife)>
+async fn make_and_keep<T, F, Fut>(place: &Place, stamps: Stamps, make: F) -> Result<Made<T>>
 where
     T: CacheValue,
     F: FnOnce() -> Fut + Send + 'static,
@@ -498,6 +527,8 @@ where
         tags: BTreeMap::new(),
         life: place.life,
         used: CacheLife::DEFAULT,
+        personal: false,
+        store: Store::default(),
     };
     for tag in &place.tags {
         scope.name(tag.clone());
@@ -510,14 +541,27 @@ where
             Ok::<_, laravel::Error>(value)
         })
         .await?;
-    let (tags, life) = {
+    let (tags, life, mut personal) = {
         let mut scope = lock(&scope);
         let life = scope.life.unwrap_or(scope.used);
-        (std::mem::take(&mut scope.tags), life)
+        (std::mem::take(&mut scope.tags), life, scope.personal)
     };
     let tags = with_late_stamps(tags, started).await?;
-    keep(place, value.write()?, &tags, life).await?;
-    Ok((value, tags, life))
+    let text = value.write()?;
+    refuse_secrets(&text)?;
+    if let Some(what) = of_the_request(&text, &place.arguments) {
+        personal = true;
+        warn(place, &what);
+    }
+    if !personal {
+        keep(place, text, &tags, life).await?;
+    }
+    Ok(Made {
+        value,
+        tags,
+        life,
+        personal,
+    })
 }
 
 /// Tags that were not known before have no stamp from then. One that was changed since then
@@ -553,7 +597,6 @@ async fn with_late_stamps(tags: BTreeMap<String, Option<Stamp>>, started: i64) -
 /// made: a visitor who asks for what does not exist leaves nothing behind. If a tag has got
 /// another stamp meanwhile, that one stays, and this data is too old.
 async fn keep(place: &Place, value: String, tags: &Stamps, life: CacheLife) -> Result<()> {
-    refuse_secrets(&value)?;
     let entry = Entry {
         value,
         arguments: place.arguments.clone(),
@@ -586,4 +629,49 @@ fn refuse_secrets(value: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Shorter texts are in many results by chance.
+const LONG_ENOUGH: usize = 8;
+
+/// What in this result came from the request, and not from an argument. Laravel gives these to
+/// any code, so a result that has one may be of one visitor. Only what can be read as a
+/// text is found, and nothing from `add_hidden`, which cannot be listed.
+fn of_the_request(result: &str, arguments: &str) -> Option<String> {
+    let found = |text: &str| {
+        let written = serde_json::to_string(text).unwrap_or_default();
+        let written = written.trim_matches('"');
+        text.chars().count() >= LONG_ENOUGH
+            && (result.contains(text) || result.contains(written))
+            && !arguments.contains(text)
+            && !arguments.contains(written)
+    };
+    if laravel::view::csp_nonce().is_some_and(|nonce| found(&nonce)) {
+        return Some("the CSP nonce".to_owned());
+    }
+    let values = laravel::context::all();
+    let (name, _) = values.iter().find(|(_, value)| any_text(value, &found))?;
+    Some(format!("`{name}` from `laravel::context`"))
+}
+
+fn any_text(value: &Value, found: &impl Fn(&str) -> bool) -> bool {
+    match value {
+        Value::String(text) => found(text),
+        Value::Array(items) => items.iter().any(|item| any_text(item, found)),
+        Value::Object(fields) => fields.values().any(|field| any_text(field, found)),
+        _ => false,
+    }
+}
+
+/// Once for each function: it is about the code, and not about this visit.
+fn warn(place: &Place, what: &str) {
+    static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let name = &place.name;
+    let mut warned = WARNED.lock().unwrap_or_else(PoisonError::into_inner);
+    // Keys of `cached` can be many.
+    if warned.len() < 1000 && warned.insert(name.clone()) {
+        laravel::report(laravel::Error::msg(format!(
+            "the result of the cached function {name} has {what} in it, which is of one request. It was not stored: read that outside the function, and pass it in"
+        )));
+    }
 }

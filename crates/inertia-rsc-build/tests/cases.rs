@@ -96,7 +96,7 @@ fn types() {
             problems.push(format!("line {}: {expected}", at + 2));
         }
     }
-    assert_eq!(cases, 18);
+    assert_eq!(cases, 22);
     assert!(
         problems.is_empty(),
         "not reported:\n{}\n\n{output}",

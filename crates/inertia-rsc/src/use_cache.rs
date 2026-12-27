@@ -32,6 +32,13 @@ use crate::rust_rsc::{
 ///     Ok(1) // The session is of one visitor.
 /// }
 /// ```
+///
+/// ```compile_fail
+/// #[inertia_rsc::use_cache]
+/// async fn greeting() -> laravel::Result<Option<String>> {
+///     Ok(laravel::context::get::<String>("name"))
+/// }
+/// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be an argument of a `#[use_cache]` function",
     note = "arguments are the key of the cache, so they implement `Serialize`",
@@ -110,12 +117,13 @@ impl CacheCall {
         }
         // The language and the address are what Laravel's helpers know without an argument.
         let known = (laravel::lang::locale(), laravel::url::to("/"));
-        let arguments = (self.name, known, self.arguments);
+        let arguments = (&self.name, known, self.arguments);
         let arguments = key_of(&arguments)?;
         let mut hasher = DefaultHasher::new();
         (build(), &arguments).hash(&mut hasher);
         let place = Place {
             key: format!("inertia-rsc:use_cache:{:016x}", hasher.finish()),
+            name: self.name,
             arguments,
             tags: Vec::new(),
             life: None,
@@ -189,6 +197,7 @@ fn each_node<'a>(node: &'a mut Node, visit: &mut impl FnMut(&'a mut Node)) {
             visit(&mut boundary.fallback);
             visit(&mut boundary.content);
         }
+        Node::Data(value) => each_in_value(value, visit),
         Node::Empty | Node::Text(_) | Node::Number(_) | Node::Lazy(_) | Node::Passed(_) => {}
     }
 }
@@ -196,6 +205,7 @@ fn each_node<'a>(node: &'a mut Node, visit: &mut impl FnMut(&'a mut Node)) {
 fn each_in_value<'a>(value: &'a mut Value, visit: &mut impl FnMut(&'a mut Node)) {
     match value {
         Value::Node(node) => visit(node),
+        Value::Promise(node) => visit(node),
         Value::Array(items) => {
             for item in items {
                 each_in_value(item, visit);
@@ -283,6 +293,9 @@ enum Step {
     Suspense(Option<String>),
     #[serde(rename = "p")]
     Passed(usize),
+    /// Takes a value: what a promise gives.
+    #[serde(rename = "d")]
+    Data,
     // These make the value of a prop.
     #[serde(rename = "N")]
     Null,
@@ -305,6 +318,9 @@ enum Step {
     /// Takes a node.
     #[serde(rename = "E")]
     Node,
+    /// Takes a node.
+    #[serde(rename = "P")]
+    Promise,
     /// Takes a value, and makes a prop with this name.
     #[serde(rename = "=")]
     Prop(String),
@@ -340,6 +356,10 @@ fn write(node: &Node, steps: &mut Vec<Step>) -> Result<()> {
             Step::Suspense(boundary.key.clone())
         }
         Node::Passed(number) => Step::Passed(*number),
+        Node::Data(value) => {
+            write_value(value, steps)?;
+            Step::Data
+        }
         Node::Lazy(_) => return Err(laravel::Error::msg("a slow part was not awaited")),
     };
     steps.push(step);
@@ -379,6 +399,10 @@ fn write_value(value: &Value, steps: &mut Vec<Step>) -> Result<()> {
         Value::Node(node) => {
             write(node, steps)?;
             Step::Node
+        }
+        Value::Promise(node) => {
+            write(node, steps)?;
+            Step::Promise
         }
     };
     steps.push(step);
@@ -448,6 +472,7 @@ impl Made {
                 }))
             }
             Step::Passed(number) => Node::Passed(number),
+            Step::Data => Node::Data(Box::new(self.values.pop()?)),
             Step::Prop(name) => {
                 self.props.push((name, self.values.pop()?));
                 return Some(());
@@ -476,6 +501,7 @@ impl Made {
                 Value::Object(Props::from_entries(last(&mut self.props, count)?))
             }
             Step::Node => Value::Node(self.nodes.pop()?),
+            Step::Promise => Value::Promise(Box::new(self.nodes.pop()?)),
             _ => return None,
         })
     }

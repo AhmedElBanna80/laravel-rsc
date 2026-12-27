@@ -88,6 +88,18 @@ pub async fn sort_text(_cx: ActionContext, by: String) -> laravel::Result<String
     Ok(by)
 }
 
+pub async fn places(waits: bool) -> laravel::Result<Vec<Place>> {
+    if waits {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    Ok(vec![Place {
+        id: 1,
+        name: "$Kasteel".into(),
+        tags: vec![],
+        owner_email: "owner@example.test".into(),
+    }])
+}
+
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
@@ -139,6 +151,35 @@ mod tests {
                 r#"{"data":{"day":"Saturday","hours":[10,18]}}"#,
             ],
         );
+    }
+
+    #[tokio::test]
+    async fn a_promise_is_followed_by_its_value() {
+        for waits in [false, true] {
+            let flight = rust_rsc::render_to_string(pages::promises(waits)).await;
+            has(
+                &flight,
+                &[
+                    // The app's own fallback is shown, so there is no other boundary inside it.
+                    "\n2:[\"$\",\"$L3\",null,{\"venues\":\"$@4\",\"best\":\"$@5\"",
+                    "\n4:[{\"id\":1,\"name\":\"$$Kasteel\",\"tags\":[]}]\n",
+                    "\n5:null\n",
+                    ":12\n",
+                    ":\"warning\"\n",
+                    ":[\"$\",\"b\",null,{\"children\":\"Windy\"}]\n",
+                    ":[1,2]\n",
+                ],
+            );
+            assert!(!flight.contains("owner@"), "{flight}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_boundary_with_something_to_show_stays() {
+        let flight = rust_rsc::render_to_string(pages::promise_with_a_fallback()).await;
+        has(&flight, &["\"fallback\":\"own\""]);
+        let flight = rust_rsc::render_to_string(pages::promise_without_suspense()).await;
+        has(&flight, &["\"fallback\":null"]);
     }
 
     #[test]

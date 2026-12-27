@@ -21,6 +21,7 @@ mod content;
 mod key;
 mod middleware;
 mod node;
+mod once;
 #[doc(hidden)]
 pub mod props;
 mod render;
@@ -38,11 +39,13 @@ pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
-pub use inertia_rsc_macros::{action, typescript, use_cache, CacheProps};
+pub use inertia_rsc_macros::{action, once_per_request, typescript, use_cache, CacheProps};
 #[doc(hidden)]
 pub use inventory;
 #[doc(hidden)]
 pub use middleware::RscMiddleware;
+#[doc(hidden)]
+pub use once::OnceCall;
 pub use render::{RenderFailed, Rsc};
 #[doc(hidden)]
 pub use use_cache::CacheCall;
@@ -140,6 +143,7 @@ macro_rules! rsx_mod {
     (@ $vis:vis [$($folder:ident)*] $name:ident) => {
         #[allow(non_snake_case, unused_parens, unused_braces)]
         #[allow(clippy::redundant_field_names, clippy::match_single_binding)]
+        #[allow(clippy::redundant_closure)] // Around the value of a promise.
         #[allow(clippy::clone_on_copy, clippy::needless_borrow, clippy::clone_on_ref_ptr)]
         $vis mod $name {
             include!(concat!(env!("OUT_DIR"), "/rsx", $("/", stringify!($folder),)* "/", stringify!($name), ".rs"));
@@ -173,6 +177,17 @@ macro_rules! component {
         #[allow(unused_imports)]
         use $crate::{ViaFuture as _, ViaNode as _};
         (&mut $crate::Slot(Some($e))).rsx_node()
+    }};
+}
+
+/// The value of a `Promise` prop: a future of a `Result`, or of a plain value.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! later {
+    ($e:expr) => {{
+        #[allow(unused_imports)]
+        use $crate::props::{ViaTry as _, ViaValue as _};
+        (&mut $crate::Slot(Some($crate::props::later($e)))).rsx_promise()
     }};
 }
 

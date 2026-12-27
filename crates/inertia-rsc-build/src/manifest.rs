@@ -73,6 +73,10 @@ pub(crate) enum Ty {
         params: Vec<Ty>,
         result: Option<Box<Ty>>,
     },
+    /// Of a prop itself, never of something in it.
+    Promise {
+        value: Box<Ty>,
+    },
     /// Cannot be sent to the browser, for example a `Date`.
     Unsupported {
         reason: String,
@@ -214,7 +218,9 @@ impl Ty {
 
     fn objects<'a>(&'a self, found: &mut BTreeMap<&'a str, &'a [Prop]>) {
         match self {
-            Ty::Array { item: inner } | Ty::Nullable { inner } => inner.objects(found),
+            Ty::Array { item: inner } | Ty::Nullable { inner } | Ty::Promise { value: inner } => {
+                inner.objects(found);
+            }
             Ty::Object { name, fields } => {
                 found.insert(name, fields);
                 fields.iter().for_each(|field| field.ty.objects(found));
@@ -231,7 +237,10 @@ impl Ty {
             Ty::Boolean => format!("{CHECK}::ts::boolean"),
             Ty::Node => format!("{CHECK}::ts::ReactNode"),
             Ty::Form => format!("{CHECK}::ts::FormData"),
-            Ty::Json | Ty::Object { .. } | Ty::Unsupported { .. } => format!("{CHECK}::ts::any"),
+            // An object is copied, and the value of a promise is checked on its own.
+            Ty::Json | Ty::Object { .. } | Ty::Promise { .. } | Ty::Unsupported { .. } => {
+                format!("{CHECK}::ts::any")
+            }
             Ty::Array { item } => format!("{CHECK}::ts::Array<{}>", item.marker()),
             Ty::Nullable { inner } => format!("{CHECK}::ts::Nullable<{}>", inner.marker()),
             Ty::Function { params, result } => {
@@ -261,7 +270,36 @@ impl Ty {
             Ty::Nullable { inner } => format!("{} | null", inner.describe()),
             Ty::Object { name, .. } => name.clone(),
             Ty::Function { .. } => "a function".into(),
+            Ty::Promise { value } => format!("Promise<{}>", value.describe()),
             Ty::Unsupported { reason } => reason.clone(),
+        }
+    }
+
+    /// Rust code that checks the variable `__p0` and makes a value of it: what a promise gave.
+    pub(crate) fn convert(&self) -> String {
+        let (inner, none) = match self {
+            Ty::Nullable { inner } if !matches!(**inner, Ty::Json) => (&**inner, Some("Null")),
+            Ty::Nullable { inner } => (&**inner, None),
+            ty => (ty, None),
+        };
+        if matches!(inner, Ty::Node) {
+            return format!("{VALUE}::from(::inertia_rsc::child!(__p0))");
+        }
+        let value = if inner.has_object() {
+            format!(
+                "match &__p0 {{ __p1 => {} }}",
+                inner.copy_maybe("__p1", none, 2)
+            )
+        } else {
+            let marker = inner.marker();
+            match none {
+                Some(none) => format!("{CHECK}::maybe::<{marker}, _, _>(__p0, {VALUE}::{none})"),
+                None => format!("{CHECK}::required::<{marker}, _>(__p0)"),
+            }
+        };
+        match inner.texts() {
+            Some(texts) if !inner.has_object() => format!("{CHECK}::one_of({value}, &{texts:?})"),
+            _ => value,
         }
     }
 

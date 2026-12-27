@@ -592,3 +592,114 @@ async fn data_of_any_type_can_be_cached(_app: Application) {
 async fn a_tag_outside_a_cached_function_is_an_error() {
     cache_tag("films");
 }
+
+/// Laravel's helpers know it without an argument, so nothing else can notice it.
+#[laravel::test(app = app)]
+async fn what_belongs_to_the_request_is_shown_but_not_kept(_app: Application) {
+    counter!(MADE);
+    fn email() -> String {
+        laravel::context::get("email").unwrap_or_default()
+    }
+    #[use_cache]
+    async fn Greeting() -> Result<Node> {
+        next(&MADE);
+        Ok(el("p", (), email()))
+    }
+    #[use_cache]
+    async fn around() -> Result<String> {
+        Ok(html(Greeting().await?).await)
+    }
+    laravel::context::add("email", "ada@example.com");
+    assert!(html(Greeting().await.unwrap()).await.contains("ada@"));
+    assert!(around().await.unwrap().contains("ada@"));
+    laravel::context::add("email", "bob@example.com");
+    assert!(html(Greeting().await.unwrap()).await.contains("bob@"));
+    assert!(around().await.unwrap().contains("bob@"));
+    assert_eq!(count(&MADE), 4);
+}
+
+#[laravel::test(app = app)]
+async fn what_was_passed_in_may_be_in_the_context_too(_app: Application) {
+    counter!(MADE);
+    #[use_cache]
+    async fn greeting(email: String) -> Result<String> {
+        next(&MADE);
+        Ok(format!("Hello {email}"))
+    }
+    laravel::context::add("email", "ada@example.com");
+    for _ in 0..2 {
+        greeting("ada@example.com".into()).await.unwrap();
+    }
+    assert_eq!(count(&MADE), 1);
+}
+
+/// `id` 7 or `plan` "pro" is in many texts by chance.
+#[laravel::test(app = app)]
+async fn short_values_in_the_context_are_not_looked_for(_app: Application) {
+    counter!(MADE);
+    #[use_cache]
+    async fn page() -> Result<String> {
+        next(&MADE);
+        Ok("7 products".into())
+    }
+    laravel::context::add("user", 7);
+    laravel::context::add("plan", "pro");
+    for _ in 0..2 {
+        page().await.unwrap();
+    }
+    assert_eq!(count(&MADE), 1);
+}
+
+#[laravel::test(app = app)]
+async fn a_nonce_of_one_response_is_not_kept(_app: Application) {
+    counter!(MADE);
+    fn nonce() -> String {
+        laravel::view::csp_nonce().unwrap_or_default()
+    }
+    #[use_cache]
+    async fn script() -> Result<String> {
+        next(&MADE);
+        Ok(nonce())
+    }
+    laravel::view::use_csp_nonce("first-nonce-of-this-page");
+    script().await.unwrap();
+    script().await.unwrap();
+    assert_eq!(count(&MADE), 2);
+}
+
+/// A promise that comes from the cache is still one: the component calls `use` on it.
+#[laravel::test(app = app)]
+async fn a_promise_in_a_cached_component_stays_a_promise(_app: Application) {
+    counter!(MADE);
+    #[use_cache]
+    async fn Chart() -> Result<Node> {
+        next(&MADE);
+        let later = inertia_rsc::props::promise(
+            inertia_rsc::later!(async {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                Ok::<_, laravel::Error>(4.5)
+            }),
+            |value| Value::Object(Props::new().with("$score", value)),
+        );
+        Ok(client("Chart", Props::new().with("score", later)))
+    }
+    for _ in 0..2 {
+        let flight = html(Chart().await.unwrap()).await;
+        assert!(flight.contains(r#"{"score":"$@3"}"#), "{flight}");
+        assert!(flight.contains("\n3:{\"$score\":4.5}\n"), "{flight}");
+    }
+    assert_eq!(count(&MADE), 1);
+}
+
+#[laravel::test(app = app)]
+async fn a_promise_that_fails_is_not_cached(_app: Application) {
+    #[use_cache]
+    async fn Chart() -> Result<Node> {
+        let later = inertia_rsc::props::promise(
+            inertia_rsc::later!(async { Err::<f64, _>(laravel::abort(404)) }),
+            Value::from,
+        );
+        Ok(client("Chart", Props::new().with("score", later)))
+    }
+    assert_eq!(Chart().await.unwrap_err().status(), 404);
+}

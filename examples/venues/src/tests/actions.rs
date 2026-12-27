@@ -18,6 +18,35 @@ pub fn routes(route: &mut Router) {
     route.get("/with-actions", with_actions);
     route.get("/calls", calls_page);
     route.get("/members", members_page);
+    route.get("/shelf", shelf_page);
+}
+
+static BOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[inertia_rsc::once_per_request]
+async fn books() -> u32 {
+    BOOKS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Reads before it changes something, and does not update a tag.
+#[action]
+async fn add_book(_: ActionContext) -> laravel::Result<u32> {
+    let before = books().await;
+    BOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    Ok(before)
+}
+
+async fn shelf_page(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc
+        .render(suspense("wait", async {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            el("p", (), format!("{} books, slowly", books().await))
+        }))
+        .await?;
+    Ok(inertia::render(
+        "Venues",
+        props! { books => books().await, content => content },
+    ))
 }
 
 #[derive(Clone)]
@@ -163,7 +192,7 @@ const CALL: &str = "application/x-rsc-action";
 
 /// Where an action is called: a page, with the action in the query.
 fn address(page: &str, action: &str) -> String {
-    let own = "who_am_i count panics optional boxes strict large quiet upload";
+    let own = "who_am_i count panics optional boxes strict large quiet upload add_book";
     let module = if own.split(' ').any(|name| name == action) {
         "venues::tests::actions"
     } else {
@@ -232,6 +261,19 @@ async fn result(app: &Application, action: &str, args: Value) -> Value {
 
 async fn call(app: &Application, action: &str, args: Value) -> TestResponse {
     request(app, action, args).await
+}
+
+/// What an action has read is not what the page shows after it.
+#[laravel::test(app = debug_app)]
+async fn the_page_after_an_action_reads_again(app: Application) {
+    let response = from_script(app.post(address("/shelf", "add_book")))
+        .header("Content-Type", CALL)
+        .body("[]")
+        .await;
+    let Answer { head, page, rows } = answer(&response);
+    assert_eq!(head["result"], 0);
+    assert_eq!(page["props"]["books"], 1);
+    assert!(format!("{rows:?}").contains("1 books, slowly"), "{rows:?}");
 }
 
 #[laravel::test(app = debug_app)]

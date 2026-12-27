@@ -39,6 +39,7 @@ try {
 
   await page.getByRole('link', { name: 'Heat' }).click();
   await page.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
+  check('similar movies come from a promise', await happens(page.locator('.similar a', { hasText: 'Knives Out (2019)' }).waitFor({ timeout: 5000 })));
   await press(/very much/).click();
   check('like very much shows at once', await pressed('Like very much', '1'));
   await press(/👍/).click();

@@ -22,6 +22,7 @@ the design.
 | **1.0** (8) | rust-rsc copied in, both packages published to crates.io and npm, a fresh app installs and streams | | **Built**, except for publishing itself: [publishing.md](publishing.md) |
 | **1.1** (new) | Cached data with tags, which an action can expire; a movie app that uses it | `'use cache'` for data, `cacheTag`, `updateTag`, `revalidateTag` | **Built** |
 | **1.2** (new) | Cached components and functions: the arguments are the key, `children` pass through, tags inside; laravel-rust 0.6.0 | `'use cache'` on components and functions, `cacheTag`, `cacheLife` | **Built** |
+| **1.3** (new) | Data read once for each request; promises as props of client components; request data in a cached function is refused or not stored | `cache` from React, `use(promise)`, the error for `cookies()` in `'use cache'` | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.

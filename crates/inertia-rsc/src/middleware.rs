@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::actions::{self, Outcome};
 use crate::call::{self, Call};
+use crate::once;
 use crate::stream::{self, Rows};
 use crate::typescript;
 
@@ -165,6 +166,7 @@ impl Middleware for RscMiddleware {
         let page = parts.clone();
         let request = Request::from_http(http::Request::from_parts(parts, body));
         let outcome = actions::run(&call, request).await?;
+        once::forget().await;
         if !call.from_script {
             // So that loading the page again does not send the form again.
             let url = match outcome {

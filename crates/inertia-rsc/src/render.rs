@@ -118,17 +118,17 @@ impl Rsc {
     }
 }
 
-/// Is there an async component with no `<Suspense>` around it? Nothing can be
-/// shown in its place, so the page waits, as in Next.js.
+/// Is there an async component, or a client component that gets a promise, with no
+/// `<Suspense>` around it? Nothing can be shown in its place, so the page waits, as in Next.js.
 fn suspends_the_page(node: &Node) -> bool {
     match node {
         Node::Lazy(_) => true,
         Node::Element(element) => element.children.iter().any(suspends_the_page),
         Node::Fragment(nodes) | Node::List(nodes) => nodes.iter().any(suspends_the_page),
         // rust-rsc puts a client component in a boundary of its own. The app has
-        // none there, and a boundary the app wrote holds something lazy.
-        Node::Suspense(boundary) if matches!(boundary.content, Node::Element(_)) => {
-            suspends_the_page(&boundary.content)
+        // none there.
+        Node::Suspense(boundary) if boundary.is_of_client() => {
+            boundary.hides_an_open_promise() || suspends_the_page(&boundary.content)
         }
         // A `<Suspense>` shows its fallback for whatever is in it.
         _ => false,

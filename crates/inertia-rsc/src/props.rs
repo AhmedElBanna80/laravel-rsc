@@ -6,8 +6,12 @@
 //! implements `Accepts<ts::string>`.
 
 use std::borrow::Cow;
+use std::fmt::Display;
+use std::future::Future;
 
-use crate::rust_rsc::{IntoNode, Value};
+use crate::rust_rsc::{failure, lazy, IntoNode, Node, RenderError, Value};
+use futures_util::future::BoxFuture;
+use futures_util::FutureExt;
 use serde::Serialize;
 
 use crate::actions::{Action, FormData, LARGEST};
@@ -153,6 +157,57 @@ pub fn required<Ts, T: Accepts<Ts>>(value: T) -> Value {
 
 pub fn maybe<Ts, Kind, T: MaybeAccepts<Ts, Kind>>(value: T, none: Value) -> Value {
     value.into_value_or(none)
+}
+
+/// What a prop of type `Promise<T>` takes: a call of an `async fn`, without `.await`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be passed to a client component prop that is a `Promise`",
+    label = "the component's .tsx file declares this as a `Promise`: pass the call of an `async fn`, without `.await`, or an `async move {{ ... }}` block",
+    note = "it runs while the page is shown, so it owns what it uses"
+)]
+pub trait Later: Future + Send + 'static {}
+impl<F: Future + Send + 'static> Later for F {}
+
+pub fn later<F: Later>(future: F) -> F {
+    future
+}
+
+/// The value of a promise, once it is there. `convert` checks it, as other props are.
+pub fn promise<T: 'static>(
+    value: BoxFuture<'static, Result<T, RenderError>>,
+    convert: impl FnOnce(T) -> Value + Send + 'static,
+) -> Value {
+    Value::Promise(Box::new(lazy(
+        value.map(|value| value.map(|value| Node::Data(Box::new(convert(value))))),
+    )))
+}
+
+// As with `ViaNode` in `lib.rs`, method lookup tries `ViaTry` first.
+pub trait ViaTry<T> {
+    fn rsx_promise(&mut self) -> BoxFuture<'static, Result<T, RenderError>>;
+}
+impl<F, T: 'static, E> ViaTry<T> for crate::Slot<F>
+where
+    F: Future<Output = Result<T, E>> + Send + 'static,
+    E: Display + 'static,
+{
+    fn rsx_promise(&mut self) -> BoxFuture<'static, Result<T, RenderError>> {
+        let future = self.0.take().expect("used once");
+        future
+            .map(|value| value.map_err(|error| failure(&error)))
+            .boxed()
+    }
+}
+pub trait ViaValue<T> {
+    fn rsx_promise(&mut self) -> BoxFuture<'static, Result<T, RenderError>>;
+}
+impl<F, T: 'static> ViaValue<T> for &mut crate::Slot<F>
+where
+    F: Future<Output = T> + Send + 'static,
+{
+    fn rsx_promise(&mut self) -> BoxFuture<'static, Result<T, RenderError>> {
+        self.0.take().expect("used once").map(Ok).boxed()
+    }
 }
 
 /// A text from a fixed set. One that is written in the `.rsx` file was checked

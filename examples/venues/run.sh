@@ -53,6 +53,7 @@ else
   node e2e/html.mjs > "$LOGS/html" 2>&1 & HTML=$!
   node e2e/link.mjs > "$LOGS/link" 2>&1 & LINK=$!
   node e2e/errors.mjs > "$LOGS/errors" 2>&1 & ERRORS=$!
+  node e2e/promises.mjs > "$LOGS/promises" 2>&1 & PROMISES=$!
   # In development `plugin` makes every open page load again, so it runs alone.
   if [ "$MODE" = development ]; then
     node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & OTHER=$!
@@ -65,6 +66,7 @@ else
   wait $HTML || STATUS=1
   wait $LINK || STATUS=1
   wait $ERRORS || STATUS=1
+  wait $PROMISES || STATUS=1
   wait $OTHER || STATUS=1
   if [ "$MODE" = development ]; then
     MODE=development node e2e/plugin.mjs || STATUS=1

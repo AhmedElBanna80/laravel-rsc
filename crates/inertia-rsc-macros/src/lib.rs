@@ -1,6 +1,7 @@
-//! The `#[action]`, `#[typescript]` and `#[use_cache]` attributes. Use it through the `inertia-rsc` crate.
+//! The `#[action]`, `#[typescript]`, `#[use_cache]` and `#[once_per_request]` attributes. Use it through the `inertia-rsc` crate.
 
 use proc_macro::TokenStream;
+use proc_macro2::{Delimiter, TokenTree};
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
@@ -69,7 +70,10 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
 ///   serde skips, or that a model hides, is not in the key. So are the
 ///   language, the address of the site and the program itself. **Pass in whatever else the
 ///   result depends on**, above all who is signed in: everyone else with the same arguments
-///   gets the same result.
+///   gets the same result. A helper such as `context::get` in the function itself does not
+///   compile. When a value from `laravel::context` or the CSP nonce is in the result,
+///   it is not stored, and Laravel's log says so. Numbers, short texts and hidden values are
+///   not noticed.
 /// - Props with `children`, or another field of type `Node`, have `#[derive(CacheProps)]`
 ///   instead. That content is passed through: it is not cached, nor part of the key.
 /// - The function may run after the response. It is an `async fn` that returns a
@@ -87,69 +91,215 @@ pub fn use_cache(options: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
+/// Run this function once for each request, however many components call it. Like React's
+/// `cache`, which Next.js uses for this:
+///
+/// ```ignore
+/// #[once_per_request]
+/// pub async fn film(id: u32) -> laravel::Result<Film> {
+///     Film::find_or_fail(id).await
+/// }
+/// ```
+///
+/// - Calls with the same arguments get a clone of the same result, also a failure. Calls at the
+///   same time wait for the same work. Arguments implement `Serialize`, and are owned.
+///   Return an `Arc` if a clone is expensive.
+/// - The page that is refreshed after an action reads again. So does everything after an
+///   `update_tag`. An action that changes something without one keeps what it has read.
+/// - A [`macro@use_cache`] function does not see what was read around it, as in Next.js. It has
+///   values of its own while it is made.
+///
+/// Those last two are what Laravel's own `#[laravel::once]` does not do. **Do not use that one
+/// for data that is shown in a cached component**: old data could be cached for everyone.
+///
+/// The function must not call itself with the same arguments: it would wait forever. It works
+/// where Laravel's helpers do, also in a command or a job, for as long as that runs.
+#[proc_macro_attribute]
+pub fn once_per_request(options: TokenStream, item: TokenStream) -> TokenStream {
+    let options = proc_macro2::TokenStream::from(options);
+    let function = parse_macro_input!(item as ItemFn);
+    expand_once(options, function)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn expand_once(
+    options: proc_macro2::TokenStream,
+    function: ItemFn,
+) -> syn::Result<proc_macro2::TokenStream> {
+    if !options.is_empty() {
+        let message = "#[once_per_request] takes no options";
+        return Err(Error::new(options.span(), message));
+    }
+    let Wrapped {
+        function,
+        attributes,
+        visibility,
+        name,
+        names,
+        types,
+    } = wrap(function, "once_per_request")?;
+    let calls = names.iter().zip(&types).map(|(name, ty)| {
+        // An error about the type is then shown at the argument.
+        quote_spanned!(ty.span()=> .argument(&#name))
+    });
+    let output = &function.sig.output;
+    Ok(quote! {
+        #(#attributes)*
+        #visibility async fn #name(#(#names: #types),*) #output {
+            #function
+            ::inertia_rsc::OnceCall::new()
+                #(#calls)*
+                .run(&make, move || make(#(#names),*))
+                .await
+        }
+    })
+}
+
+/// A function that is put inside another one with its name.
+struct Wrapped {
+    /// Is called `make` now.
+    function: ItemFn,
+    /// Documentation, `#[allow]` and the like are for the function that others see.
+    attributes: Vec<syn::Attribute>,
+    visibility: syn::Visibility,
+    name: syn::Ident,
+    names: Vec<syn::Ident>,
+    types: Vec<Type>,
+}
+
+fn wrap(mut function: ItemFn, attribute: &str) -> syn::Result<Wrapped> {
+    let signature = &function.sig;
+    let fail = |span, message: &str| {
+        Err(Error::new(
+            span,
+            format!("a `#[{attribute}]` function {message}"),
+        ))
+    };
+    if signature.asyncness.is_none() {
+        return fail(signature.fn_token.span, "is an `async fn`, as in Next.js");
+    }
+    if !signature.generics.params.is_empty() {
+        let message = "cannot be generic, and owns its arguments";
+        return fail(signature.generics.span(), message);
+    }
+    let mut types = Vec::new();
+    for argument in &signature.inputs {
+        let FnArg::Typed(argument) = argument else {
+            return fail(argument.span(), "is not a method");
+        };
+        if let Type::Reference(reference) = &*argument.ty {
+            let life = reference.lifetime.as_ref();
+            if life.is_none_or(|life| life.ident != "static") {
+                let message = "may run longer than its caller waits, so it owns its arguments: take a `String` and not a `&str`";
+                return fail(reference.span(), message);
+            }
+        }
+        types.push((*argument.ty).clone());
+    }
+    let names = (0..types.len()).map(|at| quote::format_ident!("argument{at}"));
+    let make = quote::format_ident!("make");
+    Ok(Wrapped {
+        names: names.collect(),
+        types,
+        visibility: std::mem::replace(&mut function.vis, syn::Visibility::Inherited),
+        attributes: std::mem::take(&mut function.attrs),
+        name: std::mem::replace(&mut function.sig.ident, make),
+        function,
+    })
+}
+
 fn expand_cached(
     options: proc_macro2::TokenStream,
-    mut function: ItemFn,
+    function: ItemFn,
 ) -> syn::Result<proc_macro2::TokenStream> {
     if !options.is_empty() {
         let message = "#[use_cache] takes no options: call `cache_life(...)` and `cache_tag(...)` in the function";
         return Err(Error::new(options.span(), message));
     }
-    let signature = function.sig.clone();
-    if signature.asyncness.is_none() {
-        let message = "a cached function is an `async fn`, as in Next.js";
-        return Err(Error::new(signature.fn_token.span, message));
+    if matches!(function.sig.output, ReturnType::Default) {
+        let message = "a `#[use_cache]` function returns a `laravel::Result<...>`";
+        return Err(Error::new(function.sig.span(), message));
     }
-    if !signature.generics.params.is_empty() {
-        let message = "a cached function cannot be generic, and owns its arguments";
-        return Err(Error::new(signature.generics.span(), message));
-    }
-    let ReturnType::Type(_, output) = &signature.output else {
-        let message = "a cached function returns a `laravel::Result<...>`";
-        return Err(Error::new(signature.span(), message));
-    };
-    let mut names = Vec::new();
-    let mut types = Vec::new();
-    let mut calls = Vec::new();
-    for (at, argument) in signature.inputs.iter().enumerate() {
-        let FnArg::Typed(argument) = argument else {
-            return Err(Error::new(
-                argument.span(),
-                "a cached function is not a method",
-            ));
-        };
-        if let Type::Reference(reference) = &*argument.ty {
-            if reference
-                .lifetime
-                .as_ref()
-                .is_none_or(|life| life.ident != "static")
-            {
-                let message = "a cached function may run after the response, so it owns its arguments: take a `String` and not a `&str`";
-                return Err(Error::new(reference.span(), message));
-            }
-        }
-        names.push(quote::format_ident!("argument{at}"));
-        types.push(&argument.ty);
+    refuse_request_helpers(quote!(#function))?;
+    let Wrapped {
+        function,
+        attributes,
+        visibility,
+        name,
+        names,
+        types,
+    } = wrap(function, "use_cache")?;
+    let calls = names.iter().zip(&types).map(|(name, ty)| {
         // An error about the type is then shown at the argument.
-        let name = names.last();
-        calls.push(quote_spanned!(argument.ty.span()=> .argument(&mut #name)));
-    }
-    let name = &signature.ident;
-    let visibility = std::mem::replace(&mut function.vis, syn::Visibility::Inherited);
-    // Documentation, `#[allow]` and the like are for the function that others see.
-    let attributes = std::mem::take(&mut function.attrs);
-    let make = quote::format_ident!("make");
-    function.sig.ident = make.clone();
+        quote_spanned!(ty.span()=> .argument(&mut #name))
+    });
+    let output = &function.sig.output;
     Ok(quote! {
         #(#attributes)*
-        #visibility async fn #name(#(mut #names: #types),*) -> #output {
+        #visibility async fn #name(#(mut #names: #types),*) #output {
             #function
-            ::inertia_rsc::CacheCall::new(&#make, concat!(line!(), ":", column!()))
+            ::inertia_rsc::CacheCall::new(&make, concat!(line!(), ":", column!()))
                 #(#calls)*
-                .run(move || #make(#(#names),*))
+                .run(move || make(#(#names),*))
                 .await
         }
     })
+}
+
+/// What Laravel's helpers read from the request without an argument: module, function, and what
+/// to do instead. Only calls written in the function itself are seen here.
+const REQUEST_HELPERS: &[(&str, &str, &str)] = &[
+    ("context", "get", PASS_IN),
+    ("context", "get_hidden", PASS_IN),
+    ("context", "all", PASS_IN),
+    ("context", "has", PASS_IN),
+    ("session", "csrf_token", PASS_THROUGH),
+    ("session", "csrf_field", PASS_THROUGH),
+    ("view", "csp_nonce", PASS_THROUGH),
+    (
+        "Redirect",
+        "back",
+        "it leads to the page that one visitor came from",
+    ),
+    ("laravel", "once", ONCE),
+    ("laravel", "once_for", ONCE),
+];
+const PASS_IN: &str = "call it outside the function, and pass the value in as an argument";
+const PASS_THROUGH: &str =
+    "it is another one for each visitor: use it outside the function, or in the `children`";
+const ONCE: &str = "it may have old data from before a change: use `#[once_per_request]`";
+
+/// Like the error for `cookies()` in Next.js's `'use cache'`.
+fn refuse_request_helpers(code: proc_macro2::TokenStream) -> syn::Result<()> {
+    let tokens: Vec<_> = code.into_iter().collect();
+    for (at, token) in tokens.iter().enumerate() {
+        if let TokenTree::Group(group) = token {
+            refuse_request_helpers(group.stream())?;
+        }
+        let [TokenTree::Ident(module), TokenTree::Punct(a), TokenTree::Punct(b), TokenTree::Ident(function), after, ..] =
+            &tokens[at..]
+        else {
+            continue;
+        };
+        // `once(` or `get::<`
+        let called = match after {
+            TokenTree::Group(group) => group.delimiter() == Delimiter::Parenthesis,
+            TokenTree::Punct(punct) => punct.as_char() == ':',
+            _ => false,
+        };
+        if !called || a.as_char() != ':' || b.as_char() != ':' {
+            continue;
+        }
+        let helper = REQUEST_HELPERS
+            .iter()
+            .find(|(within, name, _)| module == within && function == name);
+        if let Some((within, name, instead)) = helper {
+            let message = format!("`{within}::{name}` belongs to one request, and a `#[use_cache]` function is for all visitors: {instead}");
+            return Err(Error::new(function.span(), message));
+        }
+    }
+    Ok(())
 }
 
 /// For the props of a [`macro@use_cache`] component that have a field of type `Node`, such
@@ -264,5 +414,43 @@ fn doc_line(attribute: &syn::Attribute) -> Option<String> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refused(body: proc_macro2::TokenStream) -> Option<String> {
+        let function = syn::parse2(quote!(async fn f() -> laravel::Result<String> { #body }));
+        let result = expand_cached(quote!(), function.unwrap());
+        result.err().map(|error| error.to_string())
+    }
+
+    #[test]
+    fn helpers_of_the_request_are_refused_in_a_cached_function() {
+        for body in [
+            quote!(Ok(laravel::context::get("name").unwrap_or_default())),
+            quote!(Ok(context::get::<String>("name").unwrap_or_default())),
+            quote!(match () {
+                () => Ok(format!("{}", session::csrf_token()?)),
+            }),
+            quote!(laravel::once(|| async { Ok(String::new()) }).await),
+        ] {
+            let message = refused(body.clone()).unwrap_or_else(|| panic!("{body} is accepted"));
+            assert!(message.contains("belongs to one request"), "{message}");
+        }
+    }
+
+    #[test]
+    fn other_functions_with_such_a_name_are_not() {
+        for body in [
+            quote!(Ok(prices.get("name"))),
+            quote!(Ok(context.get("name"))),
+            quote!(Ok(context::getter("name"))),
+            quote!(Ok(laravel::url::to("/"))),
+        ] {
+            assert_eq!(refused(body), None);
+        }
     }
 }
