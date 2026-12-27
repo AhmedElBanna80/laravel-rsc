@@ -53,7 +53,6 @@ else
   node e2e/html.mjs > "$LOGS/html" 2>&1 & HTML=$!
   node e2e/link.mjs > "$LOGS/link" 2>&1 & LINK=$!
   node e2e/errors.mjs > "$LOGS/errors" 2>&1 & ERRORS=$!
-  node e2e/promises.mjs > "$LOGS/promises" 2>&1 & PROMISES=$!
   # In development `plugin` makes every open page load again, so it runs alone.
   if [ "$MODE" = development ]; then
     node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & OTHER=$!
@@ -61,6 +60,8 @@ else
     node e2e/plugin.mjs > "$LOGS/plugin" 2>&1 & OTHER=$!
   fi
   node e2e/streaming.mjs || STATUS=1
+  # After `streaming`: both measure time, and starting a browser takes much of it.
+  node e2e/promises.mjs > "$LOGS/promises" 2>&1 & PROMISES=$!
   wait $CONTENT || STATUS=1
   wait $ACTIONS || STATUS=1
   wait $HTML || STATUS=1
