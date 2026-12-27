@@ -458,23 +458,21 @@ impl SuspenseNode {
         matches!(&self.content, Node::Element(element) if matches!(element.kind, ElementType::Client(_)))
     }
 
-    /// Is it that one, with nothing to show, around a component that gets a promise? The app's
-    /// own `<Suspense>` has something to show until the promise is there, so it is left out
-    /// inside one.
-    pub(crate) fn hides_a_promise(&self) -> bool {
-        self.hides(|_| true)
+    /// Is it that one, with nothing to show? The app's own `<Suspense>` has something to show
+    /// until all in it is there, so this one is left out inside it. Always, and not only when
+    /// there is something to wait for: React would forget the component's state when that changes.
+    pub(crate) fn is_empty_of_client(&self) -> bool {
+        matches!(self.fallback, Node::Empty) && self.is_of_client()
     }
 
-    /// Is it one whose promise is still to come? One from the cache is there already.
+    /// Is it that one around a component whose promise is still to come? One from the cache
+    /// is there already.
     pub(crate) fn hides_an_open_promise(&self) -> bool {
-        self.hides(|value| matches!(value, Node::Lazy(_)))
-    }
-
-    fn hides(&self, which: impl Fn(&Node) -> bool) -> bool {
-        matches!(self.fallback, Node::Empty)
-            && matches!(&self.content, Node::Element(element)
-                if matches!(element.kind, ElementType::Client(_))
-                    && element.props.iter().any(|(_, value)| matches!(value, Value::Promise(value) if which(value))))
+        let Node::Element(element) = &self.content else {
+            return false;
+        };
+        let open = |value: &Value| matches!(value, Value::Promise(value) if matches!(**value, Node::Lazy(_)));
+        self.is_empty_of_client() && element.props.iter().any(|(_, value)| open(value))
     }
 }
 

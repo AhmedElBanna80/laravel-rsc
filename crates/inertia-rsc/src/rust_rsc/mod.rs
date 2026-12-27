@@ -4,7 +4,8 @@
 //! `LICENSE-APACHE` in this folder.
 //!
 //! Changed here: only what this crate uses was copied, so not the HTML renderer; `Node`
-//! can get more variants, and has one for cached components and one for promises, which are new; an error keeps Laravel's own; `Props::with_all`, `from_entries` and `iter` are new. The
+//! can get more variants, and has one for cached components and one for promises, which are new; an error keeps Laravel's own; `Props::with_all`, `from_entries` and `iter` are new. Inside
+//! a `<Suspense>` of the app, a client component has no empty boundary of its own. The rest of the
 //! output is the same, which `examples/venues/src/tests` compares with the original.
 #![forbid(unsafe_code)]
 

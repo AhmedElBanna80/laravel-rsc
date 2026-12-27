@@ -118,7 +118,7 @@ impl FlightWriter {
             Node::List(items) => self.write_array(out, items, IN_LIST),
             Node::Element(element) => self.write_element(out, element, validated),
             Node::Data(value) => self.write_value(out, value),
-            Node::Suspense(boundary) if self.inside && boundary.hides_a_promise() => {
+            Node::Suspense(boundary) if self.inside && boundary.is_empty_of_client() => {
                 if let Node::Element(element) = &mut boundary.content {
                     element.key = boundary.key.clone();
                     self.write_element(out, element, validated);

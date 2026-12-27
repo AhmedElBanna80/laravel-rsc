@@ -703,3 +703,19 @@ async fn a_promise_that_fails_is_not_cached(_app: Application) {
     }
     assert_eq!(Chart().await.unwrap_err().status(), 404);
 }
+
+#[laravel::test(app = app)]
+async fn what_is_in_the_key_of_cached_was_passed_in(_app: Application) {
+    counter!(MADE);
+    laravel::context::add("email", "ada@example.com");
+    for _ in 0..2 {
+        let life = Duration::from_secs(60);
+        cached("greeting:ada@example.com", ["x"], life, async || {
+            next(&MADE);
+            Ok("Hello ada@example.com".to_owned())
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(count(&MADE), 1);
+}

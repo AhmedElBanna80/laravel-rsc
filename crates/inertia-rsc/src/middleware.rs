@@ -165,8 +165,9 @@ impl Middleware for RscMiddleware {
         let (parts, body) = request.into_http().into_parts();
         let page = parts.clone();
         let request = Request::from_http(http::Request::from_parts(parts, body));
-        let outcome = actions::run(&call, request).await?;
-        once::forget().await;
+        let outcome = actions::run(&call, request).await;
+        once::forget().await; // Also for the page of an error.
+        let outcome = outcome?;
         if !call.from_script {
             // So that loading the page again does not send the form again.
             let url = match outcome {

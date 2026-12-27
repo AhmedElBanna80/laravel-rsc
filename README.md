@@ -239,7 +239,8 @@ pub async fn current_team(user: i64) -> laravel::Result<Team> { … }
   Arguments are owned and implement `Serialize`; the result is `Clone`.
 - The page that is refreshed after an action reads again, and so does everything after an
   `update_tag`.
-- A `#[use_cache]` function has values of its own, as in Next.js.
+- A `#[use_cache]` function has values of its own, as in Next.js. In a task that it spawns, only
+  a call made before that has them: `spawn(film(1))`, not `spawn(async { film(1).await })`.
 - **Prefer it to `#[laravel::once]`** for what a page shows. Laravel's keeps its values for the
   whole request, also after an action and inside cached functions, so old data could be
   cached for everyone.
@@ -441,12 +442,13 @@ pub async fn review(_cx: ActionContext, film: i64, body: String) -> laravel::Res
   program: a new version of the app does not use what an older one has stored.
 - **Pass in whatever else the result depends on**, above all who is signed in. Visitors with
   the same arguments get the same result. Many mistakes are found:
-  - **Does not compile:** a `Session` as an argument, and a call in the function itself of
-    `context::get`, `csrf_token`, `csp_nonce`, `Redirect::back` or `laravel::once`.
+  - **Does not compile:** a `Session` as an argument, and in the function itself a call of
+    `context::get`, `session::csrf_token`, `view::csp_nonce`, `Redirect::back` or
+    `laravel::once`, when it is written with its module.
   - **An error:** the CSRF token in the result.
   - **Shown but not stored**, with one message in Laravel's log: a result with the CSP nonce in it,
     or a text from `laravel::context`, unless it was passed in.
-  - **Not noticed:** numbers and texts shorter than 8 characters from the context, values from
+  - **Not noticed:** what depends on a value that is *missing*, such as "Hello guest"; numbers and texts shorter than 8 characters from the context, values from
     `add_hidden`, whatever another function reads and changes before it is shown, and a field of an
     argument that serde skips or a model hides.
 - Text that visitors type makes a new entry each time, so check it first or do not cache it.

@@ -549,7 +549,7 @@ where
     let tags = with_late_stamps(tags, started).await?;
     let text = value.write()?;
     refuse_secrets(&text)?;
-    if let Some(what) = of_the_request(&text, &place.arguments) {
+    if let Some(what) = of_the_request(&text, &format!("{}{}", place.key, place.arguments)) {
         personal = true;
         warn(place, &what);
     }
@@ -634,17 +634,17 @@ fn refuse_secrets(value: &str) -> Result<()> {
 /// Shorter texts are in many results by chance.
 const LONG_ENOUGH: usize = 8;
 
-/// What in this result came from the request, and not from an argument. Laravel gives these to
+/// What in this result came from the request, and not from an argument or the key. Laravel gives these to
 /// any code, so a result that has one may be of one visitor. Only what can be read as a
 /// text is found, and nothing from `add_hidden`, which cannot be listed.
-fn of_the_request(result: &str, arguments: &str) -> Option<String> {
+fn of_the_request(result: &str, passed_in: &str) -> Option<String> {
     let found = |text: &str| {
         let written = serde_json::to_string(text).unwrap_or_default();
         let written = written.trim_matches('"');
         text.chars().count() >= LONG_ENOUGH
             && (result.contains(text) || result.contains(written))
-            && !arguments.contains(text)
-            && !arguments.contains(written)
+            && !passed_in.contains(text)
+            && !passed_in.contains(written)
     };
     if laravel::view::csp_nonce().is_some_and(|nonce| found(&nonce)) {
         return Some("the CSP nonce".to_owned());

@@ -148,6 +148,22 @@ async fn a_cached_function_does_not_see_what_was_read_around_it(_app: Applicatio
     assert_eq!(read().await, 1);
 }
 
+/// A task of its own does not know which cached function it is for, but the call does.
+#[laravel::test(app = app)]
+async fn a_call_given_to_a_task_belongs_to_the_cached_function(_app: Application) {
+    counter!(READ);
+    #[once_per_request]
+    async fn read() -> u32 {
+        next(&READ)
+    }
+    #[use_cache]
+    async fn total() -> Result<u32> {
+        Ok(laravel::task::spawn(read()).await?)
+    }
+    assert_eq!(read().await, 1);
+    assert_eq!(total().await.unwrap(), 2);
+}
+
 /// As with `updateTag`: whoever changes something sees the change.
 #[laravel::test(app = app)]
 async fn after_update_tag_it_reads_again(_app: Application) {

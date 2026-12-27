@@ -26,13 +26,9 @@ type Work = Shared<BoxFuture<'static, Result<Kept, String>>>;
 pub(crate) struct Store(Arc<Mutex<HashMap<(TypeId, String), Work>>>);
 
 impl Store {
-    /// The one around the current work.
-    async fn current() -> Self {
-        match cache::store() {
-            Some(store) => store,
-            // Laravel's context also reaches the tasks that slow parts run in.
-            None => laravel::once(|| async { Self::default() }).await,
-        }
+    /// The one of the request. Laravel's context also reaches the tasks that slow parts run in.
+    async fn of_the_request() -> Self {
+        laravel::once(|| async { Self::default() }).await
     }
 
     fn clear(&self) {
@@ -43,18 +39,29 @@ impl Store {
 
 /// Something has changed, or an action has run, so what was read before may be old.
 pub(crate) async fn forget() {
-    Store::current().await.clear();
+    match cache::store() {
+        Some(store) => store.clear(),
+        None => Store::of_the_request().await.clear(),
+    }
 }
 
 /// One call of the function.
 #[doc(hidden)]
-#[derive(Debug)]
-pub struct OnceCall(Vec<String>);
+#[allow(missing_debug_implementations)]
+pub struct OnceCall {
+    arguments: Vec<String>,
+    /// Of the cached function that makes the call. Found at the call, because the future may
+    /// be given to a task of its own, which does not know that function.
+    store: Option<Store>,
+}
 
 impl OnceCall {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self(Vec::new())
+        Self {
+            arguments: Vec::new(),
+            store: cache::store(),
+        }
     }
 
     /// # Panics
@@ -63,22 +70,25 @@ impl OnceCall {
     #[must_use]
     pub fn argument(mut self, value: &impl Serialize) -> Self {
         match key_of(value) {
-            Ok(key) => self.0.push(key),
+            Ok(key) => self.arguments.push(key),
             Err(error) => panic!("{error}"),
         }
         self
     }
 
     /// `_function` tells functions apart, also those with the same name.
-    pub async fn run<Function, F, Fut, T>(self, _function: &Function, make: F) -> T
+    pub async fn run<Function, F, Fut, T>(self, _function: Function, make: F) -> T
     where
         Function: 'static,
         F: FnOnce() -> Fut,
         Fut: Future<Output = T> + Send + 'static,
         T: Clone + Send + Sync + 'static,
     {
-        let key = (TypeId::of::<Function>(), self.0.join(","));
-        let store = Store::current().await;
+        let key = (TypeId::of::<Function>(), self.arguments.join(","));
+        let store = match self.store {
+            Some(store) => store,
+            None => Store::of_the_request().await,
+        };
         let work = {
             let mut works = store.0.lock().unwrap_or_else(PoisonError::into_inner);
             // Calling an `async fn` does not run any of it yet.

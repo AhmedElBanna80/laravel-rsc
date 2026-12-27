@@ -70,8 +70,8 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
 ///   serde skips, or that a model hides, is not in the key. So are the
 ///   language, the address of the site and the program itself. **Pass in whatever else the
 ///   result depends on**, above all who is signed in: everyone else with the same arguments
-///   gets the same result. A helper such as `context::get` in the function itself does not
-///   compile. When a value from `laravel::context` or the CSP nonce is in the result,
+///   gets the same result. A call such as `context::get(…)` in the function itself, written with
+///   its module, does not compile. When a value from `laravel::context` or the CSP nonce is in the result,
 ///   it is not stored, and Laravel's log says so. Numbers, short texts and hidden values are
 ///   not noticed.
 /// - Props with `children`, or another field of type `Node`, have `#[derive(CacheProps)]`
@@ -107,7 +107,8 @@ pub fn use_cache(options: TokenStream, item: TokenStream) -> TokenStream {
 /// - The page that is refreshed after an action reads again. So does everything after an
 ///   `update_tag`. An action that changes something without one keeps what it has read.
 /// - A [`macro@use_cache`] function does not see what was read around it, as in Next.js. It has
-///   values of its own while it is made.
+///   values of its own while it is made. In a task that it spawns, only a call made before
+///   that has them: `spawn(film(1))`, not `spawn(async { film(1).await })`.
 ///
 /// Those last two are what Laravel's own `#[laravel::once]` does not do. **Do not use that one
 /// for data that is shown in a cached component**: old data could be cached for everyone.
@@ -143,15 +144,20 @@ fn expand_once(
         // An error about the type is then shown at the argument.
         quote_spanned!(ty.span()=> .argument(&#name))
     });
-    let output = &function.sig.output;
+    let output = match &function.sig.output {
+        ReturnType::Default => quote!(()),
+        ReturnType::Type(_, output) => quote!(#output),
+    };
+    // Not an `async fn`: where the call is made matters, and not where it is awaited.
     Ok(quote! {
         #(#attributes)*
-        #visibility async fn #name(#(#names: #types),*) #output {
+        #visibility fn #name(#(#names: #types),*)
+            -> impl ::std::future::Future<Output = #output> + ::std::marker::Send + 'static
+        {
             #function
             ::inertia_rsc::OnceCall::new()
                 #(#calls)*
-                .run(&make, move || make(#(#names),*))
-                .await
+                .run(make, move || make(#(#names),*))
         }
     })
 }
@@ -248,7 +254,7 @@ fn expand_cached(
 }
 
 /// What Laravel's helpers read from the request without an argument: module, function, and what
-/// to do instead. Only calls written in the function itself are seen here.
+/// to do instead. Only calls written in the function itself are seen here, with the module.
 const REQUEST_HELPERS: &[(&str, &str, &str)] = &[
     ("context", "get", PASS_IN),
     ("context", "get_hidden", PASS_IN),
@@ -289,6 +295,20 @@ fn refuse_request_helpers(code: proc_macro2::TokenStream) -> syn::Result<()> {
             _ => false,
         };
         if !called || a.as_char() != ':' || b.as_char() != ':' {
+            continue;
+        }
+        // `data::context::get` is the app's own.
+        let before = tokens[..at].iter().rev().take(3).collect::<Vec<_>>();
+        let elsewhere = match before.as_slice() {
+            [TokenTree::Punct(a), TokenTree::Punct(b), TokenTree::Ident(parent)] => {
+                a.as_char() == ':'
+                    && b.as_char() == ':'
+                    && parent != "laravel"
+                    && !(parent == "http" && module == "Redirect")
+            }
+            _ => false,
+        };
+        if elsewhere {
             continue;
         }
         let helper = REQUEST_HELPERS
@@ -436,6 +456,11 @@ mod tests {
                 () => Ok(format!("{}", session::csrf_token()?)),
             }),
             quote!(laravel::once(|| async { Ok(String::new()) }).await),
+            quote!(::laravel::once(|| async { Ok(String::new()) }).await),
+            quote!({
+                laravel::http::Redirect::back();
+                Ok(String::new())
+            }),
         ] {
             let message = refused(body.clone()).unwrap_or_else(|| panic!("{body} is accepted"));
             assert!(message.contains("belongs to one request"), "{message}");
@@ -448,6 +473,8 @@ mod tests {
             quote!(Ok(prices.get("name"))),
             quote!(Ok(context.get("name"))),
             quote!(Ok(context::getter("name"))),
+            quote!(data::context::get(1).await),
+            quote!(crate::view::csp_nonce()),
             quote!(Ok(laravel::url::to("/"))),
         ] {
             assert_eq!(refused(body), None);
