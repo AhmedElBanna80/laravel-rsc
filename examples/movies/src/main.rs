@@ -1,5 +1,5 @@
 //! A small movie site: search, genres, reviews, and two ratings, like and like very much.
-//! `data.rs` shows how tagged data is cached.
+//! `data.rs` and `pages.rsx` show how data and components are cached.
 mod actions;
 mod data;
 mod seeder;

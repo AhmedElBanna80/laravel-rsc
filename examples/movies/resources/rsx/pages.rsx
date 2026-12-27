@@ -1,4 +1,4 @@
-use inertia_rsc::Node;
+use inertia_rsc::{cache_life, cache_tag, use_cache, CacheLife, Node};
 
 use crate::actions::{add_review, rate};
 use crate::data::{self, Movie, Score, Sort};
@@ -60,7 +60,11 @@ fn sort_name(sort: Sort) -> &'static str {
     }
 }
 
+/// Reads all movies to show three.
+#[use_cache]
 async fn MostLoved() -> laravel::Result<Node> {
+    cache_tag("most-loved");
+    cache_life(CacheLife::HOURS);
     let movies = data::most_loved().await?;
     Ok(<aside className="most-loved">
         <h2>Most loved</h2>
@@ -135,11 +139,14 @@ fn Rate(props: RateProps) -> Node {
     </form>
 }
 
+#[derive(serde::Serialize)]
 struct ReviewsProps {
     movie: i64,
 }
 
+#[use_cache]
 async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
+    cache_tag(data::movie_tag(props.movie));
     let reviews = data::reviews(props.movie).await?;
     if reviews.is_empty() {
         return Ok(<p className="empty">No reviews yet. Write the first one.</p>);

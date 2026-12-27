@@ -1,16 +1,20 @@
-//! Tags for Laravel's cache, which has none.
+//! Tags for Laravel's cache, which has none, and cached functions and components.
 //!
 //! Each tag has two stamps in the cache, and cached data keeps the stamps it was made
 //! with. Another `updated` stamp than the current one means: too old to show. Another
 //! `revalidated` stamp means: show it, and make it again. So changing one stamp reaches
 //! all data with the tag, in every store that Laravel has.
+//!
+//! What is made inside something cached passes its tags and its time on to it.
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use laravel::cache;
-use laravel::time::ZonedDateTimeArithmetic;
+use laravel::time::{ExactDuration, SignedDuration, Span};
 use laravel::Result;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -37,6 +41,8 @@ const LOCK_LIFE: Duration = Duration::from_secs(60);
 ///
 /// `make` may run after the response, so it owns what it uses.
 ///
+/// [`use_cache`](crate::use_cache) does the same with a key it makes itself.
+///
 /// Do not call it in a database transaction that has changed the data: others would get
 /// what may still be rolled back. If the database has read replicas, let `make` read from
 /// the write connection, because a replica may still have the old data after an update.
@@ -48,7 +54,7 @@ const LOCK_LIFE: Duration = Duration::from_secs(60);
 pub async fn cached<T, F, Fut>(
     key: &str,
     tags: impl IntoIterator<Item = impl AsRef<str>>,
-    ttl: impl Into<ZonedDateTimeArithmetic>,
+    life: impl Into<CacheLife>,
     make: F,
 ) -> Result<T>
 where
@@ -56,28 +62,113 @@ where
     F: FnOnce() -> Fut + Send + 'static,
     Fut: Future<Output = Result<T>> + Send + 'static,
 {
-    let tags: Vec<String> = tags
-        .into_iter()
-        .map(|tag| tag.as_ref().to_owned())
-        .collect();
-    let ttl = ttl.into();
-    let (found, stamps) = look(key, &tags).await?;
-    match found {
-        Some(Found { value, fresh: true }) => return Ok(value),
-        Some(Found {
-            value,
-            fresh: false,
-        }) => {
-            let key = key.to_owned();
-            // This only fails while the server stops. The next visitor tries again.
-            let _ = laravel::task::background(make_again(key, tags, ttl, make));
-            return Ok(value);
+    let place = Place {
+        key: key.to_owned(),
+        arguments: String::new(),
+        tags: tags
+            .into_iter()
+            .map(|tag| tag.as_ref().to_owned())
+            .collect(),
+        life: Some(life.into()),
+    };
+    find_or_make(place, make).await
+}
+
+/// How long something cached lives, as with Next.js's `cacheLife`. For [`cache_life`] and
+/// [`cached`].
+///
+/// A single time, such as `10.minutes()`, is until when it is shown. With
+/// [`CacheLife::new`], and with the ready-made ones, there is a time before that, after
+/// which it is still shown but made again in the background.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CacheLife {
+    revalidate: Option<Duration>,
+    expire: Duration,
+}
+
+impl CacheLife {
+    /// Without a call of [`cache_life`]: made again after 15 minutes, shown for a day at
+    /// most. In Next.js it is shown forever, but Laravel's stores would then never drop it.
+    pub const DEFAULT: Self = Self::seconds(15 * 60, 24 * 60 * 60);
+    /// Made again after a second, shown for a minute at most.
+    pub const SECONDS: Self = Self::seconds(1, 60);
+    /// Made again after a minute, shown for an hour at most.
+    pub const MINUTES: Self = Self::seconds(60, 60 * 60);
+    /// Made again after an hour, shown for a day at most.
+    pub const HOURS: Self = Self::seconds(60 * 60, 24 * 60 * 60);
+    /// Made again after a day, shown for a week at most.
+    pub const DAYS: Self = Self::seconds(24 * 60 * 60, 7 * 24 * 60 * 60);
+    /// Made again after a week, shown for 30 days at most.
+    pub const WEEKS: Self = Self::seconds(7 * 24 * 60 * 60, 30 * 24 * 60 * 60);
+    /// Made again after 30 days, shown for a year at most.
+    pub const MAX: Self = Self::seconds(30 * 24 * 60 * 60, 365 * 24 * 60 * 60);
+
+    const fn seconds(revalidate: u64, expire: u64) -> Self {
+        Self {
+            revalidate: Some(Duration::from_secs(revalidate)),
+            expire: Duration::from_secs(expire),
         }
-        None => {}
     }
-    // The stamps are from before `make`. If a tag changes meanwhile, this data is too old.
-    let value = make().await?;
-    keep(key, value, stamps, ttl).await
+
+    /// After `revalidate`, the next visitor still gets it, and it is made again in the
+    /// background. After `expire`, counted from the same moment, the next visitor waits.
+    /// Like the two times of Laravel's `cache::flexible`.
+    #[must_use]
+    pub fn new(revalidate: impl Into<ExactDuration>, expire: impl Into<ExactDuration>) -> Self {
+        Self {
+            revalidate: Some(*revalidate.into()),
+            expire: *expire.into(),
+        }
+    }
+
+    fn shortest(self, other: Self) -> Self {
+        Self {
+            revalidate: self.revalidate.into_iter().chain(other.revalidate).min(),
+            expire: self.expire.min(other.expire),
+        }
+    }
+}
+
+macro_rules! until {
+    ($($time:ty),*) => {$(
+        impl From<$time> for CacheLife {
+            fn from(time: $time) -> Self {
+                Self { revalidate: None, expire: *ExactDuration::from(time) }
+            }
+        }
+    )*};
+}
+until!(Span, SignedDuration, Duration, ExactDuration);
+
+/// Gives what the current [`use_cache`](crate::use_cache) function makes a tag, for
+/// [`update_tag`] and [`revalidate_tag`]. Like Next.js's `cacheTag`.
+///
+/// The tag may depend on what was read. When it is updated while the function runs, the
+/// result counts as old. For a tag that the function did not have the last time, that is
+/// known by the time, so the clocks of an app's servers should agree.
+///
+/// # Panics
+///
+/// Panics outside such a function.
+#[track_caller]
+pub fn cache_tag(tag: impl Into<String>) {
+    let scope = Scope::current("cache_tag");
+    lock(&scope).name(tag.into());
+}
+
+/// Sets how long the result of the current [`use_cache`](crate::use_cache) function lives,
+/// like Next.js's `cacheLife`: `cache_life(CacheLife::HOURS)` or `cache_life(10.minutes())`.
+///
+/// Without it, that is [`CacheLife::DEFAULT`], or shorter when something cached that the
+/// function uses lives shorter.
+///
+/// # Panics
+///
+/// Panics outside such a function.
+#[track_caller]
+pub fn cache_life(life: impl Into<CacheLife>) {
+    let scope = Scope::current("cache_life");
+    lock(&scope).life = Some(life.into());
 }
 
 /// Expires all data with this tag, so that the next visitor waits for new data. Call it in
@@ -106,10 +197,105 @@ pub async fn revalidate_tag(tag: &str) -> Result<()> {
     cache::put(&stamp_key(tag, "revalidated"), stamp(), STAMP_LIFE).await
 }
 
+tokio::task_local! {
+    /// What is being made for the cache in this task.
+    static SCOPE: Arc<Mutex<Scope>>;
+}
+
+/// What is known so far about something that is being made.
+struct Scope {
+    /// When that started, in microseconds.
+    started: i64,
+    /// The stamps from before it was started, also of tags that it may not get.
+    before: Stamps,
+    /// `None`: named by `cache_tag`, and not known before.
+    tags: BTreeMap<String, Option<Stamp>>,
+    life: Option<CacheLife>,
+    /// The shortest life of what was used.
+    used: CacheLife,
+}
+
+impl Scope {
+    #[track_caller]
+    fn current(function: &str) -> Arc<Mutex<Self>> {
+        SCOPE.try_with(Clone::clone).unwrap_or_else(|_| {
+            panic!("`{function}` can only be called in a `#[use_cache]` function, or in the closure of `cached`")
+        })
+    }
+
+    fn name(&mut self, tag: String) {
+        let before = self.before.get(&tag).cloned();
+        self.tags.entry(tag).or_insert(before);
+    }
+
+    /// Something cached was used: what is made with it is as old, and expires with it.
+    fn uses(&mut self, tags: &Stamps, life: CacheLife) {
+        for (tag, stamp) in tags {
+            self.name(tag.clone());
+            let started = self.started;
+            // Two moments, so one of them is old. No stamp is ever empty. What was read
+            // before this may be older too, if the tag has changed since the start.
+            let settle = |known: Option<&String>, stamp: &String| match known {
+                Some(known) if known != stamp => String::new(),
+                None if time_of(stamp) >= started => String::new(),
+                _ => stamp.clone(),
+            };
+            if let Some(known) = self.tags.get_mut(tag) {
+                *known = Some(Stamp {
+                    updated: settle(known.as_ref().map(|known| &known.updated), &stamp.updated),
+                    revalidated: settle(
+                        known.as_ref().map(|known| &known.revalidated),
+                        &stamp.revalidated,
+                    ),
+                });
+            }
+        }
+        self.used = self.used.shortest(life);
+    }
+}
+
+fn lock(scope: &Mutex<Scope>) -> MutexGuard<'_, Scope> {
+    scope.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Where something is kept.
+pub(crate) struct Place {
+    pub(crate) key: String,
+    /// Kept with it, and compared, when the key is only a hash of them.
+    pub(crate) arguments: String,
+    /// Known before it is made.
+    pub(crate) tags: Vec<String>,
+    pub(crate) life: Option<CacheLife>,
+}
+
+/// What the cache can hold: data, and [`Node`](crate::Node).
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be cached",
+    note = "what a cached function returns is a `Node`, or implements `Serialize` and `Deserialize`"
+)]
+pub trait CacheValue: Sized + Send + 'static {
+    /// Waits for the parts that are still being made.
+    fn settle(&mut self) -> BoxFuture<'_, Result<()>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+    fn write(&self) -> Result<String>;
+    fn read(text: &str) -> Option<Self>;
+}
+
+impl<T: Serialize + DeserializeOwned + Send + 'static> CacheValue for T {
+    fn write(&self) -> Result<String> {
+        Ok(serde_json::to_string(self)?)
+    }
+    fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+}
+
 /// The two stamps of each tag.
 type Stamps = BTreeMap<String, Stamp>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Stamp {
     updated: String,
     revalidated: String,
@@ -117,14 +303,26 @@ struct Stamp {
 
 /// What is in the cache under the key.
 #[derive(Serialize, Deserialize)]
-struct Entry<T> {
-    value: T,
+struct Entry {
+    /// As text, so that whatever is wrong with it, the entry can be read.
+    value: String,
+    arguments: String,
     tags: Stamps,
+    /// In microseconds.
+    made: i64,
+    revalidate: Option<Duration>,
+    expire: Duration,
 }
 
 struct Found<T> {
     value: T,
     fresh: bool,
+    tags: Stamps,
+    life: CacheLife,
+}
+
+fn now() -> i64 {
+    laravel::now().timestamp().as_microsecond()
 }
 
 fn stamp_key(tag: &str, kind: &str) -> String {
@@ -143,100 +341,249 @@ fn short(name: &str) -> String {
 }
 
 /// Never the same twice. A counter could start again after the store has dropped it, and
-/// make old data valid again.
+/// make old data valid again. The time is for tags that are named late.
 fn stamp() -> String {
-    laravel::str::random(20)
+    format!("{}:{}", now(), laravel::str::random(20))
 }
 
-/// The data, if it may still be shown, and the current stamps. One request to the store.
-async fn look<T: DeserializeOwned>(
-    key: &str,
-    tags: &[String],
-) -> Result<(Option<Found<T>>, Stamps)> {
-    let mut keys = vec![key.to_owned()];
-    for tag in tags {
-        keys.extend([stamp_key(tag, "updated"), stamp_key(tag, "revalidated")]);
-    }
-    let mut values = cache::many::<Value>(&keys).await?.into_iter();
-    let entry = values.next().flatten();
-    let mut now = Stamps::new();
-    for tag in tags {
-        // A tag without a stamp gets one here, which `keep` stores.
-        let mut next = || match values.next().flatten() {
-            Some(Value::String(stamp)) => stamp,
-            _ => stamp(),
-        };
+/// For a tag that has none yet: nothing was updated.
+fn first_stamp() -> String {
+    format!("0:{}", laravel::str::random(20))
+}
+
+fn time_of(stamp: &str) -> i64 {
+    let time = stamp.split(':').next().and_then(|time| time.parse().ok());
+    time.unwrap_or(i64::MAX)
+}
+
+fn stamps_of<'a>(
+    tags: impl Iterator<Item = &'a String>,
+    mut values: impl Iterator<Item = Option<Value>>,
+) -> Stamps {
+    // A tag without a stamp gets one here, which `keep` stores.
+    let mut next = || match values.next().flatten() {
+        Some(Value::String(stamp)) => stamp,
+        _ => first_stamp(),
+    };
+    tags.map(|tag| {
         let (updated, revalidated) = (next(), next());
-        now.insert(
+        (
             tag.clone(),
             Stamp {
                 updated,
                 revalidated,
             },
-        );
-    }
-    // Data that an older version of the app has stored may have another shape.
-    let entry = entry.and_then(|entry| serde_json::from_value::<Entry<T>>(entry).ok());
-    let found = entry.and_then(|Entry { value, tags }| {
-        let same = |part: fn(&Stamp) -> &String| {
-            tags.len() == now.len()
-                && now
-                    .iter()
-                    .all(|(tag, stamp)| tags.get(tag).map(part) == Some(part(stamp)))
-        };
-        same(|stamp| &stamp.updated).then(|| Found {
-            fresh: same(|stamp| &stamp.revalidated),
-            value,
-        })
-    });
-    Ok((found, now))
+        )
+    })
+    .collect()
 }
 
-async fn make_again<T, F, Fut>(
-    key: String,
-    tags: Vec<String>,
-    ttl: ZonedDateTimeArithmetic,
-    make: F,
-) -> Result<()>
+fn stamp_keys<'a>(tags: impl Iterator<Item = &'a String>) -> Vec<String> {
+    tags.flat_map(|tag| [stamp_key(tag, "updated"), stamp_key(tag, "revalidated")])
+        .collect()
+}
+
+/// The data, if it may still be shown, and the current stamps of the tags that it had, and
+/// of those that are known before. One request to the store, and another if the data has more tags.
+async fn look<T: CacheValue>(place: &Place) -> Result<(Option<Found<T>>, Stamps)> {
+    let mut keys = vec![place.key.clone()];
+    keys.extend(stamp_keys(place.tags.iter()));
+    let mut values = cache::many::<Value>(&keys).await?.into_iter();
+    let entry = values.next().flatten();
+    let mut stamps = stamps_of(place.tags.iter(), values);
+
+    // Data that an older version of the app has stored may have another shape.
+    let entry = entry.and_then(|entry| serde_json::from_value::<Entry>(entry).ok());
+    let Some(entry) = entry.filter(|entry| {
+        entry.arguments == place.arguments
+            && place.tags.iter().all(|tag| entry.tags.contains_key(tag))
+    }) else {
+        return Ok((None, stamps));
+    };
+    let more: Vec<String> = entry
+        .tags
+        .keys()
+        .filter(|tag| !stamps.contains_key(*tag))
+        .cloned()
+        .collect();
+    if !more.is_empty() {
+        let keys = stamp_keys(more.iter());
+        let values = cache::many::<Value>(&keys).await?;
+        stamps.extend(stamps_of(more.iter(), values.into_iter()));
+    }
+    let same = |part: fn(&Stamp) -> &String| {
+        let mut tags = entry.tags.iter();
+        tags.all(|(tag, stamp)| stamps.get(tag).map(part) == Some(part(stamp)))
+    };
+    if !same(|stamp| &stamp.updated) {
+        return Ok((None, stamps));
+    }
+    let late = entry.revalidate.is_some_and(|time| {
+        let age = u64::try_from(now() - entry.made).unwrap_or(0);
+        Duration::from_micros(age) >= time
+    });
+    let fresh = !late && same(|stamp| &stamp.revalidated);
+    let life = CacheLife {
+        revalidate: entry.revalidate,
+        expire: entry.expire,
+    };
+    let found = T::read(&entry.value).map(|value| Found {
+        value,
+        fresh,
+        tags: entry.tags,
+        life,
+    });
+    Ok((found, stamps))
+}
+
+pub(crate) async fn find_or_make<T, F, Fut>(place: Place, make: F) -> Result<T>
 where
-    T: Serialize + DeserializeOwned + Send + 'static,
+    T: CacheValue,
     F: FnOnce() -> Fut + Send + 'static,
     Fut: Future<Output = Result<T>> + Send + 'static,
 {
-    let lock = cache::lock(&format!("inertia-rsc:cached:{}", short(&key)), LOCK_LIFE)?;
-    lock.get(|| async {
-        let (found, stamps) = look::<T>(&key, &tags).await?;
-        if !found.is_some_and(|found| found.fresh) {
-            keep(&key, make().await?, stamps, ttl).await?;
+    let around = SCOPE.try_with(Clone::clone).ok();
+    let (found, stamps) = look::<T>(&place).await?;
+    let (value, tags, life) = match found {
+        // Old data inside something that is made now would make that old at once.
+        Some(found) if found.fresh || around.is_none() => {
+            if !found.fresh {
+                // This only fails while the server stops. The next visitor tries again.
+                let _ = laravel::task::background(make_again(place, make));
+            }
+            (found.value, found.tags, found.life)
         }
-        Ok(())
-    })
-    .await?;
+        _ => make_and_keep(&place, stamps, make).await?,
+    };
+    if let Some(around) = around {
+        lock(&around).uses(&tags, life);
+    }
+    Ok(value)
+}
+
+async fn make_again<T, F, Fut>(place: Place, make: F) -> Result<()>
+where
+    T: CacheValue,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<T>> + Send + 'static,
+{
+    let name = format!("inertia-rsc:cached:{}", short(&place.key));
+    cache::lock(&name, LOCK_LIFE)?
+        .get(|| async {
+            let (found, stamps) = look::<T>(&place).await?;
+            if !found.is_some_and(|found| found.fresh) {
+                make_and_keep(&place, stamps, make).await?;
+            }
+            Ok(())
+        })
+        .await?;
     Ok(())
+}
+
+/// `stamps` are from before `make`. If a tag changes meanwhile, this data is too old.
+async fn make_and_keep<T, F, Fut>(
+    place: &Place,
+    stamps: Stamps,
+    make: F,
+) -> Result<(T, Stamps, CacheLife)>
+where
+    T: CacheValue,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<T>> + Send + 'static,
+{
+    let started = now();
+    let mut scope = Scope {
+        started,
+        before: stamps,
+        tags: BTreeMap::new(),
+        life: place.life,
+        used: CacheLife::DEFAULT,
+    };
+    for tag in &place.tags {
+        scope.name(tag.clone());
+    }
+    let scope = Arc::new(Mutex::new(scope));
+    let value = SCOPE
+        .scope(scope.clone(), async {
+            let mut value = make().await?;
+            value.settle().await?;
+            Ok::<_, laravel::Error>(value)
+        })
+        .await?;
+    let (tags, life) = {
+        let mut scope = lock(&scope);
+        let life = scope.life.unwrap_or(scope.used);
+        (std::mem::take(&mut scope.tags), life)
+    };
+    let tags = with_late_stamps(tags, started).await?;
+    keep(place, value.write()?, &tags, life).await?;
+    Ok((value, tags, life))
+}
+
+/// Tags that were not known before have no stamp from then. One that was changed since then
+/// may have changed before the data was read, or after it, so the data counts as old.
+async fn with_late_stamps(tags: BTreeMap<String, Option<Stamp>>, started: i64) -> Result<Stamps> {
+    let late: Vec<String> = tags
+        .iter()
+        .filter(|(_, stamp)| stamp.is_none())
+        .map(|(tag, _)| tag.clone())
+        .collect();
+    let mut stamps: Stamps = tags
+        .into_iter()
+        .filter_map(|(tag, stamp)| Some((tag, stamp?)))
+        .collect();
+    if late.is_empty() {
+        return Ok(stamps);
+    }
+    let keys = stamp_keys(late.iter());
+    let values = cache::many::<Value>(&keys).await?;
+    let mut late = stamps_of(late.iter(), values.into_iter());
+    for stamp in late.values_mut() {
+        for part in [&mut stamp.updated, &mut stamp.revalidated] {
+            if time_of(part) >= started {
+                part.clear();
+            }
+        }
+    }
+    stamps.extend(late);
+    Ok(stamps)
 }
 
 /// Stores the data, and the stamps that its tags did not have yet. Not before the data was
 /// made: a visitor who asks for what does not exist leaves nothing behind. If a tag has got
 /// another stamp meanwhile, that one stays, and this data is too old.
-async fn keep<T: Serialize>(
-    key: &str,
-    value: T,
-    tags: Stamps,
-    ttl: ZonedDateTimeArithmetic,
-) -> Result<T> {
+async fn keep(place: &Place, value: String, tags: &Stamps, life: CacheLife) -> Result<()> {
+    refuse_secrets(&value)?;
     let entry = Entry {
-        value: serde_json::to_value(&value)?,
-        tags,
+        value,
+        arguments: place.arguments.clone(),
+        tags: tags.clone(),
+        made: now(),
+        revalidate: life.revalidate,
+        expire: life.expire,
     };
-    for (tag, stamp) in &entry.tags {
-        cache::add(&stamp_key(tag, "updated"), &stamp.updated, STAMP_LIFE).await?;
-        cache::add(
-            &stamp_key(tag, "revalidated"),
-            &stamp.revalidated,
-            STAMP_LIFE,
-        )
-        .await?;
+    for (tag, stamp) in tags {
+        for (kind, stamp) in [
+            ("updated", &stamp.updated),
+            ("revalidated", &stamp.revalidated),
+        ] {
+            if time_of(stamp) == 0 {
+                cache::add(&stamp_key(tag, kind), stamp, STAMP_LIFE).await?;
+            }
+        }
     }
-    cache::put(key, &entry, ttl).await?;
-    Ok(value)
+    cache::put(&place.key, &entry, life.expire).await
+}
+
+/// The CSRF token is of one visitor, and can be had without an argument that shows it.
+fn refuse_secrets(value: &str) -> Result<()> {
+    let Ok(token) = laravel::session::csrf_token() else {
+        return Ok(());
+    };
+    if !token.is_empty() && value.contains(&token) {
+        return Err(laravel::Error::msg(
+            "the CSRF token of one visitor cannot be cached for all: write it outside the cached function, or pass it in as `children`",
+        ));
+    }
+    Ok(())
 }

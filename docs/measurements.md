@@ -47,6 +47,23 @@ network. Sizes are compressed with gzip. Measure again with `examples/venues/run
   that a visitor could notice.
 - **The library adds about 13 kB of compressed scripts** to an app, once.
 
+## Cached components
+
+Version 1.2 on the same computer, with the `memory` store: the middle of 101 runs, from asking
+for the component to the finished answer. "Cached data" reads the rows from the cache and
+renders them each time. Measure again with
+`cargo test --release -p inertia-rsc --test measure_cache -- --ignored --nocapture`.
+
+| | Cached data | `#[use_cache]` component |
+|---|---|---|
+| The table, 10 rows | 0.03 ms | 0.04 ms |
+| The table, 1000 rows | 2.0 ms | 3.4 ms |
+| One line with a total of 1000 rows | 0.24 ms | 0.007 ms |
+
+Rendering in Rust is fast, and elements are larger than the values in them, so **a cached
+component is slower when it shows all that it has read**. It is much faster when it reads much
+and shows little. A store on another computer adds its own time to both, more for larger entries.
+
 ## When it pays off
 
 These were not measured; they follow from how it works.

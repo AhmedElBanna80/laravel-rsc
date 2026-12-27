@@ -20,7 +20,10 @@ details.
 | `'use server'` | `#[action]` on a Rust function. TypeScript functions are written from it |
 | `<form action={save}>`, `useActionState`, `useFormStatus`, `bind` | The same |
 | `revalidatePath` after an action | Not needed: the page is refreshed, unless the action calls `cx.skip_refresh()` |
-| `'use cache'` in a function that reads data, `cacheTag`, `cacheLife` | `cached(key, tags, time, async \|\| …)`. You write the key yourself. After the time the next visitor waits, as with only `expire` in `cacheLife` |
+| `'use cache'` in a component or a function | `#[use_cache]` above it. Arguments are the key and `children` are passed through, as in Next.js. A whole page cannot be cached |
+| `cacheTag('films')` | `cache_tag("films")` |
+| `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
+| `cookies()` in `'use cache'` is an error | A `Session` cannot be an argument, and a result with the CSRF token is refused. Other things that belong to the request, such as `laravel::context::get`, are **not** noticed: pass them in |
 | `updateTag('films')` | `update_tag("films").await?` |
 | `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
 | `redirect('/x')` in an action | `return redirect("/x")` |
@@ -32,7 +35,8 @@ details.
 
 ## Not here
 
-- `'use cache'` on a component or a page, static generation, partial prerendering.
+- `'use cache'` on a whole page, static generation, partial prerendering. An Inertia page has
+  parts of one visitor in it; cache the components on it.
 - File conventions for routes: routes are Laravel's.
 - Actions written inside a component that capture its variables. Pass them with `bind`.
 

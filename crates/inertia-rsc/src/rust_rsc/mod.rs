@@ -4,7 +4,7 @@
 //! `LICENSE-APACHE` in this folder.
 //!
 //! Changed here: only what this crate uses was copied, so not the HTML renderer; `Node`
-//! can get more variants; an error keeps Laravel's own; `Props::with_all` is new. The
+//! can get more variants, and has one for cached components; an error keeps Laravel's own; `Props::with_all`, `from_entries` and `iter` are new. The
 //! output is the same, which `examples/venues/src/tests` compares with the original.
 #![forbid(unsafe_code)]
 
@@ -13,6 +13,7 @@ mod node;
 mod render;
 mod value;
 
+pub(crate) use node::LazyState;
 pub use node::{
     client, client_export, client_with_children, el, fragment, lazy, list, suspense, text,
     ClientReference, Element, ElementType, IntoChildren, IntoNode, IntoRenderResult, Node,

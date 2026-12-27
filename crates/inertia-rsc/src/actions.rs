@@ -120,17 +120,33 @@ pub(crate) fn to_json<T: Serialize>(value: &T) -> laravel::Result<Json> {
 static MARK: LazyLock<String> =
     LazyLock::new(|| format!("rsc-action-{}:", laravel::str::random(32)));
 
-impl<Function> From<Action<Function>> for Value {
-    fn from(action: Action<Function>) -> Value {
+impl<Function> Action<Function> {
+    /// What React's reference to the function refers to.
+    pub(crate) fn row(&self) -> String {
         // React has a place of its own for bound arguments, but reads them later.
         // In the id, Node has them at once, for forms that work without a script.
-        let mut id = id(action.module, action.name);
-        if !action.bound.is_empty() {
-            id = format!("{id} {}", Json::Array(action.bound));
+        let mut id = id(self.module, self.name);
+        if !self.bound.is_empty() {
+            id = format!("{id} {}", Json::Array(self.bound.clone()));
         }
-        let row = json!({ "id": id, "bound": null });
-        Value::from(format!("{}{row}", *MARK))
+        json!({ "id": id, "bound": null }).to_string()
     }
+}
+
+impl<Function> From<Action<Function>> for Value {
+    fn from(action: Action<Function>) -> Value {
+        Value::from(mark(&action.row()))
+    }
+}
+
+/// The string that stands for the action with this row.
+pub(crate) fn mark(row: &str) -> String {
+    format!("{}{row}", *MARK)
+}
+
+/// The row of the action that the string stands for, if it does.
+pub(crate) fn row_in(text: &str) -> Option<&str> {
+    text.strip_prefix(MARK.as_str())
 }
 
 /// Write each marked string in `rows` as React's reference to a function, with

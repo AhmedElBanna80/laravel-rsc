@@ -2,13 +2,16 @@
 //!
 //! | Cached | Tag | After a visitor rates or reviews |
 //! | --- | --- | --- |
-//! | One movie, its reviews | `movie:{id}` | `update_tag`: new at once |
+//! | One movie | `movie:{id}` | `update_tag`: new at once |
+//! | The component `Reviews` | `movie:{id}` | `update_tag`: new at once |
 //! | The lists | `movies` | `update_tag`: new at once |
-//! | Most loved | `most-loved` | `revalidate_tag`: may be one visit late |
+//! | The component `MostLoved` | `most-loved` | `revalidate_tag`: may be one visit late |
+//!
+//! The components are in `resources/rsx/pages.rsx`.
 //!
 //! Not cached: a typed search, because there is no end to what people type, and a
 //! visitor's own rating, because it is of one visitor.
-use inertia_rsc::{cached, revalidate_tag, update_tag};
+use inertia_rsc::{cache_life, cache_tag, revalidate_tag, update_tag, use_cache, CacheLife};
 use laravel::db;
 use laravel::model::{create, model};
 use laravel::prelude::*;
@@ -72,28 +75,23 @@ pub enum Sort {
     Reviews,
 }
 
+#[use_cache]
 pub async fn genres() -> laravel::Result<Vec<String>> {
-    cached("genres", ["movies"], 1.hour(), async || {
-        db::query!("SELECT DISTINCT genre FROM movies ORDER BY genre")
-            .select_as()
-            .await
-    })
-    .await
+    cache_tag("movies");
+    cache_life(CacheLife::HOURS);
+    db::query!("SELECT DISTINCT genre FROM movies ORDER BY genre")
+        .select_as()
+        .await
 }
 
 /// Movies of a genre, or of all genres when it is empty, that have the text in their
 /// title or in a review. SQLite's `lower` only knows the letters a to z: "amélie" finds
 /// Amélie, "AMÉLIE" does not.
 pub async fn search(genre: &str, text: &str, sort: Sort) -> laravel::Result<Vec<Movie>> {
-    let genre = genre.to_owned();
     let mut movies = if text.is_empty() {
-        let key = format!("movies:{genre}");
-        cached(&key, ["movies"], 10.minutes(), async move || {
-            select(&genre, "").await
-        })
-        .await?
+        of_genre(genre.to_owned()).await?
     } else {
-        select(&genre, text).await?
+        select(genre, text).await?
     };
     match sort {
         Sort::Title => {}
@@ -101,6 +99,13 @@ pub async fn search(genre: &str, text: &str, sort: Sort) -> laravel::Result<Vec<
         Sort::Reviews => movies.sort_by_key(|movie| -movie.reviews),
     }
     Ok(movies)
+}
+
+#[use_cache]
+async fn of_genre(genre: String) -> laravel::Result<Vec<Movie>> {
+    cache_tag("movies");
+    cache_life(10.minutes());
+    select(&genre, "").await
 }
 
 async fn select(genre: &str, text: &str) -> laravel::Result<Vec<Movie>> {
@@ -126,41 +131,29 @@ async fn select(genre: &str, text: &str) -> laravel::Result<Vec<Movie>> {
 }
 
 pub async fn most_loved() -> laravel::Result<Vec<Movie>> {
-    cached("most-loved", ["most-loved"], 1.hour(), async || {
-        let mut movies = select("", "").await?;
-        movies.retain(|movie| movie.points() > 0);
-        movies.sort_by_key(|movie| -movie.points());
-        movies.truncate(3);
-        Ok(movies)
-    })
-    .await
+    let mut movies = select("", "").await?;
+    movies.retain(|movie| movie.points() > 0);
+    movies.sort_by_key(|movie| -movie.points());
+    movies.truncate(3);
+    Ok(movies)
 }
 
 /// A movie that does not exist is a 404, and is not cached.
+#[use_cache]
 pub async fn movie(id: i64) -> laravel::Result<Movie> {
-    cached(
-        &format!("movie:{id}"),
-        [movie_tag(id)],
-        10.minutes(),
-        async move || {
-            let mut movies = select("", "").await?;
-            movies.retain(|movie| movie.id == id);
-            movies.pop().or_abort(404)
-        },
-    )
-    .await
+    cache_tag(movie_tag(id));
+    cache_life(10.minutes());
+    let mut movies = select("", "").await?;
+    movies.retain(|movie| movie.id == id);
+    movies.pop().or_abort(404)
 }
 
 pub async fn reviews(movie: i64) -> laravel::Result<Vec<Review>> {
-    let key = format!("movie:{movie}:reviews");
-    cached(&key, [movie_tag(movie)], 10.minutes(), async move || {
-        Review::query()
-            .filter(Review::movie_id.eq(movie))
-            .order_by(Review::id.desc())
-            .get()
-            .await
-    })
-    .await
+    Review::query()
+        .filter(Review::movie_id.eq(movie))
+        .order_by(Review::id.desc())
+        .get()
+        .await
 }
 
 pub async fn score_of(visitor: &str, movie: i64) -> laravel::Result<Option<Score>> {
@@ -202,6 +195,6 @@ async fn changed(movie: i64) -> laravel::Result<()> {
     revalidate_tag("most-loved").await
 }
 
-fn movie_tag(id: i64) -> String {
+pub fn movie_tag(id: i64) -> String {
     format!("movie:{id}")
 }
