@@ -47,6 +47,7 @@ fn app() -> Application {
                 route.get("/names/{name}", name);
                 route.get("/draft/{what}", draft);
                 route.get("/ordinary", ordinary);
+                route.get("/cdn/{what}", for_a_cdn);
             });
         })
         .with_middleware(|middleware, _| {
@@ -249,6 +250,38 @@ async fn short(rsc: Rsc) -> Result<Page> {
     cache_life(CacheLife::new(Duration::ZERO, Duration::from_secs(60)));
     let made = next(&SHORT);
     Ok(show(rsc.render(format!("made {made}")).await?))
+}
+
+/// A CDN may keep this one, if it is the same for everyone.
+#[stored_page(cdn)]
+async fn for_a_cdn(
+    rsc: Rsc,
+    Params(what): Params<String>,
+    request: laravel::http::Request,
+) -> Result<Page> {
+    cache_life(CacheLife::MINUTES);
+    let address = request
+        .uri()
+        .query()
+        .map(|query| format!("?{query}"))
+        .unwrap_or_default();
+    match &*what {
+        "gap" => {
+            let part = suspense("who?", async { visitor_only().await });
+            Ok(show(rsc.render(part).await?))
+        }
+        "nonce" => {
+            laravel::view::use_csp_nonce("nonce-of-this-response");
+            let content = rsc.render("nonce-of-this-response").await?;
+            Ok(show(content))
+        }
+        "gone" => Err(laravel::abort(404)),
+        "once" => {
+            cache_life(CacheLife::new(Duration::ZERO, Duration::from_secs(60)));
+            Ok(show(rsc.render("old at once").await?))
+        }
+        _ => Ok(show(rsc.render(format!("for all{address}")).await?)),
+    }
 }
 
 async fn draft(Params(what): Params<String>) -> Result<String> {
@@ -553,4 +586,87 @@ async fn pages_can_be_made_in_advance(app: Application) {
     // As a proxy that ends TLS asks for it.
     let page = visit!(app, "/photos/1", "Host" => "shop.test", "X-Forwarded-Proto" => "https");
     page.assert_header("x-rsc-stored", "hit");
+}
+
+const NOT_SHARED: &str = "private, no-cache, no-store, max-age=0, must-revalidate";
+
+fn cache_control(response: &TestResponse) -> String {
+    let value = response.headers().get("cache-control");
+    value.map_or_else(String::new, |value| value.to_str().unwrap().to_owned())
+}
+
+#[laravel::test(app = app)]
+async fn a_cdn_may_keep_a_page_that_is_the_same_for_everyone(app: Application) {
+    let page = app.get("/cdn/x").await;
+    page.assert_ok();
+    let control = cache_control(&page);
+    assert_eq!(
+        control,
+        "public, max-age=0, s-maxage=60, stale-while-revalidate=3540"
+    );
+    let vary = page.headers().get_all("vary").iter();
+    let vary = vary
+        .map(|value| value.to_str().unwrap())
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(vary.contains("X-Inertia, X-Inertia-Version"), "{vary}");
+    // Other stored pages are as they were.
+    assert!(!cache_control(&app.get("/plain").await).contains("s-maxage"));
+}
+
+/// A CDN that ignores `Vary` has one answer for each address.
+#[laravel::test(app = app)]
+async fn a_visit_is_kept_at_an_address_of_its_own(app: Application) {
+    let ask = |url: &str, version: &str| {
+        app.get(url)
+            .header("X-Inertia", "true")
+            .header("X-Inertia-Version", version)
+    };
+    let at_the_page = ask("/cdn/x", "").await;
+    at_the_page.assert_header("x-inertia", "true");
+    assert_eq!(cache_control(&at_the_page), NOT_SHARED);
+    let own = ask("/cdn/x?_rsc=", "").await;
+    assert!(cache_control(&own).contains("s-maxage"));
+    own.assert_header_missing("set-cookie");
+    // The app does not see it, so it is the same page.
+    assert_eq!(own.text(), at_the_page.text());
+    assert_eq!(own.json()["url"], "/cdn/x");
+    // Someone puts the document, or another version, where visits get theirs.
+    let document = app.get("/cdn/x?_rsc=").await;
+    assert_eq!(cache_control(&document), NOT_SHARED);
+    let other = ask("/cdn/x?_rsc=v%201", "").await;
+    assert_eq!(cache_control(&other), NOT_SHARED);
+    let changed = ask("/cdn/x?_rsc=v%201", "v 1").await;
+    assert_ne!(changed.status().as_u16(), 200); // Inertia: load the document again.
+    assert_eq!(cache_control(&changed), NOT_SHARED);
+    // The app's own query is left.
+    let filtered = ask("/cdn/x?a=1&_rsc=&b=%202", "").await;
+    assert!(flight(&filtered).contains("for all?a=1&b=%202"));
+    assert_eq!(cache_control(&filtered), NOT_SHARED);
+    let own = visit!(app, "/cdn/x?_rsc=", "X-Rsc-Own" => "1");
+    assert_eq!(cache_control(&own), NOT_SHARED);
+}
+
+#[laravel::test(app = app)]
+async fn what_is_of_one_visitor_or_response_is_not_for_a_cdn(app: Application) {
+    for what in ["gap", "nonce"] {
+        for _ in 0..2 {
+            let page = app.get(&format!("/cdn/{what}")).await;
+            assert_eq!(cache_control(&page), NOT_SHARED, "{what}");
+        }
+    }
+    let gone = app.get("/cdn/gone").await;
+    gone.assert_not_found();
+    assert!(!cache_control(&gone).contains("s-maxage"));
+    let on = app.get("/draft/on").await;
+    let draft = app.get("/cdn/x").with_cookies_from(&on).await;
+    assert_eq!(cache_control(&draft), NOT_SHARED);
+    // While a newer one is being made here, the CDN soon asks again.
+    app.get("/cdn/once").await;
+    let old = app.get("/cdn/once").await;
+    assert!(
+        cache_control(&old).contains("s-maxage=1, "),
+        "{}",
+        cache_control(&old)
+    );
 }

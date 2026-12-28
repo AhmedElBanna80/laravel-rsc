@@ -1,8 +1,9 @@
 //! What `#[use_cache]` turns a function into: the key from its arguments, and content that
 //! can be stored.
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, PoisonError, RwLock};
 
 use futures_util::future::{try_join_all, BoxFuture};
 use laravel::Result;
@@ -90,6 +91,7 @@ pub struct CacheCall {
 impl CacheCall {
     /// `function` has the module, and the type around it if there is one.
     pub fn new<F>(_function: &F, place: &str) -> Self {
+        remember(std::any::type_name::<F>());
         Self {
             name: format!("{}:{place}", std::any::type_name::<F>()),
             arguments: Vec::new(),
@@ -202,6 +204,30 @@ pub(crate) fn build() -> u64 {
         }
         hasher.finish()
     })
+}
+
+/// The functions with `#[use_cache]` that were called, by [`function_of`].
+static CACHED: RwLock<BTreeSet<&'static str>> = RwLock::new(BTreeSet::new());
+
+fn remember(make: &'static str) {
+    let name = function_of(make);
+    if !is_cached(name) {
+        let mut cached = CACHED.write().unwrap_or_else(PoisonError::into_inner);
+        cached.insert(name);
+    }
+}
+
+/// Is this future of a cached function? Known after its first call.
+pub(crate) fn is_cached(future: &str) -> bool {
+    let cached = CACHED.read().unwrap_or_else(PoisonError::into_inner);
+    cached.contains(function_of(future))
+}
+
+/// `app::Text` for the type of its future, `app::Text::{{closure}}`, and for that of the
+/// function that the macro puts in it, `app::Text::{{closure}}::make`.
+pub(crate) fn function_of(name: &str) -> &str {
+    let name = name.strip_suffix("::make").unwrap_or(name);
+    name.trim_end_matches("::{{closure}}")
 }
 
 /// Puts back what was passed through.

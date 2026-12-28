@@ -440,6 +440,7 @@ struct Entry {
 struct Found<T> {
     value: T,
     fresh: bool,
+    age: Duration,
     tags: Stamps,
     life: CacheLife,
 }
@@ -552,10 +553,8 @@ async fn look<T: CacheValue>(place: &Place) -> Result<(Option<Found<T>>, Stamps)
     if !same(|stamp| &stamp.updated) {
         return Ok((None, stamps));
     }
-    let late = entry.revalidate.is_some_and(|time| {
-        let age = u64::try_from(now() - entry.made).unwrap_or(0);
-        Duration::from_micros(age) >= time
-    });
+    let age = Duration::from_micros(u64::try_from(now() - entry.made).unwrap_or(0));
+    let late = entry.revalidate.is_some_and(|time| age >= time);
     let fresh = !late && same(|stamp| &stamp.revalidated);
     let life = CacheLife {
         revalidate: entry.revalidate,
@@ -564,6 +563,7 @@ async fn look<T: CacheValue>(place: &Place) -> Result<(Option<Found<T>>, Stamps)
     let found = T::read(&entry.value).map(|value| Found {
         value,
         fresh,
+        age,
         tags: entry.tags,
         life,
     });
@@ -571,6 +571,43 @@ async fn look<T: CacheValue>(place: &Place) -> Result<(Option<Found<T>>, Stamps)
 }
 
 pub(crate) async fn find_or_make<T, F, Fut>(place: Place, make: F) -> Result<T>
+where
+    T: CacheValue,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<T>> + Send + 'static,
+{
+    Ok(find_or_make_until(place, make).await?.0)
+}
+
+/// How long something can be kept elsewhere: until it is made again, and how long after that
+/// it may still be shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub(crate) fresh: Duration,
+    pub(crate) stale: Duration,
+}
+
+impl Left {
+    fn new(life: CacheLife, age: Duration, fresh: bool) -> Self {
+        let expire = life.expire.saturating_sub(age);
+        let until = life.revalidate.unwrap_or(life.expire).min(life.expire);
+        let left = if fresh {
+            until.saturating_sub(age)
+        } else {
+            Duration::ZERO // A newer one is being made.
+        };
+        Self {
+            fresh: left,
+            stale: expire.saturating_sub(left),
+        }
+    }
+}
+
+/// Also how long it can be kept elsewhere. `None`: it was not kept here either.
+pub(crate) async fn find_or_make_until<T, F, Fut>(
+    place: Place,
+    make: F,
+) -> Result<(T, Option<Left>)>
 where
     T: CacheValue,
     F: FnOnce() -> Fut + Send + 'static,
@@ -584,12 +621,14 @@ where
         if let Some(around) = around {
             lock(&around).personal = true;
         }
-        return Ok(made.value);
+        return Ok((made.value, None));
     }
     let (found, stamps) = look::<T>(&place).await?;
+    let left;
     let made = match found {
         // Old data inside something that is made now would make that old at once.
         Some(found) if found.fresh || around.is_none() => {
+            left = Some(Left::new(found.life, found.age, found.fresh));
             if !found.fresh {
                 // This only fails while the server stops. The next visitor tries again.
                 let _ = laravel::task::background(make_again(place, make));
@@ -601,14 +640,18 @@ where
                 personal: false,
             }
         }
-        _ => make_and_keep(&place, Some(stamps), make).await?,
+        _ => {
+            let made = make_and_keep(&place, Some(stamps), make).await?;
+            left = (!made.personal).then(|| Left::new(made.life, Duration::ZERO, true));
+            made
+        }
     };
     if let Some(around) = around {
         let mut around = lock(&around);
         around.uses(&made.tags, made.life);
         around.personal |= made.personal;
     }
-    Ok(made.value)
+    Ok((made.value, left))
 }
 
 struct Made<T> {

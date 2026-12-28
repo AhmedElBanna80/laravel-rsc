@@ -156,6 +156,12 @@ pub fn once_per_request(options: TokenStream, item: TokenStream) -> TokenStream 
 ///   So does an editor in draft mode. Only answers with status 200 are kept.
 /// - `#[stored_page(paths = function)]` is `generateStaticParams`: an `async fn` that returns a
 ///   `laravel::Result<Vec<String>>` of addresses, for `store_pages`.
+/// - `#[stored_page(cdn)]` lets a CDN keep the page too, as Next.js does for a static page: with
+///   `s-maxage` and `stale-while-revalidate` from `cache_life`. A page with a part for the
+///   visitor, or with a CSP nonce, still comes from the app each time. **Your app has to tell the
+///   CDN when the page changes**: `update_tag` and `revalidate_path` do not reach it. And the page
+///   must depend on nothing but its address: not on a language from a cookie or a header.
+///   Have the CDN pass by who has the cookie of draft mode, `rsc_draft`.
 /// - While Vite's dev server runs, the page is made for each visit, but still as for a guest.
 ///
 /// Another attribute that reads the handler's arguments goes below this one.
@@ -175,10 +181,14 @@ fn expand_stored(
     options: proc_macro2::TokenStream,
     function: ItemFn,
 ) -> syn::Result<proc_macro2::TokenStream> {
-    let mut paths = None;
+    let (mut paths, mut cdn) = (None, false);
     let read = syn::meta::parser(|option| {
+        if option.path.is_ident("cdn") {
+            cdn = true;
+            return Ok(());
+        }
         if !option.path.is_ident("paths") {
-            return Err(option.error("the option of #[stored_page] is `paths = function`: call `cache_life(...)` and `cache_tag(...)` in the handler"));
+            return Err(option.error("the options of #[stored_page] are `paths = function` and `cdn`: call `cache_life(...)` and `cache_tag(...)` in the handler"));
         }
         paths = Some(option.value()?.parse::<syn::ExprPath>()?);
         Ok(())
@@ -220,7 +230,7 @@ fn expand_stored(
             ::inertia_rsc::run_stored_page(make(#(#names),*)).await
         }
         ::inertia_rsc::inventory::submit! {
-            ::inertia_rsc::StoredHandler { module: module_path!(), name: #text, paths: #paths }
+            ::inertia_rsc::StoredHandler { module: module_path!(), name: #text, paths: #paths, cdn: #cdn }
         }
     })
 }

@@ -27,8 +27,8 @@ use laravel::{Application, Result};
 use laravel_http::http::middleware::TrustProxies;
 use serde::{Deserialize, Serialize};
 
-use crate::cache::{self, find_or_make, only_make, Making, Of, Place};
-use crate::call;
+use crate::cache::{self, find_or_make_until, only_make, Left, Making, Of, Place};
+use crate::call::{self, VisitAddress};
 use crate::draft::draft_mode;
 use crate::files::decoded;
 use crate::key::key_of;
@@ -41,6 +41,8 @@ pub struct StoredHandler {
     pub name: &'static str,
     /// The addresses that are known before anyone asks.
     pub paths: Option<fn() -> Paths>,
+    /// A CDN may keep it too.
+    pub cdn: bool,
 }
 type Paths = BoxFuture<'static, Result<Vec<String>>>;
 inventory::collect!(StoredHandler);
@@ -54,6 +56,17 @@ fn handlers() -> &'static HashMap<String, &'static StoredHandler> {
             .map(|handler| (format!("{}::{}", handler.module, handler.name), handler))
             .collect()
     })
+}
+
+fn handler_of(request: &Request) -> Option<&'static StoredHandler> {
+    let route = request.current_route()?;
+    handlers().get(route.handler()).copied()
+}
+
+/// Then all visits have an address of their own: see cdn.ts.
+pub(crate) fn is_any_for_a_cdn() -> bool {
+    static ANY: OnceLock<bool> = OnceLock::new();
+    *ANY.get_or_init(|| handlers().values().any(|handler| handler.cdn))
 }
 
 /// The handler, in which `cache_tag` and `cache_life` work.
@@ -271,13 +284,54 @@ impl Middleware for StoredPages {
         } else {
             place(&request)?
         };
-        let mut response = match place {
+        let cdn = handler_of(&request).is_some_and(|handler| handler.cdn);
+        let own_address = cdn && has_its_own_address(&request);
+        let (mut response, left) = match place {
             Some(place) => serve(place, request, next).await?,
-            None => next.run(request).await,
+            None => (next.run(request).await, None),
         };
         draft.write(&mut response, secure)?;
+        if cdn {
+            tell_the_cdn(response.headers_mut(), left.filter(|_| own_address));
+        }
         Ok(response)
     }
+}
+
+/// The document has the address of the page, and a visit one with Inertia's version in it.
+/// At any other, a CDN that ignores `Vary` would give someone the wrong one of the two.
+fn has_its_own_address(request: &Request) -> bool {
+    let headers = request.headers();
+    let address = request.extension::<VisitAddress>();
+    if !headers.contains_key("x-inertia") {
+        return address.is_none();
+    }
+    let version = headers.get("x-inertia-version");
+    let version = version.map_or(&b""[..], HeaderValue::as_bytes);
+    address.is_some_and(|address| address.0.as_bytes() == version)
+}
+
+/// As Next.js does for a static page, and for one that is not.
+fn tell_the_cdn(headers: &mut HeaderMap, left: Option<Left>) {
+    let left = left.filter(|_| !headers.contains_key(header::SET_COOKIE));
+    let control = match left {
+        // `max-age` is for browsers, which nobody can tell that the page has changed.
+        Some(Left { fresh, stale }) => format!(
+            "public, max-age=0, s-maxage={}, stale-while-revalidate={}",
+            fresh.as_secs().max(1),
+            stale.as_secs()
+        ),
+        None => "private, no-cache, no-store, max-age=0, must-revalidate".to_owned(),
+    };
+    if let Ok(control) = control.parse() {
+        headers.insert(header::CACHE_CONTROL, control);
+    }
+    headers.append(
+        header::VARY,
+        HeaderValue::from_static(
+            "X-Inertia, X-Inertia-Version, X-Inertia-Partial-Component, X-Rsc-Own, X-Rsc-Slot",
+        ),
+    );
 }
 
 /// Where the page is kept, if a stored one will do for this request.
@@ -300,12 +354,9 @@ fn place(request: &Request) -> Result<Option<Place>> {
     {
         return Ok(None);
     }
-    let Some(route) = request.current_route() else {
+    let (Some(route), Some(_)) = (request.current_route(), handler_of(request)) else {
         return Ok(None);
     };
-    if !handlers().contains_key(route.handler()) {
-        return Ok(None);
-    }
     let path = request.uri().path();
     // Inertia answers another version with "load the document again", which is not kept.
     let version = headers
@@ -345,9 +396,12 @@ struct Kept {
     status: u16,
     headers: Vec<(String, String)>,
     body: String,
+    /// Every visitor sees all of it as it is.
+    whole: bool,
 }
 
-async fn serve(place: Place, request: Request, next: Next) -> Result<Response> {
+/// The page, and how long a CDN may keep it.
+async fn serve(place: Place, request: Request, next: Next) -> Result<(Response, Option<Left>)> {
     let made = Arc::new(AtomicBool::new(false));
     let seen = made.clone();
     let make = move || async move {
@@ -355,17 +409,19 @@ async fn serve(place: Place, request: Request, next: Next) -> Result<Response> {
         make(request, next).await
     };
     // The scripts change all the time while Vite's dev server runs.
-    let kept = if laravel::view::vite_react_refresh().as_str().is_empty() {
-        find_or_make(place, make).await?
+    let (kept, left) = if laravel::view::vite_react_refresh().as_str().is_empty() {
+        find_or_make_until(place, make).await?
     } else {
-        only_make(&place, make).await?
+        (only_make(&place, make).await?, None)
     };
     let how = if made.load(Ordering::Relaxed) {
         "made"
     } else {
         "hit"
     };
-    kept.into_response(how)
+    // A nonce is for one response only. As in Next.js, a page with a gap is not static.
+    let left = left.filter(|_| kept.whole && !kept.has_a_nonce());
+    Ok((kept.into_response(how)?, left))
 }
 
 /// Asks the app for the page, as a guest.
@@ -417,6 +473,7 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
         status: parts.status.as_u16(),
         headers: headers.collect(),
         body: hide(&body.replace(crate::node::STORED, "")),
+        whole: !page.has_gaps(),
     })
 }
 
@@ -471,11 +528,13 @@ fn of_one_response(name: &HeaderName) -> bool {
 }
 
 impl Kept {
+    fn has_a_nonce(&self) -> bool {
+        self.body.contains(NONCE) || self.headers.iter().any(|(_, value)| value.contains(NONCE))
+    }
+
     fn into_response(self, how: &'static str) -> Result<Response> {
-        let written = self.body.contains(NONCE)
-            || self.headers.iter().any(|(_, value)| value.contains(NONCE));
         // The middleware that makes one may not have run.
-        let nonce = written.then(|| {
+        let nonce = self.has_a_nonce().then(|| {
             let own = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
             own.map_or_else(
                 || laravel::str::random(32),

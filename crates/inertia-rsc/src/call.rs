@@ -21,6 +21,7 @@ use serde_json::Value as Json;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use crate::actions::{refused, Form};
+use crate::files::decoded;
 
 /// In the query of the address: the id of the action, and the number of the field
 /// with its bound arguments. That field has a number because a form can have a
@@ -29,6 +30,14 @@ const ACTION: &str = "_rsc_action";
 const ARGS: &str = "_rsc_args";
 /// Fields that are not the visitor's start with `$`, also React's own.
 const ARGS_FIELD: &str = "$args";
+
+/// In the query of a visit, when the app has pages that a CDN may keep: many of those ignore
+/// `Vary`, so the page as JSON needs another address than its document. See cdn.ts.
+const VISIT: &str = "_rsc";
+
+/// What a visit had there: Inertia's version, or something else when it is not for everyone.
+#[derive(Debug, Clone)]
+pub(crate) struct VisitAddress(pub(crate) String);
 
 /// A call that is recognized before routing.
 #[derive(Debug)]
@@ -51,7 +60,7 @@ impl Middleware for FindCalls {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let named = |request: &Request| request.uri().query().is_some_and(|q| q.contains(ACTION));
         if *request.method() != Method::POST || !named(&request) {
-            return Ok(next.run(request).await);
+            return Ok(next.run(without_visit_address(request)).await);
         }
         let mut request = request.into_http();
         if let Some((uri, id, number)) = split(request.uri()) {
@@ -84,6 +93,41 @@ impl Middleware for FindCalls {
     }
 }
 
+/// The app must not see it, or it would be in the links of a paginator.
+fn without_visit_address(request: Request) -> Request {
+    let Some((uri, address)) = visit_address(request.uri()) else {
+        return request;
+    };
+    let mut request = request.into_http();
+    if let Some(original) = request.extensions_mut().get_mut::<OriginalUri>() {
+        original.0 = uri.clone();
+    }
+    *request.uri_mut() = uri;
+    request.extensions_mut().insert(VisitAddress(address));
+    Request::from_http(request)
+}
+
+fn visit_address(uri: &Uri) -> Option<(Uri, String)> {
+    let (mut own, mut address) = (Vec::new(), None);
+    for pair in uri.query()?.split('&') {
+        match pair.split_once('=') {
+            Some((VISIT, value)) => address = Some(decoded(value)?),
+            _ => own.push(pair),
+        }
+    }
+    Some((with_query(uri, &own)?, address?))
+}
+
+fn with_query(uri: &Uri, own: &[&str]) -> Option<Uri> {
+    let address = match own {
+        [] => uri.path().to_owned(),
+        own => format!("{}?{}", uri.path(), own.join("&")),
+    };
+    let mut parts = uri.clone().into_parts();
+    parts.path_and_query = Some(address.parse().ok()?);
+    Uri::from_parts(parts).ok()
+}
+
 /// The page's own address, the action's id, and the number of its arguments.
 fn split(uri: &Uri) -> Option<(Uri, String, Option<String>)> {
     let (mut id, mut number) = (None, None);
@@ -102,13 +146,7 @@ fn split(uri: &Uri) -> Option<(Uri, String, Option<String>)> {
             serde_urlencoded::from_str(&format!("v={value}")).ok()?;
         *found = Some(decoded.into_iter().next()?.1);
     }
-    let address = match own.as_slice() {
-        [] => uri.path().to_owned(),
-        own => format!("{}?{}", uri.path(), own.join("&")),
-    };
-    let mut parts = uri.clone().into_parts();
-    parts.path_and_query = Some(address.parse().ok()?);
-    Some((Uri::from_parts(parts).ok()?, id?, number))
+    Some((with_query(uri, &own)?, id?, number))
 }
 
 fn is_form(headers: &HeaderMap) -> bool {

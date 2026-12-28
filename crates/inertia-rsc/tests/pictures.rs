@@ -44,9 +44,7 @@ async fn an_address_with_a_query_is_the_same_picture() {
     let app = app_in(folder.clone());
     for query in ["", "?v=1", "?v=2"] {
         let url = format!("/a.png{query}").replace('?', "%3F");
-        app.get(format!("/_image?url={url}&w=16"))
-            .await
-            .assert_ok();
+        app.get(format!("/_image?url={url}&w=16")).await.assert_ok();
     }
     let kept = std::fs::read_dir(folder.join("storage/framework/cache/images")).unwrap();
     assert_eq!(kept.count(), 1);
