@@ -6,6 +6,7 @@ import { ActionError, connect } from './action.js';
 import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
+import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
 import { readLines } from './rows.js';
 import { forgetShells } from './shells.js';
@@ -63,9 +64,11 @@ const fetched = new Map<string, number>();
 function outdated(): void {
   if (changes++ > 0) return;
   router.on('navigate', ({ detail: { page, type } }: { detail: { page: { url: string }; type?: string } }) => {
-    const old = (fetched.get(page.url) ?? 0) < changes;
-    fetched.set(page.url, changes);
-    if (type === 'history' && old) router.reload();
+    const now = changes;
+    const isNew = () => void fetched.set(page.url, now);
+    if (type !== 'history') isNew();
+    // Only when it has arrived: the visitor may be gone before that.
+    else if ((fetched.get(page.url) ?? 0) < now) router.reload({ onSuccess: isNew });
   });
 }
 
@@ -133,6 +136,7 @@ async function follow(url: URL): Promise<Answer> {
   // is left that waits for a value the action did not return.
   const same = url.pathname === location.pathname;
   const { slowParts } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same);
+  forgetPages(); // The action may have signed someone in or out.
   return { slowParts };
 }
 

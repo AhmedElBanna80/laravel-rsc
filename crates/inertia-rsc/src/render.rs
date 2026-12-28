@@ -78,12 +78,12 @@ impl Rsc {
         let waits = prepared.kind == Kind::Complete
             || prepared.kind != Kind::Stream && suspends_the_page(&node);
         if waits {
-            let options = RenderOptions::new().dev(dev);
-            let options = options.on_client(crate::head::merge);
+            // The first HTML too, when a part of the page has nothing to show until it is ready.
+            let options = options_for(&prepared.kind, dev);
             return Ok(content(complete(node, options).await?, false));
         }
 
-        let options = RenderOptions::new().dev(dev).on_error(|error| {
+        let options = options_for(&prepared.kind, dev).on_error(|error| {
             let (failure, id) = RenderFailed::later(error);
             // Laravel knows which of its own errors are expected outcomes.
             match &error.laravel {
@@ -92,7 +92,6 @@ impl Rsc {
             }
             Some(id)
         });
-        let options = options.on_client(crate::head::merge);
         let mut rows = render_with(node, options);
         let mut writer = Writer::new();
         if prepared.kind == Kind::Stream {
@@ -120,6 +119,17 @@ impl Rsc {
             prepared.leave(number, Rows::produce(rows, writer));
         }
         Ok(content(first, true))
+    }
+}
+
+/// Titles are for the first HTML only. In the browser Inertia puts them in the document, and
+/// one of Laravel's would stay there after a visit that replaces the address.
+fn options_for(kind: &Kind, dev: bool) -> RenderOptions {
+    let options = RenderOptions::new().dev(dev);
+    if matches!(kind, Kind::FirstVisit | Kind::Crawler) {
+        options.on_client(crate::head::merge)
+    } else {
+        options
     }
 }
 

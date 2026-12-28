@@ -3,13 +3,30 @@
 
 import { usePage } from '@inertiajs/react';
 import * as React from 'react';
-import { Activity, cloneElement, isValidElement, useRef, type Context, type ReactElement, type ReactNode } from 'react';
+import { Activity, cloneElement, isValidElement, useRef, useSyncExternalStore, type Context, type ReactElement, type ReactNode } from 'react';
 
 import * as scripts from './clients.js';
 
 const keepPages = scripts.keepPages ?? 0;
 
 type Page = ReturnType<typeof usePage>;
+/** Changes when the pages that are hidden must go. */
+let round = 0;
+const listeners = new Set<() => void>();
+const onRound = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/**
+ * Take the hidden pages away, for example because someone else has signed in. This
+ * package does it after a form that Inertia sends and an action that redirects.
+ */
+export function forgetPages(): void {
+  round++;
+  listeners.forEach((listener) => listener());
+}
+
 /** What Inertia's `App` gives to the function that is its child. */
 type Given = { Component: unknown; key: number | null; renderPage: () => ReactNode };
 
@@ -48,7 +65,12 @@ type Kept = {
 
 function Pages({ page: element }: { page: ReactElement }): ReactNode {
   const page = usePage();
-  const all = useRef<{ kept: Kept[]; count: number; shown: Kept | undefined }>({ kept: [], count: 0, shown: undefined }).current;
+  const now = useSyncExternalStore(onRound, () => round, () => 0);
+  const all = useRef<{ kept: Kept[]; count: number; shown: Kept | undefined; round: number }>({ kept: [], count: 0, shown: undefined, round: now }).current;
+  if (all.round !== now) {
+    all.round = now;
+    all.kept = all.kept.filter((kept) => kept === all.shown);
+  }
   const id = `${page.component} ${page.url.replace(/#.*/, '')}`;
   const before = all.shown;
   let shown: Kept | undefined;

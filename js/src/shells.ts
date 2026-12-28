@@ -20,7 +20,10 @@ let waiting: Job[] = [];
 const running = new Set<string>();
 /** Changes when everything fetched so far is out of date. */
 let round = 0;
-let visits = false;
+/** The visit whose shell is on screen. */
+let visit: { id: unknown } | undefined;
+/** Links to these stay in view. Fetching again and again would keep the server busy. */
+const expired = new Set<string>();
 
 const changed = () => listeners.forEach((listener) => listener());
 /** `useSyncExternalStore` calls it. */
@@ -38,9 +41,24 @@ function pageUrl(href: string): string {
 export const shellOf = (href: string): Shell | undefined => shells.get(pageUrl(href));
 
 /** Is the page itself on its way, after its shell was shown? */
-export const isVisiting = (): boolean => visits;
-export function visiting(now: boolean): void {
-  visits = now;
+export const isVisiting = (): boolean => visit !== undefined;
+
+type Visit = { id: unknown };
+/** Inertia calls it before it shows the shell, and also when the app then stops the visit. */
+export function visitStarts({ id }: Visit): void {
+  visit = { id };
+  changed();
+  let running = false;
+  const remove = router.on('start', ({ detail }: { detail: { visit: Visit } }) => void (running ||= detail.visit.id === id));
+  setTimeout(() => {
+    remove();
+    if (!running) visitEnds({ id });
+  }, 3_000);
+}
+/** Of an earlier one too, which the next one has stopped. */
+export function visitEnds({ id }: Visit): void {
+  if (visit?.id !== id) return;
+  visit = undefined;
   changed();
 }
 
@@ -48,24 +66,18 @@ export function visiting(now: boolean): void {
 export function forgetShells(): void {
   round++;
   shells.clear();
+  expired.clear();
   changed();
 }
 
-let listening = false;
-function listen(): void {
-  if (listening) return;
-  listening = true;
-  router.on('finish', ({ detail: { visit } }: { detail: { visit: { method: string } } }) => {
-    if (visit.method !== 'get') forgetShells();
-  });
-}
+/** The link has left the view, or the pointer is on it: from here on it may be fetched again. */
+export const renewShell = (href: string): void => void expired.delete(pageUrl(href));
 
 /** Fetch it soon. Returns how to give up, which only helps while it waits for its turn. */
 export function fetchShell(href: string, version: string | null): () => void {
-  listen();
   const url = pageUrl(href);
   const saves = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-  if (saves || url === pageUrl(location.href) || shells.has(url) || running.has(url)) return () => {};
+  if (saves || url === pageUrl(location.href) || shells.has(url) || running.has(url) || expired.has(url)) return () => {};
   const job = { url, version };
   if (!waiting.some((other) => other.url === url)) waiting.push(job);
   next();
@@ -86,7 +98,8 @@ function next(): void {
   }
 }
 
-async function load({ url, version }: Job): Promise<void> {
+async function load(job: Job): Promise<void> {
+  const { url, version } = job;
   extendClient();
   const started = round;
   const client = http.getClient() as unknown as { request: (config: object) => Promise<{ data: string; headers: Record<string, string> }> };
@@ -104,16 +117,17 @@ async function load({ url, version }: Job): Promise<void> {
   if (!headers['x-inertia']) return;
   const page = JSON.parse(data) as Page;
   // Another address: a redirect, for example to the login page.
-  if (page.url !== url || started !== round) return;
+  if (page.url !== url) return;
   const shell = { component: page.component, props: page.props };
   // The code of the page as well.
   await (router as unknown as { resolveComponent?: (name: string, page: Page) => Promise<unknown> }).resolveComponent?.(page.component, page);
-  if (started !== round) return;
+  if (started !== round) return void waiting.push(job); // From before a change.
   shells.set(url, shell);
   changed();
   setTimeout(() => {
     if (shells.get(url) !== shell) return;
     shells.delete(url);
+    expired.add(url);
     changed();
   }, KEEP);
 }

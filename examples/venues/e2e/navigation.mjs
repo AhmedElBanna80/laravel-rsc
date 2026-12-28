@@ -39,7 +39,7 @@ try {
     await page.getByLabel('Venue').fill('gent');
     await page.getByRole('button', { name: 'Find' }).click();
     check('a form goes to its address, on the same document', (await happens(page.waitForURL('**/?q=gent', { timeout: 5000 }))) && (await page.evaluate(() => window.__same === true)));
-    check('the title and description leave with their page', (await seen(page, 'meta[name=description]')) === 0 && !(await page.title()).startsWith('Links'), await page.title());
+    check('the title and description leave with their page', (await happens(page.waitForFunction(() => !document.querySelector('meta[name=description]') && !document.title.startsWith('Links'), null, { timeout: 2000 }))), await page.title());
     check('title, form and raw HTML: no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 400));
     await page.close();
   }

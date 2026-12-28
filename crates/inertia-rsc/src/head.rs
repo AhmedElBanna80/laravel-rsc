@@ -42,8 +42,9 @@ fn collect(node: &Node, found: &mut Option<Head>) {
                     .iter()
                     .for_each(|node| text(node, &mut title));
                 *found = Some(head().exact_title(title));
-            } else if let (true, Some(name), Some(content)) =
-                (tag == "meta", prop("name"), prop("content"))
+            } else if let (true, Some(name), Some(content), None) =
+                // Laravel's have no `media`. Such a tag comes from Node.
+                (tag == "meta", prop("name"), prop("content"), prop("media"))
             {
                 *found = Some(head().meta(name, content));
             }

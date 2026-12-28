@@ -5,8 +5,9 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { setVersion } from './actions.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { extendClient } from './http.js';
-import { keeping } from './pages.js';
+import { forgetPages, keeping } from './pages.js';
 import { followDocument } from './rows.js';
+import { forgetShells } from './shells.js';
 
 type Hot = { on: (event: string, listener: () => void) => void };
 // Vite looks for these very words.
@@ -29,6 +30,12 @@ export async function mountWithServerContent<Props extends AppProps>({ el, App, 
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   extendClient();
+  // It may have signed someone in or out.
+  router.on('finish', ({ detail: { visit } }: { detail: { visit: { method: string } } }) => {
+    if (visit.method === 'get') return;
+    forgetShells();
+    forgetPages();
+  });
   // The dev server has built the Rust app again: see rust.ts.
   hot?.on('inertia-rsc:rust', () => {
     // The message of a build that failed. Vite itself would load the document again.

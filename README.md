@@ -310,7 +310,8 @@ while the page itself is fetched. It then takes its place, in the same elements.
   has its own, because only the handler knows what it shows. So use it where a visitor
   probably goes next, and `prefetch` for the rest.
 - **How long it is kept:** five minutes, or until an action or a request that is not a `GET`.
-  A visitor may see old content for the moment that the page takes to arrive.
+  A visitor may see old content for the moment that the page takes to arrive. After five minutes
+  it is fetched again when the link comes back into view or the pointer is on it.
 - A page that has no `<Suspense>` around its slow parts is fetched whole.
 - It uses Inertia's instant visits. If the page itself then answers with a redirect or an error,
   Inertia handles that as always.
@@ -324,6 +325,10 @@ address.
 
 - **Effects are cleaned up** while a page is hidden and run again on return. State stays, so a
   dialog that was open is open again.
+- **When someone signs in or out**, the hidden pages must go. That happens after a request of Inertia
+  that is not a `GET`, and after an action that redirects. If yours does it in another way, call
+  `forgetPages()` from `inertia-rsc`. The browser's own history is Inertia's: see its
+  `clearHistory`.
 - Layouts are not part of a page and stay on screen. A page with another layout is not kept.
 - Hidden pages are still in the document: `document.querySelector` and tests can find elements
   in them. Ids that two pages share are there twice.

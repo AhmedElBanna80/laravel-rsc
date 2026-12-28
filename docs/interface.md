@@ -22,7 +22,7 @@ reach it.
 
 **The npm package**
 
-- `inertia-rsc`: `mountWithServerContent`, `Rsc` and their types. What is in a
+- `inertia-rsc`: `mountWithServerContent`, `Rsc` and their types, and `forgetPages` since 1.4. What is in a
   `ServerContent` is not covered
 - `inertia-rsc/action`: `ActionError`, for client components. The main entry has it too
 - `inertia-rsc/server`: `renderPages`

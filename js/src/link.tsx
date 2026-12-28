@@ -4,7 +4,7 @@
 import { Link as InertiaLink, usePage } from '@inertiajs/react';
 import { type ComponentProps, useEffect, useRef, useSyncExternalStore } from 'react';
 
-import { fetchShell, onShells, shellOf, visiting } from './shells.js';
+import { fetchShell, onShells, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
 
 /** Inertia's own names. */
 export type LinkProps = Omit<ComponentProps<'a'>, 'href'> & {
@@ -52,7 +52,9 @@ function ShellLink({ prefetch: _, ...props }: LinkProps) {
     let cancel: (() => void) | undefined;
     const observer = new IntersectionObserver((seen) => {
       cancel?.();
-      cancel = seen.at(-1)!.isIntersecting ? fetchShell(href, version) : undefined;
+      if (seen.at(-1)!.isIntersecting) return void (cancel = fetchShell(href, version));
+      cancel = undefined;
+      renewShell(href);
     });
     observer.observe(anchor.current);
     return () => {
@@ -60,6 +62,10 @@ function ShellLink({ prefetch: _, ...props }: LinkProps) {
       cancel?.();
     };
   }, [shell, href, version, here]);
-  const instant = shell && { component: shell.component, pageProps: shell.props, onBefore: () => visiting(true), onFinish: () => visiting(false) };
-  return <InertiaLink {...(props as ComponentProps<typeof InertiaLink>)} {...instant} ref={anchor} />;
+  const instant = shell && { component: shell.component, pageProps: shell.props, onBefore: visitStarts, onFinish: visitEnds };
+  const hover = () => {
+    renewShell(href);
+    fetchShell(href, version);
+  };
+  return <InertiaLink {...(props as ComponentProps<typeof InertiaLink>)} {...instant} onMouseEnter={hover} ref={anchor} />;
 }

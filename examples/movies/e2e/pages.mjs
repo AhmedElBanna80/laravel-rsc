@@ -32,11 +32,13 @@ try {
   await heading('Heat');
   check('forward: the half-written review is there', (await main.getByLabel('Review', { exact: true }).inputValue()) === 'Half a rev');
 
+  const loves = async () => Number((await main.getByRole('button', { name: /very much/ }).textContent()).replace(/\D/g, ''));
+  const before = await loves();
   await main.getByRole('button', { name: /very much/ }).click();
   await page.locator('.rate[aria-pressed=true]:visible').waitFor();
   await page.goBack();
   await heading('Movies');
-  check('back after an action: the page has the change', await happens(page.locator('.card:visible', { hasText: '❤️ 1' }).waitFor({ timeout: 5000 })), await page.locator('.card:visible').first().textContent());
+  check('back after an action: the page has the change', await happens(page.locator('.card:visible', { hasText: `❤️ ${before + 1}` }).waitFor({ timeout: 5000 })), await page.locator('.card:visible').first().textContent());
   check('and what was typed', (await search.inputValue()) === 'heat');
 
   // More pages than are kept.
@@ -50,6 +52,9 @@ try {
   }
   const kept = await page.locator('main').count();
   check('not more pages than asked for are kept', kept === 4, `${kept} with the one on screen`);
+  // A form that Inertia sends may sign someone out.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('inertia:finish', { detail: { visit: { method: 'post' } } })));
+  check('after such a form no hidden page is left', await happens(page.waitForFunction(() => document.querySelectorAll('main').length === 1, null, { timeout: 2000 })));
   check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 500));
 } finally {
   await browser.close();

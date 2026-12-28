@@ -1,7 +1,7 @@
 // `<Head>` for `.rsx` files: the title and description of the page, by Inertia.
 
 import { Head as InertiaHead } from '@inertiajs/react';
-import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 
 type Tag = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 
@@ -31,13 +31,13 @@ export default function Head({ children }: { children: ReactNode }) {
   );
 }
 
-/** Inertia writes attributes by the name they have here. A later tag for the same thing wins. */
+/**
+ * Inertia writes each attribute as it is, also one that has no value. A later tag with the
+ * same `name` wins, but a page can have several of one `property`, such as `og:image`.
+ */
 function plain(tag: Tag, at: number): ReactElement {
-  const { httpEquiv, name, property } = tag.props;
-  const same = tag.type === 'meta' ? (name ?? property) : undefined;
-  return cloneElement(tag, {
-    key: at,
-    ...(httpEquiv !== undefined && { httpEquiv: undefined, 'http-equiv': httpEquiv }),
-    ...(same !== undefined && tag.props['head-key'] === undefined && { 'head-key': String(same) }),
-  });
+  const given = Object.entries(tag.props).filter(([, value]) => value !== null && value !== undefined && value !== false);
+  const props = Object.fromEntries(given.map(([name, value]) => [name === 'httpEquiv' ? 'http-equiv' : name, value === true ? '' : value]));
+  if (tag.type === 'meta' && props.name !== undefined) props['head-key'] ??= [props.name, props.media].filter(Boolean).join(' ');
+  return createElement(tag.type as string, { ...props, key: at });
 }

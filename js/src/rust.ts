@@ -91,7 +91,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
     let output = '';
     current.stderr!.on('data', (text: Buffer) => void (output += String(text)));
     current.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
-    current.once('exit', async (code) => {
+    current.once('close', async (code) => {
       if (closed || building !== current) return;
       building = undefined;
       if (code !== 0) {
