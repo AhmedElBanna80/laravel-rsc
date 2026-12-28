@@ -1,0 +1,57 @@
+// Photos that open over the page, with an address of their own. Run with ../run.sh.
+import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+
+const browser = await launch();
+try {
+  const page = await browser.newPage();
+  const problems = watch(page);
+  const dialog = page.getByRole('dialog');
+  const path = () => new URL(page.url()).pathname;
+  const caption = (name) => page.locator('figcaption', { hasText: name });
+  await page.goto(BASE_URL);
+  await page.waitForFunction(hydrated('[aria-label=Note]'));
+  await page.getByLabel('Note').fill('typed');
+  const typed = async () => (await page.getByLabel('Note').inputValue()) === 'typed';
+
+  await page.getByRole('link', { name: 'Dunes' }).click();
+  check('a photo opens over the page', (await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 }))) && (await caption('Fjord').count()) === 1);
+  check('with an address of its own', path() === '/photos/1', path());
+  check('its slow part follows', await happens(dialog.locator('.exif').waitFor({ timeout: 3000 })));
+  check('the page behind it stays as it was', await typed());
+
+  await dialog.getByRole('button', { name: 'Like' }).click();
+  check('an action refreshes both', (await happens(dialog.locator('.likes', { hasText: '1 likes' }).waitFor({ timeout: 4000 }))) && (await happens(caption('Dunes · 1 likes').waitFor({ timeout: 4000 }))), await caption('Dunes').textContent());
+  check('and it stays open', (await dialog.count()) === 1 && path() === '/photos/1' && (await typed()));
+
+  await dialog.getByRole('link', { name: 'Next photo' }).click();
+  check('a link in it opens the next one there', (await happens(dialog.getByRole('heading', { name: 'Fjord' }).waitFor({ timeout: 3000 }))) && path() === '/photos/2' && (await typed()));
+  await page.goBack();
+  check('back: the one before', (await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 }))) && path() === '/photos/1');
+  check('with its slow part', await happens(dialog.locator('.exif', { hasText: '1/100' }).waitFor({ timeout: 4000 })));
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  check('closing goes back to the page', (await happens(dialog.waitFor({ state: 'detached', timeout: 3000 }))) && path() === '/' && (await typed()), path());
+  await page.goForward();
+  check('forward opens it again', await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 })));
+
+  await page.reload();
+  await page.waitForFunction(hydrated('a, button'));
+  check('loaded again, it is a page of its own', (await page.locator('.photo-page h2').textContent()) === 'Dunes' && (await dialog.count()) === 0);
+  await page.getByRole('link', { name: 'All photos' }).click();
+  await caption('Harbour').waitFor();
+
+  await page.getByRole('link', { name: 'Harbour' }).click();
+  await dialog.getByRole('heading', { name: 'Harbour' }).waitFor();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  check('deleted: it closes, and the page has it no more', (await happens(dialog.waitFor({ state: 'detached', timeout: 4000 }))) && (await caption('Harbour').count()) === 0 && path() === '/', path());
+
+  const others = problems.filter((problem) => !/status of 404/.test(problem));
+  check('no errors or warnings', others.length === 0, others.join(' | ').slice(0, 600));
+
+  await page.keyboard.down('Meta');
+  const [tab] = await Promise.all([page.context().waitForEvent('page', { timeout: 3000 }).catch(() => null), page.getByRole('link', { name: 'Dunes' }).click()]);
+  await page.keyboard.up('Meta');
+  check('with a key held, the browser opens a tab', tab !== null && (await dialog.count()) === 0);
+} finally {
+  await browser.close();
+}
+finish();

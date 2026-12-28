@@ -1,0 +1,31 @@
+---
+title: How to take a photo
+---
+use crate::data::photos;
+
+<Head><title>How to take a photo</title></Head>
+
+<main className="page">
+
+# How to take a photo
+
+There are **{photos().len()} photos** in this [gallery](/).
+
+## Light
+
+1. Early, or
+2. late.
+
+| Time | Light |
+|------|:-----:|
+| 8:00 | soft  |
+
+```rust
+let light = "<soft>";
+```
+
+<Counter start={3}>
+Press *here*
+</Counter>
+
+</main>

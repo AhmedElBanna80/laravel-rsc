@@ -6,10 +6,12 @@ import { ActionError, connect } from './action.js';
 import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
+import { whenOnline } from './offline.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
 import { readLines } from './rows.js';
 import { forgetShells } from './shells.js';
+import { open } from './slot-state.js';
 
 /** The last call that was made. Calls run one at a time, in order, as in Next.js. */
 let last: Promise<unknown> = Promise.resolve();
@@ -78,8 +80,9 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
   const page = here();
   const abort = new AbortController();
-  const response = await fetch(`${location.origin}${page}${location.search ? '&' : '?'}${query(id)}`, {
-    method: 'POST',
+  const response = await whenOnline(() =>
+    fetch(`${location.origin}${page}${location.search ? '&' : '?'}${query(id)}`, {
+      method: 'POST',
     headers: {
       'X-Rsc-Action': '1',
       Accept: 'application/json',
@@ -90,7 +93,9 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
     },
     body,
     signal: abort.signal,
-  });
+  }),
+    abort.signal,
+  );
   if (!response.ok) {
     const { message, errors } = (await response.json().catch(() => null)) ?? {};
     throw new ActionError(message || `The server action failed (status ${response.status}).`, response.status, errors);
@@ -111,8 +116,10 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
-  if (made === undefined || here() !== page) {
-    abort.abort(); // The visitor is on another page by now, or the server made none.
+  if (made === undefined || here() !== page || open.current) {
+    // The visitor is on another page by now, or the server made none. Or this is a page that is
+    // open inside another one: then both are asked for.
+    abort.abort();
   } else {
     headers = answering(made);
     if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);

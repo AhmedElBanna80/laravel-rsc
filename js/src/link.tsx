@@ -2,9 +2,14 @@
 // is also listed in crates/inertia-rsc-build/src/manifest.rs.
 
 import { Link as InertiaLink, usePage } from '@inertiajs/react';
-import { type ComponentProps, useEffect, useRef, useSyncExternalStore } from 'react';
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
-import { fetchShell, onShells, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
+import { LinkContext } from './link-status.js';
+import { fetchShell, isStored, onShells, OWN, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
+import { openIn } from './slots.js';
+import { transition } from './transition.js';
+
+export { useLinkStatus } from './link-status.js';
 
 /** Inertia's own names. */
 export type LinkProps = Omit<ComponentProps<'a'>, 'href'> & {
@@ -20,7 +25,19 @@ export type LinkProps = Omit<ComponentProps<'a'>, 'href'> & {
   preserveScroll?: boolean;
   preserveState?: boolean;
   viewTransition?: boolean;
+  /** Animate the change of page, with these types for `:active-view-transition-type(...)`. */
+  transitionTypes?: string[];
+  /**
+   * The name of a `<Slot>`: the content of the page is shown in it, for example in a dialog,
+   * and this page stays. The address changes all the same.
+   */
+  into?: string;
+  /** In a client component: called before the visit, which `preventDefault()` stops. */
+  onNavigate?: (event: { preventDefault: () => void }) => void;
 };
+
+type Visit = { id: unknown };
+type Events = Partial<Record<'onStart' | 'onFinish', (visit: Visit) => void>> & { onBefore?: (visit: Visit) => boolean | void };
 
 const never = () => () => {};
 
@@ -32,10 +49,68 @@ export default function Link(props: LinkProps) {
   // only in the browser: Node does not know the app's own address.
   const relative = !/^([a-z][a-z\d+.-]*:|[\\/]{2})/i.test(href);
   const inside = useSyncExternalStore(never, () => relative || (URL.canParse(href, location.href) && new URL(href, location.href).origin === location.origin), () => relative);
+  if (inside && props.into !== undefined) return <SlotLink {...props} into={props.into} href={href} />;
   if (inside && props.prefetch === 'shell') return <ShellLink {...props} href={href} />;
-  if (inside) return <InertiaLink {...(props as ComponentProps<typeof InertiaLink>)} href={href} />;
-  const { prefetch, cacheFor, replace, preserveScroll, preserveState, viewTransition, ...anchor } = props;
+  if (inside) return <PageLink {...props} href={href} />;
+  const { prefetch, cacheFor, replace, preserveScroll, preserveState, viewTransition, transitionTypes, into, onNavigate, ...anchor } = props;
   return <a {...anchor} href={href} />;
+}
+
+/** Asks `onNavigate`, if there is one, whether the visit may go on. */
+function allowed(onNavigate: LinkProps['onNavigate']): boolean {
+  let goes = true;
+  onNavigate?.({ preventDefault: () => void (goes = false) });
+  return goes;
+}
+
+/** Inertia's link, with what `useLinkStatus` and Next.js's own options need. */
+function PageLink({ onNavigate, transitionTypes, into: _, children, events = {}, ...props }: LinkProps & { events?: Events & object; ref?: unknown }) {
+  // Another click starts another visit, and the first one ends after that.
+  const [running, setRunning] = useState<unknown>();
+  const status = useMemo(() => ({ pending: running !== undefined }), [running !== undefined]);
+  return (
+    <LinkContext value={status}>
+      <InertiaLink
+        {...(props as ComponentProps<typeof InertiaLink>)}
+        {...events}
+        {...transition(transitionTypes)}
+        onBefore={(visit: Visit) => (allowed(onNavigate) ? events.onBefore?.(visit) : false)}
+        onStart={(visit: Visit) => setRunning(visit.id)}
+        onFinish={(visit: Visit) => {
+          setRunning((now: unknown) => (now === visit.id ? undefined : now));
+          events.onFinish?.(visit);
+        }}
+      >
+        {children}
+      </InertiaLink>
+    </LinkContext>
+  );
+}
+
+/** See slots.tsx. A click that opens a new tab is left to the browser. */
+function SlotLink({ prefetch, cacheFor, replace = false, preserveScroll, preserveState, viewTransition, transitionTypes, into, onNavigate, onClick, children, ...anchor }: LinkProps & { into: string }) {
+  const [pending, setPending] = useState(false);
+  const status = useMemo(() => ({ pending }), [pending]);
+  const { version } = usePage();
+  const click = useCallback(
+    (event: Parameters<NonNullable<typeof onClick>>[0]) => {
+      onClick?.(event);
+      const elsewhere = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (anchor.target && anchor.target !== '_self') || 'download' in anchor;
+      if (event.defaultPrevented || elsewhere) return;
+      event.preventDefault();
+      if (!allowed(onNavigate)) return;
+      setPending(true);
+      void openIn(into, anchor.href, version, { replace, ...transition(transitionTypes) }).finally(() => setPending(false));
+    },
+    [into, anchor.href, version, replace, onNavigate, onClick],
+  );
+  return (
+    <LinkContext value={status}>
+      <a {...anchor} {...(pending && { 'data-loading': '' })} onClick={click}>
+        {children}
+      </a>
+    </LinkContext>
+  );
 }
 
 /**
@@ -62,10 +137,11 @@ function ShellLink({ prefetch: _, ...props }: LinkProps) {
       cancel?.();
     };
   }, [shell, href, version, here]);
-  const instant = shell && { component: shell.component, pageProps: shell.props, onBefore: visitStarts, onFinish: visitEnds };
+  const instant = shell && { component: shell.component, pageProps: shell.props, onBefore: visitStarts, onFinish: visitEnds, ...(isStored(shell) && { headers: OWN }) };
+  const events = (instant ?? {}) as Events;
   const hover = () => {
     renewShell(href);
     fetchShell(href, version);
   };
-  return <InertiaLink {...(props as ComponentProps<typeof InertiaLink>)} {...instant} onMouseEnter={hover} ref={anchor} />;
+  return <PageLink {...props} events={events} onMouseEnter={hover} ref={anchor} />;
 }

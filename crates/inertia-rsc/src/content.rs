@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 /// Rendered server content: the value of an Inertia prop that the page shows
@@ -13,6 +15,9 @@ pub struct ServerContent {
     pub(crate) dev: bool,
     /// The request this content answers: path and query.
     pub(crate) url: String,
+    /// What the route names in the address, such as `film` in `/films/{film}`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) params: BTreeMap<String, String>,
     /// React's description of the content, exactly as rust-rsc wrote it: all
     /// of it, or the first piece.
     pub(crate) flight: String,
@@ -22,6 +27,10 @@ pub struct ServerContent {
     /// What is still to come never will: this page was only fetched in advance.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) shell: bool,
+    /// It is the same for everyone. If it is a `shell` too, the page of this visitor, which
+    /// has the rest, is to be asked for.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) stored: bool,
     /// Different in each response, when there is more to come. Inertia keeps
     /// the old prop when the new one is equal, and the browser would then not
     /// ask for the slow parts, which may have changed.

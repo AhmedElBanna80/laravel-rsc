@@ -1,15 +1,18 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
-use laravel::axum::body::Body;
+use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::{self, HeaderMap, Method};
 use laravel::http::{Middleware, Next, Request, Response};
+use laravel::routing::CurrentRoute;
 use serde_json::json;
 
 use crate::actions::{self, Outcome};
 use crate::after::Answering;
 use crate::call::{self, Call};
 use crate::once;
+use crate::report::{self, ErrorKind, RequestError};
+use crate::stored::{Current, StoredPage};
 use crate::stream::{self, Rows};
 use crate::typescript;
 
@@ -43,6 +46,10 @@ pub(crate) enum Kind {
     Crawler,
     /// A partial reload or a form: wait for them.
     Complete,
+    /// The document of a page that will be stored: wait for what is the same for everyone.
+    Stored,
+    /// The same page for a visit.
+    StoredVisit,
 }
 
 impl Kind {
@@ -68,7 +75,7 @@ impl Kind {
 }
 
 /// Crawlers and link previews may not run scripts, which put slow parts in place.
-fn is_crawler(headers: &HeaderMap) -> bool {
+pub(crate) fn is_crawler(headers: &HeaderMap) -> bool {
     let agent = headers
         .get(http::header::USER_AGENT)
         .and_then(|agent| agent.to_str().ok())
@@ -96,6 +103,12 @@ pub(crate) struct Prepared {
     pub(crate) url: String,
     /// Different for each request.
     pub(crate) id: String,
+    /// The `<Slot>` of another page that this one is shown in.
+    pub(crate) slot_name: Option<String>,
+    /// The page is not for a visitor.
+    pub(crate) stored: Option<Arc<StoredPage>>,
+    /// As it is registered, such as `/photos/{photo}`.
+    pub(crate) route: Option<String>,
     slot: Mutex<Slot>,
 }
 
@@ -103,7 +116,12 @@ pub(crate) struct Prepared {
 struct Slot {
     renders: u32,
     streams: Vec<(u32, Rows)>,
+    /// Node writes a script of the app, which needs the CSP nonce.
+    script: bool,
 }
+
+/// Node puts it where the CSP nonce goes: see script.tsx.
+const NONCE: &str = " nonce=\"rsc-nonce\"";
 
 impl Prepared {
     pub(crate) fn new(build: &'static str, kind: Kind, url: String) -> Self {
@@ -112,6 +130,9 @@ impl Prepared {
             kind,
             url,
             id: laravel::str::random(16),
+            slot_name: None,
+            stored: None,
+            route: None,
             slot: Mutex::default(),
         }
     }
@@ -128,6 +149,31 @@ impl Prepared {
         slot.streams.push((number, rows));
     }
 
+    pub(crate) fn expects_nonce(&self) {
+        let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.script = true;
+    }
+
+    /// The document with the real nonce, if a script of the app needs it.
+    async fn with_nonce(&self, response: Response) -> laravel::Result<Response> {
+        let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if !std::mem::take(&mut { slot }.script) {
+            return Ok(response);
+        }
+        let nonce = laravel::view::csp_nonce().map_or_else(String::new, |nonce| {
+            let nonce = nonce.replace('&', "&amp;").replace('"', "&quot;");
+            format!(" nonce=\"{nonce}\"")
+        });
+        let (mut parts, body) = response.into_http().into_parts();
+        let body = to_bytes(body, usize::MAX).await?;
+        let body = match std::str::from_utf8(&body) {
+            Ok(html) => Body::from(html.replace(NONCE, &nonce)),
+            Err(_) => Body::from(body),
+        };
+        parts.headers.remove(http::header::CONTENT_LENGTH);
+        Ok(Response::from_http(http::Response::from_parts(parts, body)))
+    }
+
     fn take(&self) -> Vec<(u32, Rows)> {
         let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         std::mem::take(&mut slot.streams)
@@ -139,6 +185,7 @@ impl RscMiddleware {
     pub fn new(build: &'static str, app: &'static str) -> Self {
         // Reads the program, so not while the first visitor waits.
         std::thread::spawn(crate::use_cache::build);
+        actions::all_have_their_own_name();
         Self { build, app }
     }
 }
@@ -159,11 +206,16 @@ impl Middleware for RscMiddleware {
 impl RscMiddleware {
     async fn answer(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let Some(call) = request.extension::<Arc<Call>>().cloned() else {
-            let kind = Kind::of(request.method(), request.headers());
+            let kind = match request.extension::<Arc<StoredPage>>() {
+                Some(_) if request.headers().contains_key("x-inertia") => Kind::StoredVisit,
+                Some(_) => Kind::Stored,
+                None => Kind::of(request.method(), request.headers()),
+            };
             let request = request.into_http();
             let (response, prepared) = self.page(request, kind, next).await;
             // Dropping rows cancels the work behind them.
             let streams = prepared.take();
+            let response = prepared.with_nonce(response).await?;
             return match kind {
                 Kind::FirstVisit if !streams.is_empty() => {
                     stream::after_html(response, streams, &prepared.id).await
@@ -171,6 +223,7 @@ impl RscMiddleware {
                 Kind::Lines if !streams.is_empty() => {
                     stream::after_page(response, streams, &prepared.id).await
                 }
+                Kind::Stored => stream::without_id(response, &prepared.id).await,
                 Kind::Stream => stream::instead_of_json(response, streams, self.build).await,
                 _ => Ok(response),
             };
@@ -179,8 +232,19 @@ impl RscMiddleware {
         let (parts, body) = request.into_http().into_parts();
         let page = parts.clone();
         let request = Request::from_http(http::Request::from_parts(parts, body));
+        let route = request.current_route().map(|route| route.uri().to_owned());
         let outcome = actions::run(&call, request).await;
         once::forget().await; // Also for the page of an error.
+        if let Err(error) = &outcome {
+            let at = RequestError {
+                url: page.uri.path_and_query().map_or("/", |url| url.as_str()),
+                route: route.as_deref(),
+                kind: ErrorKind::Action,
+                action: Some(&call.id),
+                digest: None,
+            };
+            report::tell(error, &at);
+        }
         let outcome = outcome?;
         if !call.from_script {
             // So that loading the page again does not send the form again.
@@ -214,12 +278,21 @@ impl RscMiddleware {
             .uri()
             .path_and_query()
             .map_or_else(|| "/".to_owned(), ToString::to_string);
-        let prepared = Arc::new(Prepared::new(self.build, kind, url));
+        let mut prepared = Prepared::new(self.build, kind, url);
+        prepared.stored = request.extensions().get().cloned();
+        let route = request.extensions().get::<CurrentRoute>();
+        prepared.route = route.map(|route| route.uri().to_owned());
+        let slot = request.headers().get("x-rsc-slot");
+        prepared.slot_name = slot.and_then(|name| Some(name.to_str().ok()?.to_owned()));
+        let prepared = Arc::new(prepared);
         request.extensions_mut().insert(prepared.clone());
         if matches!(kind, Kind::FirstVisit | Kind::Lines | Kind::Stream) {
             // Middleware after this one must not compress what may have to be added to.
             request.headers_mut().remove(http::header::ACCEPT_ENCODING);
         }
+        let (parts, body) = request.into_parts();
+        Current::of_the_request().await.set(parts.clone());
+        let request = http::Request::from_parts(parts, body);
         (next.run(Request::from_http(request)).await, prepared)
     }
 }

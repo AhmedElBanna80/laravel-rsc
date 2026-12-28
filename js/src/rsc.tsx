@@ -4,7 +4,7 @@ import { startTransition, use, useEffect, useState, useSyncExternalStore, type R
 import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
-import { isVisiting, onShells } from './shells.js';
+import { askForOwnPage, isVisiting, onShells } from './shells.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. What is in it may change. */
 export type PublicContent = { readonly $rsc: number };
@@ -49,6 +49,8 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   // what is on screen stays until the new version is there.
   const again = content !== shown.content && content.url === shown.content.url && !shown.content.shell;
   const refreshing = again && needsRequest(content);
+  // A stored page is on screen, and this is the visitor's own one, which has more.
+  const fills = content !== shown.content && shown.content.stored === true && content.url === shown.content.url;
   // The page itself is on its way. If it does not come, the slow parts are asked for here.
   const visiting = useSyncExternalStore(onShells, isVisiting, () => false);
   const waits = content.shell === true && visiting;
@@ -56,9 +58,12 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   useEffect(() => {
     if (waits) return;
     if (!needsRequest(content)) {
-      setShown((now) => (now.content === content ? now : { content, tree: decode(content) }));
+      const show = () => setShown((now) => (now.content === content ? now : { content, tree: decode(content) }));
+      if (fills) startTransition(show);
+      else show();
       return;
     }
+    if (content.stored) return askForOwnPage(content);
     let current = true;
     const { tree, ended, leave, hold } = requestTree(content, props, version);
     // In a transition, so that React does not go back to a fallback for a part
@@ -77,7 +82,7 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   // still be receiving slow parts of its own.
   useEffect(() => shown.hold?.(), [shown]);
 
-  return use(content === shown.content || refreshing ? shown.tree : decode(content));
+  return use(content === shown.content || refreshing || fills ? shown.tree : decode(content));
 }
 
 /** While you develop, a failure is also visible on the page. */

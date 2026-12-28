@@ -5,8 +5,8 @@ use proc_macro2::{Delimiter, TokenTree};
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
-    parse_macro_input, Data, DeriveInput, Error, Expr, ExprLit, FnArg, ItemFn, Lit, Meta, Pat,
-    ReturnType, Type,
+    parse_macro_input, Data, DeriveInput, Error, Expr, ExprLit, FnArg, ItemFn, Lit, LitStr, Meta,
+    Pat, ReturnType, Type,
 };
 
 /// Let the browser call this function.
@@ -82,6 +82,11 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
 ///   `<Suspense>` around it.
 /// - It takes the tags of everything cached that it uses, and without a `cache_life` of its
 ///   own also the shortest time.
+/// - `#[use_cache(private)]` is Next.js's `'use cache: private'`: each visitor has a result of
+///   their own, by their session, so the function may use `context::get(…)`. Signing in or out
+///   ends it. In a [`macro@stored_page`] it is left out, like what comes after `connection()`.
+/// - `#[use_cache(store = "redis")]` keeps it in that store of `config/cache`, for what Next.js
+///   does with `'use cache: remote'` and `cacheHandlers`.
 #[proc_macro_attribute]
 pub fn use_cache(options: TokenStream, item: TokenStream) -> TokenStream {
     let options = proc_macro2::TokenStream::from(options);
@@ -122,6 +127,102 @@ pub fn once_per_request(options: TokenStream, item: TokenStream) -> TokenStream 
     expand_once(options, function)
         .unwrap_or_else(Error::into_compile_error)
         .into()
+}
+
+/// The page of this handler is the same for everyone, so it is made once and stored, like a
+/// static page of Next.js. Laravel's cache has it, and the handler and Node do not run for
+/// the visitors after the first:
+///
+/// ```ignore
+/// #[stored_page]
+/// async fn photo(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
+///     cache_life(CacheLife::HOURS); // `revalidate`
+///     cache_tag(format!("photo:{id}"));
+///     let content = rsc.render(gallery::photo(data::photo(id).await?)).await?;
+///     Ok(inertia::render("Show", props! { content => content }))
+/// }
+/// ```
+///
+/// - **It is made as for a guest**, without cookies and without a session, also when the one who
+///   asks is signed in. So are the props that Inertia shares, such as `auth.user`. A part that is of
+///   one visitor is a component in a `<Suspense>` that first calls `connection().await`. The page
+///   has the fallback there, and the browser then asks for the visitor's own page, with their
+///   props. That is partial prerendering, and it is not done for a page without such a part.
+/// - It waits for all other slow parts, so visitors never see those load. Because the visitor's own
+///   page runs the handler, make what is slow in it a [`macro@use_cache`] function.
+/// - It expires with `cache_life` and with the tags of everything cached in it. `revalidate_path`
+///   expires one address or a whole route.
+/// - An address with a query, a crawler, a page in a `<Slot>` and an action get a page of their own.
+///   So does an editor in draft mode. Only answers with status 200 are kept.
+/// - `#[stored_page(paths = function)]` is `generateStaticParams`: an `async fn` that returns a
+///   `laravel::Result<Vec<String>>` of addresses, for `store_pages`.
+/// - While Vite's dev server runs, the page is made for each visit, but still as for a guest.
+///
+/// Another attribute that reads the handler's arguments goes below this one.
+#[proc_macro_attribute]
+pub fn stored_page(options: TokenStream, item: TokenStream) -> TokenStream {
+    let options = proc_macro2::TokenStream::from(options);
+    let function = parse_macro_input!(item as ItemFn);
+    expand_stored(options, function)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// Arguments that only a visitor has.
+const OF_A_VISITOR: [&str; 5] = ["Session", "Auth", "Authenticated", "Cookies", "Flash"];
+
+fn expand_stored(
+    options: proc_macro2::TokenStream,
+    function: ItemFn,
+) -> syn::Result<proc_macro2::TokenStream> {
+    let mut paths = None;
+    let read = syn::meta::parser(|option| {
+        if !option.path.is_ident("paths") {
+            return Err(option.error("the option of #[stored_page] is `paths = function`: call `cache_life(...)` and `cache_tag(...)` in the handler"));
+        }
+        paths = Some(option.value()?.parse::<syn::ExprPath>()?);
+        Ok(())
+    });
+    syn::parse::Parser::parse2(read, options)?;
+    for argument in &function.sig.inputs {
+        let FnArg::Typed(argument) = argument else {
+            continue;
+        };
+        let Type::Path(path) = &*argument.ty else {
+            continue;
+        };
+        let Some(last) = path.path.segments.last() else {
+            continue;
+        };
+        if OF_A_VISITOR.iter().any(|name| last.ident == name) {
+            let message = format!("`{}` is of one visitor, and a `#[stored_page]` is for everyone: read it in a component in a `<Suspense>`, with `connection().await.extract::<{0}>().await?`", last.ident);
+            return Err(Error::new(argument.ty.span(), message));
+        }
+    }
+    let Wrapped {
+        function,
+        attributes,
+        visibility,
+        name,
+        names,
+        types,
+    } = wrap(function, "stored_page")?;
+    let output = &function.sig.output;
+    let text = name.to_string().replace("r#", "");
+    let paths = match paths {
+        Some(paths) => quote!(::std::option::Option::Some(|| ::std::boxed::Box::pin(#paths()))),
+        None => quote!(::std::option::Option::None),
+    };
+    Ok(quote! {
+        #(#attributes)*
+        #visibility async fn #name(#(#names: #types),*) #output {
+            #function
+            ::inertia_rsc::run_stored_page(make(#(#names),*)).await
+        }
+        ::inertia_rsc::inventory::submit! {
+            ::inertia_rsc::StoredHandler { module: module_path!(), name: #text, paths: #paths }
+        }
+    })
 }
 
 fn expand_once(
@@ -215,19 +316,45 @@ fn wrap(mut function: ItemFn, attribute: &str) -> syn::Result<Wrapped> {
     })
 }
 
+struct CacheOptions {
+    private: bool,
+    store: Option<LitStr>,
+}
+
+impl CacheOptions {
+    fn read(options: proc_macro2::TokenStream) -> syn::Result<Self> {
+        let mut found = Self {
+            private: false,
+            store: None,
+        };
+        syn::parse::Parser::parse2(
+            syn::meta::parser(|option| {
+                if option.path.is_ident("private") {
+                    found.private = true;
+                    Ok(())
+                } else if option.path.is_ident("store") {
+                    found.store = Some(option.value()?.parse()?);
+                    Ok(())
+                } else {
+                    Err(option.error("the options of #[use_cache] are `private` and `store = \"...\"`: call `cache_life(...)` and `cache_tag(...)` in the function"))
+                }
+            }),
+            options,
+        )?;
+        Ok(found)
+    }
+}
+
 fn expand_cached(
     options: proc_macro2::TokenStream,
     function: ItemFn,
 ) -> syn::Result<proc_macro2::TokenStream> {
-    if !options.is_empty() {
-        let message = "#[use_cache] takes no options: call `cache_life(...)` and `cache_tag(...)` in the function";
-        return Err(Error::new(options.span(), message));
-    }
+    let CacheOptions { private, store } = CacheOptions::read(options)?;
     if matches!(function.sig.output, ReturnType::Default) {
         let message = "a `#[use_cache]` function returns a `laravel::Result<...>`";
         return Err(Error::new(function.sig.span(), message));
     }
-    refuse_request_helpers(quote!(#function))?;
+    refuse_request_helpers(quote!(#function), private)?;
     let Wrapped {
         function,
         attributes,
@@ -241,11 +368,15 @@ fn expand_cached(
         quote_spanned!(ty.span()=> .argument(&mut #name))
     });
     let output = &function.sig.output;
+    let private = private.then(|| quote!(.private()));
+    let store = store.map(|store| quote!(.store(#store)));
     Ok(quote! {
         #(#attributes)*
         #visibility async fn #name(#(mut #names: #types),*) #output {
             #function
             ::inertia_rsc::CacheCall::new(&make, concat!(line!(), ":", column!()))
+                #private
+                #store
                 #(#calls)*
                 .run(move || make(#(#names),*))
                 .await
@@ -277,11 +408,11 @@ const PASS_THROUGH: &str =
 const ONCE: &str = "it may have old data from before a change: use `#[once_per_request]`";
 
 /// Like the error for `cookies()` in Next.js's `'use cache'`.
-fn refuse_request_helpers(code: proc_macro2::TokenStream) -> syn::Result<()> {
+fn refuse_request_helpers(code: proc_macro2::TokenStream, private: bool) -> syn::Result<()> {
     let tokens: Vec<_> = code.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
         if let TokenTree::Group(group) = token {
-            refuse_request_helpers(group.stream())?;
+            refuse_request_helpers(group.stream(), private)?;
         }
         let [TokenTree::Ident(module), TokenTree::Punct(a), TokenTree::Punct(b), TokenTree::Ident(function), after, ..] =
             &tokens[at..]
@@ -314,7 +445,11 @@ fn refuse_request_helpers(code: proc_macro2::TokenStream) -> syn::Result<()> {
         let helper = REQUEST_HELPERS
             .iter()
             .find(|(within, name, _)| module == within && function == name);
-        if let Some((within, name, instead)) = helper {
+        // Of one visitor then, but still of more than one request.
+        let allowed = |name: &str| {
+            private && matches!(name, "get" | "all" | "has" | "csrf_token" | "csrf_field")
+        };
+        if let Some((within, name, instead)) = helper.filter(|(_, name, _)| !allowed(name)) {
             let message = format!("`{within}::{name}` belongs to one request, and a `#[use_cache]` function is for all visitors: {instead}");
             return Err(Error::new(function.span(), message));
         }

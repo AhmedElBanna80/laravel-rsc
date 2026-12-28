@@ -1,8 +1,8 @@
 // What client components import to contain a failure. Like action.ts it must not
 // import the rest of this package, which imports the client components.
 
-import { router } from '@inertiajs/react';
-import { Component, type ReactNode } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import { Component, Fragment, useEffect, useMemo, type FunctionComponent, type ReactNode } from 'react';
 
 export type ErrorInfo = {
   /**
@@ -10,6 +10,11 @@ export type ErrorInfo = {
    * log has too. While Vite's dev server runs, `message` has the details.
    */
   error: Error & { digest?: string };
+  /**
+   * The HTTP status, when Rust returned one that says what the visitor did, such as
+   * `laravel::abort(404)`, 403 or 401. A page with a part that was not found is kept out of search engines.
+   */
+  status: number | undefined;
   /** Asks the server for the page again. Everything else stays on screen. */
   retry: () => void;
 };
@@ -32,6 +37,41 @@ export function ErrorBoundary({ fallback, children }: ErrorBoundaryProps): React
   );
 }
 
+/**
+ * A component that contains failures of its children, like `catchError` of Next.js. `Fallback`
+ * gets the props too. Going to another page takes the failure away.
+ *
+ *     export default catchError(({ title }: { title: string }, { error, retry }) => …);
+ */
+export function catchError<Props extends object>(Fallback: (props: Props, info: ErrorInfo) => ReactNode): FunctionComponent<Props & { children?: ReactNode }> {
+  // A component, so that the fallback can use hooks.
+  const Shown = ({ given, info }: { given: Props; info: ErrorInfo }) => Fallback(given, info);
+  return function Catching({ children, ...props }: Props & { children?: ReactNode }): ReactNode {
+    const { url } = usePage();
+    const tried = useMemo(() => ({}), [children, url]);
+    return (
+      <Contain tried={tried} fallback={(info) => <Shown given={props as Props} info={info} />}>
+        {children}
+      </Contain>
+    );
+  };
+}
+
+/** Rust writes the address after it, when a component returned `redirect(…)` after the page was sent. */
+const REDIRECT = 'REDIRECT-';
+function Go({ to }: { to: string }): null {
+  useEffect(() => {
+    const url = new URL(to, location.href);
+    if (!/^https?:$/.test(url.protocol)) return;
+    if (url.origin === location.origin) router.visit(url, { replace: true });
+    else location.replace(url);
+  }, [to]);
+  return null;
+}
+
+/** Rust writes the status in the digest: `HTTP-404-x7Yd…`. */
+const statusOf = ({ digest }: ErrorInfo['error']): number | undefined => Number(/^HTTP-(\d{3})-/.exec(digest ?? '')?.[1]) || undefined;
+
 type ContainProps = { tried: unknown; fallback: ErrorFallback; children: ReactNode };
 type ContainState = { tried: unknown; failure: { error: unknown } | undefined };
 
@@ -51,9 +91,12 @@ export class Contain extends Component<ContainProps, ContainState> {
     const { failure } = this.state;
     if (failure === undefined) return this.props.children;
     const { fallback } = this.props;
-    if (typeof fallback !== 'function') return fallback;
-    const error = failure.error instanceof Error ? failure.error : new Error(String(failure.error));
-    return fallback({ error, retry: () => this.retry(error) });
+    const error: ErrorInfo['error'] = failure.error instanceof Error ? failure.error : new Error(String(failure.error));
+    if (error.digest?.startsWith(REDIRECT)) return <Go to={error.digest.slice(REDIRECT.length)} />;
+    const status = statusOf(error);
+    const shown = typeof fallback === 'function' ? fallback({ error, status, retry: () => this.retry(error) }) : fallback;
+    // The page was sent with status 200 before this part failed.
+    return status === 404 ? [<meta key="robots" name="robots" content="noindex" />, <Fragment key="shown">{shown}</Fragment>] : shown;
   }
 
   private retry(error: Error & { digest?: string }): void {

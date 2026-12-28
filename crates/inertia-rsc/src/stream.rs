@@ -35,7 +35,7 @@ impl Rows {
         // No limit on rows in flight: they exist in memory either way, and the
         // number of them is the number of <Suspense> elements.
         let (send, rows) = mpsc::unbounded_channel();
-        let task = laravel::task::spawn(async move {
+        let task = laravel::task::spawn(crate::cache::carry(async move {
             while let Some(row) = source.next().await {
                 let row = writer.text(&row);
                 if send.send(Some(row)).is_err() {
@@ -43,7 +43,7 @@ impl Rows {
                 }
             }
             let _ = send.send(None);
-        });
+        }));
         Self { rows, task }
     }
 }
@@ -140,6 +140,25 @@ pub(crate) async fn after_html(
 
     stays_open(&mut parts.headers);
     Ok(streamed(parts, chunks))
+}
+
+/// The document of a page that will be stored. Node has put the id of the content where the
+/// nonce goes.
+pub(crate) async fn without_id(response: Response, id: &str) -> laravel::Result<Response> {
+    let (mut parts, body) = response.into_http().into_parts();
+    let html = String::from_utf8(to_bytes(body, usize::MAX).await?.into())?;
+    let script = script_tag(laravel::view::csp_nonce().as_deref());
+    let html = html
+        .replace(
+            &format!("<script nonce=\"{id}\""),
+            script.trim_end_matches('>'),
+        )
+        .replace(&node::mark(id), "");
+    parts.headers.remove(CONTENT_LENGTH);
+    Ok(Response::from_http(http::Response::from_parts(
+        parts,
+        Body::from(html),
+    )))
 }
 
 /// A visit: the page as Inertia made it, then the rows of its slow parts, one JSON

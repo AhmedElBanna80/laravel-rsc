@@ -28,6 +28,9 @@ struct Answer {
 const DONE: &str = "done";
 
 /// What Node adds to the HTML of a page when it can go on with it.
+/// Node leaves it in a page that will be stored: it has rendered this one.
+pub(crate) const STORED: &str = "<!--rsc-html:stored-->";
+
 pub(crate) fn mark(id: &str) -> String {
     format!("<!--rsc-html:{id}-->")
 }

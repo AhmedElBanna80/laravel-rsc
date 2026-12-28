@@ -1,16 +1,23 @@
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::fmt;
+use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::rust_rsc::{
-    render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions, Value,
+    panic_message, render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions,
+    Value,
 };
 use futures_util::{FutureExt, StreamExt};
-use laravel::axum::extract::FromRequestParts;
+use laravel::axum::extract::{FromRequestParts, RawPathParams};
 use laravel::axum::http::request::Parts;
 
+use crate::actions::RedirectTo;
 use crate::middleware::{Kind, Prepared};
+use crate::report::{self, ErrorKind, RequestError};
+use crate::stored::StoredPage;
 use crate::stream::Rows;
+use crate::use_cache::settle_outside;
 use crate::{actions, ServerContent};
 
 /// Renders server components for the current request. Take it as a handler
@@ -18,19 +25,34 @@ use crate::{actions, ServerContent};
 #[derive(Debug, Clone)]
 pub struct Rsc {
     prepared: Option<Arc<Prepared>>,
+    /// What the route names in the address, for `useParams`.
+    params: BTreeMap<String, String>,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Rsc {
     type Rejection = Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Infallible> {
+        let params = RawPathParams::from_request_parts(parts, state).await;
+        let params = params.iter().flat_map(|params| {
+            let pairs = params.iter();
+            pairs.map(|(name, value)| (name.to_owned(), value.to_owned()))
+        });
         Ok(Rsc {
+            params: params.collect(),
             prepared: parts.extensions.get().cloned(),
         })
     }
 }
 
 impl Rsc {
+    /// The name of the `<Slot>` that this page is opened in, by a `<Link into="…">`, such as
+    /// `Some("modal")`. `None` when it is a page of its own, for example because the visitor
+    /// has loaded it again.
+    pub fn slot(&self) -> Option<&str> {
+        self.prepared.as_ref()?.slot_name.as_deref()
+    }
+
     /// Render a server component into a value for an Inertia prop.
     ///
     /// Returns as soon as everything outside `<Suspense>` is ready. The content
@@ -69,28 +91,63 @@ impl Rsc {
             build: prepared.build,
             dev,
             url: prepared.url.clone(),
+            params: self.params.clone(),
             flight,
             open: open.then_some(number),
-            shell: open && prepared.kind == Kind::Shell,
+            shell: open && (prepared.kind == Kind::Shell || prepared.stored.is_some()),
+            stored: prepared.stored.is_some(),
             id: open.then(|| prepared.id.clone()),
         };
-        let node = node.into_node();
+        let mut node = node.into_node();
+        if prepared.stored.is_some() {
+            // It has no fallback to show in place of these, while those of `<Suspense>` may
+            // wait for a visitor.
+            let settled = AssertUnwindSafe(settle_outside(&mut node)).catch_unwind();
+            let settled = settled
+                .await
+                .unwrap_or_else(|panic| Err(RenderFailed::now(panic_message(&*panic)).into()));
+            settled.inspect_err(|error| tell(prepared, error, ErrorKind::StoredPage, None))?;
+        }
         let waits = prepared.kind == Kind::Complete
             || prepared.kind != Kind::Stream && suspends_the_page(&node);
         if waits {
             // The first HTML too, when a part of the page has nothing to show until it is ready.
-            let options = options_for(&prepared.kind, dev);
-            return Ok(content(complete(node, options).await?, false));
+            let options = options_for(prepared, dev);
+            let flight = complete(node, options).await;
+            let flight = flight.inspect_err(|error| tell(prepared, error, ErrorKind::Render, None));
+            return Ok(content(flight?, false));
         }
 
-        let options = options_for(&prepared.kind, dev).on_error(|error| {
+        let about = prepared.clone();
+        let options = options_for(prepared, dev).on_error(move |error| {
+            let prepared = &about;
+            if let Some(page) = &prepared.stored {
+                page.fails();
+            }
             let (failure, id) = RenderFailed::later(error);
             // Laravel knows which of its own errors are expected outcomes.
             match &error.laravel {
-                Some(error) => laravel::report(error.clone().context(failure)),
-                None => laravel::report(failure),
+                Some(error) => {
+                    if let Some(RedirectTo(url)) = error.downcast_ref() {
+                        return Some(format!("REDIRECT-{url}"));
+                    }
+                    let status = error.status();
+                    tell(prepared, error, ErrorKind::SlowPart, Some(&id));
+                    laravel::report(error.clone().context(failure));
+                    // The page can then say so, as in Next.js.
+                    Some(if status.is_client_error() {
+                        format!("HTTP-{}-{id}", status.as_u16())
+                    } else {
+                        id
+                    })
+                }
+                None => {
+                    let failure = laravel::Error::from(failure);
+                    tell(prepared, &failure, ErrorKind::SlowPart, Some(&id));
+                    laravel::report(failure);
+                    Some(id)
+                }
             }
-            Some(id)
         });
         let mut rows = render_with(node, options);
         let mut writer = Writer::new();
@@ -100,6 +157,15 @@ impl Rsc {
             return Ok(content(String::new(), true));
         }
         let mut first = String::new();
+        if let Some(page) = &prepared.stored {
+            let all = page.rendering(async {
+                while let Some(row) = rows.next().await {
+                    first.push_str(&writer.text(&row));
+                }
+            });
+            all.await;
+            return Ok(content(first, page.has_gaps()));
+        }
         if prepared.kind == Kind::Crawler {
             while let Some(row) = rows.next().await {
                 first.push_str(&writer.text(&row));
@@ -122,12 +188,52 @@ impl Rsc {
     }
 }
 
+/// A part that failed in a page that is being stored, and is left out of it.
+pub(crate) fn left_out(error: &RenderError, page: &StoredPage) {
+    let (failure, id) = RenderFailed::later(error);
+    let error = match &error.laravel {
+        Some(error) if error.is::<RedirectTo>() => return,
+        Some(error) => error.clone().context(failure),
+        None => failure.into(),
+    };
+    let at = RequestError {
+        url: &page.url,
+        route: page.route.as_deref(),
+        kind: ErrorKind::StoredPage,
+        action: None,
+        digest: Some(&id),
+    };
+    report::tell(&error, &at);
+    laravel::report(error);
+}
+
+fn tell(prepared: &Prepared, error: &laravel::Error, kind: ErrorKind, digest: Option<&str>) {
+    let at = RequestError {
+        url: &prepared.url,
+        route: prepared.route.as_deref(),
+        kind,
+        action: None,
+        digest,
+    };
+    report::tell(error, &at);
+}
+
 /// Titles are for the first HTML only. In the browser Inertia puts them in the document, and
 /// one of Laravel's would stay there after a visit that replaces the address.
-fn options_for(kind: &Kind, dev: bool) -> RenderOptions {
+fn options_for(prepared: &Arc<Prepared>, dev: bool) -> RenderOptions {
     let options = RenderOptions::new().dev(dev);
-    if matches!(kind, Kind::FirstVisit | Kind::Crawler) {
-        options.on_client(crate::head::merge)
+    if matches!(
+        prepared.kind,
+        Kind::FirstVisit | Kind::Crawler | Kind::Stored
+    ) {
+        let prepared = prepared.clone();
+        options.on_client(move |name, element| {
+            crate::head::merge(name, element);
+            let early = matches!(element.props.get("strategy"), Some(Value::String(when)) if when == "beforeInteractive");
+            if name == "Script" && early {
+                prepared.expects_nonce();
+            }
+        })
     } else {
         options
     }
@@ -220,6 +326,7 @@ async fn complete(node: impl IntoNode, options: RenderOptions) -> laravel::Resul
     let worst = failures
         .iter()
         .position(|error| error.status().is_server_error())
+        .or_else(|| failures.iter().position(|error| error.is::<RedirectTo>()))
         .unwrap_or(0);
     let worst = failures.remove(worst);
     failures.into_iter().for_each(laravel::report);

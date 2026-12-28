@@ -18,6 +18,7 @@ use serde_json::{json, Value as Json};
 use ts_rs::TS;
 
 use crate::call::Call;
+use crate::sealed::in_place;
 use crate::typescript::Types;
 
 /// A function that the browser can call, as a value for a prop:
@@ -74,7 +75,8 @@ macro_rules! bind {
             /// number as a `String`.
             #[must_use]
             pub fn bind(self, value: $first) -> Action<fn($($rest),*) -> Output> {
-                let value = to_json(&value)
+                let action = id(self.module, self.name);
+                let value = in_place(&action, self.bound.len(), || to_json(&value))
                     .unwrap_or_else(|error| panic!("an argument cannot be bound: {error}"));
                 let mut bound = self.bound;
                 bound.push(value);
@@ -177,6 +179,7 @@ pub(crate) fn link(rows: String, next: &mut u32) -> String {
 pub struct ActionContext {
     parts: Parts,
     skip_refresh: Arc<AtomicBool>,
+    action: String,
 }
 
 impl ActionContext {
@@ -345,19 +348,27 @@ impl From<InvalidInput> for FieldErrors {
     }
 }
 
-/// Send the visitor to another page: `return redirect("/")`.
+/// Send the visitor to another page: `return redirect("/")`. In an action, and in an async
+/// component, also after the page has been sent.
 ///
-/// To stay on the page, return a value instead: the page is refreshed anyway.
+/// To stay on the page after an action, return a value instead: the page is refreshed anyway.
 ///
 /// # Errors
 ///
-/// Always: that is how it ends the action, whatever the action returns.
+/// Always: that is how it ends the function, whatever that returns.
 pub fn redirect<T>(url: impl Into<String>) -> laravel::Result<T> {
-    Err(RedirectTo(url.into()).into())
+    let url = url.into();
+    // For a component in a page that is not sent yet, Laravel makes the answer of it.
+    let see_other = http::StatusCode::SEE_OTHER;
+    let error = laravel::Error::new(see_other, RedirectTo(url.clone()));
+    Err(match http::HeaderValue::try_from(&url) {
+        Ok(url) => error.with_header(http::header::LOCATION, url),
+        Err(_) => error,
+    })
 }
 
 #[derive(Debug)]
-struct RedirectTo(String);
+pub(crate) struct RedirectTo(pub(crate) String);
 
 impl fmt::Display for RedirectTo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -384,6 +395,19 @@ pub(crate) fn registered() -> impl Iterator<Item = &'static Registered> {
     inventory::iter::<Registered>()
 }
 
+/// The browser names an action by its module and name, and a function in another function has
+/// the module around both.
+pub(crate) fn all_have_their_own_name() {
+    let mut names = std::collections::HashSet::new();
+    for action in registered() {
+        let name = id(action.module, action.name);
+        assert!(
+            names.insert(name.clone()),
+            "there are two actions called `{name}`: give one of them another name"
+        );
+    }
+}
+
 pub(crate) fn id(module: &str, name: &str) -> String {
     format!("{module}::{name}")
 }
@@ -406,6 +430,7 @@ pub(crate) async fn run(call: &Call, request: Request) -> laravel::Result<Outcom
     let cx = ActionContext {
         parts: parts.clone(),
         skip_refresh: Arc::default(),
+        action: call.id.clone(),
     };
     let skip_refresh = cx.skip_refresh.clone();
     let request = Request::from_http(http::Request::from_parts(parts, body));
@@ -461,8 +486,8 @@ macro_rules! action_fn {
                 async move {
                     // As in JavaScript: extra arguments are ignored (React adds
                     // the form), and missing ones are nothing.
-                    let mut args = args.into_iter();
-                    $(let $arg = argument::<$arg>(&mut args)?;)*
+                    let mut args = args.into_iter().enumerate();
+                    $(let $arg = argument::<$arg>(&cx.action, &mut args)?;)*
                     to_json(&self(cx, $($arg),*).await?)
                 }
                 .boxed()
@@ -485,8 +510,12 @@ action_fn!(A B C D);
 action_fn!(A B C D E);
 action_fn!(A B C D E F);
 
-fn argument<T: DeserializeOwned>(args: &mut impl Iterator<Item = Json>) -> laravel::Result<T> {
-    serde_json::from_value(args.next().unwrap_or_default())
+fn argument<T: DeserializeOwned>(
+    action: &str,
+    args: &mut impl Iterator<Item = (usize, Json)>,
+) -> laravel::Result<T> {
+    let (number, value) = args.next().unwrap_or_default();
+    in_place(action, number, || serde_json::from_value(value))
         .map_err(|error| refused(format!("An argument of this action is not valid: {error}")))
 }
 

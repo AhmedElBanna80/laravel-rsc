@@ -25,7 +25,7 @@ export function isRustFile(path: string, root: string, props: string): boolean {
   const file = normalizePath(path);
   const within = file.startsWith(`${root}/`) ? file.slice(root.length + 1) : undefined;
   if (file === props) return true;
-  return within !== undefined && !/(^|\/)(target|node_modules)\//.test(within) && /(\.rsx|\.rs|(^|\/)Cargo\.toml)$/.test(within);
+  return within !== undefined && !/(^|\/)(target|node_modules)\//.test(within) && /(\.rsx|\.mdx|\.rs|(^|\/)Cargo\.toml)$/.test(within);
 }
 
 /**
@@ -41,7 +41,8 @@ export function firstError(output: string, root: string): string {
   return (end < 0 ? rest : rest.slice(0, end))
     .join('\n')
     .replace(/\S*[\\/]out[\\/]rsx[\\/](\S+)\.rs:(\d+):\d+/g, (all, name: string, line: string) => {
-      const source = `resources/rsx/${normalizePath(name)}.rsx`;
+      const file = `resources/rsx/${normalizePath(name)}`;
+      const source = existsSync(join(root, `${file}.mdx`)) ? `${file}.mdx` : `${file}.rsx`;
       return existsSync(join(root, source)) ? `${source}:${line}` : all;
     })
     .trim();

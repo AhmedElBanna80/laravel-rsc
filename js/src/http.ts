@@ -6,7 +6,9 @@ import * as inertia from '@inertiajs/core';
 import { http } from '@inertiajs/react';
 
 import { slowPartsFrom } from './decoder.js';
+import { whenOnline } from './offline.js';
 import { readLines } from './rows.js';
+import { open, type PageData } from './slot-state.js';
 
 type Config = { method: string; url: string; data?: unknown; params?: unknown; headers?: Record<string, unknown>; signal?: AbortSignal };
 type Answer = { status: number; data: string; headers: Record<string, string> };
@@ -38,7 +40,9 @@ export function extendClient(): void {
         return processed({ status: 200, data: answer.page, headers: { 'x-inertia': 'true' } });
       }
       // An app's own client may do things that this one does not know of.
-      return own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config);
+      const send = (config: Config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config));
+      const slot = open.current;
+      return slot && isReload(config, slot.url) ? both(send, config, slot) : send(config);
     },
   };
   http.setClient(extended as unknown as Parameters<typeof http.setClient>[0]);
@@ -57,6 +61,35 @@ function isVisit({ method, headers = {}, data, params }: Config): boolean {
   return method.toLowerCase() === 'get' && 'X-Inertia' in headers && !('X-Inertia-Partial-Component' in headers) && data == null && params == null;
 }
 
+/** Does it ask again for the page that is on screen? */
+function isReload({ method, headers = {}, url }: Config, current: string): boolean {
+  const { pathname, search } = new URL(url, location.href);
+  return method.toLowerCase() === 'get' && 'X-Inertia' in headers && !('X-Rsc-Slot' in headers) && pathname + search === current;
+}
+
+/**
+ * The page has another one open in a `<Slot>`, and the address is of that one. Both are asked
+ * for, and Inertia gets them as the one page that they are.
+ */
+async function both(send: (config: Config) => Promise<Answer>, config: Config, { name, behind, url }: { name: string; behind: string; url: string }): Promise<Answer> {
+  const headers = config.headers!;
+  const partial = 'X-Inertia-Partial-Component' in headers;
+  const [back, front] = await Promise.all([
+    send({ ...config, url: location.origin + behind }),
+    // Some props of the page behind: what is open stays.
+    partial ? undefined : send({ ...config, headers: { ...headers, 'X-Rsc-Slot': name } }).catch(() => undefined),
+  ]);
+  if (!back.headers['x-inertia']) return back;
+  const page = JSON.parse(back.data) as PageData;
+  if (partial) return { ...back, data: JSON.stringify({ ...page, url }) };
+  const opened = front?.headers['x-inertia'] ? (JSON.parse(front.data) as PageData) : undefined;
+  const content = Object.entries(opened?.props ?? {}).find(([, value]) => typeof value === 'object' && value !== null && '$rsc' in value);
+  // It is gone, for example because an action has deleted it. The page behind is left.
+  if (!opened || !content || opened.url !== url) return back;
+  const props = { ...page.props, [`${content[0]}@${name}`]: content[1], $slot: { name, behind } };
+  return { ...back, data: JSON.stringify({ ...page, url, props }) };
+}
+
 /** One request brings the page and then its slow parts. The rest is as in Inertia's own client. */
 async function visit(config: Config): Promise<Answer> {
   const { params, headers, signal, url: address } = (await http.processRequest(config as never)) as unknown as Config;
@@ -67,10 +100,14 @@ async function visit(config: Config): Promise<Answer> {
   let answer: Answer;
   try {
     if (signal?.aborted) cancel();
-    const response = await fetch(url, {
-      headers: { 'X-Requested-With': 'XMLHttpRequest', ...(headers as Record<string, string>), 'X-Rsc-Visit': '1' },
-      signal: abort.signal,
-    });
+    const response = await whenOnline(
+      () =>
+        fetch(url, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest', ...(headers as Record<string, string>), 'X-Rsc-Visit': '1' },
+          signal: abort.signal,
+        }),
+      abort.signal,
+    );
     const id = response.headers.get('X-Rsc-Content');
     let data: string;
     if (id === null || !response.body) {

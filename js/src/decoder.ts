@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import * as scripts from './clients.js';
 import { read } from './flight.js';
 import { addLines, requestRows, Rows } from './rows.js';
+import { nameOf, slotOf } from './slot-state.js';
 
 /** What `rsc.render(...)` in Rust makes. Apps know it as `PublicContent`. */
 export type ServerContent = {
@@ -16,11 +17,18 @@ export type ServerContent = {
   readonly dev: boolean;
   /** The request it answers: path and query. */
   readonly url: string;
+  /** What the route names in the address. */
+  readonly params?: Record<string, string>;
   readonly flight: string;
   /** Slow parts are still to come, under this number. */
   readonly open?: number;
   /** The page was fetched in advance without its slow parts. They do not follow. */
   readonly shell?: boolean;
+  /**
+   * It is the same for everyone. With `shell`, the page of this visitor, which has the rest,
+   * is to be asked for.
+   */
+  readonly stored?: boolean;
   /** With `open`: different in each response, so that Inertia sees a new prop. */
   readonly id?: string;
 };
@@ -71,7 +79,7 @@ function once(content: ServerContent): ReadableStream<Uint8Array> {
 
 /** Decode the first page's content. If it has slow parts, those go to `rows`. */
 export function decodeDocument(contents: ServerContent[]): { trees: Tree[]; rows: Rows | undefined } {
-  const open = contents.filter((content) => content.open !== undefined && !refusal(content));
+  const open = contents.filter((content) => content.open !== undefined && !content.stored && !refusal(content));
   const rows = open.length > 0 ? new Rows() : undefined;
   if (rows) {
     const trees = new Map<number, Tree>(); // One content can be in two props.
@@ -117,20 +125,21 @@ export function requestTree(
   // Rust labels each content with the name of its prop, the first one if it is
   // in several.
   const same = (value: unknown) => isServerContent(value) && value.id === id && value.open === content.open;
-  const name = Object.keys(props).find((key) => same(props[key]));
-  if (name === undefined) {
+  const prop = Object.keys(props).find((key) => same(props[key]));
+  if (prop === undefined) {
     const failed = Promise.reject<never>(new Error('The slow parts of this server content cannot be asked for: it is not a top-level prop of the page.'));
     failed.catch(() => {});
     return { tree: failed, ended: failed, leave: () => {}, hold: () => () => {} };
   }
 
+  const name = nameOf(prop);
   let request = requests.get(id);
   if (request === undefined) {
     const created: Request = { rows: new Rows(), trees: new Map(), users: 0, abort: new AbortController(), continues: false };
     requests.set(id, (request = created));
     // In a moment: React's strict mode asks, leaves, and asks again.
     queueMicrotask(() => {
-      if (created.users > 0) void requestRows(created.rows, content, version, created.abort.signal);
+      if (created.users > 0) void requestRows(created.rows, content, version, created.abort.signal, slotOf(prop));
     });
   }
   const { rows, trees } = request;

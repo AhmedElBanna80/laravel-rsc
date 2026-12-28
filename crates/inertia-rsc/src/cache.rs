@@ -73,6 +73,8 @@ where
             .map(|tag| tag.as_ref().to_owned())
             .collect(),
         life: Some(life.into()),
+        store: None,
+        of: Of::Everyone,
     };
     find_or_make(place, make).await
 }
@@ -107,9 +109,23 @@ impl CacheLife {
     pub const MAX: Self = Self::seconds(30 * 24 * 60 * 60, 365 * 24 * 60 * 60);
 
     const fn seconds(revalidate: u64, expire: u64) -> Self {
+        Self::profile(Duration::from_secs(revalidate), Duration::from_secs(expire))
+    }
+
+    /// Like [`new`](Self::new), for a profile of your own, as in Next.js's `cacheLife` in
+    /// `next.config.js`:
+    ///
+    /// ```
+    /// use inertia_rsc::CacheLife;
+    /// use std::time::Duration;
+    ///
+    /// const BLOG: CacheLife = CacheLife::profile(Duration::from_secs(60), Duration::from_secs(3600));
+    /// ```
+    #[must_use]
+    pub const fn profile(revalidate: Duration, expire: Duration) -> Self {
         Self {
-            revalidate: Some(Duration::from_secs(revalidate)),
-            expire: Duration::from_secs(expire),
+            revalidate: Some(revalidate),
+            expire,
         }
     }
 
@@ -152,7 +168,7 @@ until!(Span, SignedDuration, Duration, ExactDuration);
 ///
 /// # Panics
 ///
-/// Panics outside such a function.
+/// Panics outside such a function. A [`stored_page`](crate::stored_page) is one too.
 #[track_caller]
 pub fn cache_tag(tag: impl Into<String>) {
     let scope = Scope::current("cache_tag");
@@ -210,8 +226,49 @@ tokio::task_local! {
     static SCOPE: Arc<Mutex<Scope>>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Making {
+    /// The result of a cached function.
+    Result,
+    /// A page that will be stored.
+    Page,
+    /// Such a page, but for this visitor only: tags and times are of no use.
+    ForThisVisit,
+}
+
+/// What this code is a part of, if that is known.
+pub(crate) fn making() -> Option<Making> {
+    SCOPE.try_with(|scope| lock(scope).kind).ok()
+}
+
+/// `work`, in which `cache_tag` and `cache_life` do nothing unless a page is being stored.
+pub(crate) async fn page_scope<F: Future>(work: F) -> F::Output {
+    if making().is_some() {
+        return work.await;
+    }
+    let scope = Scope::new(Making::ForThisVisit, Stamps::new(), None);
+    SCOPE.scope(Arc::new(Mutex::new(scope)), work).await
+}
+
+/// `work` for a task of its own, which is still a part of what this code is a part of.
+pub(crate) fn carry<F: Future>(work: F) -> impl Future<Output = F::Output> {
+    let scope = SCOPE.try_with(Clone::clone).ok();
+    async move {
+        match scope {
+            Some(scope) => SCOPE.scope(scope, work).await,
+            None => work.await,
+        }
+    }
+}
+
+/// What is being made is not for the next visitor.
+pub(crate) fn do_not_keep() {
+    let _ = SCOPE.try_with(|scope| lock(scope).personal = true);
+}
+
 /// What is known so far about something that is being made.
 struct Scope {
+    kind: Making,
     /// When that started, in microseconds.
     started: i64,
     /// The stamps from before it was started, also of tags that it may not get.
@@ -228,10 +285,23 @@ struct Scope {
 }
 
 impl Scope {
+    fn new(kind: Making, before: Stamps, life: Option<CacheLife>) -> Self {
+        Self {
+            kind,
+            started: now(),
+            before,
+            tags: BTreeMap::new(),
+            life,
+            used: CacheLife::DEFAULT,
+            personal: false,
+            store: Store::default(),
+        }
+    }
+
     #[track_caller]
     fn current(function: &str) -> Arc<Mutex<Self>> {
         SCOPE.try_with(Clone::clone).unwrap_or_else(|_| {
-            panic!("`{function}` can only be called in a `#[use_cache]` function, or in the closure of `cached`")
+            panic!("`{function}` can only be called in a `#[use_cache]` function, in the closure of `cached`, or in the handler of a `#[stored_page]`")
         })
     }
 
@@ -268,7 +338,11 @@ impl Scope {
 
 /// Where `#[once_per_request]` keeps values inside something that is being made.
 pub(crate) fn store() -> Option<Store> {
-    SCOPE.try_with(|scope| lock(scope).store.clone()).ok()
+    let of = |scope: &Arc<Mutex<Scope>>| {
+        let scope = lock(scope);
+        (scope.kind != Making::ForThisVisit).then(|| scope.store.clone())
+    };
+    SCOPE.try_with(of).ok().flatten()
 }
 
 fn lock(scope: &Mutex<Scope>) -> MutexGuard<'_, Scope> {
@@ -285,6 +359,36 @@ pub(crate) struct Place {
     /// Known before it is made.
     pub(crate) tags: Vec<String>,
     pub(crate) life: Option<CacheLife>,
+    /// The name of one of Laravel's cache stores, if it is not the default one. The stamps of
+    /// tags are always in that one.
+    pub(crate) store: Option<&'static str>,
+    pub(crate) of: Of,
+}
+
+/// Who may get it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Of {
+    Everyone,
+    /// The visitor is in the key.
+    OneVisitor,
+    /// The same for everyone, and a page.
+    EveryoneAsAPage,
+}
+
+impl Place {
+    async fn get(&self) -> Result<Option<Value>> {
+        match self.store {
+            Some(store) => cache::store(store)?.get(&self.key).await,
+            None => cache::get(&self.key).await,
+        }
+    }
+
+    async fn put(&self, entry: &Entry, life: Duration) -> Result<()> {
+        match self.store {
+            Some(store) => cache::store(store)?.put(&self.key, entry, life).await,
+            None => cache::put(&self.key, entry, life).await,
+        }
+    }
 }
 
 /// What the cache can hold: data, and [`Node`](crate::Node).
@@ -405,10 +509,21 @@ fn stamp_keys<'a>(tags: impl Iterator<Item = &'a String>) -> Vec<String> {
 /// The data, if it may still be shown, and the current stamps of the tags that it had, and
 /// of those that are known before. One request to the store, and another if the data has more tags.
 async fn look<T: CacheValue>(place: &Place) -> Result<(Option<Found<T>>, Stamps)> {
-    let mut keys = vec![place.key.clone()];
-    keys.extend(stamp_keys(place.tags.iter()));
-    let mut values = cache::many::<Value>(&keys).await?.into_iter();
-    let entry = values.next().flatten();
+    let mut keys = stamp_keys(place.tags.iter());
+    let (entry, values) = if place.store.is_some() {
+        let values = async {
+            if keys.is_empty() {
+                return Ok(Vec::new());
+            }
+            cache::many::<Value>(&keys).await
+        };
+        let (entry, values) = futures_util::future::try_join(place.get(), values).await?;
+        (entry, values.into_iter())
+    } else {
+        keys.insert(0, place.key.clone());
+        let mut values = cache::many::<Value>(&keys).await?.into_iter();
+        (values.next().flatten(), values)
+    };
     let mut stamps = stamps_of(place.tags.iter(), values);
 
     // Data that an older version of the app has stored may have another shape.
@@ -462,6 +577,15 @@ where
     Fut: Future<Output = Result<T>> + Send + 'static,
 {
     let around = SCOPE.try_with(Clone::clone).ok();
+    let around = around.filter(|scope| lock(scope).kind != Making::ForThisVisit);
+    // As in Next.js, nothing is kept or read then.
+    if crate::draft::is_on().await {
+        let made = make_and_keep(&place, None, make).await?;
+        if let Some(around) = around {
+            lock(&around).personal = true;
+        }
+        return Ok(made.value);
+    }
     let (found, stamps) = look::<T>(&place).await?;
     let made = match found {
         // Old data inside something that is made now would make that old at once.
@@ -477,7 +601,7 @@ where
                 personal: false,
             }
         }
-        _ => make_and_keep(&place, stamps, make).await?,
+        _ => make_and_keep(&place, Some(stamps), make).await?,
     };
     if let Some(around) = around {
         let mut around = lock(&around);
@@ -505,7 +629,7 @@ where
         .get(|| async {
             let (found, stamps) = look::<T>(&place).await?;
             if !found.is_some_and(|found| found.fresh) {
-                make_and_keep(&place, stamps, make).await?;
+                make_and_keep(&place, Some(stamps), make).await?;
             }
             Ok(())
         })
@@ -513,23 +637,31 @@ where
     Ok(())
 }
 
-/// `stamps` are from before `make`. If a tag changes meanwhile, this data is too old.
-async fn make_and_keep<T, F, Fut>(place: &Place, stamps: Stamps, make: F) -> Result<Made<T>>
+/// Makes it without looking for it or keeping it.
+pub(crate) async fn only_make<T, F, Fut>(place: &Place, make: F) -> Result<T>
 where
     T: CacheValue,
     F: FnOnce() -> Fut + Send + 'static,
     Fut: Future<Output = Result<T>> + Send + 'static,
 {
-    let started = now();
-    let mut scope = Scope {
-        started,
-        before: stamps,
-        tags: BTreeMap::new(),
-        life: place.life,
-        used: CacheLife::DEFAULT,
-        personal: false,
-        store: Store::default(),
+    Ok(make_and_keep(place, None, make).await?.value)
+}
+
+/// `stamps` are from before `make`. If a tag changes meanwhile, this data is too old. Without
+/// them, it is not kept.
+async fn make_and_keep<T, F, Fut>(place: &Place, stamps: Option<Stamps>, make: F) -> Result<Made<T>>
+where
+    T: CacheValue,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<T>> + Send + 'static,
+{
+    let keeps = stamps.is_some();
+    let kind = match place.of {
+        Of::EveryoneAsAPage => Making::Page,
+        _ => Making::Result,
     };
+    let mut scope = Scope::new(kind, stamps.unwrap_or_default(), place.life);
+    let started = scope.started;
     for tag in &place.tags {
         scope.name(tag.clone());
     }
@@ -546,10 +678,21 @@ where
         let life = scope.life.unwrap_or(scope.used);
         (std::mem::take(&mut scope.tags), life, scope.personal)
     };
+    if !keeps {
+        return Ok(Made {
+            value,
+            tags: Stamps::new(),
+            life,
+            personal: true,
+        });
+    }
     let tags = with_late_stamps(tags, started).await?;
     let text = value.write()?;
-    refuse_secrets(&text)?;
-    if let Some(what) = of_the_request(&text, &format!("{}{}", place.key, place.arguments)) {
+    if place.of != Of::OneVisitor && !personal {
+        refuse_secrets(&text)?;
+    }
+    let known = format!("{}{}", place.key, place.arguments);
+    if let Some(what) = of_the_request(&text, &known, place.of) {
         personal = true;
         warn(place, &what);
     }
@@ -615,7 +758,7 @@ async fn keep(place: &Place, value: String, tags: &Stamps, life: CacheLife) -> R
             }
         }
     }
-    cache::put(&place.key, &entry, life.expire).await
+    place.put(&entry, life.expire).await
 }
 
 /// The CSRF token is of one visitor, and can be had without an argument that shows it.
@@ -637,7 +780,7 @@ const LONG_ENOUGH: usize = 8;
 /// What in this result came from the request, and not from an argument or the key. Laravel gives these to
 /// any code, so a result that has one may be of one visitor. Only what can be read as a
 /// text is found, and nothing from `add_hidden`, which cannot be listed.
-fn of_the_request(result: &str, passed_in: &str) -> Option<String> {
+fn of_the_request(result: &str, passed_in: &str, of: Of) -> Option<String> {
     let found = |text: &str| {
         let written = serde_json::to_string(text).unwrap_or_default();
         let written = written.trim_matches('"');
@@ -648,6 +791,9 @@ fn of_the_request(result: &str, passed_in: &str) -> Option<String> {
     };
     if laravel::view::csp_nonce().is_some_and(|nonce| found(&nonce)) {
         return Some("the CSP nonce".to_owned());
+    }
+    if of == Of::OneVisitor {
+        return None;
     }
     let values = laravel::context::all();
     let (name, _) = values.iter().find(|(_, value)| any_text(value, &found))?;

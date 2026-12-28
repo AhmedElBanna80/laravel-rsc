@@ -109,6 +109,8 @@ const BUILT_IN: &str = r#"{"Head": {"props": [
     {"name": "preserveScroll", "optional": true, "type": {"kind": "boolean"}},
     {"name": "preserveState", "optional": true, "type": {"kind": "boolean"}},
     {"name": "viewTransition", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "transitionTypes", "optional": true, "type": {"kind": "array", "item": {"kind": "string"}}},
+    {"name": "into", "optional": true, "type": {"kind": "string"}},
     {"name": "className", "optional": true, "type": {"kind": "string"}},
     {"name": "id", "optional": true, "type": {"kind": "string"}},
     {"name": "title", "optional": true, "type": {"kind": "string"}},
@@ -117,9 +119,37 @@ const BUILT_IN: &str = r#"{"Head": {"props": [
     {"name": "style", "optional": true, "type": {"kind": "json"}},
     {"name": "aria-label", "optional": true, "type": {"kind": "string"}},
     {"name": "aria-current", "optional": true, "type": {"kind": "string"}}
+]}, "Image": {"props": [
+    {"name": "src", "optional": false, "type": {"kind": "string"}},
+    {"name": "alt", "optional": false, "type": {"kind": "string"}},
+    {"name": "width", "optional": true, "type": {"kind": "number"}},
+    {"name": "height", "optional": true, "type": {"kind": "number"}},
+    {"name": "fill", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "sizes", "optional": true, "type": {"kind": "string"}},
+    {"name": "quality", "optional": true, "type": {"kind": "number"}},
+    {"name": "preload", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "loading", "optional": true, "type": {"kind": "strings", "values": ["lazy", "eager"]}},
+    {"name": "placeholder", "optional": true, "type": {"kind": "strings", "values": ["empty", "blur"]}},
+    {"name": "blurDataURL", "optional": true, "type": {"kind": "string"}},
+    {"name": "unoptimized", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "className", "optional": true, "type": {"kind": "string"}},
+    {"name": "id", "optional": true, "type": {"kind": "string"}},
+    {"name": "title", "optional": true, "type": {"kind": "string"}},
+    {"name": "style", "optional": true, "type": {"kind": "json"}}
+]}, "Slot": {"props": [
+    {"name": "name", "optional": false, "type": {"kind": "string"}},
+    {"name": "children", "optional": true, "type": {"kind": "node"}}
+]}, "Script": {"props": [
+    {"name": "src", "optional": true, "type": {"kind": "string"}},
+    {"name": "id", "optional": true, "type": {"kind": "string"}},
+    {"name": "strategy", "optional": true, "type": {"kind": "strings", "values": ["beforeInteractive", "afterInteractive", "lazyOnload"]}},
+    {"name": "type", "optional": true, "type": {"kind": "string"}},
+    {"name": "integrity", "optional": true, "type": {"kind": "string"}},
+    {"name": "crossOrigin", "optional": true, "type": {"kind": "string"}},
+    {"name": "children", "optional": true, "type": {"kind": "node"}}
 ]}}"#;
 
-pub(crate) const BUILT_IN_NAMES: [&str; 3] = ["Link", "Head", "Form"];
+pub(crate) const BUILT_IN_NAMES: [&str; 6] = ["Link", "Head", "Form", "Image", "Slot", "Script"];
 
 pub(crate) fn built_in(name: &str) -> Option<&'static Component> {
     static COMPONENTS: LazyLock<BTreeMap<String, Component>> =

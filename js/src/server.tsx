@@ -62,9 +62,13 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     if (rendered === undefined || app === undefined) return rendered;
 
     const id = rows && contents.find(({ open }) => open !== undefined)!.id!;
-    const rendering = new Rendering(app, rows, id);
+    // It has fallbacks for good: what is behind them is not the same for everyone.
+    const stored = contents.find((content) => content.stored);
+    // Another piece of content on the page may have no part that waits, and so no id.
+    const waiting = contents.find((content) => content.stored && content.id !== undefined);
+    const rendering = new Rendering(app, rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start();
-    const mark = id === undefined ? '' : `<!--rsc-html:${id}-->`;
+    const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}-->`;
     return { head, body: rendered.body.replace(PLACE, () => html) + mark };
   });
 }
@@ -110,16 +114,18 @@ class Rendering {
   readonly #app: ReactElement;
   readonly #rows: Rows | undefined;
   readonly #id: string | undefined;
+  readonly #once: boolean;
   #html = '';
   #done = false;
   #wake: () => void = () => {};
   #abort: () => void = () => {};
   #abandoned: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(app: ReactElement, rows: Rows | undefined, id: string | undefined) {
+  constructor(app: ReactElement, rows: Rows | undefined, id: string | undefined, once: boolean) {
     this.#app = app;
     this.#rows = rows;
     this.#id = id;
+    this.#once = once;
   }
 
   /** The page as far as it is ready: with slow parts to come, their fallbacks. */
@@ -150,7 +156,8 @@ class Rendering {
             // React writes what it has during this call.
             pipe(this.#output());
             resolve(this.#take());
-            if (this.#id !== undefined && !this.#done) this.#stay(this.#id);
+            if (this.#once) this.#stop();
+            else if (this.#id !== undefined && !this.#done) this.#stay(this.#id);
           });
         },
       });

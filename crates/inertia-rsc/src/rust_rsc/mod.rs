@@ -20,6 +20,7 @@ pub use node::{
     RenderError, SuspenseNode,
 };
 pub(crate) use node::{failure, LazyState};
+pub(crate) use render::panic_message;
 pub use render::{
     render, render_to_string, render_to_string_with, render_with, RenderOptions, RscStream,
 };
