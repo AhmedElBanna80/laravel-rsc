@@ -25,7 +25,7 @@ export function isRustFile(path: string, root: string, props: string): boolean {
   const file = normalizePath(path);
   const within = file.startsWith(`${root}/`) ? file.slice(root.length + 1) : undefined;
   if (file === props) return true;
-  return within !== undefined && !/(^|\/)(target|node_modules)\//.test(within) && /(\.rsx|\.mdx|\.rs|(^|\/)Cargo\.toml)$/.test(within);
+  return within !== undefined && !/(^|\/)(target|node_modules)\//.test(within) && /(\.rsx|\.mdx|\.rs|(^|\/)Cargo\.toml|^database\/.*\.sql)$/.test(within);
 }
 
 /**

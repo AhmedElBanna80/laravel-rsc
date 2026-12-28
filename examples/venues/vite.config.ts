@@ -4,7 +4,7 @@ import inertiaRsc from 'inertia-rsc/vite';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig } from 'vite';
 
-export default defineConfig(({ isSsrBuild }) => ({
+export default defineConfig({
   plugins: [
     laravel({ input: ['resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx', refresh: true }),
     inertia({ ssr: 'resources/js/ssr.tsx' }),
@@ -12,6 +12,4 @@ export default defineConfig(({ isSsrBuild }) => ({
     inertiaRsc({ lazy: ['FavoriteButton'] }),
     react(),
   ],
-  // Laravel Rust only uses server rendering when `bootstrap/ssr/app.js` exists.
-  build: isSsrBuild ? { rolldownOptions: { output: { entryFileNames: 'app.js' } } } : {},
-}));
+});

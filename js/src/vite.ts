@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { normalizePath, type Logger, type Plugin, type ViteDevServer } from 'vite';
+import { normalizePath, type Logger, type Plugin, type UserConfig, type ViteDevServer } from 'vite';
 
-import { serveRust } from './rust.js';
+import { isRustFile, serveRust } from './rust.js';
 import { componentFiles, describe, isClientFile, write, type Description } from './props/reader.js';
 
 export type InertiaRscOptions = {
@@ -58,6 +58,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
   let folder: string;
   let root: string;
   let dev: boolean;
+  let props = ''; // The path of client-props.json.
   let description: Description | undefined;
   let watcher: ViteDevServer['watcher'] | undefined;
   const update = () => {
@@ -76,7 +77,8 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
     enforce: 'pre', // Before Vite itself finds clients.js.
     config: {
       order: 'post', // After laravel-vite-plugin has set the app's entry files.
-      handler: ({ build, optimizeDeps }, { command }) => ({
+      handler: ({ build, optimizeDeps }, { command, isSsrBuild }) => ({
+        ...(isSsrBuild && !namesEntry(build) ? { build: { rolldownOptions: { output: { entryFileNames: 'app.js' } } } } : {}),
         // Cargo writes thousands of files there.
         server: { watch: { ignored: ['**/target/**'] } },
         // A linked package has a node_modules of its own. Two Reacts do not work.
@@ -102,7 +104,6 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       dev = config.command === 'serve';
     },
     configureServer(server) {
-      let props = '';
       if (existsSync(folder)) {
         watcher = server.watcher;
         watcher.add(folder); // It may be outside the app's own folder.
@@ -145,6 +146,11 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\nexport const offline = ${Boolean(offline)};\n`;
     },
     hotUpdate({ type, file, modules, server }) {
+      // Tailwind reads these files for the names of classes, and then loads the whole page again.
+      // The style sheet alone is enough: rust.ts brings the rest once Rust is compiled.
+      if (serve !== undefined && isRustFile(file, normalizePath(root), props)) {
+        return [...new Set(modules.flatMap((module) => (module.type === 'asset' ? [...module.importers] : [module])))];
+      }
       // Once for each change, although Vite calls this for Node as well. With an
       // error, any file may be the one that was missing.
       const concerns = isClient(file) || description?.inputs.some((input) => normalizePath(input) === file);
@@ -156,6 +162,15 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       return clients ? [...modules, clients] : undefined;
     },
   };
+}
+
+/**
+ * Whether the app says how the files of its build are called. If not, that for Node is `app.js`,
+ * also when it is made from `ssr.tsx`: Laravel renders on the server only when it finds that name.
+ */
+function namesEntry(build: UserConfig['build']): boolean {
+  const output = build?.rolldownOptions?.output ?? build?.rollupOptions?.output;
+  return Array.isArray(output) || output?.entryFileNames !== undefined;
 }
 
 /** Vite's `input` and `entries` can be one path, a list, or paths by name. */

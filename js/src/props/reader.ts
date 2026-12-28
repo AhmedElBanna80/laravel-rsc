@@ -59,7 +59,7 @@ export function componentFiles(folder: string): Map<string, string> {
  * Every file in the folder that is a client component, also two of one name. Folders
  * whose name starts with `_` or `.` are left alone. `lib.rs` finds the same ones.
  */
-function allFiles(folder: string): string[] {
+export function allFiles(folder: string): string[] {
   if (!existsSync(folder)) return [];
   const files = readdirSync(folder, { recursive: true }) as string[];
   return files.filter((file) => isClientFile(file)).sort();

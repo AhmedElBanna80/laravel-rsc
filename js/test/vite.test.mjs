@@ -61,3 +61,25 @@ test('a service for pictures, and the cause of a measurement, only when asked fo
   const gone = plugin({ imageLoader: 'gone.js' });
   assert.throws(() => gone.load(gone.resolve('./image-loader.js')), /`imageLoader` does not exist/);
 });
+
+test('a change to an .rsx file renews the style sheet that Tailwind makes of it, and not the page', () => {
+  const css = { type: 'css', id: '/app/app.css' };
+  const rsx = { type: 'asset', importers: new Set([css]) };
+  const update = (options, file) => {
+    const plugin = inertiaRsc(options);
+    plugin.configResolved({ root: '/app', command: 'serve' });
+    const context = { environment: { name: 'client', moduleGraph: { getModuleById: () => undefined } } };
+    return plugin.hotUpdate.call(context, { type: 'update', file, modules: [rsx], server: {} });
+  };
+  const serve = 'cargo run -- serve';
+  assert.deepEqual(update({ serve }, '/app/resources/rsx/page.rsx'), [css]);
+  assert.equal(update({ serve }, '/app/resources/views/app.html'), undefined);
+  assert.equal(update({}, '/app/resources/rsx/page.rsx'), undefined);
+});
+
+test('the file for Node is called as Laravel expects, unless the app names it', () => {
+  const output = (build, isSsrBuild = true) => inertiaRsc().config.handler({ build }, { command: 'build', isSsrBuild }).build?.rolldownOptions.output;
+  assert.deepEqual(output(undefined), { entryFileNames: 'app.js' });
+  assert.equal(output({ rolldownOptions: { output: { entryFileNames: 'mine.js' } } }), undefined);
+  assert.equal(output(undefined, false), undefined);
+});

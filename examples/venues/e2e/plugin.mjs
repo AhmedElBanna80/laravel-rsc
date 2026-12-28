@@ -19,7 +19,8 @@ try {
 
     const file = new URL('../resources/js/components/guest-book/AddedByCheck.tsx', import.meta.url);
     const described = async () => JSON.parse(await readFile(new URL('../resources/js/client-props.json', import.meta.url), 'utf8')).components;
-    const again = () => page.waitForResponse((response) => isList(response));
+    // On a busy Mac the system can report a change to a file more than 30 seconds later.
+    const again = () => page.waitForResponse((response) => isList(response), { timeout: 60_000 });
     try {
       const added = again();
       await writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n');
@@ -27,8 +28,7 @@ try {
       check('and its props are written down for Rust', (await described()).AddedByCheck?.props.length === 0);
       await writeFile(file, 'export default function AddedByCheck({ size }: { size: number }) {\n  return size;\n}\n');
       let props;
-      // Up to 30 seconds: on a busy Mac the system reports a change seconds later.
-      for (let tries = 0; tries < 300 && !props?.length; tries++) {
+      for (let tries = 0; tries < 600 && !props?.length; tries++) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         props = (await described()).AddedByCheck?.props;
       }

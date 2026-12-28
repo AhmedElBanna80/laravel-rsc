@@ -25,74 +25,115 @@ Rust and its code is never sent to the browser.
 
 ## Set up
 
-Needs Rust 1.99, laravel-rust 0.7, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
-[examples/venues](examples/venues) is a complete app, [examples/movies](examples/movies) is a small one with a database, and
-[tests/fresh-app/template](tests/fresh-app/template) the smallest one.
+For an app of Laravel Rust 0.7 with Inertia and React, such as `laravel new` makes. Needs Rust 1.99
+and Vite 8. Not published yet: until then, [tests/starter/run.sh](tests/starter/run.sh) shows how to
+install it from this repository.
 
-1. **The packages**, all of one version:
-
-   ```toml
-   [dependencies]
-   inertia-rsc = "=1.8.0"
-
-   [build-dependencies]
-   inertia-rsc-build = "=1.8.0"
-   ```
+1. **Install it.** The second command changes the files of your app; look at them with `git diff`.
 
    ```sh
-   npm install --save-exact inertia-rsc@1.8.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install inertia-rsc
+   npx inertia-rsc init
    ```
-2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
-   client component, named after the file.
+
+   It edits only what it recognizes, and says what is left to you. [What it changes](#what-init-changes)
+   is below. A second run changes nothing.
+2. **Write a page.** The markup, in `resources/rsx/venue.rsx`:
 
    ```rust
-   fn main() {
-       inertia_rsc_build::Compiler::new("resources/rsx").run_or_exit();
+   use inertia_rsc::Node;
+
+   pub fn venue_page(name: &str) -> Node {
+       <main>
+           <h1>{name}</h1>
+           <FavoriteButton name={name} />
+       </main>
    }
    ```
 
-   The client folder is `resources/js/components`. For another one, give the same path to
-   `.client_dir(...)` here and to `clientDir` in `vite.config.ts`.
-3. **Middleware**, with Inertia's, after the app's own. Actions run at this point, so `web`
-   middleware that comes later does not guard them:
+   The client component, in `resources/js/components/FavoriteButton.tsx`:
 
-   ```rust
-   .with_middleware(|middleware, _| {
-       middleware.web(|web| {
-           web.append(RequireActiveAccount); // your own, if you have any
-       });
-       inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
-   })
+   ```tsx
+   import { useState } from 'react';
+
+   export default function FavoriteButton({ name }: { name: string }) {
+     const [favorite, setFavorite] = useState(false);
+     return <button onClick={() => setFavorite(!favorite)}>{favorite ? `♥ ${name}` : `♡ ${name}`}</button>;
+   }
    ```
-4. **A handler**. A failure in the content shows Laravel's error page, and a
+
+   The Inertia page, in `resources/js/pages/Venue.tsx`. `<Rsc>` also takes an `errorFallback`.
+
+   ```tsx
+   import { Rsc, type ServerContent } from 'inertia-rsc';
+
+   export default function Venue({ content }: { content: ServerContent }) {
+     return <Rsc content={content} />;
+   }
+   ```
+
+   And the handler, with a route to it. A failure in the content shows Laravel's error page, and a
    component that returns a `laravel::Result` keeps the status of its error:
    `Err(laravel::abort(404))` is a page "not found".
 
    ```rust
-   inertia_rsc::rsx_mod!(pages);
+   use inertia_rsc::Rsc;
+   use laravel::inertia::{self, Page, props};
 
-   async fn show(rsc: Rsc) -> laravel::Result<Page> {
-       let content = rsc.render(pages::venue_page("Kasteel")).await?;
+   inertia_rsc::rsx_mod!(venue);
+
+   pub async fn show(rsc: Rsc) -> laravel::Result<Page> {
+       let content = rsc.render(venue::venue_page("Kasteel")).await?;
        Ok(inertia::render("Venue", props! { content => content }))
    }
    ```
-5. **The page**: `<Rsc content={content} />`, with an optional `errorFallback`.
-6. **`vite.config.ts`**: `inertiaRsc()` in the plugins. There is no list of client
-   components to keep.
+3. **Start it** with `laravel dev`. Vite builds and starts the Rust app from now on.
 
-   ```ts
-   import inertiaRsc from 'inertia-rsc/vite';
+[examples/venues](examples/venues) is a complete app, and [examples/movies](examples/movies) a small one
+with a database.
 
-   inertiaRsc({
-     lazy: ['FavoriteButton'], // code that is fetched when a page first shows it
-     keepPages: 3, // see "Pages that stay as they were"
-     serve: 'cargo run -- serve', // see "While you develop"
-   })
-   ```
-7. **`app.tsx` and `ssr.tsx`**: `setup: mountWithServerContent` in the first, and
-   `renderPages` from `inertia-rsc/server` in the second. See the example's
-   [app.tsx](examples/venues/resources/js/app.tsx) and
-   [ssr.tsx](examples/venues/resources/js/ssr.tsx).
+### What `init` changes
+
+To do it by hand, or to check it:
+
+- **`Cargo.toml`:** `inertia-rsc` in the dependencies, and `inertia-rsc-build` of the same version in the
+  build-dependencies.
+- **`package.json`:** `react`, `react-dom` and `react-server-dom-webpack`, all of exactly 19.3.1. The
+  script `dev` no longer starts the Rust app.
+- **`build.rs`** compiles the markup:
+  `inertia_rsc_build::Compiler::new("resources/rsx").run_or_exit();`
+- **The middleware.** This takes the place of `inertia::middleware(HandleInertiaRequests)`, after the
+  app's own. Actions run at this point, so `web` middleware that comes later does not guard them:
+
+  ```rust
+  .with_middleware(|middleware, _| {
+      middleware.web(|web| {
+          web.append(RequireActiveAccount); // your own, if you have any
+      });
+      inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
+  })
+  ```
+- **`vite.config.ts`:** `inertiaRsc()` in the plugins, after `inertia()`. There is no list of client
+  components to keep. The files that the library writes are left out of the formatter.
+
+  ```ts
+  import inertiaRsc from 'inertia-rsc/vite';
+
+  inertiaRsc({
+    serve: 'cargo run -- serve', // see "While you develop"
+    lazy: ['FavoriteButton'], // yours to add: code that is fetched when a page first shows it
+    keepPages: 3, // yours to add: see "Pages that stay as they were"
+  })
+  ```
+- **`app.tsx`:** `setup: mountWithServerContent`, from `inertia-rsc`.
+- **`ssr.tsx`:** a new file, which gives `renderPages` from `inertia-rsc/server` to Inertia's
+  `createServer`. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
+- **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the
+  scripts have run.
+
+The client folder is `resources/js/components`. When there are files in it that are no client components,
+`init` takes `resources/js/client`: the same path in `.client_dir(...)` in `build.rs` and in `clientDir` in
+`vite.config.ts`.
 
 Every `.tsx` or `.jsx` file in the client folder whose name starts with a capital letter is a
 client component, and needs a default export. The name is that of the file alone:
@@ -104,7 +145,8 @@ Rust and the scripts carry an id of the client components and their props. In pr
 two differ, the page is loaded again once; if they still differ, `errorFallback` is shown
 and the error names both.
 
-Run Inertia's Node process with `NODE_ENV=production`.
+In production, build with `npm run build:ssr` and run Inertia's Node process with `NODE_ENV=production`:
+`NODE_ENV=production npm run ssr`.
 
 ## While you develop
 
@@ -805,6 +847,7 @@ cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
 tests/fresh-app/run.sh                          # a new app from the packages
+tests/starter/run.sh                            # Laravel's own starter app, set up with `init`
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md

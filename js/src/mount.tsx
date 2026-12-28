@@ -28,7 +28,12 @@ export type Setup<Props extends AppProps> = { el: HTMLElement | null; App: Compo
  *
  * To put something around the app, give it another `App`, and do the same in `ssr.tsx`.
  */
-export async function mountWithServerContent<Props extends AppProps>({ el, App, props }: Setup<Props>): Promise<void> {
+export function mountWithServerContent<Props extends AppProps>(options: Setup<Props>): void {
+  // Inertia's type for `setup` allows no promise when `resolve` is left to its Vite plugin.
+  mount(options).catch(reportError);
+}
+
+async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): Promise<void> {
   if (el === null) throw new Error("The page has no element for Inertia's app.");
   const app = <App {...keeping(props)} />;
   setVersion(props.initialPage.version ?? null);

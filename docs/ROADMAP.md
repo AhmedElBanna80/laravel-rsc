@@ -2,7 +2,7 @@
 
 The aim: a developer who knows Next.js can use server components and server actions in
 a Laravel Rust app with Inertia, with little to relearn. The design is in
-[designs/inertia-rsc.md](designs/inertia-rsc.md).
+[designs/inertia-rsc.md](designs/inertia-rsc.md), and what comes next in [SPRINTS.md](SPRINTS.md).
 
 Each version is usable on its own, ends with its tests passing in production and
 development mode, and is reviewed independently before it is merged. The milestone numbers are those of
@@ -28,6 +28,7 @@ the design.
 | **1.6** (new) | Pictures of the right size, pictures from markup, Markdown with components, files for search engines | `next/image`, `ImageResponse`, MDX, `sitemap`, `robots`, `manifest` | **Built** |
 | **1.7** (new) | Pages that are made once, with room for the visitor; draft mode; caches for one visitor or in another store; encrypted arguments of actions; a hook for errors; values that cannot be sent | Static pages, partial prerendering, `connection`, `draftMode`, `'use cache: private'`, `onRequestError`, `taint` | **Built** |
 | **1.8** (new) | Visits read out to screen readers; stored pages for a CDN; a warning and a test helper for pages that are not instant; a service of the app for pictures; the app's own list of crawlers; styles of CSS-in-JS in the first HTML; the cause of a measurement; an audit that a script checks | Route announcer, `s-maxage`, `instant`, `loader`, `htmlLimitedBots`, `useServerInsertedHTML`, `webVitalsAttribution` | **Built** |
+| **1.9** (being made) | Laravel Rust 0.7; `npx inertia-rsc init`; tested in Laravel's own starter app | Installing and starting an app | Being built |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.

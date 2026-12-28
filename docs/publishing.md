@@ -18,7 +18,7 @@ These steps are left to the author, because they cannot be undone or are a choic
 5. **Allow it:** `publish = true` in `[workspace.package]`, and remove `"private": true`
    from `package.json`.
 6. **Run everything once more:** `cargo test --workspace`, `npm test`,
-   `examples/venues/run.sh` in both modes, `tests/fresh-app/run.sh`. Then commit and tag:
+   `examples/venues/run.sh` in both modes, `tests/fresh-app/run.sh`, `tests/starter/run.sh`. Then commit and tag:
    cargo does not publish changes that are not committed.
 7. **Publish:** `cargo publish -p inertia-rsc-macros -p inertia-rsc-build -p inertia-rsc`,
    then `npm publish`. A version can be withdrawn afterwards, not replaced.

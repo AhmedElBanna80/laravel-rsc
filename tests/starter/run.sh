@@ -1,0 +1,51 @@
+#!/bin/sh
+# Laravel's own starter app, set up as a stranger would: `npm install inertia-rsc` and
+# `npx inertia-rsc init`, with the packed library. Then the app's own checks, and a page in a
+# browser, in production and in development. Needs the network, and free ports 8000, 5173 and 13714.
+set -e
+cd "$(dirname "$0")"
+HERE=$PWD
+WORK=$(mktemp -d)
+trap 'kill $SSR $APP $DEV 2>/dev/null; rm -rf "$WORK"' EXIT
+export CARGO_TARGET_DIR="$HERE/../../target/starter" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
+BIN="$CARGO_TARGET_DIR/debug/laravel-rust-skeleton"
+if nc -z localhost 8000 2>/dev/null; then echo 'Port 8000 is in use.'; exit 1; fi
+
+../pack.sh "$WORK/packed" &
+PACK=$!
+git clone -q --depth 1 --branch v0.7.0 https://github.com/laravel/rust.git "$WORK/app" 2>/dev/null
+wait $PACK
+cd "$WORK/app"
+{ echo; cat ../packed/patch.toml; } >> Cargo.toml
+npm install --no-audit --no-fund --silent ../packed/inertia-rsc-*.tgz
+npx inertia-rsc init > init.log 2>&1 || { cat init.log; exit 1; }
+if grep -A9 'Left to you' init.log; then exit 1; fi
+
+# Without a page yet, and then with one.
+npx vp check
+npm run --silent types:check
+cp -R "$HERE/page/." .
+sed -i.bak 's/^pub mod welcome;/pub mod venue;\npub mod welcome;/' src/http/handlers/mod.rs
+sed -i.bak -e 's/handlers::welcome;/handlers::{venue, welcome};/' -e 's/^    route.get("\/", welcome::show);/&\n    route.get("\/venue", venue::show);/' src/routes/web.rs
+find src -name '*.bak' -delete
+sed -e 's/^SESSION_DRIVER=.*/SESSION_DRIVER=cookie/' -e 's/^CACHE_STORE=.*/CACHE_STORE=memory/' .env.example > .env
+(cargo fmt --check && cargo clippy --quiet --all-targets -- -D warnings && cargo build --quiet) &
+RUST=$!
+npx inertia-rsc props
+npm run --silent types:check
+npx vp check
+npm run --silent build:ssr > build.log 2>&1 || { cat build.log; exit 1; }
+wait $RUST
+$BIN key:generate > /dev/null
+
+ready() { for _ in $(seq 240); do nc -z localhost 8000 2>/dev/null && nc -z localhost "$1" 2>/dev/null && return; sleep 0.25; done; echo "Nothing on port 8000 or $1"; exit 1; }
+NODE_ENV=production npm run --silent ssr > ssr.log 2>&1 & SSR=$!
+$BIN serve > app.log 2>&1 & APP=$!
+ready 13714
+node "$HERE/check.mjs"
+kill $APP; pkill -P $SSR 2>/dev/null || true; kill $SSR 2>/dev/null || true
+wait $APP $SSR 2>/dev/null || true
+
+node_modules/.bin/vp dev > dev.log 2>&1 & DEV=$! # Not with npx: stopping that leaves Vite running.
+ready 5173
+node "$HERE/check.mjs" "$WORK/app" || { tail -40 dev.log; exit 1; }
