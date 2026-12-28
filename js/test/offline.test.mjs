@@ -48,3 +48,11 @@ test('an answer that is an error is not sent again, and a visit that is left sto
   up = true;
   listeners.online.forEach((listener) => listener());
 });
+
+test('a request that fails while the server can be reached is not sent again', async () => {
+  up = true;
+  let sent = 0;
+  const refused = whenOnline(() => (sent++, Promise.reject(new TypeError('Failed to fetch'))));
+  await assert.rejects(refused, /Failed to fetch/);
+  assert.equal(sent, 1);
+});

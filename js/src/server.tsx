@@ -64,7 +64,9 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const id = rows && contents.find(({ open }) => open !== undefined)!.id!;
     // It has fallbacks for good: what is behind them is not the same for everyone.
     const stored = contents.find((content) => content.stored);
-    const rendering = new Rendering(app, rows, id ?? stored?.id, stored !== undefined);
+    // Another piece of content on the page may have no part that waits, and so no id.
+    const waiting = contents.find((content) => content.stored && content.id !== undefined);
+    const rendering = new Rendering(app, rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start();
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}-->`;
     return { head, body: rendered.body.replace(PLACE, () => html) + mark };

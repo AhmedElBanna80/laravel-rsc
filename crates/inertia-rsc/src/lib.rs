@@ -20,7 +20,6 @@ mod cache;
 mod call;
 mod content;
 mod draft;
-#[cfg(any(feature = "images", feature = "og"))]
 mod files;
 mod head;
 #[cfg(feature = "images")]

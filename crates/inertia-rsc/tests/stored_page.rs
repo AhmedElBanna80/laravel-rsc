@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use inertia_rsc::rust_rsc::{el, suspense};
+use inertia_rsc::rust_rsc::{el, lazy, suspense};
 use inertia_rsc::{
     cache_life, cache_tag, cached, connection, draft_mode, on_request_error, revalidate_path,
     store_pages, stored_page, update_tag, use_cache, CacheLife, ErrorKind, FindCalls, Rsc,
@@ -43,12 +43,16 @@ fn app() -> Application {
                 route.get("/fails/{key}", fails);
                 route.get("/outside", outside);
                 route.get("/short", short);
+                route.get("/slow-outside/{what}", slow_outside);
+                route.get("/names/{name}", name);
                 route.get("/draft/{what}", draft);
                 route.get("/ordinary", ordinary);
             });
         })
         .with_middleware(|middleware, _| {
             middleware.append(FindCalls);
+            middleware.append(Language);
+            middleware.trust_proxies(["*"]);
             middleware.web(|web| {
                 web.prepend(StoredPages);
                 web.append(RscMiddleware::new("test", ""));
@@ -64,6 +68,7 @@ fn with_photos_only() -> Application {
         .with_envs([
             ("APP_ENV", "testing"),
             ("CACHE_STORE", "memory"),
+            ("APP_URL", "https://shop.test"),
             (
                 "APP_KEY",
                 "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -76,6 +81,7 @@ fn with_photos_only() -> Application {
             });
         })
         .with_middleware(|middleware, _| {
+            middleware.trust_proxies(["*"]);
             middleware.web(|web| {
                 web.prepend(StoredPages);
                 web.append(RscMiddleware::new("test", ""));
@@ -180,6 +186,62 @@ async fn fails(rsc: Rsc, Params(_key): Params<String>) -> Result<Page> {
 async fn outside(rsc: Rsc) -> Result<Page> {
     connection().await;
     Ok(show(rsc.render("never").await?))
+}
+
+/// Before the stored pages, as for an app whose language depends on a header.
+#[derive(Debug, Clone)]
+struct Language;
+
+impl laravel::http::Middleware for Language {
+    async fn handle(
+        &self,
+        request: laravel::http::Request,
+        next: laravel::http::Next,
+    ) -> Result<laravel::http::Response> {
+        if let Some(language) = request.headers().get("x-language") {
+            laravel::lang::set_locale(language.to_str()?);
+        }
+        Ok(next.run(request).await)
+    }
+}
+
+/// A slow component without `<Suspense>` next to one that is for the visitor.
+#[stored_page]
+async fn slow_outside(rsc: Rsc, Params(what): Params<String>) -> Result<Page> {
+    let slow = lazy(async move {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        match &*what {
+            "fails" => panic!("no photos"),
+            "waits" => drop(connection().await),
+            _ => {}
+        }
+        // One in what it gives, with a part of its own that waits.
+        lazy(async {
+            let more = suspense("who else?", async { visitor_only().await });
+            el("div", (), ("photos", more))
+        })
+    });
+    let page = el(
+        "main",
+        (),
+        (slow, suspense("who?", async { visitor_only().await })),
+    );
+    Ok(show(rsc.render(page).await?))
+}
+async fn visitor_only() -> &'static str {
+    connection().await;
+    "for you"
+}
+
+#[stored_page]
+async fn name(rsc: Rsc, request: laravel::http::Request) -> Result<Page> {
+    counter!(NAME);
+    let (made, ip, site) = (next(&NAME), request.ip(), request.origin().to_owned());
+    let language = laravel::lang::locale();
+    Ok(show(
+        rsc.render(format!("made {made} for {ip} at {site} in {language}"))
+            .await?,
+    ))
 }
 
 #[stored_page]
@@ -351,6 +413,50 @@ async fn only_a_page_that_works_is_kept(app: Application) {
 }
 
 #[laravel::test(app = app)]
+async fn what_is_slow_outside_suspense_is_in_it(app: Application) {
+    let page = visit!(app, "/slow-outside/x");
+    let shell = flight(&page);
+    assert!(
+        shell.contains("photos") && !shell.contains("for you"),
+        "{shell}"
+    );
+    assert!(
+        shell.contains("who?") && shell.contains("who else?"),
+        "{shell}"
+    );
+    assert_eq!(page.json()["props"]["content"]["shell"], true);
+    visit!(app, "/slow-outside/x").assert_header("x-rsc-stored", "hit");
+    visit!(app, "/slow-outside/fails").assert_server_error();
+    // It has nothing to show until the visitor is known.
+    visit!(app, "/slow-outside/waits").assert_server_error();
+}
+
+#[laravel::test(app = app)]
+async fn it_does_not_know_where_the_visitor_is(app: Application) {
+    let page = flight(&visit!(app, "/names/ann", "X-Forwarded-For" => "203.0.113.5"));
+    assert!(page.contains("for 0.0.0.0 at"), "{page}");
+}
+
+#[laravel::test(app = app)]
+async fn each_language_has_its_own(app: Application) {
+    let nl = flight(&visit!(app, "/names/ann", "X-Language" => "nl"));
+    assert!(nl.contains("in nl"), "{nl}");
+    let fr = flight(&visit!(app, "/names/ann", "X-Language" => "fr"));
+    assert!(fr.contains("in fr"), "{fr}");
+}
+
+#[laravel::test(app = app)]
+async fn an_address_can_be_expired_as_people_write_it(app: Application) {
+    let made = async || flight(&visit!(app, "/names/%C3%A9"));
+    let first = made().await;
+    assert_eq!(made().await, first);
+    app.scope(async || revalidate_path("/names/é").await)
+        .await
+        .unwrap();
+    assert_ne!(made().await, first);
+}
+
+#[laravel::test(app = app)]
 async fn an_old_one_is_shown_while_it_is_made_again(app: Application) {
     let first = flight(&visit!(app, "/short"));
     assert_eq!(flight(&visit!(app, "/short")), first);
@@ -444,6 +550,7 @@ async fn pages_can_be_made_in_advance(app: Application) {
     let app = with_photos_only();
     let paths = store_pages(&app).await.unwrap();
     assert_eq!(paths, ["/photos/1", "/photos/2"]);
-    let page = visit!(app, "/photos/1");
+    // As a proxy that ends TLS asks for it.
+    let page = visit!(app, "/photos/1", "Host" => "shop.test", "X-Forwarded-Proto" => "https");
     page.assert_header("x-rsc-stored", "hit");
 }

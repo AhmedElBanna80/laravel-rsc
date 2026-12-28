@@ -36,7 +36,13 @@ pub(crate) fn to_rsx(source: &str, components: Option<(&str, &[String])>) -> Res
     let mut rest = source.as_str();
     let mut line = 1;
     if let Some(after) = rest.strip_prefix("---\n") {
-        let Some(end) = after.find("\n---\n") else {
+        let mut end = 0;
+        let last = after.split_inclusive('\n').find(|text| {
+            let found = text.trim_end() == "---";
+            end += if found { 0 } else { text.len() };
+            found
+        });
+        let Some(last) = last else {
             return Err(Error {
                 message: "the values at the top end with a line `---`".into(),
                 line: 1,
@@ -44,7 +50,7 @@ pub(crate) fn to_rsx(source: &str, components: Option<(&str, &[String])>) -> Res
             });
         };
         out.front_matter(&after[..end]);
-        let used = rest.len() - after.len() + end + "\n---\n".len();
+        let used = rest.len() - after.len() + end + last.len();
         line += rest[..used].matches('\n').count();
         rest = &rest[used..];
     } else {
@@ -168,11 +174,10 @@ impl Out<'_> {
                     Event::Text(text) | Event::Code(text) => alt.push_str(text),
                     Event::End(TagEnd::Image) => {
                         let (url, title, alt) = picture.take().expect("was found");
-                        let title = attribute("title", &title);
-                        self.open(
-                            "img",
-                            &format!(" src={{{:?}}} alt={{{alt:?}}}{title} /", &*url),
-                        );
+                        self.at(first_line(&[&url, &title, &alt], pieces));
+                        let (src, alt) = (value(&url, pieces), value(&alt, pieces));
+                        let title = attribute("title", &title, pieces);
+                        self.open("img", &format!(" src={{{src}}} alt={{{alt}}}{title} /"));
                     }
                     _ => {}
                 }
@@ -214,8 +219,10 @@ impl Out<'_> {
                 Event::Start(Tag::Link {
                     dest_url, title, ..
                 }) => {
-                    let title = attribute("title", title);
-                    self.open("a", &format!(" href={{{:?}}}{title}", &**dest_url));
+                    self.at(first_line(&[dest_url, title], pieces));
+                    let (href, title) =
+                        (value(dest_url, pieces), attribute("title", title, pieces));
+                    self.open("a", &format!(" href={{{href}}}{title}"));
                 }
                 Event::Start(Tag::CodeBlock(kind)) => {
                     let language = match kind {
@@ -225,7 +232,7 @@ impl Out<'_> {
                     self.open("pre", "");
                     let class = match language {
                         "" => String::new(),
-                        language => attribute("className", &format!("language-{language}")),
+                        language => attribute("className", &format!("language-{language}"), pieces),
                     };
                     self.open("code", &class);
                 }
@@ -265,7 +272,7 @@ impl Out<'_> {
                         _ => "",
                     };
                     column += 1;
-                    let side = attribute("align", side);
+                    let side = attribute("align", side, pieces);
                     self.open(if in_head { "th" } else { "td" }, &side);
                 }
                 Event::End(TagEnd::TableCell) => self.close(if in_head { "th" } else { "td" }),
@@ -285,11 +292,63 @@ impl Out<'_> {
     }
 }
 
-fn attribute(name: &str, value: &str) -> String {
-    if value.is_empty() {
+fn attribute(name: &str, text: &str, pieces: &[Piece]) -> String {
+    if text.is_empty() {
         String::new()
     } else {
-        format!(" {name}={{{value:?}}}")
+        format!(" {name}={{{}}}", value(text, pieces))
+    }
+}
+
+/// The numbers of the pieces in a text, and what is between them.
+fn parts(text: &str) -> impl Iterator<Item = (&str, Option<usize>)> {
+    text.split(OPEN).enumerate().flat_map(|(at, part)| {
+        let (number, rest) = match part.split_once(CLOSE) {
+            Some((number, rest)) if at > 0 => (number.parse().ok(), rest),
+            _ => (None, part),
+        };
+        [("", number), (rest, None)]
+    })
+}
+
+/// The line of the first piece in these, or 0.
+fn first_line(texts: &[&str], pieces: &[Piece]) -> usize {
+    let mut numbers = texts.iter().flat_map(|text| parts(text));
+    let first = numbers.find_map(|(_, number)| pieces.get(number?));
+    first.map_or(0, |piece| piece.line)
+}
+
+/// Rust for an address or another text of a tag: `"/users"`, or `format!("/users/{}", id)`.
+fn value(text: &str, pieces: &[Piece]) -> String {
+    let (mut plain, mut format, mut arguments) = (String::new(), String::new(), String::new());
+    for (text, number) in parts(text) {
+        let mut add = |text: &str| {
+            plain.push_str(text);
+            format.push_str(&text.replace('{', "{{").replace('}', "}}"));
+        };
+        add(text);
+        let Some(code) = number
+            .and_then(|at| pieces.get(at))
+            .map(|piece| &*piece.code)
+        else {
+            continue;
+        };
+        match code
+            .strip_prefix('{')
+            .and_then(|code| code.strip_suffix('}'))
+        {
+            Some(code) => {
+                format.push_str("{}");
+                arguments.push_str(&format!(", {code}"));
+            }
+            // It looked like a tag.
+            None => add(code),
+        }
+    }
+    if arguments.is_empty() {
+        format!("{plain:?}")
+    } else {
+        format!("format!({format:?}{arguments})")
     }
 }
 
@@ -352,12 +411,22 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
     let mut out = String::with_capacity(source.len());
     let mut pieces: Vec<Piece> = Vec::new();
     let mut fence: Option<String> = None;
+    // The components around this, each with its own indent and that of the first line in it.
+    let mut around: Vec<(usize, Option<usize>)> = Vec::new();
     let mut at = 0;
     let mut line = first_line;
     while at < source.len() {
-        let rest = &source[at..];
-        let starts_line = out.is_empty() || out.ends_with('\n');
-        if starts_line {
+        let mut rest = &source[at..];
+        if out.is_empty() || out.ends_with('\n') {
+            // What is in a component is indented to be readable, and is no block of code.
+            let indent = rest.len() - rest.trim_start_matches(' ').len();
+            if let Some((own, first)) = around.last_mut() {
+                if !rest[indent..].starts_with('\n') {
+                    let first = *first.get_or_insert(indent);
+                    at += indent.min(first).saturating_sub(*own);
+                    rest = &source[at..];
+                }
+            }
             let trimmed = rest.trim_start_matches(' ');
             let mark: String = trimmed
                 .chars()
@@ -396,11 +465,8 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
                 at += 2;
             }
             '`' => {
-                let ticks = rest.len() - rest.trim_start_matches('`').len();
-                let mark = &rest[..ticks];
-                let end = rest[ticks..]
-                    .find(mark)
-                    .map_or(ticks, |end| end + 2 * ticks);
+                let start = out.rfind('\n').map_or(0, |end| end + 1);
+                let end = code_in_text(out[start..].trim_start(), rest);
                 out.push_str(&rest[..end]);
                 line += rest[..end].matches('\n').count();
                 at += end;
@@ -430,15 +496,21 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
                 } else {
                     Kind::Opens(name)
                 };
-                let after = &rest[length..];
-                let alone = starts_line && after.trim_start_matches(' ').starts_with(['\n'])
-                    || (starts_line && after.trim().is_empty());
+                let after = rest[length..].trim_start_matches(' ');
+                let start = out.rfind('\n').map_or(0, |end| end + 1);
+                let indent = out.len() - start;
+                let alone =
+                    out[start..].trim().is_empty() && (after.is_empty() || after.starts_with('\n'));
                 let is_whole = kind == Kind::Whole;
                 number(&mut out, &mut pieces, code, line, kind);
                 if alone && !is_whole {
                     // On a line of its own, so what is between is Markdown with paragraphs. The
                     // line numbers of `out` do not matter: each piece knows its own.
-                    let start = out.trim_end_matches(|c| c != '\n').len();
+                    if code.starts_with("</") {
+                        around.pop();
+                    } else {
+                        around.push((indent, None));
+                    }
                     out.insert(start, '\n');
                     out.push('\n');
                 }
@@ -453,6 +525,35 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
         }
     }
     Ok((out, pieces))
+}
+
+/// The length of the code between backticks at the start of `text`, or that of the backticks
+/// when no others end it in the same paragraph. `before` is what the line has in front of it.
+fn code_in_text(before: &str, text: &str) -> usize {
+    let ticks = text.len() - text.trim_start_matches('`').len();
+    // A heading and a row of a table are one line.
+    let one_line = before.starts_with(['#', '|']);
+    let mut at = ticks;
+    while let Some(first) = text[at..].chars().next() {
+        let rest = &text[at..];
+        if first == '`' {
+            let run = rest.len() - rest.trim_start_matches('`').len();
+            if run == ticks {
+                return at + run;
+            }
+            at += run;
+            continue;
+        }
+        if first == '\n' {
+            let next = rest[1..].split('\n').next().unwrap_or_default().trim();
+            let other = ["#", ">", "- ", "* ", "+ ", "|", "```", "~~~"];
+            if one_line || next.is_empty() || other.iter().any(|mark| next.starts_with(mark)) {
+                break;
+            }
+        }
+        at += first.len_utf8();
+    }
+    ticks
 }
 
 fn number(out: &mut String, pieces: &mut Vec<Piece>, code: &str, line: usize, kind: Kind) {
@@ -593,6 +694,54 @@ mod tests {
             body(r#"{format!("}} {}", '{')}"#),
             r#"{format!("}} {}", '{')}"#
         );
+    }
+
+    #[test]
+    fn a_backtick_alone_hides_nothing() {
+        assert_eq!(
+            body("A ` here.\n\n<Chart />\n\nAnd ` here.\n"),
+            r#"<p>{"A "}{"`"}{" here."}</p><Chart /><p>{"And "}{"`"}{" here."}</p>"#
+        );
+        assert_eq!(
+            body("# A `\n<Chart /> `b`"),
+            r#"<h1>{"A "}{"`"}</h1><p><Chart />{" "}<code>{"b"}</code></p>"#
+        );
+        // Over two lines, and with another number of them in it.
+        assert_eq!(
+            body("``a ` <b>\n{c}`` {d}"),
+            r#"<p><code>{"a ` <b> {c}"}</code>{" "}{d}</p>"#
+        );
+    }
+
+    #[test]
+    fn values_in_addresses() {
+        assert_eq!(
+            body("[a](/users/{user.id}/\\{b\\} \"{name}\") ![{c} d](/{e}.jpg)"),
+            r#"<p><Link href={format!("/users/{}/{{b}}", user.id)} title={format!("{}", name)}>{"a"}</Link>{" "}<img src={format!("/{}.jpg", e)} alt={format!("{} d", c)} /></p>"#
+        );
+    }
+
+    #[test]
+    fn what_is_in_a_component_can_be_indented() {
+        assert_eq!(
+            body("<Note>\n    Some *text*.\n\n    <Box>\n        - a\n          - b\n    </Box>\n\n    ```\n    c\n      d\n    ```\n</Note>\n\n    code\n"),
+            r#"<Note><p>{"Some "}<em>{"text"}</em>{"."}</p><Box><ul><li>{"a"}<ul><li>{"b"}</li></ul></li></ul></Box><pre><code>{"c\n  d\n"}</code></pre></Note><pre><code>{"code\n"}</code></pre>"#
+        );
+        // In a list it stays there.
+        assert_eq!(
+            body("- a\n\n  <Note>\n      b\n  </Note>\n\n- c\n"),
+            r#"<ul><li><p>{"a"}</p><Note><p>{"b"}</p></Note></li><li><p>{"c"}</p></li></ul>"#
+        );
+    }
+
+    #[test]
+    fn values_at_the_top_can_be_empty_or_all_there_is() {
+        for source in ["---\n---\n# a", "---\n\n---\n# a"] {
+            assert_eq!(body(source), r#"<h1>{"a"}</h1>"#);
+        }
+        let rsx = to_rsx("---\ntitle: A\n---", None).unwrap();
+        assert!(rsx.contains(r#"&[("title", "A")]"#), "{rsx}");
+        assert!(to_rsx("---\ntitle: A\n", None).is_err());
     }
 
     #[test]

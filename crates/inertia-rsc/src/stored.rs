@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -17,17 +18,19 @@ use std::task::Poll;
 
 use futures_util::future::BoxFuture;
 use laravel::axum::body::{to_bytes, Body};
-use laravel::axum::extract::FromRequestParts;
+use laravel::axum::extract::{ConnectInfo, FromRequestParts};
 use laravel::axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use laravel::axum::http::request::Parts;
 use laravel::axum::http::{self, Method, StatusCode, Uri};
 use laravel::http::{Middleware, Next, Request, Response};
 use laravel::{Application, Result};
+use laravel_http::http::middleware::TrustProxies;
 use serde::{Deserialize, Serialize};
 
 use crate::cache::{self, find_or_make, only_make, Making, Of, Place};
 use crate::call;
 use crate::draft::draft_mode;
+use crate::files::decoded;
 use crate::key::key_of;
 use crate::middleware::is_crawler;
 
@@ -240,6 +243,8 @@ pub async fn revalidate_path(path: &str) -> Result<()> {
 }
 
 fn path_tag(path: &str) -> String {
+    // `/names/é` is `/names/%C3%A9` in a request.
+    let path = decoded(path).unwrap_or_else(|| path.to_owned());
     let path = path.trim_matches('/');
     format!("inertia-rsc:path:/{path}")
 }
@@ -315,6 +320,8 @@ fn place(request: &Request) -> Result<Option<Place>> {
     let site = laravel::url::to("/");
     let arguments = key_of(&(
         site,
+        // A middleware before this one may have chosen it.
+        laravel::lang::locale(),
         path,
         form,
         scripts.map(|time| time.as_nanos().to_string()),
@@ -368,6 +375,19 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
     *request.body_mut() = Body::empty();
     let headers = request.headers_mut();
     *headers = impersonal(headers);
+    by_nobody(&mut request);
+    // As a browser asks for it, whatever `store_pages` and HTTP/2 have in the address.
+    let uri = request.uri().clone();
+    if let (Some(scheme), Some(host)) = (uri.scheme_str(), uri.authority()) {
+        let (scheme, host) = (scheme.parse()?, host.as_str().parse()?);
+        let headers = request.headers_mut();
+        headers.entry("x-forwarded-proto").or_insert(scheme);
+        headers.entry(header::HOST).or_insert(host);
+        *request.uri_mut() = uri
+            .path_and_query()
+            .map_or("/", |path| path.as_str())
+            .parse()?;
+    }
     request.extensions_mut().insert(page.clone());
     let response = next.run(Request::from_http(request)).await;
 
@@ -398,6 +418,22 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
         headers: headers.collect(),
         body: hide(&body.replace(crate::node::STORED, "")),
     })
+}
+
+/// Takes the visitor's address away: `request.ip()` gives `0.0.0.0`.
+fn by_nobody(request: &mut http::Request<Body>) {
+    const FROM: &str = "x-forwarded-for";
+    let nobody = SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0));
+    let extensions = request.extensions_mut();
+    extensions.insert(ConnectInfo(nobody));
+    // The one that a proxy told has a type which only Laravel can make, so Laravel hears it
+    // from a proxy again.
+    let headers = request.headers_mut();
+    headers.insert(FROM, HeaderValue::from_static("0.0.0.0"));
+    TrustProxies::default()
+        .on_laravel_cloud(true)
+        .apply(request);
+    request.headers_mut().remove(FROM);
 }
 
 /// Only what does not tell visitors apart. A list of what may stay, because an app can sign
@@ -499,13 +535,14 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
     let host = site
         .authority()
         .map_or_else(|| "localhost".to_owned(), ToString::to_string);
+    let scheme = site.scheme_str().unwrap_or("http");
     let router = app.clone().into_router();
     for path in &paths {
         let ask = |version: Option<HeaderValue>| {
-            let mut request = http::Request::get(path.as_str()).header(header::HOST, &host);
-            if let Some(scheme) = site.scheme_str() {
-                request = request.header("x-forwarded-proto", scheme);
-            }
+            // The scheme is in the address. No proxy sends this, so Laravel would not believe
+            // a header.
+            let address = format!("{scheme}://{host}/{}", path.trim_start_matches('/'));
+            let mut request = http::Request::get(address).header(header::HOST, &host);
             if let Some(version) = version {
                 request = request
                     .header("x-inertia", "true")

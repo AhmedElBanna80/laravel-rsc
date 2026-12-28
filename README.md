@@ -33,14 +33,14 @@ Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    ```toml
    [dependencies]
-   inertia-rsc = "=1.4.0"
+   inertia-rsc = "=1.7.0"
 
    [build-dependencies]
-   inertia-rsc-build = "=1.4.0"
+   inertia-rsc-build = "=1.7.0"
    ```
 
    ```sh
-   npm install --save-exact inertia-rsc@1.4.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install --save-exact inertia-rsc@1.7.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
    ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
@@ -357,7 +357,7 @@ import { usePathname, useSearchParams, useParams, useRouter, useLinkStatus } fro
 - `useReportWebVitals` is in `inertia-rsc/web-vitals`.
 - With `offline: true` in the options of the Vite plugin, visits and actions wait for the connection, and
   `useOffline` from `inertia-rsc/offline` says so. An action whose answer was lost is sent again, so
-  make it safe to run twice.
+  make it safe to run twice. When the server can be reached, a request that failed is an error at once.
 
 ### A page that opens over another
 
@@ -671,6 +671,8 @@ that part and the visitor's shared props. What was on screen stays.
   gets the data of a guest, for everyone. In Next.js that is found for you.
 - A page without any `connection()` is never asked for again, so its shared props stay those of a guest. If your
   menu shows who is signed in, give such a page a part that calls it.
+- `request.ip()` is `0.0.0.0` while it is made. Each language has a page of its own when a middleware outside `web`
+  chooses the language. One in `web` runs later, as for a guest.
 - The visitor's own page runs the handler, so what is slow in it is a `#[use_cache]` function.
 - All other slow parts are waited for, and are in the page. One that fails, or an answer that is not 200, is not kept.
 - It expires with `cache_life`, with the tags of the handler and of every cached function in it, and with
@@ -681,6 +683,7 @@ that part and the visitor's shared props. What was on screen stays.
 
 **Before the first visitor:** `#[stored_page(paths = film_addresses)]` names an `async fn` that returns the addresses,
 and `store_pages(&app)` in a command makes them. The cache must be one that the server shares: `database` or `redis`.
+It asks for them at `APP_URL`, so that must be the address that visitors use, and in the app's own language.
 
 **Draft mode:** after `draft_mode().await.enable()` in a handler, that visitor gets nothing from a cache.
 Check there who it is. `draft_mode().await.is_enabled()` tells your queries to include drafts.

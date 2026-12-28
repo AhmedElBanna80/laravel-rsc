@@ -175,19 +175,18 @@ async fn next_chunk<E: Encoder>(mut state: DriverState<E>) -> Option<(Bytes, Dri
     }
 }
 
+pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
+    let text = panic.downcast_ref::<&str>().map(ToString::to_string);
+    text.or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "server component panicked".to_string())
+}
+
 /// A panic in a server component becomes a render error for its row instead
 /// of taking down the whole response.
 fn contain_panics(id: u32, future: LazyFuture) -> PendingRow {
-    let result = AssertUnwindSafe(future).catch_unwind().map(|result| {
-        result.unwrap_or_else(|panic| {
-            let message = panic
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| panic.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "server component panicked".to_string());
-            Err(RenderError::new(message))
-        })
-    });
+    let result = AssertUnwindSafe(future)
+        .catch_unwind()
+        .map(|result| result.unwrap_or_else(|panic| Err(RenderError::new(panic_message(&*panic)))));
     crate::stored::part(result, crate::render::left_out)
         .map(move |result| (id, result))
         .boxed()

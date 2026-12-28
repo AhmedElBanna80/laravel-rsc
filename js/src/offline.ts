@@ -33,6 +33,16 @@ export function watchConnection(): void {
 /** Between two checks, as in Next.js. The last one is repeated. */
 const DELAYS = [500, 1000, 2000, 3000];
 
+/**
+ * After a request that failed: waits for the connection, or says `false` when that was not the
+ * reason, for example because another site may not be asked. Such a request would fail forever.
+ */
+async function wasGone(): Promise<boolean> {
+  if (!offline && (await isReachable())) return false;
+  await isBack();
+  return true;
+}
+
 /** Settles when the server can be reached. */
 function isBack(): Promise<void> {
   set(true);
@@ -80,20 +90,20 @@ export async function whenOnline<T>(send: () => Promise<T>, signal?: AbortSignal
       return await send();
     } catch (error) {
       if (!enabled || signal?.aborted || !(error instanceof TypeError)) throw error;
-      await abortable(isBack(), signal);
+      if (!(await abortable(wasGone(), signal))) throw error;
     }
   }
 }
 
-function abortable(wait: Promise<void>, signal?: AbortSignal): Promise<void> {
+function abortable<T>(wait: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return wait;
   return new Promise((resolve, reject) => {
     const stop = () => reject(signal.reason);
     if (signal.aborted) return stop();
     signal.addEventListener('abort', stop, { once: true });
-    void wait.then(() => {
+    void wait.then((value) => {
       signal.removeEventListener('abort', stop);
-      resolve();
+      resolve(value);
     });
   });
 }

@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::fmt;
+use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::rust_rsc::{
-    render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions, Value,
+    panic_message, render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions,
+    Value,
 };
 use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::{FromRequestParts, RawPathParams};
@@ -15,6 +17,7 @@ use crate::middleware::{Kind, Prepared};
 use crate::report::{self, ErrorKind, RequestError};
 use crate::stored::StoredPage;
 use crate::stream::Rows;
+use crate::use_cache::settle_outside;
 use crate::{actions, ServerContent};
 
 /// Renders server components for the current request. Take it as a handler
@@ -95,21 +98,23 @@ impl Rsc {
             stored: prepared.stored.is_some(),
             id: open.then(|| prepared.id.clone()),
         };
-        let node = node.into_node();
+        let mut node = node.into_node();
+        if prepared.stored.is_some() {
+            // It has no fallback to show in place of these, while those of `<Suspense>` may
+            // wait for a visitor.
+            let settled = AssertUnwindSafe(settle_outside(&mut node)).catch_unwind();
+            let settled = settled
+                .await
+                .unwrap_or_else(|panic| Err(RenderFailed::now(panic_message(&*panic)).into()));
+            settled.inspect_err(|error| tell(prepared, error, ErrorKind::StoredPage, None))?;
+        }
         let waits = prepared.kind == Kind::Complete
             || prepared.kind != Kind::Stream && suspends_the_page(&node);
         if waits {
             // The first HTML too, when a part of the page has nothing to show until it is ready.
             let options = options_for(prepared, dev);
             let flight = complete(node, options).await;
-            let flight = flight.inspect_err(|error| {
-                let kind = if prepared.stored.is_some() {
-                    ErrorKind::StoredPage
-                } else {
-                    ErrorKind::Render
-                };
-                tell(prepared, error, kind, None);
-            });
+            let flight = flight.inspect_err(|error| tell(prepared, error, ErrorKind::Render, None));
             return Ok(content(flight?, false));
         }
 

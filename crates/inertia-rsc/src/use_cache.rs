@@ -292,7 +292,80 @@ fn find_slow<'a>(node: &'a mut Node, slow: &mut Vec<&'a mut Node>) {
     }
 }
 
+/// Waits for the parts that no `<Suspense>` has a fallback for, and leaves the others.
+pub(crate) fn settle_outside(node: &mut Node) -> BoxFuture<'_, Result<()>> {
+    Box::pin(async move {
+        let mut slow = Vec::new();
+        find_outside(node, &mut slow);
+        let settled = slow.into_iter().map(|node| async move {
+            wait_for(node).await?;
+            settle_outside(node).await
+        });
+        try_join_all(settled).await?;
+        Ok(())
+    })
+}
+
+fn find_outside<'a>(node: &'a mut Node, slow: &mut Vec<&'a mut Node>) {
+    match node {
+        Node::Lazy(_) => slow.push(node),
+        Node::Element(element) => {
+            for (_, value) in element.props.iter_mut() {
+                find_outside_in(value, slow);
+            }
+            for child in &mut element.children {
+                find_outside(child, slow);
+            }
+        }
+        Node::Fragment(nodes) | Node::List(nodes) => {
+            nodes.iter_mut().for_each(|node| find_outside(node, slow));
+        }
+        // It is there for a client component, and shows nothing while that waits for a promise.
+        Node::Suspense(boundary) if boundary.is_of_client() => {
+            let hides = boundary.hides_an_open_promise();
+            let Node::Element(element) = &mut boundary.content else {
+                return;
+            };
+            for (_, value) in element.props.iter_mut() {
+                match value {
+                    Value::Promise(node) => {
+                        if hides && matches!(**node, Node::Lazy(_)) {
+                            slow.push(node);
+                        }
+                    }
+                    value => find_outside_in(value, slow),
+                }
+            }
+            for child in &mut element.children {
+                find_outside(child, slow);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn find_outside_in<'a>(value: &'a mut Value, slow: &mut Vec<&'a mut Node>) {
+    match value {
+        Value::Node(node) => find_outside(node, slow),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| find_outside_in(item, slow)),
+        Value::Object(props) => {
+            for (_, value) in props.iter_mut() {
+                find_outside_in(value, slow);
+            }
+        }
+        _ => {}
+    }
+}
+
 async fn settle_one(node: &mut Node) -> Result<()> {
+    wait_for(node).await?;
+    // What it gave may have slow parts too.
+    node.settle().await
+}
+
+async fn wait_for(node: &mut Node) -> Result<()> {
     if let Node::Lazy(lazy) = std::mem::replace(node, Node::Empty) {
         let LazyState::Future(future) = lazy.0 else {
             return Err(laravel::Error::msg("content was cached after it was sent"));
@@ -303,8 +376,6 @@ async fn settle_one(node: &mut Node) -> Result<()> {
                 .laravel
                 .unwrap_or_else(|| laravel::Error::msg(message))
         })?;
-        // What it gave may have slow parts too.
-        node.settle().await?;
     }
     Ok(())
 }

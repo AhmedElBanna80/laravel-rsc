@@ -7,14 +7,17 @@ use std::time::Duration;
 use bytes::Bytes;
 use laravel::axum::body::Body;
 use laravel::axum::http::{header, Response as HttpResponse};
-use laravel::http::{client, Response};
+use laravel::http::Response;
 use takumi::prelude::{
     FontResource, Fonts, FromHtmlOptions, OutputFormat, RenderOptions, Viewport,
 };
 
 use crate::cache::CacheValue;
-use crate::files::{base64, public_file};
+use crate::files::{base64, fetch, public_file};
 use crate::rust_rsc::{ElementType, IntoNode, Node, Props, Value};
+
+/// A picture of another site that is larger than this is not read.
+const LARGEST_FILE: usize = 50 << 20;
 
 /// A picture made of markup, for `og:image`:
 ///
@@ -28,7 +31,8 @@ use crate::rust_rsc::{ElementType, IntoNode, Node, Props, Value};
 /// `style` is a text here: `style="display: flex; font-size: 64px"`, and `tw` has classes of
 /// Tailwind. Layout is flexbox, grid or blocks. Components are Rust functions, async ones too.
 /// `<img>` and `<Image>` show files of the `public` folder and addresses of other sites. There
-/// are no scripts, so there are no client components.
+/// are no scripts, so there are no client components. Pictures of sites that are not on a public
+/// address, such as `http://localhost`, are refused.
 ///
 /// It has one font, Geist, with Latin letters. Add others with [`font`](Self::font), also for emoji.
 #[must_use = "call `response` to get the answer"]
@@ -302,14 +306,10 @@ fn kind(bytes: &[u8]) -> &'static str {
 
 async fn load(url: &str) -> laravel::Result<Bytes> {
     if url.starts_with("https://") || url.starts_with("http://") {
-        let answer = client::get(url).timeout(Duration::from_secs(7)).await?;
-        if !answer.status().is_success() {
-            return Err(failed(format!(
-                "{url} answers with status {}",
-                answer.status()
-            )));
-        }
-        return Ok(answer.bytes().clone());
+        // The address may have come from a visitor. Not one in the network of this server.
+        let web = |url: &str| url.starts_with("https://") || url.starts_with("http://");
+        let picture = fetch(url.to_owned(), LARGEST_FILE, web).await;
+        return picture.map_err(|error| failed(format!("{url}: {error}")));
     }
     let missing = || failed(format!("there is no `{url}` in the `public` folder"));
     let path = public_file(url).ok_or_else(missing)?;

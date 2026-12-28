@@ -3,26 +3,24 @@ use std::collections::HashMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use fast_image_resize::{images::Image as Pixels, IntoImageView, PixelType, Resizer};
-use futures_util::StreamExt;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use laravel::axum::body::Body;
 use laravel::axum::extract::Query;
-use laravel::axum::http::{header, HeaderMap, Response as HttpResponse, StatusCode, Uri};
-use laravel::http::{client, Response};
+use laravel::axum::http::{header, HeaderMap, Response as HttpResponse, StatusCode};
+use laravel::http::Response;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
-use crate::files::{base64, public_file};
+use crate::files::{base64, fetch, public_file, too_large};
 
 /// Where `<Image>` asks for pictures. `js/src/image.tsx` has the same address and widths.
 const PATH: &str = "/_image";
@@ -139,18 +137,24 @@ impl Images {
                 .is_ok_and(|accept| accept.contains("image/webp"))
         });
         let mut key = DefaultHasher::new();
-        // A file that has changed is another one.
-        (&asked.url, asked.w, quality, webp).hash(&mut key);
-        if let Source::File(path) = &source {
-            let file = path.metadata().map_err(|_| laravel::abort(404))?;
-            (file.len(), file.modified().ok()).hash(&mut key);
+        (asked.w, quality, webp).hash(&mut key);
+        match &source {
+            // Whatever follows `?` in its address. A file that has changed is another one.
+            Source::File(path) => {
+                let file = path.metadata().map_err(|_| laravel::abort(404))?;
+                (path, file.len(), file.modified().ok()).hash(&mut key);
+            }
+            Source::Remote(url) => url.hash(&mut key),
         }
         let key = format!("{:016x}", key.finish());
         let folder = laravel::config().app.storage_path("framework/cache/images");
         let picture = self.find_or_make(&folder, &key, source, asked.w, quality, webp);
         let (kind, bytes) = picture.await?;
 
-        let tag = format!("\"{key}\"");
+        // Of what is in it: another site can change a picture and keep its address.
+        let mut content = DefaultHasher::new();
+        bytes.hash(&mut content);
+        let tag = format!("\"{:016x}\"", content.finish());
         let known = headers.get(header::IF_NONE_MATCH);
         let unchanged = known.is_some_and(|known| known.as_bytes() == tag.as_bytes());
         let answer = HttpResponse::builder()
@@ -223,7 +227,7 @@ impl Images {
                 let read = size.await?.map_err(|_| laravel::abort(404))?;
                 Bytes::from(read.ok_or_else(too_large)?)
             }
-            Source::Remote(url) => fetch(self, url).await?,
+            Source::Remote(url) => fetch(url, LARGEST_FILE, |url| self.is_allowed(url)).await?,
         };
         // As many at a time as there are processors: a large picture takes much memory.
         static WORKERS: LazyLock<Semaphore> = LazyLock::new(|| {
@@ -258,10 +262,6 @@ struct Asked {
 enum Source {
     File(PathBuf),
     Remote(String),
-}
-
-fn too_large() -> laravel::Error {
-    laravel::abort_with(413, "the picture is too large")
 }
 
 /// `..`, also written as `%2e%2e`.
@@ -324,8 +324,13 @@ fn store(
     let part = folder.join(format!("{key}.{}-{number}.part", std::process::id()));
     fs::write(&part, bytes)?;
     fs::rename(part, folder.join(key).with_extension(extension))?;
-    if number.is_multiple_of(100) {
-        tidy(folder, most)?;
+    // Reading the folder takes a while. This lets it grow by a tenth in between.
+    static SINCE: AtomicU64 = AtomicU64::new(0);
+    let size = bytes.len() as u64;
+    let since = SINCE.fetch_add(size, Ordering::Relaxed) + size;
+    if number == 0 || since >= most / 10 {
+        SINCE.store(0, Ordering::Relaxed);
+        tidy(folder, most - most / 10)?;
     }
     Ok(())
 }
@@ -349,92 +354,6 @@ fn tidy(folder: &Path, most: u64) -> std::io::Result<()> {
         size -= of_this;
     }
     Ok(())
-}
-
-async fn fetch(images: &Images, mut url: String) -> laravel::Result<Bytes> {
-    for _ in 0..=3 {
-        refuse_local(&url).await?;
-        let request = client::get(&url)
-            .timeout(Duration::from_secs(7))
-            .configure_transport(|transport| {
-                transport.redirect(client::reqwest::redirect::Policy::none())
-            });
-        let response = request.stream().await?;
-        let status = response.status();
-        if status.is_redirection() {
-            let to = response.headers().get(header::LOCATION);
-            let to = to.and_then(|to| to.to_str().ok()).unwrap_or_default();
-            // It has to be allowed as well.
-            if !images.is_allowed(to) {
-                return Err(laravel::abort_with(
-                    400,
-                    "the picture is at an address that is not allowed",
-                ));
-            }
-            url = to.to_owned();
-            continue;
-        }
-        if !status.is_success() {
-            return Err(laravel::abort(if status == 404 { 404 } else { 502 }));
-        }
-        let mut chunks = response.chunks();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = chunks.next().await {
-            bytes.extend_from_slice(&chunk?);
-            if bytes.len() > LARGEST_FILE {
-                return Err(too_large());
-            }
-        }
-        return Ok(bytes.into());
-    }
-    Err(laravel::abort_with(502, "the picture moves too often"))
-}
-
-/// The name of an allowed site must not lead into the network that this server is in.
-async fn refuse_local(url: &str) -> laravel::Result<()> {
-    let uri: Uri = url.parse()?;
-    let host = uri.host().unwrap_or_default().trim_matches(['[', ']']);
-    let port = uri.port_u16().unwrap_or(443);
-    let mut found = tokio::net::lookup_host((host, port)).await?.peekable();
-    if found.peek().is_none() || found.any(|address| !is_public(address.ip())) {
-        return Err(laravel::abort_with(
-            400,
-            "the picture is not on a public address",
-        ));
-    }
-    Ok(())
-}
-
-fn is_public(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => {
-            let [a, b, ..] = ip.octets();
-            !(ip.is_private()
-                || ip.is_loopback()
-                || ip.is_link_local()
-                || ip.is_unspecified()
-                || ip.is_broadcast()
-                || ip.is_multicast()
-                || ip.is_documentation()
-                || a == 0
-                || a >= 240
-                || (a == 100 && (64..128).contains(&b))
-                || (a == 198 && (18..20).contains(&b)))
-        }
-        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
-            Some(ip) => is_public(ip.into()),
-            None => {
-                !(ip.is_loopback()
-                    || ip.is_unspecified()
-                    || ip.is_multicast()
-                    || ip.is_unique_local()
-                    || ip.is_unicast_link_local()
-                    // Ways to write an IPv4 address.
-                    || matches!(ip.segments()[0], 0x64 | 0x2002)
-                    || ip.segments()[..6] == [0; 6])
-            }
-        },
-    }
 }
 
 fn read(bytes: &[u8]) -> image::ImageResult<(DynamicImage, ImageFormat)> {
@@ -658,28 +577,6 @@ mod tests {
             "file:///etc/passwd",
         ] {
             assert!(!images.is_allowed(bad), "{bad}");
-        }
-    }
-
-    #[test]
-    fn local_networks_are_not_public() {
-        for ip in [
-            "127.0.0.1",
-            "10.1.2.3",
-            "169.254.169.254",
-            "192.168.0.1",
-            "100.64.0.1",
-            "0.0.0.0",
-            "::1",
-            "::ffff:10.0.0.1",
-            "fd00::1",
-            "fe80::1",
-            "64:ff9b::a00:1",
-        ] {
-            assert!(!is_public(ip.parse().unwrap()), "{ip}");
-        }
-        for ip in ["1.1.1.1", "2606:4700:4700::1111"] {
-            assert!(is_public(ip.parse().unwrap()), "{ip}");
         }
     }
 
