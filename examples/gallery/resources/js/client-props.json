@@ -1,11 +1,12 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "a031d996330eece1",
+  "build": "f95fc7f05c509873",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/Caught.tsx": "1b75334ed0b6becf",
-    "components/Chart.tsx": "4c17ce7b4b7d1c29",
+    "components/Chart.tsx": "a5bd5857cdcd2146",
+    "components/Counter.tsx": "839d7f0b9730c666",
     "components/Modal.tsx": "48a361946215e2a0",
     "components/Note.tsx": "14f21132acad7598",
     "components/Pending.tsx": "3b2180dad3b1a8fb",
@@ -35,6 +36,24 @@
     },
     "Chart": {
       "props": []
+    },
+    "Counter": {
+      "props": [
+        {
+          "name": "start",
+          "optional": false,
+          "type": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "node"
+          }
+        }
+      ]
     },
     "Modal": {
       "props": [

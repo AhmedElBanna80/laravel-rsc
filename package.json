@@ -49,6 +49,10 @@
     "./script": {
       "types": "./js/dist/script.d.ts",
       "default": "./js/dist/script.js"
+    },
+    "./image": {
+      "types": "./js/dist/image.d.ts",
+      "default": "./js/dist/image.js"
     }
   },
   "files": [

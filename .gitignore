@@ -21,3 +21,6 @@ js/dist/
 examples/*/public/build/
 examples/*/public/hot
 examples/*/bootstrap/ssr/
+
+# Pictures that the server made smaller
+examples/*/storage/framework/

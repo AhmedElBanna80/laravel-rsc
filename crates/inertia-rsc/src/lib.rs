@@ -19,17 +19,25 @@ mod after;
 mod cache;
 mod call;
 mod content;
+#[cfg(any(feature = "images", feature = "og"))]
+mod files;
 mod head;
+#[cfg(feature = "images")]
+mod images;
 mod key;
 mod middleware;
 mod node;
+#[cfg(feature = "og")]
+mod og;
 mod once;
 #[doc(hidden)]
 pub mod props;
 mod render;
 #[doc(hidden)]
 pub mod rust_rsc;
+mod site;
 mod stream;
+mod style;
 mod typescript;
 mod use_cache;
 
@@ -42,6 +50,8 @@ pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
+#[cfg(feature = "images")]
+pub use images::{picture, Images, Picture};
 pub use inertia_rsc_macros::{action, once_per_request, typescript, use_cache, CacheProps};
 #[doc(hidden)]
 pub use inventory;
@@ -49,7 +59,11 @@ pub use inventory;
 pub use middleware::RscMiddleware;
 #[doc(hidden)]
 pub use once::OnceCall;
+#[cfg(feature = "og")]
+pub use og::ImageResponse;
 pub use render::{RenderFailed, Rsc};
+pub use site::{RobotsTxt, Sitemap, SitemapIndex, SitemapUrl, WebManifest};
+pub use style::style;
 #[doc(hidden)]
 pub use use_cache::CacheCall;
 pub use use_cache::CacheProps;

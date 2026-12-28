@@ -19,7 +19,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 serde_urlencoded = "0.7"
 inventory = "0.3"
+pulldown-cmark = { version = "0.13", default-features = false }
 multer = "=4.0.0-rc.1" # The one laravel-rust uses.
+# For the features `images` and `og`.
+fast_image_resize = { version = "6", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+webp = { version = "0.3", default-features = false }
+takumi = { version = "=2.23.2", default-features = false, features = ["from-html", "image-decoding", "raster-backend", "svg-source", "woff", "woff2"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 

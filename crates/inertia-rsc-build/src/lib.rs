@@ -9,6 +9,7 @@
 
 mod emit;
 mod manifest;
+mod mdx;
 mod parse;
 mod suggest;
 
@@ -46,6 +47,7 @@ pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
 pub struct Compiler {
     source_dir: PathBuf,
     client_dir: Option<PathBuf>,
+    mdx: Option<(String, Vec<String>)>,
 }
 
 impl Compiler {
@@ -55,6 +57,7 @@ impl Compiler {
         Compiler {
             source_dir: source_dir.into(),
             client_dir: None,
+            mdx: None,
         }
     }
 
@@ -74,6 +77,20 @@ impl Compiler {
             before.is_none(),
             "call client_dir once: the Vite plugin reads one folder too"
         );
+        self
+    }
+
+    /// Your own components for the tags that Markdown makes in `.mdx` files, like
+    /// `mdx-components.tsx` in Next.js. `mdx_components("crate::mdx", ["h1", "a"])` uses the
+    /// components `H1` and `A` of that module. They get what the tag has: `A` has the props
+    /// `href` and `children`.
+    pub fn mdx_components<T: Into<String>>(
+        mut self,
+        module: impl Into<String>,
+        tags: impl IntoIterator<Item = T>,
+    ) -> Self {
+        let tags = tags.into_iter().map(Into::into).collect();
+        self.mdx = Some((module.into(), tags));
         self
     }
 
@@ -113,7 +130,7 @@ impl Compiler {
             _ => fs::create_dir_all(&out_dir)?,
         }
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
-        for path in files(&self.source_dir, &["rsx"])? {
+        for path in files(&self.source_dir, &["rsx", "mdx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
             let module = path.strip_prefix(&self.source_dir).unwrap_or(&path);
             let module = module.with_extension("");
@@ -125,9 +142,21 @@ impl Compiler {
                     )));
                 }
             }
-            let code = compile(&fs::read_to_string(&path)?, &clients)
-                .map_err(|error| invalid(format!("{}:{error}", path.display())))?;
+            let failed = |error: Error| invalid(format!("{}:{error}", path.display()));
+            let mut source = fs::read_to_string(&path)?;
+            if path.extension().is_some_and(|extension| extension == "mdx") {
+                let mdx = self.mdx.as_ref();
+                let mdx = mdx.map(|(module, tags)| (module.as_str(), tags.as_slice()));
+                source = mdx::to_rsx(&source, mdx).map_err(failed)?;
+            }
+            let code = compile(&source, &clients).map_err(failed)?;
             let compiled = out_dir.join(module).with_extension("rs");
+            if compiled.exists() {
+                return Err(invalid(format!(
+                    "{}: there is an .rsx and an .mdx file with this name, and both would be the same Rust module",
+                    path.display()
+                )));
+            }
             if let Some(folder) = compiled.parent() {
                 fs::create_dir_all(folder)?;
             }

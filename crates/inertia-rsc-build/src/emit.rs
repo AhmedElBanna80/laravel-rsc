@@ -183,6 +183,16 @@ impl<'a> Emitter<'a> {
                 column: e.column,
             })?;
         }
+        if name == "Image" && !self.clients.components.contains_key("Image") {
+            let has = |name| attr(e, name).is_some();
+            if !has("fill") && !(has("width") && has("height")) {
+                return Err(Error {
+                    message: "<Image> needs a `width` and a `height`, so that nothing moves when it arrives, or `fill`".into(),
+                    line: e.line,
+                    column: e.column,
+                });
+            }
+        }
         self.put(&format!(
             "{RSC}::client_with_children({name:?}, {RSC}::Props::new()"
         ));

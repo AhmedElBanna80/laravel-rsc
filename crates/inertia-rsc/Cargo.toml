@@ -8,10 +8,18 @@ license.workspace = true
 publish.workspace = true
 readme = "../../README.md"
 
+[features]
+# `<Image>`: pictures of the right size and format, made when they are first asked for.
+images = ["dep:fast_image_resize", "dep:image", "dep:webp"]
+# `ImageResponse`: a picture from markup, for links that are shared.
+og = ["dep:takumi"]
+
 [dependencies]
 bytes.workspace = true
+fast_image_resize = { workspace = true, optional = true }
 futures-util.workspace = true
 http-body.workspace = true
+image = { workspace = true, optional = true }
 inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.4.0" }
 inventory.workspace = true
 laravel-rust.workspace = true
@@ -19,8 +27,10 @@ multer.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
+takumi = { workspace = true, optional = true }
 tokio.workspace = true
 ts-rs.workspace = true
+webp = { workspace = true, optional = true }
 
 # Never built. It makes cargo choose the same version of the compiler of `.rsx` files,
 # whose output only this version understands.

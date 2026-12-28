@@ -380,6 +380,9 @@ fn build_element(kind: ElementType, mut props: Props, children: Vec<Node>) -> El
     };
     // Refs cannot cross from server to client.
     props.remove("ref");
+    if matches!(kind, ElementType::Host(_)) {
+        crate::style::react_style(&mut props);
+    }
     Element {
         kind,
         key,

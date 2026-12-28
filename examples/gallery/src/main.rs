@@ -3,12 +3,14 @@
 mod actions;
 mod data;
 inertia_rsc::rsx_mod!(gallery);
+inertia_rsc::rsx_mod!(guide); // guide.mdx
 inertia_rsc::rsx_mod!(parts);
 
 use std::process::ExitCode;
 
-use inertia_rsc::Rsc;
+use inertia_rsc::{ImageResponse, Images, RobotsTxt, Rsc, Sitemap, SitemapUrl, WebManifest};
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::Response;
 use laravel::inertia::{self, props, Page};
 use laravel::prelude::*;
 
@@ -61,6 +63,38 @@ async fn scripts(rsc: Rsc) -> laravel::Result<Page> {
         .with_header("Content-Security-Policy", policy))
 }
 
+async fn pictures(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(gallery::pictures()?).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+async fn guide_page(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(guide::Content()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+/// For a link to a photo in a message or on another site.
+async fn share_picture(Params(id): Params<u32>) -> laravel::Result<Response> {
+    let photo = data::photo(id)?;
+    ImageResponse::new(gallery::share_card(&photo)).response().await
+}
+
+async fn sitemap() -> Sitemap {
+    let photos = data::photos().clone();
+    let photos = photos.iter().map(|photo| {
+        SitemapUrl::new(format!("/photos/{}", photo.id)).image(format!("/images/{}.jpg", photo.file))
+    });
+    Sitemap::new().url("/").urls(photos)
+}
+
+async fn robots() -> RobotsTxt {
+    RobotsTxt::new().disallow("*", "/parts").sitemap("/sitemap.xml")
+}
+
+async fn manifest() -> WebManifest<serde_json::Value> {
+    WebManifest(serde_json::json!({ "name": "Photos", "start_url": "/", "display": "standalone" }))
+}
+
 fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_routing(|routing, _| {
@@ -71,6 +105,16 @@ fn configure() -> ApplicationBuilder {
                 route.get("/parts/{what}", part);
                 route.get("/at-once/{what}", at_once);
                 route.get("/scripts", scripts);
+                route.get("/pictures", pictures);
+                route.get("/guide", guide_page);
+            });
+            // Files have no session.
+            routing.routes(|route| {
+                Images::new().qualities([75, 40]).routes(route);
+                route.get("/photos/{photo}/share.png", share_picture);
+                route.get("/sitemap.xml", sitemap);
+                route.get("/robots.txt", robots);
+                route.get("/manifest.webmanifest", manifest);
             });
         })
         .with_middleware(|middleware, _| {

@@ -6,14 +6,15 @@ const Map = dynamic(() => import('../lazy/Map'), { ssr: false, loading: () => <p
 const Legend = dynamic(() => import('../lazy/Legend'));
 
 export default function Chart() {
-  const [state, setState] = useState('waiting');
+  const [ready, setReady] = useState('waiting');
+  const [failed, setFailed] = useState('');
   return (
     <>
       <Map zoom={3} />
       <Legend />
-      <Script src="/scripts/own.js" onReady={() => setState('ready')} />
-      <Script src="/scripts/gone.js" onError={() => setState((now) => `${now}, one failed`)} />
-      <p className="own">{state}</p>
+      <Script src="/scripts/own.js" onReady={() => setReady('ready')} />
+      <Script src="/scripts/gone.js" onError={() => setFailed('one failed')} />
+      <p className="own">{ready} {failed}</p>
     </>
   );
 }
