@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::sync::{Arc, Mutex, Once, PoisonError, RwLock};
 
 use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::{self, HeaderMap, Method};
@@ -74,6 +74,28 @@ impl Kind {
     }
 }
 
+/// Words in the `User-Agent` of crawlers and link previews, for [`install!`](crate::install!).
+pub const CRAWLERS: [&str; 7] = [
+    "bot",
+    "crawl",
+    "spider",
+    "slurp",
+    "facebookexternalhit",
+    "whatsapp",
+    "embedly",
+];
+
+/// The app's own list, in small letters.
+static OWN_CRAWLERS: RwLock<Option<Vec<String>>> = RwLock::new(None);
+
+#[doc(hidden)]
+pub fn set_crawlers<T: AsRef<str>>(crawlers: impl IntoIterator<Item = T>) {
+    let crawlers = crawlers.into_iter();
+    let crawlers = crawlers.map(|name| name.as_ref().to_ascii_lowercase());
+    let mut own = OWN_CRAWLERS.write().unwrap_or_else(PoisonError::into_inner);
+    *own = Some(crawlers.collect());
+}
+
 /// Crawlers and link previews may not run scripts, which put slow parts in place.
 pub(crate) fn is_crawler(headers: &HeaderMap) -> bool {
     let agent = headers
@@ -81,17 +103,11 @@ pub(crate) fn is_crawler(headers: &HeaderMap) -> bool {
         .and_then(|agent| agent.to_str().ok())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    [
-        "bot",
-        "crawl",
-        "spider",
-        "slurp",
-        "facebookexternalhit",
-        "whatsapp",
-        "embedly",
-    ]
-    .iter()
-    .any(|name| agent.contains(name))
+    let own = OWN_CRAWLERS.read().unwrap_or_else(PoisonError::into_inner);
+    match &*own {
+        Some(own) => own.iter().any(|name| agent.contains(name)),
+        None => CRAWLERS.iter().any(|name| agent.contains(name)),
+    }
 }
 
 /// What the middleware leaves in the request, shared with every `Rsc` in it.

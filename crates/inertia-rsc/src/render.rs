@@ -3,10 +3,11 @@ use std::convert::Infallible;
 use std::fmt;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::rust_rsc::{
-    panic_message, render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions,
-    Value,
+    panic_message, render_to_string_with, render_with, ElementType, IntoNode, Node, RenderError,
+    RenderOptions, Value,
 };
 use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::{FromRequestParts, RawPathParams};
@@ -17,8 +18,8 @@ use crate::middleware::{Kind, Prepared};
 use crate::report::{self, ErrorKind, RequestError};
 use crate::stored::StoredPage;
 use crate::stream::Rows;
-use crate::use_cache::settle_outside;
-use crate::{actions, ServerContent};
+use crate::use_cache::{function_of, is_cached, settle_outside};
+use crate::{actions, ServerContent, Waited};
 
 /// Renders server components for the current request. Take it as a handler
 /// argument.
@@ -27,6 +28,8 @@ pub struct Rsc {
     prepared: Option<Arc<Prepared>>,
     /// What the route names in the address, for `useParams`.
     params: BTreeMap<String, String>,
+    /// The page may wait as long as it likes.
+    waits_on_purpose: bool,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Rsc {
@@ -41,6 +44,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Rsc {
         Ok(Rsc {
             params: params.collect(),
             prepared: parts.extensions.get().cloned(),
+            waits_on_purpose: false,
         })
     }
 }
@@ -51,6 +55,21 @@ impl Rsc {
     /// has loaded it again.
     pub fn slot(&self) -> Option<&str> {
         self.prepared.as_ref()?.slot_name.as_deref()
+    }
+
+    /// `rsc.instant(false).render(…)`: this page waits on purpose for what is slow outside
+    /// `<Suspense>`, so do not warn about it. Like `export const instant = false` in Next.js.
+    ///
+    /// Without it, the browser's console names the components that a page has waited for, while
+    /// Vite's dev server runs. A visitor sees the old page during that time. A wait of less than
+    /// 50 ms is not reported, nor is one for a [`use_cache`](crate::use_cache) function. In a [`stored_page`](macro@crate::stored_page) nothing is
+    /// reported while it is made. What the
+    /// handler itself waits for, before it calls `render`, is not seen here: `instant` from
+    /// `inertia-rsc/playwright` finds that too.
+    #[must_use]
+    pub fn instant(mut self, instant: bool) -> Self {
+        self.waits_on_purpose = !instant;
+        self
     }
 
     /// Render a server component into a value for an Inertia prop.
@@ -97,6 +116,8 @@ impl Rsc {
             shell: open && (prepared.kind == Kind::Shell || prepared.stored.is_some()),
             stored: prepared.stored.is_some(),
             id: open.then(|| prepared.id.clone()),
+            waited: None,
+            cdn: crate::stored::is_any_for_a_cdn(),
         };
         let mut node = node.into_node();
         if prepared.stored.is_some() {
@@ -108,14 +129,22 @@ impl Rsc {
                 .unwrap_or_else(|panic| Err(RenderFailed::now(panic_message(&*panic)).into()));
             settled.inspect_err(|error| tell(prepared, error, ErrorKind::StoredPage, None))?;
         }
-        let waits = prepared.kind == Kind::Complete
-            || prepared.kind != Kind::Stream && suspends_the_page(&node);
-        if waits {
+        let complete_page = prepared.kind == Kind::Complete;
+        let mut slow = Vec::new();
+        if !complete_page && prepared.kind != Kind::Stream {
+            find_slow(&node, &mut slow);
+        }
+        if complete_page || !slow.is_empty() {
+            let started = Instant::now();
             // The first HTML too, when a part of the page has nothing to show until it is ready.
             let options = options_for(prepared, dev);
             let flight = complete(node, options).await;
             let flight = flight.inspect_err(|error| tell(prepared, error, ErrorKind::Render, None));
-            return Ok(content(flight?, false));
+            let mut content = content(flight?, false);
+            if dev && !self.waits_on_purpose {
+                content.waited = waited(&slow, started.elapsed());
+            }
+            return Ok(content);
         }
 
         let about = prepared.clone();
@@ -239,33 +268,85 @@ fn options_for(prepared: &Arc<Prepared>, dev: bool) -> RenderOptions {
     }
 }
 
-/// Is there an async component, or a client component that gets a promise, with no
-/// `<Suspense>` around it? Nothing can be shown in its place, so the page waits, as in Next.js.
-fn suspends_the_page(node: &Node) -> bool {
+/// Something that a page waits for.
+#[derive(Debug, PartialEq)]
+enum Slow {
+    /// An async component, by the name of its type.
+    Component(&'static str),
+    /// A client component that gets a promise.
+    Client(String),
+}
+
+/// Finds async components, and client components that get a promise, with no `<Suspense>`
+/// around them. Nothing can be shown in their place, so the page waits, as in Next.js.
+fn find_slow(node: &Node, slow: &mut Vec<Slow>) {
     match node {
-        Node::Lazy(_) => true,
+        Node::Lazy(lazy) => slow.push(Slow::Component(lazy.1)),
         Node::Element(element) => {
-            element.children.iter().any(suspends_the_page)
-                || element.props.iter().any(|(_, value)| in_a_prop(value))
+            for child in &element.children {
+                find_slow(child, slow);
+            }
+            for (_, value) in element.props.iter() {
+                find_slow_in(value, slow);
+            }
         }
-        Node::Fragment(nodes) | Node::List(nodes) => nodes.iter().any(suspends_the_page),
+        Node::Fragment(nodes) | Node::List(nodes) => {
+            nodes.iter().for_each(|node| find_slow(node, slow));
+        }
         // rust-rsc puts a client component in a boundary of its own. The app has
         // none there.
         Node::Suspense(boundary) if boundary.is_of_client() => {
-            boundary.hides_an_open_promise() || suspends_the_page(&boundary.content)
+            if boundary.hides_an_open_promise() {
+                if let Node::Element(element) = &boundary.content {
+                    if let ElementType::Client(client) = &element.kind {
+                        slow.push(Slow::Client(client.id.clone()));
+                    }
+                }
+            }
+            find_slow(&boundary.content, slow);
         }
         // A `<Suspense>` shows its fallback for whatever is in it.
-        _ => false,
+        _ => {}
     }
 }
 
-fn in_a_prop(value: &Value) -> bool {
+fn find_slow_in(value: &Value, slow: &mut Vec<Slow>) {
     match value {
-        Value::Node(node) => suspends_the_page(node),
-        Value::Array(items) => items.iter().any(in_a_prop),
-        Value::Object(props) => props.iter().any(|(_, value)| in_a_prop(value)),
-        _ => false,
+        Value::Node(node) => find_slow(node, slow),
+        Value::Array(items) => items.iter().for_each(|item| find_slow_in(item, slow)),
+        Value::Object(props) => {
+            for (_, value) in props.iter() {
+                find_slow_in(value, slow);
+            }
+        }
+        _ => {}
     }
+}
+
+/// Shorter than this, nobody sees that the page has waited.
+const NOTICED: Duration = Duration::from_millis(50);
+
+/// For the developer: what the page has waited for, unless that is cached from now on.
+fn waited(slow: &[Slow], time: Duration) -> Option<Waited> {
+    let mut parts: Vec<String> = Vec::new();
+    for slow in slow {
+        let part = match slow {
+            Slow::Component(name) if is_cached(name) => continue,
+            Slow::Component(name) => format!("`{}`", name_of(name)),
+            Slow::Client(name) => format!("a promise given to `<{name}>`"),
+        };
+        if !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    let ms = u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+    (time >= NOTICED && !parts.is_empty()).then_some(Waited { ms, parts })
+}
+
+/// `parts::Part` for `app::parts::Part::{{closure}}`.
+fn name_of(future: &str) -> &str {
+    let name = function_of(future);
+    name.split_once("::").map_or(name, |(_, name)| name)
 }
 
 /// Stands for React's `<Fragment>`, which rust-rsc cannot write with a key.
@@ -404,6 +485,32 @@ mod tests {
         let promise = crate::rust_rsc::lazy(async { "x" });
         let props = Props::new().with("stats", Value::Promise(Box::new(promise)));
         client("Chart", props)
+    }
+
+    fn suspends_the_page(node: &Node) -> bool {
+        let mut slow = Vec::new();
+        find_slow(node, &mut slow);
+        !slow.is_empty()
+    }
+
+    #[test]
+    fn what_a_page_waits_for_has_a_name() {
+        #[allow(non_snake_case)]
+        async fn Exif() -> Node {
+            Node::Empty
+        }
+        let mut slow = Vec::new();
+        let twice = || crate::rust_rsc::lazy(Exif());
+        find_slow(&el("main", (), (twice(), twice(), chart())), &mut slow);
+        let long = waited(&slow, Duration::from_millis(70)).unwrap();
+        assert_eq!(long.ms, 70);
+        let [exif, chart] = &*long.parts else {
+            panic!("{long:?}")
+        };
+        assert!(exif.starts_with("`render::tests::") && exif.ends_with("::Exif`"));
+        assert_eq!(chart, "a promise given to `<Chart>`");
+        assert_eq!(waited(&slow, Duration::from_millis(20)), None);
+        assert_eq!(waited(&[], Duration::from_millis(70)), None);
     }
 
     #[test]

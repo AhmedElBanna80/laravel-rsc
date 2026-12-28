@@ -100,8 +100,9 @@ pub struct SuspenseNode {
     pub content: Node,
 }
 
-/// Content that will be ready later.
-pub struct Lazy(pub(crate) LazyState);
+/// Content that will be ready later, and the name that Rust has for the type of its future:
+/// `app::photos::Exif::{{closure}}` for the component `Exif`.
+pub struct Lazy(pub(crate) LazyState, pub(crate) &'static str);
 
 /// A lazy node starts out as a future. When it is serialized, the future is
 /// handed to the renderer and the node keeps only the row id it streams as.
@@ -424,9 +425,8 @@ where
     F: Future + Send + 'static,
     F::Output: IntoRenderResult,
 {
-    Node::Lazy(Lazy(LazyState::Future(Box::pin(async move {
-        content.await.into_render_result()
-    }))))
+    let content = Box::pin(async move { content.await.into_render_result() });
+    Node::Lazy(Lazy(LazyState::Future(content), std::any::type_name::<F>()))
 }
 
 /// A list of nodes, for example from an iterator. Give each item a `key`.

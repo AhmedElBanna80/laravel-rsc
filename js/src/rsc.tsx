@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { startTransition, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import { seen } from './cdn.js';
 import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
@@ -40,6 +41,21 @@ function Content({ content }: { content: PublicContent }): ReactNode {
   return <Shown content={content} />;
 }
 
+/** What the console has said about this already. */
+const said = new Set<string>();
+
+/** For the developer: the old page stays on screen while the server waits. */
+function warnOfWait({ url, waited }: ServerContent): void {
+  if (!waited) return;
+  const path = url.replace(/\?.*/, '');
+  const parts = waited.parts.join(', ');
+  if (said.has(path + parts)) return;
+  said.add(path + parts);
+  console.warn(
+    `inertia-rsc: ${path} could show nothing for ${waited.ms} ms, until this was ready: ${parts}. Put a <Suspense> around it, or \`#[use_cache]\` above it when it is the same for everyone. If the page is to wait: \`rsc.instant(false).render(…)\`.`,
+  );
+}
+
 type Version = { content: ServerContent; tree: Tree; hold?: () => () => void };
 
 function Shown({ content }: { content: ServerContent }): ReactNode {
@@ -54,6 +70,11 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   // The page itself is on its way. If it does not come, the slow parts are asked for here.
   const visiting = useSyncExternalStore(onShells, isVisiting, () => false);
   const waits = content.shell === true && visiting;
+
+  useEffect(() => {
+    seen(content);
+    warnOfWait(content);
+  }, [content]);
 
   useEffect(() => {
     if (waits) return;

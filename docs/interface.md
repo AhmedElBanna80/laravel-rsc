@@ -18,6 +18,7 @@ reach it.
 - since 1.7: `#[stored_page]` with `paths`, `store_pages`, `connection` and `Connection`, `revalidate_path`, `draft_mode` and
   `DraftMode`, `Sealed`, `Tainted`, `on_request_error`, `RequestError` and `ErrorKind`; `private` and `store` of `#[use_cache]`, and
   `CacheLife::profile`
+- since 1.8: `cdn` of `#[stored_page]`, `crawlers` of `install!` and `CRAWLERS`, whose words can change, and `Rsc::instant`
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
@@ -37,6 +38,8 @@ reach it.
 - `inertia-rsc/error-boundary`: `ErrorBoundary`, whose fallback gets `error` and `retry`
 - since 1.5: `inertia-rsc/navigation`, `/link`, `/dynamic`, `/script`, `/web-vitals` and `/offline`, `catchError` in
   `/error-boundary`, and `offline` of the plugin. Since 1.6: `inertia-rsc/image`
+- since 1.8: `inertia-rsc/playwright`, `useServerInsertedHTML`, `loader` of `<Image>`, and `imageLoader` and
+  `webVitalsAttribution` of the plugin. The texts of warnings are not covered
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**

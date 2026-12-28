@@ -24,6 +24,13 @@ details.
 | `next/dynamic` | `inertia-rsc/dynamic` |
 | `next/script` | `<Script strategy>`, without an import. `worker` is not there: it is experimental in Next.js |
 | `useReportWebVitals`, `useOffline` | `inertia-rsc/web-vitals`, `inertia-rsc/offline` |
+| `webVitalsAttribution` | The same in `vite.config.ts`: `true`, for all five |
+| `useServerInsertedHTML` | The same, from `inertia-rsc/navigation` |
+| Route announcer | Built in |
+| `export const instant = false`, and its warning | `rsc.instant(false).render(…)`. The warning is in the browser's console, for a wait of 50 ms or more |
+| `instant()` from `@next/playwright` | `instant()` from `inertia-rsc/playwright`, for visits |
+| `loader` of `<Image>`, `images.loaderFile` | `loader` in a client component, `imageLoader` in `vite.config.ts` |
+| `htmlLimitedBots` | `crawlers = ["googlebot"]` of `install!`: words, not a regular expression |
 | `next/image`, `getImageProps` | `<Image>`, without an import, or from `inertia-rsc/image`. `images.remotePatterns` is `Images::new().allow(…)`. `import photo from './a.jpg'` is `picture("a.jpg")?` |
 | `ImageResponse`, `opengraph-image.tsx` | `ImageResponse`, returned by a route. `style` is a text |
 | `sitemap.ts`, `robots.ts`, `manifest.ts` | A route that returns a `Sitemap`, `RobotsTxt` or `WebManifest` |
@@ -42,6 +49,7 @@ details.
 | `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
 | `cookies()` in `'use cache'` is an error | A `Session` as an argument, or `context::get` in the function, does not compile. A result with a text from `laravel::context` in it is not stored. This does not find everything: pass in what the result depends on |
 | `'use cache'` on a page, static pages, partial prerendering | `#[stored_page]` on the handler. It is made as for a guest |
+| `s-maxage` on a static page, for a CDN | `#[stored_page(cdn)]`. Off unless you ask for it, because the CDN is not told of a change |
 | `cookies()` makes a part dynamic | `connection().await` does, and it must be written: Rust cannot find it out |
 | `export const revalidate = 60` | `cache_life(1.minute())` in the handler |
 | `generateStaticParams` | `#[stored_page(paths = addresses)]`, and `store_pages` in a command |
@@ -73,8 +81,8 @@ details.
 ## Where else to look
 
 Laravel has routes and their files, route handlers, middleware, redirects, translations and sessions. Inertia has
-layouts. Vite has fonts, CSS and environment variables. [nextjs-audit.md](nextjs-audit.md) lists every page of
-Next.js's documentation for the App Router, and where its feature is.
+layouts. Vite has fonts, CSS and environment variables. [nextjs-audit.md](nextjs-audit.md) lists each page of
+Next.js's documentation for the App Router by its address, with where its feature is, also those that are missing here.
 
 ## Easily missed
 

@@ -54,6 +54,7 @@ pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
+use content::Waited;
 pub use draft::{draft_mode, DraftMode};
 #[cfg(feature = "images")]
 pub use images::{picture, Images, Picture};
@@ -63,7 +64,10 @@ pub use inertia_rsc_macros::{
 #[doc(hidden)]
 pub use inventory;
 #[doc(hidden)]
+pub use middleware::set_crawlers;
+#[doc(hidden)]
 pub use middleware::RscMiddleware;
+pub use middleware::CRAWLERS;
 #[cfg(feature = "og")]
 pub use og::ImageResponse;
 #[doc(hidden)]
@@ -113,10 +117,16 @@ use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 /// `forgery = PreventRequestForgery::new().origin_only()`. Without `inertia`, add
 /// `inertia::middleware(...)` after this yourself.
 ///
+/// Crawlers get the whole page at once, because they may not run the scripts that put slow parts
+/// in place. They are known by a word in their `User-Agent`. `crawlers = ["googlebot", "examplebot"]`
+/// takes the place of the list in [`CRAWLERS`], like `htmlLimitedBots` in Next.js. To add one:
+/// `crawlers = inertia_rsc::CRAWLERS.into_iter().chain(["feedfetcher"])`.
+///
 /// A macro, because it reads the build id that the app's own build script made.
 #[macro_export]
 macro_rules! install {
-    (@ $middleware:expr, [$($inertia:expr)?] [$($forgery:expr)?]) => {{
+    (@ $middleware:expr, [$($inertia:expr)?] [$($forgery:expr)?] [$($crawlers:expr)?]) => {{
+        $($crate::set_crawlers($crawlers);)?
         let middleware = &mut *$middleware;
         middleware.append($crate::FindCalls);
         middleware.web(|web| {
@@ -132,17 +142,20 @@ macro_rules! install {
             $(web.append($crate::inertia_middleware($inertia));)?
         });
     }};
-    (@ $middleware:expr, [] [$($forgery:expr)?] inertia = $value:expr $(, $($rest:tt)*)?) => {
-        $crate::install!(@ $middleware, [$value] [$($forgery)?] $($($rest)*)?)
+    (@ $middleware:expr, [] [$($forgery:expr)?] [$($crawlers:expr)?] inertia = $value:expr $(, $($rest:tt)*)?) => {
+        $crate::install!(@ $middleware, [$value] [$($forgery)?] [$($crawlers)?] $($($rest)*)?)
     };
-    (@ $middleware:expr, [$($inertia:expr)?] [] forgery = $value:expr $(, $($rest:tt)*)?) => {
-        $crate::install!(@ $middleware, [$($inertia)?] [$value] $($($rest)*)?)
+    (@ $middleware:expr, [$($inertia:expr)?] [] [$($crawlers:expr)?] forgery = $value:expr $(, $($rest:tt)*)?) => {
+        $crate::install!(@ $middleware, [$($inertia)?] [$value] [$($crawlers)?] $($($rest)*)?)
+    };
+    (@ $middleware:expr, [$($inertia:expr)?] [$($forgery:expr)?] [] crawlers = $value:expr $(, $($rest:tt)*)?) => {
+        $crate::install!(@ $middleware, [$($inertia)?] [$($forgery)?] [$value] $($($rest)*)?)
     };
     (@ $($other:tt)*) => {
-        compile_error!("the options of `install!` are `inertia = ...` and `forgery = ...`, each at most once")
+        compile_error!("the options of `install!` are `inertia = ...`, `forgery = ...` and `crawlers = ...`, each at most once")
     };
     ($middleware:expr $(, $($options:tt)*)?) => {
-        $crate::install!(@ $middleware, [] [] $($($options)*)?)
+        $crate::install!(@ $middleware, [] [] [] $($($options)*)?)
     };
 }
 

@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { transition } from './transition.js';
 
 export { useLinkStatus } from './link-status.js';
+export { useServerInsertedHTML } from './server-inserted.js';
 
 const address = (url: string) => new URL(url, 'http://localhost');
 /** Any address will do: only the path and the query are read. */

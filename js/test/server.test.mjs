@@ -98,3 +98,31 @@ test('a component that waits forever in Node does not keep the page waiting', as
   assert.match((await rendered).body, /Hold on/);
   assert.deepEqual(error.mock.calls.map(({ arguments: [e] }) => e.message), ['The render was aborted by the server without a reason.']);
 });
+
+test('styles that a library has collected go before the HTML that needs them', async () => {
+  const { useServerInsertedHTML } = await import('../dist/navigation.js');
+  const { use } = await import('react');
+  let fresh = [];
+  let wake;
+  const later = new Promise((resolve) => (wake = resolve));
+  const Styled = ({ name }) => (fresh.push(`.${name}{color:red}`), createElement('b', { className: name }, name));
+  const Slow = () => (use(later), createElement(Styled, { name: 'late' }));
+  function WithStyles({ content }) {
+    useServerInsertedHTML(() => {
+      const css = fresh.join('');
+      fresh = [];
+      return css && createElement('style', null, css);
+    });
+    return createElement('main', null, createElement(Styled, { name: 'early' }), createElement(Suspense, { fallback: 'wait' }, createElement(Slow)), createElement(Rsc, { content }));
+  }
+  const page = renderPages({ resolve: () => WithStyles });
+  const content = { $rsc: 2, build: 'b', dev: false, url: '/', id: 'css', open: 1, flight: '1:"$Sreact.suspense"\n0:["$","$1",null,{"fallback":"…","children":"$L2"}]\n' };
+  const { head, body } = await page({ component: 'Page', url: '/', version: null, props: { errors: {}, content } });
+  assert.ok(head.includes('<style>.early{color:red}</style>'), head.join());
+  assert.doesNotMatch(body, /<style>/);
+  wake();
+  const answer = await message({ id: 'css', wait: true });
+  assert.match(answer.body, /^<style>\.late\{color:red\}<\/style>.*<b class="late">/s);
+  await message({ id: 'css', rows: [[1, '2:"x"\n'], [1, null]], end: true });
+  assert.doesNotMatch((await message({ id: 'css', wait: true })).body, /<style>/);
+});

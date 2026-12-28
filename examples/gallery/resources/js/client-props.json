@@ -1,21 +1,43 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "f95fc7f05c509873",
+  "build": "a4a7413831e2441c",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
+    "components/Badge.tsx": "0ebb87bf9fe30445",
     "components/Caught.tsx": "1b75334ed0b6becf",
     "components/Chart.tsx": "a5bd5857cdcd2146",
     "components/Counter.tsx": "839d7f0b9730c666",
+    "components/Hosted.tsx": "97e568a76beee08b",
     "components/Modal.tsx": "48a361946215e2a0",
     "components/Note.tsx": "14f21132acad7598",
     "components/Pending.tsx": "3b2180dad3b1a8fb",
-    "components/Vitals.tsx": "03e23b665d72ea60",
+    "components/Styles.tsx": "6bba6e2cc023a0ca",
+    "components/Vitals.tsx": "688fdf3033fb1e34",
     "components/Where.tsx": "6ad3d4f61d6c81dd",
     "lazy/Legend.tsx": "63b504ec1921ac8d",
-    "lazy/Map.tsx": "ba95c3e508d617e9"
+    "lazy/Map.tsx": "ba95c3e508d617e9",
+    "lib/styles.ts": "b51c5fd4054a44a6"
   },
   "components": {
+    "Badge": {
+      "props": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "color",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
     "Caught": {
       "props": [
         {
@@ -55,6 +77,9 @@
         }
       ]
     },
+    "Hosted": {
+      "props": []
+    },
     "Modal": {
       "props": [
         {
@@ -78,6 +103,17 @@
     },
     "Pending": {
       "props": []
+    },
+    "Styles": {
+      "props": [
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "node"
+          }
+        }
+      ]
     },
     "Vitals": {
       "props": []

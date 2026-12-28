@@ -54,6 +54,18 @@ async fn at_once(rsc: Rsc, Params(what): Params<String>) -> laravel::Result<Page
     Ok(inertia::render("Show", props! { content => content }))
 }
 
+/// With a slow component that has no `<Suspense>` around it: the visitor waits.
+async fn waits(rsc: Rsc, Params(how): Params<String>) -> laravel::Result<Page> {
+    let rsc = rsc.instant(how != "on-purpose");
+    let content = rsc.render(parts::waits()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+async fn styled(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(parts::styled()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
 /// No script runs here without this request's nonce.
 async fn scripts(rsc: Rsc) -> laravel::Result<Page> {
     let nonce = laravel::str::random(24);
@@ -91,8 +103,8 @@ async fn story(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
         .with_header("X-Example-Policy", policy))
 }
 
-/// Nothing in it is of one visitor.
-#[stored_page]
+/// Nothing in it is of one visitor, so a CDN may keep it too.
+#[stored_page(cdn)]
 async fn about(rsc: Rsc) -> laravel::Result<Page> {
     let content = rsc.render(stories::about()).await?;
     Ok(inertia::render("Show", props! { content => content }))
@@ -150,6 +162,8 @@ fn configure() -> ApplicationBuilder {
                 route.get("/parts/{what}", part);
                 route.get("/at-once/{what}", at_once);
                 route.get("/scripts", scripts);
+                route.get("/waits/{how}", waits);
+                route.get("/styled", styled);
                 route.get("/pictures", pictures);
                 route.get("/guide", guide_page);
                 route.get("/stories/{story}", story);

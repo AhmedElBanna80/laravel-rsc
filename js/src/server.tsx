@@ -9,11 +9,12 @@ import { Writable } from 'node:stream';
 
 import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType, ReactElement, ReactNode } from 'react';
-import { renderToPipeableStream } from 'react-dom/server';
+import { renderToPipeableStream, renderToStaticMarkup } from 'react-dom/server';
 
 import { decodeDocument, isServerContent } from './decoder.js';
 import { keeping } from './pages.js';
 import type { LabelledRow, Rows } from './rows.js';
+import { ServerInserted, type Insert } from './server-inserted.js';
 
 type Page = { component: string; props: Record<string, unknown>; url: string };
 type AppProps = { onHeadUpdate?: ((elements: string[]) => void) | undefined };
@@ -69,7 +70,7 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const rendering = new Rendering(app, rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start();
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}-->`;
-    return { head, body: rendered.body.replace(PLACE, () => html) + mark };
+    return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
   });
 }
 
@@ -115,6 +116,8 @@ class Rendering {
   readonly #rows: Rows | undefined;
   readonly #id: string | undefined;
   readonly #once: boolean;
+  /** What `useServerInsertedHTML` was given. */
+  readonly #inserts: Insert[] = [];
   #html = '';
   #done = false;
   #wake: () => void = () => {};
@@ -133,7 +136,7 @@ class Rendering {
     return new Promise((resolve, reject) => {
       // Then what is still waiting is left to the browser.
       const late = setTimeout(() => this.#abort(), START);
-      const { pipe, abort } = renderToPipeableStream(this.#app, {
+      const { pipe, abort } = renderToPipeableStream(<ServerInserted value={(insert) => void this.#inserts.push(insert)}>{this.#app}</ServerInserted>, {
         // Rust puts the real nonce there, or none.
         ...(this.#id !== undefined && { nonce: this.#id }),
         // A large part goes in its place too. React would send it later, by script.
@@ -204,9 +207,23 @@ class Rendering {
         setTimeout(resolve, WAIT).unref();
       });
     }
-    const answer = { head: this.#done ? [DONE] : [], body: this.#take() };
+    const html = this.#take();
+    // The styles of this part, before the part.
+    const answer = { head: this.#done ? [DONE] : [], body: html && this.inserted().join('') + html };
     if (this.#done && this.#id !== undefined) renderings.delete(this.#id);
     return answer;
+  }
+
+  /** What is new for the HTML that was just taken. */
+  inserted(): string[] {
+    return this.#inserts.flatMap((insert) => {
+      try {
+        return renderToStaticMarkup(insert()) || [];
+      } catch (error) {
+        console.error(error);
+        return [];
+      }
+    });
   }
 
   #take(): string {

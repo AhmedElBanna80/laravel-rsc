@@ -28,6 +28,35 @@ pub fn at_once(what: String) -> Node {
     <main className="page"><Part what={what} slow={false} /></main>
 }
 
+pub fn waits() -> Node {
+    <main className="page">
+        <h1>A page that waits</h1>
+        <Slowly />
+    </main>
+}
+
+async fn Slowly() -> Node {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    <p className="slowly">Here at last.</p>
+}
+
+pub fn styled() -> Node {
+    <main className="page">
+        <h1>Styled</h1>
+        <Styles>
+            <Badge name="early" color="rgb(200, 0, 0)" />
+            <Suspense fallback={<p>Loading…</p>}><Late /></Suspense>
+        </Styles>
+        <Hosted />
+        <Link href="/about">About</Link>
+    </main>
+}
+
+async fn Late() -> Node {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    <Badge name="late" color="rgb(0, 0, 200)" />
+}
+
 struct PartProps {
     what: String,
     slow: bool,

@@ -266,7 +266,7 @@ impl FlightWriter {
                     // From the cache: it is there already.
                     let ready = std::mem::replace(&mut **node, Node::Empty);
                     let ready = Box::pin(std::future::ready(Ok(ready)));
-                    **node = Node::Lazy(Lazy(LazyState::Future(ready)));
+                    **node = Node::Lazy(Lazy(LazyState::Future(ready), ""));
                 }
                 if let Node::Lazy(lazy) = &mut **node {
                     let id = self.schedule(lazy);

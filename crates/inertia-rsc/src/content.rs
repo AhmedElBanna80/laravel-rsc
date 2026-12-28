@@ -36,4 +36,17 @@ pub struct ServerContent {
     /// ask for the slow parts, which may have changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) id: Option<String>,
+    /// Only while Vite's dev server runs: why nobody saw this page at once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) waited: Option<Waited>,
+    /// The app has pages that a CDN may keep, so visits have an address of their own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) cdn: bool,
+}
+
+/// What a page has waited for before anything of it could be shown.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct Waited {
+    pub(crate) ms: u64,
+    pub(crate) parts: Vec<String>,
 }

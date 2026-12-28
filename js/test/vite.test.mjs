@@ -43,3 +43,21 @@ test("the app's own entry files are kept", () => {
 test('a misspelled lazy component stops the build', () => {
   assert.throws(() => clients({ lazy: ['FavouriteButton'] }), /FavouriteButton, which is not in/);
 });
+
+test('a service for pictures, and the cause of a measurement, only when asked for', () => {
+  const importer = fileURLToPath(new URL('../dist/image.js', import.meta.url));
+  const context = { environment: { config: { consumer: 'client' } }, resolve: (id) => id, error: (message) => { throw new Error(message); } };
+  const plugin = (options) => {
+    const made = inertiaRsc(options);
+    made.configResolved({ root: fileURLToPath(new URL('.', import.meta.url)), command: 'build' });
+    return { resolve: (id, from = importer) => made.resolveId.call(context, id, from), load: (id) => made.load.call(context, id) };
+  };
+  assert.equal(plugin().resolve('./image-loader.js'), undefined);
+  assert.equal(plugin().resolve('web-vitals'), undefined);
+  const own = plugin({ imageLoader: 'vite.test.mjs', webVitalsAttribution: true });
+  assert.match(own.load(own.resolve('./image-loader.js')), /^export \{ default as loader \} from ".*\/vite\.test\.mjs";$/);
+  assert.equal(own.resolve('web-vitals'), 'web-vitals/attribution');
+  assert.equal(own.resolve('web-vitals', '/app/other.js'), undefined);
+  const gone = plugin({ imageLoader: 'gone.js' });
+  assert.throws(() => gone.load(gone.resolve('./image-loader.js')), /`imageLoader` does not exist/);
+});
