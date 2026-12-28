@@ -72,12 +72,12 @@ async fn a_visitor_has_one_rating_and_can_take_it_back(_app: Application) {
         .unwrap();
     assert_eq!(numbers().await, (0, 1));
     assert_eq!(
-        data::score_of("me", heat).await.unwrap(),
+        data::score_of("me".into(), heat).await.unwrap(),
         Some(Score::LikeVeryMuch)
     );
     data::rate("me", heat, None).await.unwrap();
     assert_eq!(numbers().await, (0, 0));
-    assert_eq!(data::score_of("me", heat).await.unwrap(), None);
+    assert_eq!(data::score_of("me".into(), heat).await.unwrap(), None);
 }
 
 #[laravel::test(app = app)]

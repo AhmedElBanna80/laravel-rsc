@@ -60,11 +60,14 @@ else
     node e2e/plugin.mjs > "$LOGS/plugin" 2>&1 & OTHER=$!
   fi
   node e2e/streaming.mjs || STATUS=1
+  # After `streaming`: both measure time, and starting a browser takes much of it.
+  node e2e/promises.mjs > "$LOGS/promises" 2>&1 & PROMISES=$!
   wait $CONTENT || STATUS=1
   wait $ACTIONS || STATUS=1
   wait $HTML || STATUS=1
   wait $LINK || STATUS=1
   wait $ERRORS || STATUS=1
+  wait $PROMISES || STATUS=1
   wait $OTHER || STATUS=1
   if [ "$MODE" = development ]; then
     MODE=development node e2e/plugin.mjs || STATUS=1

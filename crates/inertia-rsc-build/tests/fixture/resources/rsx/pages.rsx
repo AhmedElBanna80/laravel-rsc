@@ -60,3 +60,23 @@ pub fn tone_page(tone: &str) -> Node {
 pub fn number_page(count: u64) -> Node {
     <Badge label="x" count={count} />
 }
+
+/// Every way to give a promise: an `async fn` that fails or not, and a block.
+pub fn promises(waits: bool) -> Node {
+    <Suspense fallback="Reading the forecast…">
+        <Forecast
+            venues={places(waits)}
+            best={async { None::<Place> }}
+            visitors={async { Ok::<u32, laravel::Error>(12) }}
+            tone={async { "warning" }}
+            note={async { <b>Windy</b> }}
+            extra={async { vec![1, 2] }}
+        />
+    </Suspense>
+}
+pub fn promise_without_suspense() -> Node {
+    <main><Forecast venues={places(true)} best={async { None::<Place> }} /></main>
+}
+pub fn promise_with_a_fallback() -> Node {
+    <Suspense fallback="outer"><Forecast venues={places(false)} best={async { None::<Place> }} ssrFallback="own" /></Suspense>
+}

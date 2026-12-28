@@ -247,7 +247,7 @@ async fn nested_streaming() {
     let out = render_to_string(node).await;
     assert_eq!(
         out,
-        "1:\"$Sreact.suspense\"\n0:[\"$\",\"$1\",null,{\"fallback\":\"outer…\",\"children\":\"$L2\"}]\n2:[\"$\",\"section\",null,{\"children\":[\"$\",\"$1\",null,{\"fallback\":\"inner…\",\"children\":\"$L3\"}]}]\n4:I[\"Stars\",[],\"default\",1]\n3:[\"$\",\"$1\",null,{\"fallback\":null,\"children\":[\"$\",\"$L4\",null,{\"value\":4.5}]}]\n"
+        "1:\"$Sreact.suspense\"\n0:[\"$\",\"$1\",null,{\"fallback\":\"outer…\",\"children\":\"$L2\"}]\n2:[\"$\",\"section\",null,{\"children\":[\"$\",\"$1\",null,{\"fallback\":\"inner…\",\"children\":\"$L3\"}]}]\n4:I[\"Stars\",[],\"default\",1]\n3:[\"$\",\"$L4\",null,{\"value\":4.5}]\n"
     );
 }
 

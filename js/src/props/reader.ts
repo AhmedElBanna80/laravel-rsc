@@ -18,6 +18,8 @@ type Shape =
   | { kind: 'object'; name: string; fields: Prop[] }
   /** A Rust action can be passed. No `result`: whatever it answers is fine. */
   | { kind: 'function'; params: Shape[]; result?: Shape }
+  /** Of a prop itself. The component reads it with `use`. */
+  | { kind: 'promise'; value: Shape }
   | { kind: 'unsupported'; reason: string };
 type Prop = { name: string; optional: boolean; type: Shape };
 /** `unchecked`: TypeScript finds an error in the file, so its types cannot be trusted. */
@@ -257,6 +259,14 @@ class Reader {
     }
     if (checker.isArrayLikeType(type)) return { kind: 'json' }; // A tuple.
     const symbol = type.getSymbol();
+    if (symbol?.name === 'Promise' && depth === 0) {
+      // Awaiting it would take `ReactNode` apart.
+      const given = checker.getTypeArguments(type as ts.TypeReference)[0];
+      const node = given && isNode(given, checker.typeToString(given));
+      const value = this.#shape(node ? given : (checker.getAwaitedType(type) ?? type), name, 1);
+      if (value.kind === 'function') return unsupported('a Promise of a function');
+      return value.kind === 'unsupported' ? unsupported(`a Promise of ${value.reason}`) : { kind: 'promise', value };
+    }
     if (symbol && NOT_SENDABLE.has(symbol.name)) return unsupported(`a ${symbol.name}`);
     // The shape of a type from a package, such as `CSSProperties`, is not
     // something that an app writes as a struct.

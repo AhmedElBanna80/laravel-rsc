@@ -13,6 +13,7 @@ inertia_rsc::rsx_mod!(links);
 inertia_rsc::rsx_mod!(table);
 inertia_rsc::rsx_mod!(guest_book);
 inertia_rsc::rsx_mod!(failures);
+inertia_rsc::rsx_mod!(forecast);
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -96,6 +97,16 @@ async fn failures_page(rsc: Rsc, Query(failing): Query<Failing>) -> laravel::Res
     ))
 }
 
+#[derive(serde::Deserialize)]
+struct City {
+    city: String,
+}
+
+async fn forecast_page(rsc: Rsc, Query(City { city }): Query<City>) -> laravel::Result<Page> {
+    let content = rsc.render(forecast::page(city)).await?;
+    Ok(inertia::render("Forecasts", props! { content => content }))
+}
+
 async fn deferred_content(rsc: Rsc) -> Page {
     let forever = SystemTime::now() + Duration::from_secs(3600);
     let venue = rsc.clone();
@@ -121,6 +132,7 @@ fn web(route: &mut Router) {
     route.get("/measure/inertia", measure::inertia);
     route.get("/guest-book", guest_book_page);
     route.get("/failures", failures_page);
+    route.get("/forecast", forecast_page);
     route.get("/deferred-content", deferred_content);
     #[cfg(test)]
     tests::routes(route);

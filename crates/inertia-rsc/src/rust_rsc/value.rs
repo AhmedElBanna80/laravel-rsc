@@ -26,6 +26,9 @@ pub enum Value {
     Object(Props),
     /// A React node, for example `fallback` or an element passed as a prop.
     Node(Node),
+    /// A promise, which the client component reads with React's `use`. Its value follows
+    /// when it is ready: a [`Node::Lazy`] that gives a [`Node::Data`], or that itself.
+    Promise(Box<Node>),
 }
 
 impl std::fmt::Debug for Value {
@@ -40,6 +43,7 @@ impl std::fmt::Debug for Value {
             Value::Array(a) => f.debug_list().entries(a).finish(),
             Value::Object(o) => o.fmt(f),
             Value::Node(n) => n.fmt(f),
+            Value::Promise(n) => write!(f, "Promise({n:?})"),
         }
     }
 }

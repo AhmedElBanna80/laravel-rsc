@@ -3,7 +3,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::rust_rsc::{
-    render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions,
+    render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions, Value,
 };
 use futures_util::{FutureExt, StreamExt};
 use laravel::axum::extract::FromRequestParts;
@@ -118,19 +118,31 @@ impl Rsc {
     }
 }
 
-/// Is there an async component with no `<Suspense>` around it? Nothing can be
-/// shown in its place, so the page waits, as in Next.js.
+/// Is there an async component, or a client component that gets a promise, with no
+/// `<Suspense>` around it? Nothing can be shown in its place, so the page waits, as in Next.js.
 fn suspends_the_page(node: &Node) -> bool {
     match node {
         Node::Lazy(_) => true,
-        Node::Element(element) => element.children.iter().any(suspends_the_page),
+        Node::Element(element) => {
+            element.children.iter().any(suspends_the_page)
+                || element.props.iter().any(|(_, value)| in_a_prop(value))
+        }
         Node::Fragment(nodes) | Node::List(nodes) => nodes.iter().any(suspends_the_page),
         // rust-rsc puts a client component in a boundary of its own. The app has
-        // none there, and a boundary the app wrote holds something lazy.
-        Node::Suspense(boundary) if matches!(boundary.content, Node::Element(_)) => {
-            suspends_the_page(&boundary.content)
+        // none there.
+        Node::Suspense(boundary) if boundary.is_of_client() => {
+            boundary.hides_an_open_promise() || suspends_the_page(&boundary.content)
         }
         // A `<Suspense>` shows its fallback for whatever is in it.
+        _ => false,
+    }
+}
+
+fn in_a_prop(value: &Value) -> bool {
+    match value {
+        Value::Node(node) => suspends_the_page(node),
+        Value::Array(items) => items.iter().any(in_a_prop),
+        Value::Object(props) => props.iter().any(|(_, value)| in_a_prop(value)),
         _ => false,
     }
 }
@@ -246,7 +258,7 @@ impl std::error::Error for RenderFailed {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rust_rsc::{el, render_to_string, suspense};
+    use crate::rust_rsc::{client, client_with_children, el, render_to_string, suspense, Props};
 
     fn page() -> Node {
         el(
@@ -263,6 +275,35 @@ mod tests {
     async fn output_is_what_rust_rsc_writes() {
         let flight = complete(page(), false).await.unwrap();
         assert_eq!(flight, render_to_string(page()).await);
+    }
+
+    /// A client component that gets a promise.
+    fn chart() -> Node {
+        let promise = crate::rust_rsc::lazy(async { "x" });
+        let props = Props::new().with("stats", Value::Promise(Box::new(promise)));
+        client("Chart", props)
+    }
+
+    #[test]
+    fn a_promise_with_nothing_around_it_makes_the_page_wait() {
+        assert!(suspends_the_page(&chart()));
+        assert!(suspends_the_page(&el("main", (), chart())));
+        let tabs = |panel: Value| client("Tabs", Props::new().with("panel", panel));
+        assert!(suspends_the_page(&tabs(chart().into())));
+        assert!(suspends_the_page(&tabs(Value::Array(vec![chart().into()]))));
+        assert!(!suspends_the_page(&tabs("text".into())));
+        assert!(!suspends_the_page(&suspense("wait", async { chart() })));
+    }
+
+    /// Only the app's fallback has something to show, also through another client component.
+    #[tokio::test]
+    async fn inside_suspense_no_empty_boundary_hides_the_fallback() {
+        let card = || client_with_children("Card", (), chart());
+        let flight = complete(suspense("LOADING", async move { card() }), false).await;
+        let flight = flight.unwrap();
+        assert!(!flight.contains("\"fallback\":null"), "{flight}");
+        let flight = complete(card(), false).await.unwrap();
+        assert!(flight.contains("\"fallback\":null"), "{flight}");
     }
 
     #[tokio::test]

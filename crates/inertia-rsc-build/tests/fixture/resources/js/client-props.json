@@ -1,13 +1,14 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "4bb1d96cbbe87458",
+  "build": "9bdb60197dbe31b8",
   "inputs": {
     "../../tsconfig.json": "881f2c08c8b986db",
     "components/Badge.tsx": "cfe051906c3ef7d4",
     "components/Calendar.tsx": "dfc95b313293f1b5",
     "components/Dialog.tsx": "40972885427d9580",
     "components/FavoriteButton.tsx": "7363270953e678ca",
+    "components/Forecast.tsx": "740ac84a41c8207a",
     "components/Meta.tsx": "dbec11a5d86c07b8",
     "components/Panel.tsx": "2e4460f4ebdf2cf9",
     "components/Rating.tsx": "9b6dccd6aa9570c0",
@@ -107,6 +108,134 @@
           "optional": false,
           "type": {
             "kind": "string"
+          }
+        }
+      ]
+    },
+    "Forecast": {
+      "props": [
+        {
+          "name": "venues",
+          "optional": false,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "array",
+              "item": {
+                "kind": "object",
+                "name": "VenueSummary",
+                "fields": [
+                  {
+                    "name": "id",
+                    "optional": false,
+                    "type": {
+                      "kind": "number"
+                    }
+                  },
+                  {
+                    "name": "name",
+                    "optional": false,
+                    "type": {
+                      "kind": "string"
+                    }
+                  },
+                  {
+                    "name": "tags",
+                    "optional": false,
+                    "type": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "best",
+          "optional": false,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "nullable",
+              "inner": {
+                "kind": "object",
+                "name": "VenueSummary",
+                "fields": [
+                  {
+                    "name": "id",
+                    "optional": false,
+                    "type": {
+                      "kind": "number"
+                    }
+                  },
+                  {
+                    "name": "name",
+                    "optional": false,
+                    "type": {
+                      "kind": "string"
+                    }
+                  },
+                  {
+                    "name": "tags",
+                    "optional": false,
+                    "type": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "visitors",
+          "optional": true,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "number"
+            }
+          }
+        },
+        {
+          "name": "tone",
+          "optional": true,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "strings",
+              "values": [
+                "info",
+                "warning"
+              ]
+            }
+          }
+        },
+        {
+          "name": "note",
+          "optional": true,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "node"
+            }
+          }
+        },
+        {
+          "name": "extra",
+          "optional": true,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "json"
+            }
           }
         }
       ]

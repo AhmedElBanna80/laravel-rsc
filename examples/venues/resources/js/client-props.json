@@ -1,10 +1,11 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "1a7ecf2547ca0ab1",
+  "build": "fbca58a4f8f97f54",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/FavoriteButton.tsx": "6e910133655260a9",
+    "components/Forecast.tsx": "6c216e4e139f4d2c",
     "components/Fragile.tsx": "ec4f0d7b2f0c2f84",
     "components/ReviewsError.tsx": "8e216825a7ae4fe9",
     "components/SearchBox.tsx": "23eaf10ba593dd30",
@@ -22,6 +23,40 @@
           "optional": false,
           "type": {
             "kind": "string"
+          }
+        }
+      ]
+    },
+    "Forecast": {
+      "props": [
+        {
+          "name": "days",
+          "optional": false,
+          "type": {
+            "kind": "promise",
+            "value": {
+              "kind": "array",
+              "item": {
+                "kind": "object",
+                "name": "Day",
+                "fields": [
+                  {
+                    "name": "name",
+                    "optional": false,
+                    "type": {
+                      "kind": "string"
+                    }
+                  },
+                  {
+                    "name": "degrees",
+                    "optional": false,
+                    "type": {
+                      "kind": "number"
+                    }
+                  }
+                ]
+              }
+            }
           }
         }
       ]

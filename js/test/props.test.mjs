@@ -121,6 +121,20 @@ test('components in folders', () => {
   assert.match(read({ 'a/A.tsx': code, 'b/A.tsx': code }).components.A.error, /a\/A\.tsx and b\/A\.tsx/);
 });
 
+test('promises that a component reads with `use`', () => {
+  const number = { kind: 'number' };
+  assert.deepEqual(shape('Promise<number>'), { kind: 'promise', value: number });
+  assert.deepEqual(shape('Promise<number | null>'), { kind: 'promise', value: { kind: 'nullable', inner: number } });
+  assert.deepEqual(shape('Promise<number> | null'), { kind: 'nullable', inner: { kind: 'promise', value: number } });
+  assert.deepEqual(shape('Promise<React.ReactNode>'), { kind: 'promise', value: { kind: 'node' } });
+  assert.equal(shape('Promise<{ id: number }[]>').value.item.name, 'AValueItem');
+  assert.match(shape('Promise<Date>').reason, /^a Promise of a Date$/);
+  assert.match(shape('Promise<() => void>').reason, /a Promise of a function/);
+  // Only a prop itself can be one.
+  assert.match(shape('{ at: Promise<number> }').reason, /field `at` is a Promise/);
+  assert.match(shape('Promise<number>[]').reason, /a Promise/);
+});
+
 test('functions that a Rust action can stand for', () => {
   assert.deepEqual(shape('(by: number, form: FormData, note?: string) => Promise<{ id: number }>'), {
     kind: 'function',

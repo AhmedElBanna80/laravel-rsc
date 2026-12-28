@@ -49,3 +49,11 @@ fn action_other_argument() -> Node { <SortMenu options={["a"]} onChange={sort_nu
 fn action_other_answer() -> Node { <SortMenu options={["a"]} onChange={sort_text} /> }
 // expect: cannot be passed to a client component prop | Function
 fn action_not_bound() -> Node { <SortMenu options={["a"]} onChange={sort_in} /> }
+// expect: `u32` cannot be passed to a client component prop that is a `Promise` | without `.await`
+fn value_for_promise() -> Node { <Forecast venues={places(false)} best={async { None::<Place> }} visitors={12_u32} /> }
+// expect: `&str` cannot be passed to a client component prop | number
+fn promise_of_other_type() -> Node { <Forecast venues={places(false)} best={async { None::<Place> }} visitors={async { "x" }} /> }
+// expect: no field `tags`
+fn promise_of_other_struct() -> Node { <Forecast venues={async { Vec::<Untagged>::new() }} best={async { None::<Place> }} /> }
+// expect: must be passed as an `Option`
+fn promise_that_may_be_null(place: Place) -> Node { <Forecast venues={places(false)} best={async { place }} /> }

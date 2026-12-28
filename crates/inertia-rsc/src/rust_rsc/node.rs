@@ -36,6 +36,9 @@ pub enum Node {
     /// Stands for content that was passed to a cached component, by its number.
     #[doc(hidden)]
     Passed(usize),
+    /// What a promise gives, which can be any value. Only inside [`Value::Promise`].
+    #[doc(hidden)]
+    Data(Box<Value>),
 }
 
 impl fmt::Debug for Node {
@@ -50,6 +53,7 @@ impl fmt::Debug for Node {
             Node::Suspense(s) => s.fmt(f),
             Node::Lazy(_) => write!(f, "Lazy(..)"),
             Node::Passed(number) => write!(f, "Passed({number})"),
+            Node::Data(value) => value.fmt(f),
         }
     }
 }
@@ -277,17 +281,19 @@ impl<T: IntoNode> IntoRenderResult for T {
 
 impl<T: IntoNode, E: fmt::Display + 'static> IntoRenderResult for Result<T, E> {
     fn into_render_result(self) -> Result<Node, RenderError> {
-        self.map(IntoNode::into_node).map_err(|e| {
-            // Keep the digest when the error already is a RenderError.
-            let any = &e as &dyn std::any::Any;
-            if let Some(render_error) = any.downcast_ref::<RenderError>() {
-                return render_error.clone();
-            }
-            let mut error = RenderError::new(e.to_string());
-            error.laravel = any.downcast_ref::<laravel::Error>().cloned();
-            error
-        })
+        self.map(IntoNode::into_node).map_err(|e| failure(&e))
     }
+}
+
+pub(crate) fn failure<E: fmt::Display + 'static>(e: &E) -> RenderError {
+    // Keep the digest when the error already is a RenderError.
+    let any = e as &dyn std::any::Any;
+    if let Some(render_error) = any.downcast_ref::<RenderError>() {
+        return render_error.clone();
+    }
+    let mut error = RenderError::new(e.to_string());
+    error.laravel = any.downcast_ref::<laravel::Error>().cloned();
+    error
 }
 
 // ---- builders -------------------------------------------------------------
@@ -444,6 +450,30 @@ pub fn fragment(children: impl IntoChildren) -> Node {
 /// A text node.
 pub fn text(value: impl Into<String>) -> Node {
     Node::Text(value.into())
+}
+
+impl SuspenseNode {
+    /// Is it the boundary that [`client`] puts around each client component?
+    pub(crate) fn is_of_client(&self) -> bool {
+        matches!(&self.content, Node::Element(element) if matches!(element.kind, ElementType::Client(_)))
+    }
+
+    /// Is it that one, with nothing to show? The app's own `<Suspense>` has something to show
+    /// until all in it is there, so this one is left out inside it. Always, and not only when
+    /// there is something to wait for: React would forget the component's state when that changes.
+    pub(crate) fn is_empty_of_client(&self) -> bool {
+        matches!(self.fallback, Node::Empty) && self.is_of_client()
+    }
+
+    /// Is it that one around a component whose promise is still to come? One from the cache
+    /// is there already.
+    pub(crate) fn hides_an_open_promise(&self) -> bool {
+        let Node::Element(element) = &self.content else {
+            return false;
+        };
+        let open = |value: &Value| matches!(value, Value::Promise(value) if matches!(**value, Node::Lazy(_)));
+        self.is_empty_of_client() && element.props.iter().any(|(_, value)| open(value))
+    }
 }
 
 impl Node {

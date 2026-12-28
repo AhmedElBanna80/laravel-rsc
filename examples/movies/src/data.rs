@@ -10,8 +10,11 @@
 //! The components are in `resources/rsx/pages.rsx`.
 //!
 //! Not cached: a typed search, because there is no end to what people type, and a
-//! visitor's own rating, because it is of one visitor.
-use inertia_rsc::{cache_life, cache_tag, revalidate_tag, update_tag, use_cache, CacheLife};
+//! visitor's own rating, because it is of one visitor. That one is read once for each
+//! request: both rating buttons ask for it.
+use inertia_rsc::{
+    cache_life, cache_tag, once_per_request, revalidate_tag, update_tag, use_cache, CacheLife,
+};
 use laravel::db;
 use laravel::model::{create, model};
 use laravel::prelude::*;
@@ -156,7 +159,16 @@ pub async fn reviews(movie: i64) -> laravel::Result<Vec<Review>> {
         .await
 }
 
-pub async fn score_of(visitor: &str, movie: i64) -> laravel::Result<Option<Score>> {
+/// Three other movies of the same genre, the best first.
+pub async fn similar(movie: Movie) -> laravel::Result<Vec<Movie>> {
+    let mut movies = search(&movie.genre, "", Sort::Rating).await?;
+    movies.retain(|other| other.id != movie.id);
+    movies.truncate(3);
+    Ok(movies)
+}
+
+#[once_per_request]
+pub async fn score_of(visitor: String, movie: i64) -> laravel::Result<Option<Score>> {
     Rating::query()
         .filter(Rating::movie_id.eq(movie) & Rating::visitor.eq(visitor))
         .value(Rating::score)
@@ -166,6 +178,9 @@ pub async fn score_of(visitor: &str, movie: i64) -> laravel::Result<Option<Score
 /// `None` takes the rating back.
 pub async fn rate(visitor: &str, id: i64, score: Option<Score>) -> laravel::Result<()> {
     movie(id).await?;
+    if score_of(visitor.to_owned(), id).await? == score {
+        return Ok(());
+    }
     let mine = Rating::movie_id.eq(id) & Rating::visitor.eq(visitor);
     match score {
         Some(score) => {

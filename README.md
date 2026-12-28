@@ -33,14 +33,14 @@ Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    ```toml
    [dependencies]
-   inertia-rsc = "=1.2.0"
+   inertia-rsc = "=1.3.0"
 
    [build-dependencies]
-   inertia-rsc-build = "=1.2.0"
+   inertia-rsc-build = "=1.3.0"
    ```
 
    ```sh
-   npm install --save-exact inertia-rsc@1.2.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install --save-exact inertia-rsc@1.3.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
    ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
@@ -124,6 +124,8 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   `client::VenueSummary { id: 1, name: "…" }`.
 - **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
   object must be an `Option`.
+- **Promises:** a prop of type `Promise<T>` takes a call of an `async fn` without `.await`:
+  [see below](#a-promise-for-a-client-component).
 - **Refused:** objects that contain themselves, and objects with a field that a Rust struct
   cannot have, such as `aria-label`. Declare those as `unknown` to send any value.
 - **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked.
@@ -197,6 +199,51 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 Inertia's `<Deferred>` works around an `<Rsc>` too. The content then comes at once, when all
 of it is ready. Return the `Result` of `rsc.render` from `inertia::defer`; with `.rescue()`
 a failure shows the `rescue` of `<Deferred>`.
+
+### A promise for a client component
+
+As in Next.js, a client component can wait for data itself. Rust passes the call without
+`.await`, and the component reads it with React's `use`:
+
+```rust
+pub fn dashboard(team: Team) -> Node {
+    let stats = data::stats(team.id); // Not awaited. It owns what it uses.
+    <Suspense fallback={<p>Loading chart…</p>}>
+        <StatsChart stats={stats} />
+    </Suspense>
+}
+```
+
+```tsx
+export default function StatsChart({ stats }: { stats: Promise<Stats> }) {
+  const { revenue } = use(stats);
+```
+
+- The value is checked against `Stats` like any other prop, and only the declared fields are sent.
+- The future may give the value or a `Result`. A failure reaches the nearest `ErrorBoundary`.
+- Rust starts the work when it sends the page, not at the call.
+- Only a prop itself can be a promise, not a field of an object or an item of a list.
+- Without a `<Suspense>` around it the page waits for the value.
+
+### Read once for each request
+
+When several components need the same data, `#[once_per_request]` reads it once, like
+React's `cache`:
+
+```rust
+#[once_per_request]
+pub async fn current_team(user: i64) -> laravel::Result<Team> { … }
+```
+
+- Calls with the same arguments share one result, also when they run at the same time.
+  Arguments are owned and implement `Serialize`; the result is `Clone`.
+- The page that is refreshed after an action reads again, and so does everything after an
+  `update_tag`.
+- A `#[use_cache]` function has values of its own, as in Next.js. In a task that it spawns, only
+  a call made before that has them: `spawn(film(1))`, not `spawn(async { film(1).await })`.
+- **Prefer it to `#[laravel::once]`** for what a page shows. Laravel's keeps its values for the
+  whole request, also after an action and inside cached functions, so old data could be
+  cached for everyone.
 
 ## Errors
 
@@ -394,10 +441,16 @@ pub async fn review(_cx: ActionContext, film: i64, body: String) -> laravel::Res
 - **The arguments are the key.** So are the language, the address of the site, and the
   program: a new version of the app does not use what an older one has stored.
 - **Pass in whatever else the result depends on**, above all who is signed in. Visitors with
-  the same arguments get the same result. Two mistakes are errors: a `Session` as an argument,
-  because arguments implement `Serialize`, and a result with the CSRF token in it.
-  **Not noticed** is what the function gets in another way, such as `laravel::context::get` or
-  `laravel::view::csp_nonce`, and a field of an argument that serde skips or a model hides.
+  the same arguments get the same result. Many mistakes are found:
+  - **Does not compile:** a `Session` as an argument, and in the function itself a call of
+    `context::get`, `session::csrf_token`, `view::csp_nonce`, `Redirect::back` or
+    `laravel::once`, when it is written with its module.
+  - **An error:** the CSRF token in the result.
+  - **Shown but not stored**, with one message in Laravel's log: a result with the CSP nonce in it,
+    or a text from `laravel::context`, unless it was passed in.
+  - **Not noticed:** what depends on a value that is *missing*, such as "Hello guest"; numbers and texts shorter than 8 characters from the context, values from
+    `add_hidden`, whatever another function reads and changes before it is shown, and a field of an
+    argument that serde skips or a model hides.
 - Text that visitors type makes a new entry each time, so check it first or do not cache it.
   The same goes for tags. So does the name of the site that a request asks for: let your web
   server or Laravel accept only your own.

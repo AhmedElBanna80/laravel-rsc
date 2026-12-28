@@ -182,7 +182,10 @@ impl<'a> Emitter<'a> {
         for a in e.attrs.iter().filter(|a| a.name != "ssrFallback") {
             self.put(&format!(".with({:?}, ", a.name));
             match component.props.iter().find(|prop| prop.name == a.name) {
-                Some(prop) if checked => self.checked_value(prop, a)?,
+                // Without a check, there is no value to make of a future.
+                Some(prop) if checked || matches!(prop.absent().0, Ty::Promise { .. }) => {
+                    self.checked_value(prop, a)?;
+                }
                 _ => self.value(a)?,
             }
             self.put(")");
@@ -203,6 +206,12 @@ impl<'a> Emitter<'a> {
         let (ty, none) = prop.absent();
         if matches!(ty, Ty::Node) {
             return self.node_value(a);
+        }
+        if let Ty::Promise { value } = ty {
+            self.put(&format!("{CHECK}::promise({RT}::later!("));
+            self.value(a)?;
+            self.put(&format!("), |__p0| {})", value.convert()));
+            return Ok(());
         }
         // An object, or a list of them, is copied field by field.
         if ty.has_object() {

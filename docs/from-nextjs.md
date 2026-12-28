@@ -23,7 +23,9 @@ details.
 | `'use cache'` in a component or a function | `#[use_cache]` above it. Arguments are the key and `children` are passed through, as in Next.js. A whole page cannot be cached |
 | `cacheTag('films')` | `cache_tag("films")` |
 | `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
-| `cookies()` in `'use cache'` is an error | A `Session` cannot be an argument, and a result with the CSRF token is refused. Other things that belong to the request, such as `laravel::context::get`, are **not** noticed: pass them in |
+| `cookies()` in `'use cache'` is an error | A `Session` as an argument, or `context::get` in the function, does not compile. A result with a text from `laravel::context` in it is not stored. This does not find everything: pass in what the result depends on |
+| `cache()` from React | `#[once_per_request]`, also with values of its own inside `#[use_cache]`. Not `#[laravel::once]`: that one keeps old data after an action |
+| `<Chart stats={getStats()} />` and `use(stats)` | The same: pass the call without `.await`. It starts when the page is sent, because Rust's futures do nothing before |
 | `updateTag('films')` | `update_tag("films").await?` |
 | `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
 | `redirect('/x')` in an action | `return redirect("/x")` |
