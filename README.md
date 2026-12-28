@@ -25,7 +25,7 @@ Rust and its code is never sent to the browser.
 
 ## Set up
 
-Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
+Needs Rust 1.99, laravel-rust 0.7, @inertiajs/react 3.12.0, React 19.3.1 and Vite 8.
 [examples/venues](examples/venues) is a complete app, [examples/movies](examples/movies) is a small one with a database, and
 [tests/fresh-app/template](tests/fresh-app/template) the smallest one.
 

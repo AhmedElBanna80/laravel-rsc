@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 inertia-rsc = "=1.8.0"
-laravel-rust = "=0.6.0"
+laravel-rust = "0.7"
 tokio = { version = "1", features = ["time"] }
 
 [build-dependencies]

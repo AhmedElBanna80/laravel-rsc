@@ -23,7 +23,7 @@ image = { workspace = true, optional = true }
 inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.8.0" }
 inventory.workspace = true
 laravel-rust.workspace = true
-laravel-http = { package = "laravel-rust-http", version = "=0.6.0", default-features = false } # Part of laravel-rust.
+laravel-http = { package = "laravel-rust-http", version = "0.7", default-features = false } # Part of laravel-rust.
 multer.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -9,7 +9,7 @@
 
 ## Overview
 
-This is a library for developers who build apps with Laravel Rust 0.6 and Inertia with
+This is a library for developers who build apps with Laravel Rust 0.7 and Inertia with
 React. It lets them write part of an Inertia page as a **server component**: markup in
 an `.rsx` file, where the code inside `{ }` is Rust. Rust renders that markup on the
 server, next to the data. Interactive parts stay ordinary React **client components**
@@ -467,7 +467,7 @@ a part without `connection()` gets the data of a guest: wrong perhaps, but never
 
 | Package | Version | Why |
 |---|---|---|
-| laravel-rust, laravel-rust-http | exactly 0.6.0 | Before 1.0, any version can change its interface |
+| laravel-rust, laravel-rust-http | 0.7 | Before 1.0, a new minor version can change its interface; Laravel promises that a patch does not |
 | react, react-dom, react-server-dom-webpack | exactly 19.3.1 | React does not promise that the Flight format stays the same |
 | takumi | exactly 2.23.2 | How pictures are drawn |
 | typescript (in the npm package) | exactly 7.1.2 | The props reader uses its programming interface |
