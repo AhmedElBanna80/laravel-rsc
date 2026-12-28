@@ -30,6 +30,8 @@ pub fn routes(route: &mut Router) {
     route.get("/missing-later", missing_later);
     route.get("/two-failures", two_failures);
     route.get("/encoding", encoding);
+    route.get("/counts-later", counts_later);
+    route.get("/counts-and-fails", counts_and_fails);
 }
 
 /// A part that arrives `ms` milliseconds later.
@@ -566,4 +568,64 @@ async fn an_async_component_without_suspense_is_waited_for(app: Application) {
         .assert_see("waited for")
         .assert_see("in a client component")
         .assert_json_missing_path("props.content.open");
+}
+
+static COUNTED: AtomicUsize = AtomicUsize::new(0);
+
+/// Work for after the response, from the handler and from a slow part.
+async fn counts_later(rsc: Rsc) -> laravel::Result<Page> {
+    let count = || async {
+        COUNTED.fetch_add(1, Ordering::SeqCst);
+    };
+    inertia_rsc::after(count()).await;
+    let node = suspense("wait", async move {
+        sleep(Duration::from_millis(30)).await;
+        inertia_rsc::after(count()).await;
+        el("p", (), COUNTED.load(Ordering::SeqCst).to_string())
+    });
+    let content = rsc.render(el("main", (), node)).await?;
+    Ok(inertia::render("Venues", props! { content => content }))
+}
+
+async fn counts_and_fails() -> laravel::Result<Page> {
+    inertia_rsc::after(async {
+        COUNTED.fetch_add(100, Ordering::SeqCst);
+        Err::<(), _>(laravel::abort(500)) // Only logged.
+    })
+    .await;
+    Err(laravel::abort(404))
+}
+
+#[laravel::test(app = production_app)]
+async fn work_for_later_waits_for_the_whole_response(app: Application) {
+    let response = app.get("/counts-later").await;
+    // The slow part saw that nothing had been counted before it was sent.
+    response.assert_see("\\\"children\\\":\\\"0\\\"");
+    sleep(Duration::from_millis(20)).await;
+    assert_eq!(COUNTED.load(Ordering::SeqCst), 2);
+    app.get("/counts-and-fails").await.assert_status(404);
+    sleep(Duration::from_millis(20)).await;
+    assert_eq!(COUNTED.load(Ordering::SeqCst), 102);
+}
+
+/// A page that is fetched in advance: what is ready, and no slow work.
+#[laravel::test(app = production_app)]
+async fn a_shell_ends_at_once_and_stops_the_slow_work(app: Application) {
+    let shell = |url: &str| inertia_visit(&app, url).header("X-Rsc-Shell", "1");
+    let page = shell("/one").await;
+    page.assert_ok()
+        .assert_see("\"shell\":true")
+        .assert_see("wait");
+    page.assert_dont_see("late");
+    shell("/at-once").await.assert_dont_see("\"shell\"");
+}
+
+/// Laravel gives its own title precedence over one from Node, so ours becomes part of it.
+#[laravel::test(app = production_app)]
+async fn the_title_from_rust_is_in_the_first_html(app: Application) {
+    app.get("/links").await.assert_see_in_order(&[
+        "<title data-inertia=\"title\">Links &amp; &lt;/title&gt;&lt;b&gt;more</title>",
+        "content=\"Every kind of &quot;link&quot;\"",
+        "</head>",
+    ]);
 }

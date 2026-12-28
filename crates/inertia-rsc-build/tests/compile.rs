@@ -171,16 +171,56 @@ fn favorites() -> Manifest {
     .unwrap()
 }
 
-/// Inertia manages the title, so this one would stay after a navigation.
+/// Inertia manages the title, so one outside `<Head>` would stay after a navigation.
 #[test]
-fn a_page_title_is_refused() {
+fn a_page_title_goes_in_a_head() {
     assert_eq!(
         fails("fn page() -> Node {\n  <main><title>Venues</title></main>\n}"),
-        "2:9: <title> in an .rsx file is not updated on navigation. Set the title in the Inertia page, with <Head title=\"…\" />"
+        "2:9: put <title> in a <Head>: <Head><title>…</title></Head>. On its own it is not updated on navigation"
     );
     ok("= <svg><g>{x.map(|x| <g><title>{x}</title></g>)}</g></svg>");
     ok("fn Dot() -> Node { <circle><title>{label}</title></circle> }"); // Used in an <svg> elsewhere.
     assert!(fails("= <><svg/><title>a</title></>").contains("<title>"));
+    assert_eq!(
+        ok("= <Head><title>{name} - Venues</title></Head>"),
+        r#"= client_with_children("Head", Props::new(), [el("title", Props::new(), [child!(name), text(" - Venues"), ]), ])"#
+    );
+    ok("= <Head>{x.map(|x| <title>{x}</title>)}<meta name=\"a\" content={b}/><link rel=\"c\"/></Head>");
+    assert_eq!(
+        fails("= <Head><p>a</p></Head>"),
+        "1:9: <Head> can have <title>, <meta> and <link> in it, not <p>"
+    );
+    assert!(fails("= <Head><Title/></Head>").contains("not <Title>"));
+    // Of the app itself: a header of the page.
+    ok("fn Head() -> Node { <p/> } fn x() -> Node { <Head/> }");
+}
+
+#[test]
+fn raw_html() {
+    assert_eq!(
+        ok("= <div id=\"a\" dangerouslySetInnerHTML={html}/>"),
+        r#"= el("div", Props::new().with("id", "a").with("dangerouslySetInnerHTML", props::raw_html(html)), ())"#
+    );
+    assert_eq!(
+        fails("= <div dangerouslySetInnerHTML={html}>a</div>"),
+        "1:3: <div> has both `dangerouslySetInnerHTML` and children. React allows one of them"
+    );
+    for source in [
+        "= <div dangerouslySetInnerHTML={{ __html: html }}/>",
+        "= <div dangerouslySetInnerHTML/>",
+    ] {
+        assert_eq!(
+            fails(source),
+            "1:3: write the HTML itself: dangerouslySetInnerHTML={html}"
+        );
+    }
+}
+
+#[test]
+fn a_form_that_navigates_is_built_in() {
+    let form = ok("= <Form action=\"/search\"><input name=\"q\"/></Form>");
+    assert!(form.contains("client_with_children(\"Form\""), "{form}");
+    assert!(fails("= <Form method=\"post\">x</Form>").contains("<Form> has no prop `method`"));
 }
 
 #[test]
@@ -226,7 +266,7 @@ fn spread_attributes() {
 fn a_link_is_built_in() {
     assert_eq!(
         ok("= <Link href={url} prefetch>x</Link>"),
-        r#"= client_with_children("Link", Props::new().with("href", props::required::<props::ts::string, _>(url)).with("prefetch", props::maybe::<props::ts::boolean, _, _>(true, Value::Undefined)), [text("x"), ])"#
+        r#"= client_with_children("Link", Props::new().with("href", props::required::<props::ts::string, _>(url)).with("prefetch", props::maybe::<props::ts::prefetch, _, _>(true, Value::Undefined)), [text("x"), ])"#
     );
     assert!(fails("= <Link to=\"/\">x</Link>")
         .contains("<Link> has no prop `to`. Its props are: href: string"));
@@ -243,6 +283,10 @@ fn a_link_is_built_in() {
             "{source}"
         );
     }
+    let shell = ok("= <Link href=\"/\" prefetch=\"shell\">x</Link>");
+    assert!(shell.contains("\"shell\""), "{shell}");
+    assert!(fails("= <Link href=\"/\" prefetch=\"hover\">x</Link>")
+        .contains("prop `prefetch` of <Link> must be one of boolean | \"shell\", not \"hover\""));
     // One of the app's own.
     assert!(ok("let c = '\"'; use a::{B, Link}; let x = <Link/>;").contains("component!(Link())"));
     assert!(ok("fn Link() -> Node { x }\nlet x = <Link/>;").contains("component!(Link())"));

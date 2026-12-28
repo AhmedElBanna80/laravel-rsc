@@ -7,6 +7,7 @@ use laravel::http::{Middleware, Next, Request, Response};
 use serde_json::json;
 
 use crate::actions::{self, Outcome};
+use crate::after::Answering;
 use crate::call::{self, Call};
 use crate::once;
 use crate::stream::{self, Rows};
@@ -30,6 +31,9 @@ pub(crate) enum Kind {
     /// The answer is JSON, which cannot, for an app that has an HTTP client of its
     /// own. The browser asks for them next.
     Visit,
+    /// The browser fetches a page in advance, only as far as it is ready at once. When the
+    /// visitor goes there it asks for the page itself.
+    Shell,
     /// The browser asks for them, after a `Visit`.
     Stream,
     /// The browser reads the page and then the rows of its slow parts, line by line.
@@ -49,6 +53,8 @@ impl Kind {
             Kind::Stream
         } else if headers.contains_key("x-inertia-partial-component") {
             Kind::Complete
+        } else if headers.contains_key("x-inertia") && headers.contains_key("x-rsc-shell") {
+            Kind::Shell
         } else if headers.contains_key("x-inertia") && headers.contains_key("x-rsc-visit") {
             Kind::Lines
         } else if headers.contains_key("x-inertia") || *method == Method::HEAD {
@@ -144,6 +150,14 @@ impl Middleware for RscMiddleware {
             static WRITE: Once = Once::new();
             WRITE.call_once(|| typescript::write(Path::new(self.app)));
         }
+        let answering = Answering::start().await;
+        let response = self.answer(request, next).await?;
+        Ok(answering.until_sent(response))
+    }
+}
+
+impl RscMiddleware {
+    async fn answer(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let Some(call) = request.extension::<Arc<Call>>().cloned() else {
             let kind = Kind::of(request.method(), request.headers());
             let request = request.into_http();
@@ -188,9 +202,7 @@ impl Middleware for RscMiddleware {
             }
         }
     }
-}
 
-impl RscMiddleware {
     /// The app's answer to a request for a page, and what its handler left behind.
     async fn page(
         &self,
@@ -240,6 +252,10 @@ mod tests {
         assert_eq!(
             kind(Method::GET, &["x-inertia", "x-rsc-visit"]),
             Kind::Lines
+        );
+        assert_eq!(
+            kind(Method::GET, &["x-inertia", "x-rsc-shell"]),
+            Kind::Shell
         );
         assert_eq!(kind(Method::GET, &["x-inertia"]), Kind::Visit);
         assert_eq!(

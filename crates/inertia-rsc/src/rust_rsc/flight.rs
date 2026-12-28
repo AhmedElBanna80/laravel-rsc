@@ -189,6 +189,9 @@ impl FlightWriter {
         match &element.kind {
             ElementType::Host(tag) => write_flight_string(out, tag),
             ElementType::Client(reference) => {
+                if let Some(hook) = &self.options.on_client {
+                    hook(&reference.id, element);
+                }
                 let id = self.import(reference);
                 let _ = write!(out, "\"$L{id:x}\"");
             }

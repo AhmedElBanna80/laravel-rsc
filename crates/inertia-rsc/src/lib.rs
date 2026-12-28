@@ -15,9 +15,11 @@
 pub use rust_rsc::{Node, Props};
 
 mod actions;
+mod after;
 mod cache;
 mod call;
 mod content;
+mod head;
 mod key;
 mod middleware;
 mod node;
@@ -34,6 +36,7 @@ mod use_cache;
 #[doc(hidden)]
 pub use actions::{action_types, run_action, ActionFn, Registered};
 pub use actions::{redirect, Action, ActionContext, FieldErrors, FormData};
+pub use after::after;
 pub use cache::{cache_life, cache_tag, cached, revalidate_tag, update_tag, CacheLife};
 pub use call::is_action;
 #[doc(hidden)]

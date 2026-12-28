@@ -8,6 +8,7 @@ import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { parseId } from './registry.js';
 import { readLines } from './rows.js';
+import { forgetShells } from './shells.js';
 
 /** The last call that was made. Calls run one at a time, in order, as in Next.js. */
 let last: Promise<unknown> = Promise.resolve();
@@ -51,6 +52,23 @@ function bodyOf(args: unknown[]): string | FormData {
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
 type Head = { result?: unknown; redirect?: string; page?: boolean; content?: string };
 
+/** How often something was changed, and how often it was when each address was last fetched. */
+let changes = 0;
+const fetched = new Map<string, number>();
+
+/**
+ * From here on, going back to a page brings its new version too. Inertia shows a page as
+ * the browser's history has it, from before the change.
+ */
+function outdated(): void {
+  if (changes++ > 0) return;
+  router.on('navigate', ({ detail: { page, type } }: { detail: { page: { url: string }; type?: string } }) => {
+    const old = (fetched.get(page.url) ?? 0) < changes;
+    fetched.set(page.url, changes);
+    if (type === 'history' && old) router.reload();
+  });
+}
+
 const here = () => location.pathname + location.search;
 
 async function run(id: string, body: string | FormData): Promise<Answer> {
@@ -85,6 +103,8 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
 
   // Pages that were fetched before may show what the action has changed.
   router.flushAll();
+  forgetShells();
+  outdated();
   if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;

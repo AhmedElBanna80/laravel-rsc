@@ -13,6 +13,11 @@ export type InertiaRscOptions = {
   clientDir?: string;
   /** Components whose code the browser fetches only when a page first shows them. */
   lazy?: string[];
+  /**
+   * How many pages stay as they were when the visitor leaves them, so that what was typed
+   * and opened is still there on return. Next.js keeps 3. Default: 0.
+   */
+  keepPages?: number;
 };
 
 /**
@@ -27,7 +32,7 @@ const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
  * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
-  const { clientDir = 'resources/js/components', lazy = [] } = options;
+  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0 } = options;
   let folder: string;
   let root: string;
   let dev: boolean;
@@ -101,7 +106,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       if (!dev && errors.length > 0) {
         this.error(`inertia-rsc: the props of these client components cannot be checked:\n${errors.join('\n')}`);
       }
-      return clientsModule(files, later, build, dev);
+      return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\n`;
     },
     hotUpdate({ type, file, modules, server }) {
       // Once for each change, although Vite calls this for Node as well. With an

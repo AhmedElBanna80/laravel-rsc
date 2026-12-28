@@ -4,6 +4,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { setVersion } from './actions.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { extendClient } from './http.js';
+import { keeping } from './pages.js';
 import { followDocument } from './rows.js';
 
 type AppProps = { initialPage: { props: Record<string, unknown>; version?: string | null } };
@@ -19,7 +20,7 @@ export type Setup<Props extends AppProps> = { el: HTMLElement | null; App: Compo
  */
 export async function mountWithServerContent<Props extends AppProps>({ el, App, props }: Setup<Props>): Promise<void> {
   if (el === null) throw new Error("The page has no element for Inertia's app.");
-  const app = <App {...props} />;
+  const app = <App {...keeping(props)} />;
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   extendClient();

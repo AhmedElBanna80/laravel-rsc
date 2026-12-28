@@ -9,10 +9,12 @@
 
 import { inNode } from './action.js';
 import { clients } from './clients.js';
+import Form from './form.js';
+import Head from './head.js';
 import Link from './link.js';
 
 /** What this package has itself. A component of the app with the same name goes first. */
-const builtIn: typeof clients = { Link: () => Link };
+const builtIn: typeof clients = { Link: () => Link, Head: () => Head, Form: () => Form };
 
 type Tracked = Promise<unknown> & { status?: string; value?: unknown };
 

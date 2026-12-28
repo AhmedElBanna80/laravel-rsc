@@ -12,6 +12,7 @@ import type { ComponentType, ReactElement, ReactNode } from 'react';
 import { renderToPipeableStream } from 'react-dom/server';
 
 import { decodeDocument, isServerContent } from './decoder.js';
+import { keeping } from './pages.js';
 import type { LabelledRow, Rows } from './rows.js';
 
 type Page = { component: string; props: Record<string, unknown>; url: string };
@@ -51,7 +52,7 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const rendered = await create({
       ...options,
       page,
-      setup: (given: Parameters<Setup>[0]) => setup({ ...given, props: { ...given.props, onHeadUpdate: (elements) => void (head = elements) } }),
+      setup: (given: Parameters<Setup>[0]) => setup({ ...given, props: keeping({ ...given.props, onHeadUpdate: (elements: string[]) => void (head = elements) }) }),
       // Inertia wants a text at once, and React needs a moment.
       render: (element: ReactElement) => {
         app = element;

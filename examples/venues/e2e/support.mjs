@@ -43,11 +43,12 @@ export function watch(page) {
   return problems;
 }
 
-/** The requests a page makes for content, in order. */
+/** The requests a page makes for content, in order. Not those of links in view, for a shell. */
 export function contentRequests(page) {
   const requests = [];
   page.on('request', (request) => {
     const headers = request.headers();
+    if (headers['x-rsc-shell']) return;
     if (headers['x-rsc-action']) requests.push('action');
     else if (headers['x-rsc-stream']) requests.push('stream');
     else if (headers['x-inertia'] === 'true') requests.push('inertia');
