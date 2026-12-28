@@ -217,6 +217,14 @@ impl Images {
         if let Some(found) = find(folder, key, fresh).await {
             return Ok(found);
         }
+        // As many at a time as there are processors: a large picture takes much memory. So does the
+        // file it is made from. Another site may be slow, and has places of its own.
+        static WORKERS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(processors()));
+        static FETCHES: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(2 * processors()));
+        let (_fetch, worker) = match source {
+            Source::File(_) => (None, Some(WORKERS.acquire().await?)),
+            Source::Remote(_) => (Some(FETCHES.acquire().await?), None),
+        };
         let original = match source {
             Source::File(path) => {
                 let size = tokio::task::spawn_blocking(move || {
@@ -229,11 +237,10 @@ impl Images {
             }
             Source::Remote(url) => fetch(url, LARGEST_FILE, |url| self.is_allowed(url)).await?,
         };
-        // As many at a time as there are processors: a large picture takes much memory.
-        static WORKERS: LazyLock<Semaphore> = LazyLock::new(|| {
-            Semaphore::new(std::thread::available_parallelism().map_or(2, usize::from))
-        });
-        let _worker = WORKERS.acquire().await?;
+        let _worker = match worker {
+            Some(worker) => worker,
+            None => WORKERS.acquire().await?,
+        };
         let made = tokio::task::spawn_blocking(move || make(&original, width, quality, webp));
         let (kind, bytes) = made
             .await?
@@ -249,6 +256,10 @@ impl Images {
         .await?;
         Ok((kind, bytes))
     }
+}
+
+fn processors() -> usize {
+    std::thread::available_parallelism().map_or(2, usize::from)
 }
 
 #[derive(Debug, Deserialize)]

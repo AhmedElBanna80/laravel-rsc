@@ -1,8 +1,10 @@
 // `<Script src strategy>`, like `next/script`. Built in for `.rsx` files, and client
 // components can import it.
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { preinit } from 'react-dom';
+
+import { NoncePlace } from './server-inserted.js';
 
 export type ScriptProps = {
   /** Its address. Without one, the code is the child: `<Script id="stats">{code}</Script>`. */
@@ -25,15 +27,14 @@ export type ScriptProps = {
   onError?: (error: unknown) => void;
 };
 
-/** Rust puts the real one there: see middleware.rs. */
-const NONCE = 'rsc-nonce';
 /** One of each, for as long as the document lives. */
 const loaded = new Map<string, Promise<void>>();
 
 export default function Script(props: ScriptProps): null {
   const { src, strategy = 'afterInteractive', integrity, crossOrigin } = props;
+  const nonce = useContext(NoncePlace);
   if (typeof document === 'undefined' && strategy === 'beforeInteractive' && src !== undefined) {
-    preinit(src, { as: 'script', nonce: NONCE, ...(integrity && { integrity }), ...(crossOrigin && { crossOrigin: crossOrigin as '' }) });
+    preinit(src, { as: 'script', ...(nonce && { nonce }), ...(integrity && { integrity }), ...(crossOrigin && { crossOrigin: crossOrigin as '' }) });
   }
   const latest = useRef(props);
   useEffect(() => void (latest.current = props));

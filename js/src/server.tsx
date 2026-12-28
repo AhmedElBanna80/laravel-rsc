@@ -14,7 +14,7 @@ import { renderToPipeableStream, renderToStaticMarkup } from 'react-dom/server';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { keeping } from './pages.js';
 import type { LabelledRow, Rows } from './rows.js';
-import { ServerInserted, type Insert } from './server-inserted.js';
+import { NoncePlace, ServerInserted, type Insert } from './server-inserted.js';
 
 type Page = { component: string; props: Record<string, unknown>; url: string };
 type AppProps = { onHeadUpdate?: ((elements: string[]) => void) | undefined };
@@ -67,6 +67,8 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const stored = contents.find((content) => content.stored);
     // Another piece of content on the page may have no part that waits, and so no id.
     const waiting = contents.find((content) => content.stored && content.id !== undefined);
+    const nonce = contents.find((content) => content.nonce !== undefined)?.nonce;
+    if (nonce !== undefined) app = <NoncePlace value={nonce}>{app}</NoncePlace>;
     const rendering = new Rendering(app, rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start();
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}-->`;

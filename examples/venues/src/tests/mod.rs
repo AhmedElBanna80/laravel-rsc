@@ -15,8 +15,10 @@ fn app(debug: &str) -> Application {
         .with_services(|app| {
             app.instance(actions::Users);
         })
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        // Its own folder, with a list of built files: the tests need no build, and no `.env`.
+        .for_testing(concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/app"))
         .with_envs([
+            ("APP_URL", "http://localhost:8000"),
             ("APP_ENV", "testing"),
             ("APP_DEBUG", debug),
             ("INERTIA_SSR", "false"),

@@ -272,11 +272,20 @@ async fn for_a_cdn(
         }
         "nonce" => {
             laravel::view::use_csp_nonce("nonce-of-this-response");
-            let content = rsc.render("nonce-of-this-response").await?;
+            let text = "nonce-of-this-response, and from someone: rsc-stored-nonce";
+            let content = rsc.render(text).await?;
             Ok(show(content))
         }
         "gone" => Err(laravel::abort(404)),
         "link" => Ok(show(rsc.render(laravel::url::to("/login")).await?)),
+        "accept" => Ok(show(
+            rsc.render(format!(
+                "json {} ajax {}",
+                request.wants_json(),
+                request.headers().contains_key("x-requested-with")
+            ))
+            .await?,
+        )),
         "once" => {
             cache_life(CacheLife::new(Duration::ZERO, Duration::from_secs(60)));
             Ok(show(rsc.render("old at once").await?))
@@ -559,6 +568,12 @@ async fn an_editor_in_draft_mode_sees_nothing_stored(app: Application) {
     page.with_cookies_from(&on)
         .await
         .assert_header_missing("x-rsc-stored");
+    app.travel(25.hours());
+    app.get("/draft/none")
+        .with_cookies_from(&on)
+        .await
+        .assert_see("false");
+    app.travel_back();
     let off = app.get("/draft/off").with_cookies_from(&on).await;
     off.assert_cookie_expired("rsc_draft");
 
@@ -670,6 +685,53 @@ async fn what_is_of_one_visitor_or_response_is_not_for_a_cdn(app: Application) {
         "{}",
         cache_control(&old)
     );
+}
+
+/// Whoever comes first chooses nothing for the others.
+#[laravel::test(app = app)]
+async fn a_page_does_not_follow_what_the_first_visitor_accepts(app: Application) {
+    let first = app
+        .get("/cdn/accept")
+        .header("Accept", "application/json")
+        .header("X-Requested-With", "XMLHttpRequest")
+        .await;
+    assert!(
+        first.text().contains("json false ajax false"),
+        "{}",
+        first.text()
+    );
+    assert_eq!(app.get("/cdn/accept").await.text(), first.text());
+}
+
+/// What stands for the nonce in the store is no word that a visitor could write.
+#[laravel::test(app = app)]
+async fn text_of_a_visitor_does_not_become_the_nonce(app: Application) {
+    for _ in 0..2 {
+        let page = app.get("/cdn/nonce").await;
+        assert!(
+            page.text().contains("from someone: rsc-stored-nonce"),
+            "{}",
+            page.text()
+        );
+    }
+}
+
+/// `/names/ab` can be written in many ways, and each would take room.
+#[laravel::test(app = app)]
+async fn one_address_is_kept_once_however_it_is_written(app: Application) {
+    app.get("/names/ab~é")
+        .await
+        .assert_header("x-rsc-stored", "made");
+    for same in ["/names/%61b~%C3%A9", "/names/a%62%7E%c3%a9"] {
+        app.get(same).await.assert_header("x-rsc-stored", "hit");
+    }
+    // This is another one.
+    app.get("/names/a%2Fb")
+        .await
+        .assert_header("x-rsc-stored", "made");
+    app.get("/names/a%252Fb")
+        .await
+        .assert_header("x-rsc-stored", "made");
 }
 
 /// Anyone can send these headers, and the CDN has one page for all.

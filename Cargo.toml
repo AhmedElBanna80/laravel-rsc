@@ -4,7 +4,7 @@ members = ["crates/inertia-rsc", "crates/inertia-rsc-build", "crates/inertia-rsc
 exclude = ["poc", "prototype-inertia-ssr", "prototype-prop-check"]
 
 [workspace.package]
-version = "1.8.0"
+version = "1.9.0"
 edition = "2021"
 rust-version = "1.99"
 license = "MIT"

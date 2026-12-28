@@ -6,6 +6,8 @@ import { createContext, useContext, type ReactNode } from 'react';
 export type Insert = () => ReactNode;
 /** Only there while Node renders a page. */
 export const ServerInserted = createContext<((insert: Insert) => void) | null>(null);
+/** What an early `<Script>` has as its nonce. Rust puts the real one there: see middleware.rs. */
+export const NoncePlace = createContext<string | undefined>(undefined);
 
 /**
  * `insert` is called each time a piece of HTML is sent, and what it returns goes before that

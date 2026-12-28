@@ -60,7 +60,10 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   await Promise.allSettled(trees);
   // Take over the HTML Node rendered. Without it (server rendering is off, or
   // the Node process is down) the page is rendered here instead.
-  if (!el.hasChildNodes()) return createRoot(el).render(app);
+  if (!el.hasChildNodes()) {
+    if (scripts.dev && contents.length > 0) console.info('inertia-rsc: this page arrived without HTML from the server. `npx inertia-rsc doctor` tells why.');
+    return createRoot(el).render(app);
+  }
   const streams = contents.some((content) => content.open !== undefined);
   hydrateRoot(el, app, streams ? { onRecoverableError } : {});
 }

@@ -35,6 +35,8 @@ export type ServerContent = {
   readonly waited?: { readonly ms: number; readonly parts: readonly string[] };
   /** The app has pages that a CDN may keep: see cdn.ts. */
   readonly cdn?: boolean;
+  /** Where the CSP nonce goes in a script of the app. */
+  readonly nonce?: string;
 };
 
 /** Server content as React elements. A failure is a rejected promise. */

@@ -1,6 +1,6 @@
 {
   "name": "inertia-rsc",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "license": "MIT",
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
@@ -65,7 +65,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test js/test/*.test.mjs",
+    "test": "npm run build && node scripts/example-packages.mjs && node --test js/test/*.test.mjs",
     "prepare": "npm run build"
   },
   "peerDependencies": {

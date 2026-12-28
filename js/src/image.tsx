@@ -41,7 +41,7 @@ export type ImageProps = Omit<ComponentProps<'img'>, 'src' | 'srcSet' | 'width' 
 const optimized: ImageLoader = ({ src, width, quality = 75 }) => `/_image?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;
 
 /** What the `<img>` gets, for a `<picture>` or a background of your own. */
-export function getImageProps({ fill, quality, loader = appLoader, preload, placeholder, blurDataURL, unoptimized, src, width, height, sizes, style, loading, ...rest }: ImageProps) {
+export function getImageProps({ fill, quality, loader = appLoader, preload, placeholder, blurDataURL, unoptimized, src, width, height, sizes, style, loading, ...rest }: ImageProps): { props: ComponentProps<'img'> & { src: string } } {
   if (!fill && (width === undefined || height === undefined)) throw new Error(`<Image src="${src}"> needs a \`width\` and a \`height\`, or \`fill\`.`);
   // A drawing has every size, and one in the address has nothing to fetch.
   const asItIs = unoptimized || /^(data|blob):/.test(src) || (!loader && /\.svg($|[?#])/i.test(src));

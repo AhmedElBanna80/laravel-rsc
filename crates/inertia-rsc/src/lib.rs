@@ -114,7 +114,8 @@ use rust_rsc::{IntoNode, IntoRenderResult, RenderError};
 /// Middleware sees a call as a `GET` of the page; [`is_action`] tells them apart.
 ///
 /// If you changed Laravel's check for forged requests, give the same one here:
-/// `forgery = PreventRequestForgery::new().origin_only()`. Without `inertia`, add
+/// `forgery = PreventRequestForgery::new().origin_only()`. Leave out `except`: an exception for a
+/// path would hold for a call of any action that is sent to a page there. Without `inertia`, add
 /// `inertia::middleware(...)` after this yourself.
 ///
 /// Crawlers get the whole page at once, because they may not run the scripts that put slow parts

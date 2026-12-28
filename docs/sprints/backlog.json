@@ -1,0 +1,35 @@
+{
+  "product": "A library that adds React server components, written in Rust, to web apps of a Laravel-like framework. Its users are developers who know Next.js.",
+  "lessons": [
+    "The tests passed here and failed in a fresh copy on Linux: they relied on folders that only this computer had.",
+    "A security review found that a picture route could read files outside its folder, and that a forged header could change a page kept for everyone. Both had passed all tests.",
+    "Developers saw no error when server rendering was silently off, until a command was added that checks an app.",
+    "The newest version of the picture library needs a newer compiler than this library allows.",
+    "With 1000 rows, pages of this library were larger and slower than ordinary pages of the same framework.",
+    "Checks in development fail on a busy computer because file changes are reported late.",
+    "The setup is one command now, but a developer still writes four files by hand for each new page."
+  ],
+  "items": {
+    "make-page": { "text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "open" },
+    "typed-links": { "text": "TypeScript checks that the address of a link belongs to a route of the app, from the app's own list of routes.", "state": "open" },
+    "ci": { "text": "All tests run automatically on Linux for every change, on GitHub Actions.", "state": "done" },
+    "doctor": { "text": "A command that checks an installed app and names what is wrong: mismatched versions, server rendering off, a missing build, unregistered middleware.", "state": "done" },
+    "editor-colours": { "text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "open" },
+    "editor-errors": { "text": "Compiler errors of markup files shown in the editor at the right line.", "state": "open", "needs": ["editor-colours"] },
+    "editor-jump": { "text": "Jump from a component in the markup to its file, and see its props while typing.", "state": "open", "needs": ["editor-colours"] },
+    "fmt": { "text": "A formatter for the markup files, also usable as a check in CI.", "state": "open" },
+    "static-check": { "text": "A page can be declared static; a test fails and names the part when something in it depends on the visitor.", "state": "open" },
+    "insights": { "text": "A panel in development with each part of a page, how long it took, and what came from a cache.", "state": "open" },
+    "cdn-purge": { "text": "When an action expires cached data, the app can also tell the CDN to drop the page. Today the CDN keeps showing the old page.", "state": "open" },
+    "benchmark": { "text": "Measure the same page in this library and in Next.js on Node and on Bun: response time, requests per second, memory.", "state": "open" },
+    "smaller-content": { "text": "Send repeated markup, such as table rows, in a smaller form.", "state": "open", "needs": ["benchmark"] },
+    "redirect-one-request": { "text": "An action that redirects answers with the new page in one request instead of two.", "state": "open" },
+    "action-objects": { "text": "Objects that an action takes or returns are compared field by field with the types that the client component declares.", "state": "open" },
+    "security-review": { "text": "A security review of actions, encrypted arguments, stored pages, pictures and uploads, and fixes for what it finds.", "state": "done" },
+    "rate-limit": { "text": "A limit on how often a server action can be called, set on the action itself.", "state": "open" },
+    "third-parties": { "text": "Ready-made components for outside scripts such as analytics and maps, which wait for consent.", "state": "open" },
+    "other-browsers": { "text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "open" },
+    "version-watch": { "text": "A weekly automatic test against new versions of the framework, React and Vite.", "state": "done", "needs": ["ci"] },
+    "docs-site": { "text": "A documentation site made with the library.", "state": "open" }
+  }
+}

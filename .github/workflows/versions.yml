@@ -1,0 +1,45 @@
+# Each week: is there a version of Laravel Rust, Inertia, React or Vite that this library does not
+# accept, and do the tests pass with the newest ones that it does accept?
+name: New versions
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  accepted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/new-versions.mjs
+
+  newest:
+    runs-on: ubuntu-latest
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo update
+      - run: cargo test --workspace
+      - run: npm update
+      - run: npm test
+      - run: npm update
+        working-directory: examples/movies
+      - run: examples/movies/run.sh
+
+  nextjs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node scripts/nextjs-pages.mjs

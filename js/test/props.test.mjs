@@ -9,6 +9,7 @@ const { describe, isWritten } = await import('../dist/props/reader.js');
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 
 // In this repository, so that `react` is found.
+mkdirSync(join(repository, 'target'), { recursive: true });
 const root = mkdtempSync(join(repository, 'target/props-'));
 after(() => rmSync(root, { recursive: true }));
 cpSync(join(repository, 'examples/venues/tsconfig.json'), join(root, 'tsconfig.json'));

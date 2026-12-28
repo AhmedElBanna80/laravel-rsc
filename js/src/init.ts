@@ -199,6 +199,7 @@ createServer(
 ${tab}renderPages({${names.includes('serverHead') ? `\n${tab}${tab}serverHead: true,` : ''}
 ${tab}${tab}resolve: (name) => pages[\`./pages/\${name}.${extension}\`]${typed ? '!' : ''},
 ${tab}}),
+${tab}{ host: '127.0.0.1' }, // Only for the Rust app on this machine.
 );
 `,
   };

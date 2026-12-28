@@ -127,13 +127,24 @@ To do it by hand, or to check it:
   ```
 - **`app.tsx`:** `setup: mountWithServerContent`, from `inertia-rsc`.
 - **`ssr.tsx`:** a new file, which gives `renderPages` from `inertia-rsc/server` to Inertia's
-  `createServer`. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
+  `createServer`. `{ host: '127.0.0.1' }` keeps other machines from asking Node for pages: Inertia's own default is
+  every network. Leave it out when Node runs on another machine, and close the port to all but the Rust app. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
 - **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the
   scripts have run.
 
 The client folder is `resources/js/components`. When there are files in it that are no client components,
 `init` takes `resources/js/client`: the same path in `.client_dir(...)` in `build.rs` and in `clientDir` in
 `vite.config.ts`.
+
+### When something is not right
+
+```sh
+npx inertia-rsc doctor --url http://localhost:8000/venue
+```
+
+It compares the versions, reads what `init` writes, and says what to repair. With `--url` it also asks the
+running app whether that page arrives as HTML. Without server rendering a page works too, only later and not
+for every search engine, so nothing else tells you.
 
 Every `.tsx` or `.jsx` file in the client folder whose name starts with a capital letter is a
 client component, and needs a default export. The name is that of the file alone:
@@ -554,7 +565,8 @@ Do not edit them, and keep them out of your formatter.
 
 That middleware sees a call as a `GET` of the page. `inertia_rsc::is_action(&request)` tells
 them apart, for example to refuse changes. If you changed Laravel's check for forged
-requests, give it to `install!` too: `forgery = ...`.
+requests, give it to `install!` too: `forgery = ...`. Give it one without `except`: an exception for a path such as
+`hooks/*` would hold for a call of any action that is sent to a page there.
 
 There is no route to add. One request brings what the function returned, the page as it now
 is, and the slow parts of that page.
@@ -739,6 +751,12 @@ that part and the visitor's shared props. What was on screen stays.
   gets the data of a guest, for everyone. In Next.js that is found for you.
 - A page without any `connection()` is never asked for again, so its shared props stay those of a guest. If your
   menu shows who is signed in, give such a page a part that calls it.
+- **Do not put anything of the visitor in the request before the `web` middleware.** What a global middleware
+  leaves in `request.extensions`, such as the user of an API key, is still there while the page is made, and the page is
+  kept for everyone. The library cannot take it out: Laravel keeps its own values there too, and Rust does not list
+  them. Middleware in the `web` group is fine.
+- The page is always made as HTML or for Inertia. The handler cannot answer with JSON instead: `Accept` and
+  `X-Requested-With` of the visitor are not passed on.
 - `request.ip()` is `0.0.0.0` while it is made. Each language has a page of its own when a middleware outside `web`
   chooses the language. One in `web` runs later, as for a guest.
 - The visitor's own page runs the handler, so what is slow in it is a `#[use_cache]` function.
@@ -766,7 +784,8 @@ It asks for them at `APP_URL`, so that must be the address that visitors use, an
 - Have the CDN pass by who has the cookie `rsc_draft`.
 
 **Draft mode:** after `draft_mode().await.enable()` in a handler, that visitor gets nothing from a cache.
-Check there who it is. `draft_mode().await.is_enabled()` tells your queries to include drafts.
+Check there who it is. `draft_mode().await.is_enabled()` tells your queries to include drafts. It ends when the browser is closed, and after
+a day.
 
 ## Pictures, Markdown and files for search engines
 

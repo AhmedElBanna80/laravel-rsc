@@ -15,11 +15,13 @@ use {
 pub(crate) fn public_file(url: &str) -> Option<PathBuf> {
     let path = url.split(['?', '#']).next()?;
     let path = decoded(path)?;
+    // `x../private` has to be refused too, so nothing before the first `/` is passed over.
+    let path = path.strip_prefix('/')?;
     // Also no hidden files.
-    let plain = path.split('/').skip(1).all(|part| {
+    let plain = path.split('/').all(|part| {
         !part.is_empty() && !part.starts_with('.') && !part.contains(['\\', '\0', ':'])
     });
-    plain.then(|| laravel::config().app.public_path(&path[1..]))
+    plain.then(|| laravel::config().app.public_path(path))
 }
 
 pub(crate) fn decoded(path: &str) -> Option<String> {
@@ -34,6 +36,33 @@ pub(crate) fn decoded(path: &str) -> Option<String> {
         });
     }
     String::from_utf8(bytes).ok()
+}
+
+/// One way to write a path of a request, which has many: `/%61b` is `/ab`. A `/` that is written
+/// as `%2F` stays, because it is another address.
+pub(crate) fn one_spelling(path: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(path.len());
+    let mut rest = path.as_bytes();
+    while let [first, after @ ..] = rest {
+        let digits = after.get(..2).filter(|_| *first == b'%');
+        let written = digits
+            .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|digits| u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok());
+        rest = if written.is_some() {
+            &after[2..]
+        } else {
+            after
+        };
+        match written.unwrap_or(*first) {
+            b'/' if written.is_none() => out.push('/'),
+            byte if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) => {
+                out.push(char::from(byte));
+            }
+            byte => _ = write!(out, "%{byte:02X}"),
+        }
+    }
+    out
 }
 
 #[cfg(any(feature = "images", feature = "og"))]
@@ -210,6 +239,19 @@ mod tests {
             ["", "f", "fo", "foo", "foob"].map(|text| base64(text.as_bytes())),
             ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg=="]
         );
+    }
+
+    #[test]
+    fn an_address_has_one_spelling() {
+        for (path, one) in [
+            ("/a/b", "/a/b"),
+            ("/%61%2fb", "/a%2Fb"),
+            ("/%7e!%21", "/~%21%21"),
+            ("/%252F", "/%252F"),
+            ("/%zz%", "/%25zz%25"),
+        ] {
+            assert_eq!(one_spelling(path), one);
+        }
     }
 
     #[test]

@@ -118,6 +118,7 @@ impl Rsc {
             id: open.then(|| prepared.id.clone()),
             waited: None,
             cdn: crate::stored::is_any_for_a_cdn(),
+            nonce: prepared.place_of_nonce(),
         };
         let mut node = node.into_node();
         if prepared.stored.is_some() {

@@ -43,6 +43,7 @@ NODE_ENV=production npm run --silent ssr > ssr.log 2>&1 & SSR=$!
 $BIN serve > app.log 2>&1 & APP=$!
 ready 13714
 node "$HERE/check.mjs"
+npx inertia-rsc doctor --url http://localhost:8000/venue
 kill $APP; pkill -P $SSR 2>/dev/null || true; kill $SSR 2>/dev/null || true
 wait $APP $SSR 2>/dev/null || true
 

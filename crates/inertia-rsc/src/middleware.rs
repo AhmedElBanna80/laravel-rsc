@@ -136,9 +136,6 @@ struct Slot {
     script: bool,
 }
 
-/// Node puts it where the CSP nonce goes: see script.tsx.
-const NONCE: &str = " nonce=\"rsc-nonce\"";
-
 impl Prepared {
     pub(crate) fn new(build: &'static str, kind: Kind, url: String) -> Self {
         Self {
@@ -170,6 +167,12 @@ impl Prepared {
         slot.script = true;
     }
 
+    /// Node puts it where the CSP nonce goes, if a script of the app needs one: see script.tsx.
+    pub(crate) fn place_of_nonce(&self) -> Option<String> {
+        let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.script.then(|| self.id.clone())
+    }
+
     /// The document with the real nonce, if a script of the app needs it.
     async fn with_nonce(&self, response: Response) -> laravel::Result<Response> {
         let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
@@ -183,7 +186,7 @@ impl Prepared {
         let (mut parts, body) = response.into_http().into_parts();
         let body = to_bytes(body, usize::MAX).await?;
         let body = match std::str::from_utf8(&body) {
-            Ok(html) => Body::from(html.replace(NONCE, &nonce)),
+            Ok(html) => Body::from(html.replace(&format!(" nonce=\"{}\"", self.id), &nonce)),
             Err(_) => Body::from(body),
         };
         parts.headers.remove(http::header::CONTENT_LENGTH);

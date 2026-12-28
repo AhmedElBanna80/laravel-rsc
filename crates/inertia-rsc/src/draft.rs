@@ -7,8 +7,10 @@ use laravel::http::Response;
 use laravel::Result;
 
 const NAME: &str = "rsc_draft";
-/// What the cookie holds, encrypted with the key of the app.
-const VALUE: &str = "inertia-rsc:draft";
+/// What the cookie holds, encrypted with the key of the app, and then the second when it ends.
+const VALUE: &str = "inertia-rsc:draft:";
+/// A cookie that someone has copied does not work for ever.
+const LASTS: i64 = 24 * 60 * 60;
 
 /// Draft mode of this visitor, like Next.js's `draftMode()`. While it is on, stored pages are
 /// made anew, and [`use_cache`](crate::use_cache) functions and [`cached`](crate::cached) read
@@ -50,7 +52,7 @@ impl DraftMode {
         self.0.on.load(Ordering::Relaxed)
     }
 
-    /// Turn it on, until the visitor closes the browser. It works in a handler of the `web`
+    /// Turn it on, until the visitor closes the browser, and for a day at most. It works in a handler of the `web`
     /// routes and in an action, but not in a component, which may run after the headers were sent.
     pub fn enable(&self) {
         self.change(true);
@@ -85,7 +87,8 @@ impl DraftMode {
                     .replace("%2B", "+")
                     .replace("%2F", "/")
             };
-            name == NAME && laravel::crypt::decrypt_string(&value()).is_ok_and(|text| text == VALUE)
+            name == NAME
+                && laravel::crypt::decrypt_string(&value()).is_ok_and(|text| is_valid(&text))
         });
         self.0.on.store(on, Ordering::Relaxed);
     }
@@ -99,7 +102,13 @@ impl DraftMode {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         let (value, ends) = match changed {
-            Some(true) => (laravel::crypt::encrypt_string(VALUE)?, ""),
+            Some(true) => {
+                let ends = laravel::now().timestamp().as_second() + LASTS;
+                (
+                    laravel::crypt::encrypt_string(&format!("{VALUE}{ends}"))?,
+                    "",
+                )
+            }
             Some(false) => (String::new(), "; Max-Age=0"),
             None => return Ok(()),
         };
@@ -109,4 +118,9 @@ impl DraftMode {
         headers.append(SET_COOKIE, HeaderValue::from_str(&cookie)?);
         Ok(())
     }
+}
+
+fn is_valid(text: &str) -> bool {
+    let ends = text.strip_prefix(VALUE).and_then(|ends| ends.parse().ok());
+    ends.is_some_and(|ends: i64| laravel::now().timestamp().as_second() < ends)
 }

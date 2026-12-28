@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::cache::{self, find_or_make_until, only_make, Left, Making, Of, Place};
 use crate::call::{self, VisitAddress};
 use crate::draft::draft_mode;
-use crate::files::decoded;
+use crate::files::{decoded, one_spelling};
 use crate::key::key_of;
 use crate::middleware::is_crawler;
 
@@ -271,8 +271,6 @@ pub struct StoredPages;
 const OWN: &str = "x-rsc-own";
 /// How it was answered: `hit` or `made`.
 const STORED_HEADER: &str = "x-rsc-stored";
-/// Stands for the CSP nonce, which is another one for each response.
-const NONCE: &str = "rsc-stored-nonce";
 
 impl Middleware for StoredPages {
     async fn handle(&self, request: Request, next: Next) -> Result<Response> {
@@ -387,7 +385,7 @@ fn place(request: &Request) -> Result<Option<Place>> {
         site,
         // A middleware before this one may have chosen it.
         laravel::lang::locale(),
-        path,
+        one_spelling(path),
         form,
         scripts.map(|time| time.as_nanos().to_string()),
     ))?;
@@ -412,6 +410,9 @@ struct Kept {
     body: String,
     /// Every visitor sees all of it as it is.
     whole: bool,
+    /// Stands for the CSP nonce, which is another one for each response. Nobody can know it, or
+    /// text of a visitor could become the nonce.
+    nonce: Option<String>,
 }
 
 /// The page, and how long a CDN may keep it.
@@ -434,7 +435,7 @@ async fn serve(place: Place, request: Request, next: Next) -> Result<(Response, 
         "hit"
     };
     // A nonce is for one response only. As in Next.js, a page with a gap is not static.
-    let left = left.filter(|_| kept.whole && !kept.has_a_nonce());
+    let left = left.filter(|_| kept.whole && kept.nonce.is_none());
     Ok((kept.into_response(how)?, left))
 }
 
@@ -473,8 +474,9 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
         cache::do_not_keep();
     }
     let nonce = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
+    let place = laravel::str::random(32);
     let hide = |text: &str| match &nonce {
-        Some(nonce) => text.replace(nonce.as_str(), NONCE),
+        Some(nonce) => text.replace(nonce.as_str(), &place),
         None => text.to_owned(),
     };
     let headers = parts
@@ -483,11 +485,15 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
         .filter(|(name, _)| !of_one_response(name));
     let headers = headers
         .filter_map(|(name, value)| Some((name.as_str().to_owned(), hide(value.to_str().ok()?))));
+    let headers: Vec<_> = headers.collect();
+    let body = hide(&body.replace(crate::node::STORED, ""));
+    let is_there = body.contains(&place) || headers.iter().any(|(_, value)| value.contains(&place));
     Ok(Kept {
         status: parts.status.as_u16(),
-        headers: headers.collect(),
-        body: hide(&body.replace(crate::node::STORED, "")),
+        headers,
+        body,
         whole: !page.has_gaps(),
+        nonce: is_there.then_some(place),
     })
 }
 
@@ -510,12 +516,10 @@ fn by_nobody(request: &mut http::Request<Body>) {
 /// Only what does not tell visitors apart. A list of what may stay, because an app can sign
 /// someone in by any header.
 fn impersonal(headers: &HeaderMap) -> HeaderMap {
-    const STAY: [&str; 9] = [
+    const STAY: [&str; 7] = [
         "host",
-        "accept",
         "x-inertia",
         "x-inertia-version",
-        "x-requested-with",
         "x-forwarded-host",
         "x-forwarded-proto",
         "x-forwarded-port",
@@ -524,8 +528,15 @@ fn impersonal(headers: &HeaderMap) -> HeaderMap {
     let stay = headers
         .iter()
         .filter(|(name, _)| STAY.contains(&name.as_str()));
-    stay.map(|(name, value)| (name.clone(), value.clone()))
-        .collect()
+    let mut headers: HeaderMap = stay
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    // The first visitor does not choose between a page and JSON for all others.
+    headers.insert(
+        header::ACCEPT,
+        HeaderValue::from_static("text/html, application/xhtml+xml"),
+    );
+    headers
 }
 
 /// The cookies are of a session that nobody has.
@@ -542,21 +553,18 @@ fn of_one_response(name: &HeaderName) -> bool {
 }
 
 impl Kept {
-    fn has_a_nonce(&self) -> bool {
-        self.body.contains(NONCE) || self.headers.iter().any(|(_, value)| value.contains(NONCE))
-    }
-
     fn into_response(self, how: &'static str) -> Result<Response> {
         // The middleware that makes one may not have run.
-        let nonce = self.has_a_nonce().then(|| {
+        let nonce = self.nonce.map(|place| {
             let own = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
-            own.map_or_else(
+            let own = own.map_or_else(
                 || laravel::str::random(32),
                 |nonce| nonce.replace(['"', '<', '&'], ""),
-            )
+            );
+            (place, own)
         });
         let show = |text: String| match &nonce {
-            Some(nonce) => text.replace(NONCE, nonce),
+            Some((place, own)) => text.replace(place, own),
             None => text,
         };
         let mut response = http::Response::builder().status(self.status);
