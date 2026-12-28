@@ -17,47 +17,64 @@ details.
 | `<Link href>` from `next/link` | `<Link href>`, without an import |
 | `<Link>` fetches the shell of a page in view | `<Link prefetch="shell">`. Off unless you ask for it, and one for each address, not for each route |
 | `<Link prefetch={true}>` | `<Link prefetch>`: the whole page, on hover |
-| `useLinkStatus` | The link has the attribute `data-loading` |
+| `useLinkStatus` | The same, from `inertia-rsc/navigation`. The link also has the attribute `data-loading` |
+| `<Link onNavigate>`, `transitionTypes` | The same |
+| `usePathname`, `useSearchParams`, `useParams`, `useSelectedLayoutSegment(s)` | The same, from `inertia-rsc/navigation` |
+| `@modal/(.)photos/[id]`: parallel and intercepting routes | `<Link into="modal">`, `<Slot name="modal">`, and `rsc.slot()` in the handler |
+| `next/dynamic` | `inertia-rsc/dynamic` |
+| `next/script` | `<Script strategy>`, without an import. `worker` is not there: it is experimental in Next.js |
+| `useReportWebVitals`, `useOffline` | `inertia-rsc/web-vitals`, `inertia-rsc/offline` |
+| `next/image`, `getImageProps` | `<Image>`, without an import, or from `inertia-rsc/image`. `images.remotePatterns` is `Images::new().allow(…)`. `import photo from './a.jpg'` is `picture("a.jpg")?` |
+| `ImageResponse`, `opengraph-image.tsx` | `ImageResponse`, returned by a route. `style` is a text |
+| `sitemap.ts`, `robots.ts`, `manifest.ts` | A route that returns a `Sitemap`, `RobotsTxt` or `WebManifest` |
+| `page.mdx`, `mdx-components.tsx` | A `.mdx` file next to the `.rsx` files, and `mdx_components` in `build.rs` |
+| `next/font` | `fonts` of `laravel-vite-plugin` |
+| `style={{ color: 'red' }}` | `style="color: red"` on an element. For a client component: `style={style("color: red")}` |
 | `<Form action="/search">` from `next/form` | The same, without an import |
 | State kept with `<Activity>` (`cacheComponents`) | `keepPages: 3` in `vite.config.ts` |
 | `scroll={false}` | `preserveScroll` |
 | `'use server'` | `#[action]` on a Rust function. TypeScript functions are written from it |
 | `<form action={save}>`, `useActionState`, `useFormStatus`, `bind` | The same |
-| `revalidatePath` after an action | Not needed: the page is refreshed, unless the action calls `cx.skip_refresh()` |
+| An action inside a component, that captures a variable | `#[action]` in the component, with `Sealed(id): Sealed<u32>` and `remove.bind(Sealed(id))`: encrypted as in Next.js, but passed by hand |
+| `revalidatePath` | `revalidate_path("/films/1")` for stored pages. The page that an action was called on is refreshed anyway, unless it calls `cx.skip_refresh()` |
 | `'use cache'` in a component or a function | `#[use_cache]` above it. Arguments are the key and `children` are passed through, as in Next.js |
 | `cacheTag('films')` | `cache_tag("films")` |
 | `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
 | `cookies()` in `'use cache'` is an error | A `Session` as an argument, or `context::get` in the function, does not compile. A result with a text from `laravel::context` in it is not stored. This does not find everything: pass in what the result depends on |
+| `'use cache'` on a page, static pages, partial prerendering | `#[stored_page]` on the handler. It is made as for a guest |
+| `cookies()` makes a part dynamic | `connection().await` does, and it must be written: Rust cannot find it out |
+| `export const revalidate = 60` | `cache_life(1.minute())` in the handler |
+| `generateStaticParams` | `#[stored_page(paths = addresses)]`, and `store_pages` in a command |
+| `connection()`, `io()` | `connection().await`, whose result gives the session and headers |
+| `draftMode()` | `draft_mode().await` |
+| `'use cache: private'` | `#[use_cache(private)]`. It is kept on the server, by session, and not in the browser |
+| `'use cache: remote'`, `cacheHandlers` | `#[use_cache(store = "redis")]` |
+| `cacheLife` profiles in `next.config.js` | A `const` of `CacheLife::profile(…)` |
 | `cache()` from React | `#[once_per_request]`, also with values of its own inside `#[use_cache]`. Not `#[laravel::once]`: that one keeps old data after an action |
 | `<Chart stats={getStats()} />` and `use(stats)` | The same: pass the call without `.await`. It starts when the page is sent, because Rust's futures do nothing before |
 | `updateTag('films')` | `update_tag("films").await?` |
 | `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
 | `redirect('/x')` in an action | `return redirect("/x")` |
 | `cookies()`, `headers()` | Laravel's helpers and extractors |
-| `useRouter()`, `router.refresh()` | Inertia's `router`, `router.reload()` |
+| `useRouter()` | The same, from `inertia-rsc/navigation`. Or Inertia's `router` |
 | `{...props}` | The same on HTML elements. On a server component it comes first |
 | `notFound()` | `return Err(laravel::abort(404))` in an async component, or in the handler |
 | `metadata`, `generateMetadata` | `<Head><title>…</title></Head>` in an `.rsx` file, also in an async component |
-| `forbidden()`, `unauthorized()` | `laravel::abort(403)` and `laravel::abort(401)`, returned as an error |
+| `forbidden()`, `unauthorized()` | `laravel::abort(403)` and `laravel::abort(401)`, returned as an error. After the page was sent, `ErrorBoundary` gets the `status` |
+| `catchError` | The same, from `inertia-rsc/error-boundary` |
+| `onRequestError`, `register` | `on_request_error(…)`, and Laravel's `booted` |
+| `taintObjectReference`, `taintUniqueValue` | The type `Tainted<T>`: sending it does not compile |
 | `after(() => …)` | `after(async move { … }).await` |
 | `dangerouslySetInnerHTML={{ __html: html }}` | `dangerouslySetInnerHTML={html}` |
 | `useOptimistic` | The same |
 | Fast Refresh | `serve: 'cargo run -- serve'` in `vite.config.ts`. A change needs a Rust build of some seconds |
 | `error.tsx` overlay in development | The compiler's error, on the page |
 
-## Not here, on purpose
+## Where else to look
 
-- **Pages made in advance:** static generation and partial prerendering. An Inertia page has
-  parts of one visitor in it, such as shared props. Put `#[use_cache]` on the component that is
-  the whole content instead: only the handler then runs.
-- **Actions written inside a component** that capture its variables. Pass them with `bind`.
-
-**What Laravel already has:** routes and their files, parallel and intercepting routes, route
-handlers, middleware, `next.config.js` redirects, translations, sitemaps, sessions. `loading.tsx` and `error.tsx` have
-a component instead, see above.
-
-**What is not about server components:** `next/image`, `next/font` and `next/script`. Vite and
-packages for it do that work.
+Laravel has routes and their files, route handlers, middleware, redirects, translations and sessions. Inertia has
+layouts. Vite has fonts, CSS and environment variables. [nextjs-audit.md](nextjs-audit.md) lists every page of
+Next.js's documentation for the App Router, and where its feature is.
 
 ## Easily missed
 

@@ -338,6 +338,41 @@ address.
 After an action, going back also fetches a page again, with or without `keepPages`: the browser's history has it from
 before the change.
 
+## Moving around
+
+These work in client components as they do in Next.js, on top of Inertia's router. What `usePage`
+gives still works.
+
+```tsx
+import { usePathname, useSearchParams, useParams, useRouter, useLinkStatus } from 'inertia-rsc/navigation';
+```
+
+- `useParams` has what the route names in the address, and `useSelectedLayoutSegments('/films')` has the
+  parts of the path after `/films`.
+- `<Link onNavigate={…}>` can stop a visit, and `transitionTypes={['slide']}` names a view transition.
+- `import dynamic from 'inertia-rsc/dynamic'` loads a component when it is first shown, also with
+  `ssr: false`.
+- `<Script src="…" strategy="afterInteractive" />` needs no import in `.rsx` files. Code between the tags of a
+  `beforeInteractive` script runs when the page is interactive; a script with a `src` runs before.
+- `useReportWebVitals` is in `inertia-rsc/web-vitals`.
+- With `offline: true` in the options of the Vite plugin, visits and actions wait for the connection, and
+  `useOffline` from `inertia-rsc/offline` says so. An action whose answer was lost is sent again, so
+  make it safe to run twice.
+
+### A page that opens over another
+
+A link can open its page in a part of the page that is on screen, with an address of its own. Next.js does
+it with parallel and intercepting routes. The page has a place with a name, and the link says which:
+
+```rust
+<Link href={format!("/photos/{}", photo.id)} into="modal"><Image … /></Link>
+<Slot name="modal" />
+```
+
+The handler asks `rsc.slot() == Some("modal")` and renders the photo alone, for example in a dialog. After a
+reload, or for a visitor who follows a link from elsewhere, it is `None`, and the photo has a page of its own.
+The back button closes it. See [examples/gallery](examples/gallery).
+
 ## Errors
 
 **Before the page is sent**, a failure is an ordinary Laravel error: its error page, with
@@ -593,6 +628,106 @@ Good to know:
 [examples/movies](examples/movies) uses all of this: [data.rs](examples/movies/src/data.rs) and
 [pages.rsx](examples/movies/resources/rsx/pages.rsx).
 
+### Options of `#[use_cache]`
+
+- `#[use_cache(private)]` keeps a result for each visitor, by their session, so the function can use
+  `laravel::context`. Next.js calls it `'use cache: private'`.
+- `#[use_cache(store = "redis")]` keeps it in that store of Laravel's cache. Tags stay in the default one.
+- `const BLOG: CacheLife = CacheLife::profile(…)` is a time of your own, with a name.
+
+## Pages made once
+
+Many pages are the same for everyone, except for a small part. `#[stored_page]` on a handler makes such a page
+once and stores it. That is Next.js's static page, with `revalidate`, `generateStaticParams` and partial
+prerendering:
+
+```rust
+#[stored_page]
+async fn film(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
+    cache_life(CacheLife::HOURS);
+    cache_tag(format!("film:{id}"));
+    let content = rsc.render(films::film(data::film(id).await?)).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+```
+
+The next visitor gets it from Laravel's cache. The handler, the session and Node do not run.
+
+**The page is made as for a guest.** It has nothing of the visitor who happens to be first: no cookies, no
+session, and shared props such as `auth.user` as a guest has them. A part that depends on who is asking is a
+component in a `<Suspense>`, and starts with `connection()`:
+
+```rust
+async fn MyRating(props: MyRatingProps) -> laravel::Result<Node> {
+    let user = connection().await.extract::<Authenticated<User>>().await?;
+    …
+}
+```
+
+The stored page has the fallback there. The browser shows it, and at once asks for the visitor's own page, which has
+that part and the visitor's shared props. What was on screen stays.
+
+- **Rust cannot see that a component depends on the visitor or on the moment.** Without `connection()` it
+  gets the data of a guest, for everyone. In Next.js that is found for you.
+- A page without any `connection()` is never asked for again, so its shared props stay those of a guest. If your
+  menu shows who is signed in, give such a page a part that calls it.
+- The visitor's own page runs the handler, so what is slow in it is a `#[use_cache]` function.
+- All other slow parts are waited for, and are in the page. One that fails, or an answer that is not 200, is not kept.
+- It expires with `cache_life`, with the tags of the handler and of every cached function in it, and with
+  `revalidate_path("/films/1")` or `revalidate_path("/films/{film}")`.
+- These get a page of their own: an address with a query, a crawler, a page in a
+  `<Slot>`, and the page after an action.
+- While Vite's dev server runs nothing is stored, but the page is still made as for a guest.
+
+**Before the first visitor:** `#[stored_page(paths = film_addresses)]` names an `async fn` that returns the addresses,
+and `store_pages(&app)` in a command makes them. The cache must be one that the server shares: `database` or `redis`.
+
+**Draft mode:** after `draft_mode().await.enable()` in a handler, that visitor gets nothing from a cache.
+Check there who it is. `draft_mode().await.is_enabled()` tells your queries to include drafts.
+
+## Pictures, Markdown and files for search engines
+
+**Pictures.** `<Image>` asks for the size that the screen needs, as WebP where the browser knows it. Turn on the
+feature `images` and add the route that makes them:
+
+```rust
+routing.routes(|route| Images::new().allow("https://cdn.example.com/films/").routes(route));
+```
+
+```rust
+let poster = picture("posters/drama.jpg")?; // In `public`. It has the size and a blurred copy.
+<Image src={&poster.src} width={poster.width} height={poster.height} alt="" placeholder="blur" blurDataURL={&poster.blur_data_url} />
+```
+
+Without `allow` only files in `public` are used. Allow as little as you can: anyone can ask for those addresses.
+
+**Pictures of markup.** With the feature `og`, `ImageResponse::new(<Card film={film} />).response().await` is a
+picture for a link that is shared, without a browser. `style` is a text. It has the font Geist; give others, for example
+one with emoji, to `.font(…)`.
+
+**Markdown.** `resources/rsx/guide.mdx` is the module `guide` with the component `Content`. Client components and
+`{expressions}` work in it, and `Compiler::mdx_components` gives tags such as `h2` to a component of yours.
+
+**For search engines,** a handler returns a `Sitemap`, a `SitemapIndex`, a `RobotsTxt` or a `WebManifest`.
+
+**Fonts** are the option `fonts` of `laravel-vite-plugin`.
+
+## What stays on the server
+
+- **`Sealed<T>`** is an argument of an action that the visitor can neither read nor change. An action can then be
+  written in the component that uses it, as in Next.js:
+
+  ```rust
+  #[action]
+  async fn remove(cx: ActionContext, Sealed(id): Sealed<u32>) -> laravel::Result<()> { … }
+  <form action={remove.bind(Sealed(note.id))}><button>Remove</button></form>
+  ```
+
+  It does not say who may do it: check that in the action. Two actions in one module need two names.
+- **`Tainted<T>`** cannot be sent: a prop, a text or a struct with one does not compile. `reveal()` gives the value.
+- **`on_request_error(|error, at| …)`** hears of each failure in a component or an action, with the route, the action
+  and the id that the browser has. Call it in `booted`.
+
 ## Limits
 
 - An action that redirects takes a second request, for the new page.
@@ -627,6 +762,7 @@ npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
 tests/fresh-app/run.sh                          # a new app from the packages
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
+examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 ```
 

@@ -12,12 +12,19 @@ reach it.
 - `Node` as a type, and `Props::new`, `with` and `with_all`
 - `#[action]`, `Action` as the type of a prop and its `bind`, `#[typescript]`,
   `ActionContext`, `FormData`, `FieldErrors`, `redirect`
+- since 1.5: `Rsc::slot`
+- since 1.6: `Sitemap`, `SitemapUrl`, `SitemapIndex`, `RobotsTxt`, `WebManifest`, `style`; with the feature `images` also
+  `Images`, `picture` and `Picture`; with the feature `og` also `ImageResponse`. How a picture looks to the last pixel is not covered
+- since 1.7: `#[stored_page]` with `paths`, `store_pages`, `connection` and `Connection`, `revalidate_path`, `draft_mode` and
+  `DraftMode`, `Sealed`, `Tainted`, `on_request_error`, `RequestError` and `ErrorKind`; `private` and `store` of `#[use_cache]`, and
+  `CacheLife::profile`
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
 
 **`inertia-rsc-build`**
 
+- `mdx_components`, since 1.6
 - `Compiler::new`, `client_dir`, `run`, `run_or_exit`, and the default folder
 
 **The npm package**
@@ -28,12 +35,16 @@ reach it.
 - `inertia-rsc/server`: `renderPages`
 - `inertia-rsc/vite`: the plugin, with `clientDir` and `lazy`, and since 1.4 `keepPages` and `serve`
 - `inertia-rsc/error-boundary`: `ErrorBoundary`, whose fallback gets `error` and `retry`
+- since 1.5: `inertia-rsc/navigation`, `/link`, `/dynamic`, `/script`, `/web-vitals` and `/offline`, `catchError` in
+  `/error-boundary`, and `offline` of the plugin. Since 1.6: `inertia-rsc/image`
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**
 
 - JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}`
 - `<Head>`, `<Form>`, `<Link prefetch="shell">` and `dangerouslySetInnerHTML`, since 1.4
+- `<Slot>`, `<Script>`, and `into`, `onNavigate` and `transitionTypes` of `<Link>`, since 1.5. `<Image>`, `style` as a text
+  on elements, and `.mdx` files, since 1.6
 - a `Promise` prop of a client component takes a future of the value or of a `Result`, since 1.3
 - `<Card />` calls `Card` with a `CardProps`, and what is inside it is the field `children`
 - the names of modules and components that come from files and folders. The name `client` in

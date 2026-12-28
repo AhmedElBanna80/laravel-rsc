@@ -24,6 +24,9 @@ the design.
 | **1.2** (new) | Cached components and functions: the arguments are the key, `children` pass through, tags inside; laravel-rust 0.6.0 | `'use cache'` on components and functions, `cacheTag`, `cacheLife` | **Built** |
 | **1.3** (new) | Data read once for each request; promises as props of client components; request data in a cached function is refused or not stored | `cache` from React, `use(promise)`, the error for `cookies()` in `'use cache'` | **Built** |
 | **1.4** (new) | Pages that appear at once and stay as they were; titles, raw HTML and a search form in `.rsx`; work after the response; the Rust app built again by Vite | Prefetched shells, `<Activity>`, `generateMetadata`, `next/form`, `after`, Fast Refresh | **Built** |
+| **1.5** (new) | Hooks for navigation, a page that opens over a page, scripts, components loaded later, the status of an error in a page that was already sent, work without a connection | `next/navigation`, parallel and intercepting routes, `next/script`, `next/dynamic`, `catchError`, `useOffline` | **Built** |
+| **1.6** (new) | Pictures of the right size, pictures from markup, Markdown with components, files for search engines | `next/image`, `ImageResponse`, MDX, `sitemap`, `robots`, `manifest` | **Built** |
+| **1.7** (new) | Pages that are made once, with room for the visitor; draft mode; caches for one visitor or in another store; encrypted arguments of actions; a hook for errors; values that cannot be sent | Static pages, partial prerendering, `connection`, `draftMode`, `'use cache: private'`, `onRequestError`, `taint` | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.
@@ -86,9 +89,11 @@ the design.
   that it is part of the crate. It has only what is used, without the HTML renderer. The
   original stays a test dependency of the example, to compare the output with.
 
-## Not planned for 1.0
+- **Stored pages (1.7) are made as for a guest**, by the first middleware of the `web` routes, before a session
+  starts. The part of a visitor comes with a second request, and not in the same answer as in Next.js: that answer can then
+  set cookies, carries the visitor's shared props, and the stored one has nothing of anyone.
+
+## Not planned
 
 Next.js's file conventions (`layout.tsx`, `loading.tsx`, `error.tsx`): pages stay
-Inertia pages. Caching of whole pages (`'use cache'` on them, static
-generation); data can be cached since 1.1, and components since 1.2. Actions written inside a
-component that capture its variables.
+Inertia pages, and routes stay Laravel's.
