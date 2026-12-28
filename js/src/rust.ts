@@ -1,0 +1,130 @@
+// While you develop: builds the Rust app when its files change, starts it again, and
+// tells the browser to fetch the page. What the visitor typed and opened stays.
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { normalizePath, type ViteDevServer } from 'vite';
+
+export const CHANGED = 'inertia-rsc:rust';
+/** For a server that does not say that it is running. */
+const START = 5_000;
+
+/** `cargo run -p shop -- serve` is built with `cargo build -p shop`. */
+export function buildCommand(serve: string): string[] {
+  const words = serve.trim().split(/\s+/);
+  const end = words.indexOf('--');
+  const [cargo, run, ...options] = end < 0 ? words : words.slice(0, end);
+  if (cargo !== 'cargo' || run !== 'run') throw new Error(`inertia-rsc: \`serve\` must start with \`cargo run\`, such as \`cargo run -- serve\`. It is \`${serve}\`.`);
+  return ['cargo', 'build', ...options];
+}
+
+/** What the build of the app reads. `root` is the app's folder, `props` its `client-props.json`. */
+export function isRustFile(path: string, root: string, props: string): boolean {
+  const file = normalizePath(path);
+  const within = file.startsWith(`${root}/`) ? file.slice(root.length + 1) : undefined;
+  if (file === props) return true;
+  return within !== undefined && !/(^|\/)(target|node_modules)\//.test(within) && /(\.rsx|\.rs|(^|\/)Cargo\.toml)$/.test(within);
+}
+
+/**
+ * The first error in what cargo wrote, without the lines about the other crates. An error in
+ * compiled markup names the `.rsx` file, which has the same line numbers.
+ */
+export function firstError(output: string, root: string): string {
+  const lines = output.split('\n');
+  const start = lines.findIndex((line) => /^\s*error/.test(line));
+  if (start < 0) return output.trim();
+  const rest = lines.slice(start);
+  const end = rest.findIndex((line, at) => at > 0 && /^(error|warning)/.test(line));
+  return (end < 0 ? rest : rest.slice(0, end))
+    .join('\n')
+    .replace(/\S*[\\/]out[\\/]rsx[\\/](\S+)\.rs:(\d+):\d+/g, (all, name: string, line: string) => {
+      const source = `resources/rsx/${normalizePath(name)}.rsx`;
+      return existsSync(join(root, source)) ? `${source}:${line}` : all;
+    })
+    .trim();
+}
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+export function serveRust(server: ViteDevServer, serve: string, props: string): void {
+  const { root, logger } = server.config;
+  const build = buildCommand(serve);
+  const command = serve.trim().split(/\s+/);
+  let app: ChildProcess | undefined;
+  let building: ChildProcess | undefined;
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+
+  const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio });
+
+  const stop = () =>
+    new Promise<void>((resolve) => {
+      if (!app || app.exitCode !== null || app.signalCode !== null) return resolve();
+      const old = app;
+      old.once('exit', () => resolve());
+      old.kill();
+      // It waits for open connections, and you wait for the change.
+      setTimeout(() => old.kill('SIGKILL'), 300).unref();
+    });
+
+  const start = () =>
+    new Promise<void>((resolve) => {
+      const started = (app = run(command, ['inherit', 'pipe', 'pipe']));
+      started.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
+      started.once('exit', () => resolve());
+      for (const [from, to] of [[started.stdout!, process.stdout], [started.stderr!, process.stderr]] as const) {
+        from.on('data', (text: Buffer) => {
+          to.write(text);
+          if (/running (at|on)/i.test(String(text))) resolve();
+        });
+      }
+      setTimeout(resolve, START).unref();
+    });
+
+  const rebuild = () => {
+    building?.kill(); // Its files are out of date.
+    const began = Date.now();
+    const current = (building = run([...build, '--color', 'never'], 'pipe'));
+    let output = '';
+    current.stderr!.on('data', (text: Buffer) => void (output += String(text)));
+    current.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
+    current.once('exit', async (code) => {
+      if (closed || building !== current) return;
+      building = undefined;
+      if (code !== 0) {
+        const message = firstError(output, root);
+        logger.error(`inertia-rsc: the Rust app does not compile\n${message}`);
+        server.ws.send({ type: 'error', err: { message, stack: '', plugin: 'inertia-rsc' } });
+        return;
+      }
+      const first = app === undefined;
+      const built = Date.now();
+      await stop();
+      if (closed || building) return;
+      await start();
+      if (first || closed) return;
+      logger.info(`inertia-rsc: the Rust app is new: built in ${seconds(built - began)}, started in ${seconds(Date.now() - built)}`, { timestamp: true });
+      server.ws.send({ type: 'custom', event: CHANGED });
+    });
+  };
+
+  const changed = (path: string) => {
+    if (!isRustFile(path, normalizePath(root), props)) return;
+    clearTimeout(soon);
+    soon = setTimeout(rebuild, 30); // An editor may write several files.
+  };
+  for (const event of ['add', 'change', 'unlink'] as const) server.watcher.on(event, changed);
+
+  const end = () => {
+    closed = true;
+    clearTimeout(soon);
+    building?.kill();
+    app?.kill();
+  };
+  server.httpServer?.once('close', end);
+  process.once('exit', end);
+  rebuild();
+}

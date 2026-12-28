@@ -8,7 +8,10 @@ export default defineConfig(({ isSsrBuild }) => ({
   plugins: [
     laravel({ input: ['resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx', refresh: true }),
     inertia({ ssr: 'resources/js/ssr.tsx' }),
-    inertiaRsc({ keepPages: 3 }), // As many as Next.js.
+    inertiaRsc({
+      keepPages: 3, // As many as Next.js.
+      serve: 'cargo run -p movies -- serve',
+    }),
     react(),
   ],
   build: isSsrBuild ? { rolldownOptions: { output: { entryFileNames: 'app.js' } } } : {},

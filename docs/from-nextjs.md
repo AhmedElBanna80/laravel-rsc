@@ -15,12 +15,16 @@ details.
 | `error.digest` | The same. Rust logs the error with that id |
 | `page.tsx`, `layout.tsx` | An Inertia page and Inertia's persistent layouts. A route's handler renders the content |
 | `<Link href>` from `next/link` | `<Link href>`, without an import |
-| `<Link prefetch>` | The same name, but on hover, and off unless you ask for it |
+| `<Link>` fetches the shell of a page in view | `<Link prefetch="shell">`. Off unless you ask for it, and one for each address, not for each route |
+| `<Link prefetch={true}>` | `<Link prefetch>`: the whole page, on hover |
+| `useLinkStatus` | The link has the attribute `data-loading` |
+| `<Form action="/search">` from `next/form` | The same, without an import |
+| State kept with `<Activity>` (`cacheComponents`) | `keepPages: 3` in `vite.config.ts` |
 | `scroll={false}` | `preserveScroll` |
 | `'use server'` | `#[action]` on a Rust function. TypeScript functions are written from it |
 | `<form action={save}>`, `useActionState`, `useFormStatus`, `bind` | The same |
 | `revalidatePath` after an action | Not needed: the page is refreshed, unless the action calls `cx.skip_refresh()` |
-| `'use cache'` in a component or a function | `#[use_cache]` above it. Arguments are the key and `children` are passed through, as in Next.js. A whole page cannot be cached |
+| `'use cache'` in a component or a function | `#[use_cache]` above it. Arguments are the key and `children` are passed through, as in Next.js |
 | `cacheTag('films')` | `cache_tag("films")` |
 | `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
 | `cookies()` in `'use cache'` is an error | A `Session` as an argument, or `context::get` in the function, does not compile. A result with a text from `laravel::context` in it is not stored. This does not find everything: pass in what the result depends on |
@@ -33,17 +37,30 @@ details.
 | `useRouter()`, `router.refresh()` | Inertia's `router`, `router.reload()` |
 | `{...props}` | The same on HTML elements. On a server component it comes first |
 | `notFound()` | `return Err(laravel::abort(404))` in an async component, or in the handler |
-| `<title>` or `metadata` | Inertia's `<Head>` in the page |
+| `metadata`, `generateMetadata` | `<Head><title>…</title></Head>` in an `.rsx` file, also in an async component |
+| `forbidden()`, `unauthorized()` | `laravel::abort(403)` and `laravel::abort(401)`, returned as an error |
+| `after(() => …)` | `after(async move { … }).await` |
+| `dangerouslySetInnerHTML={{ __html: html }}` | `dangerouslySetInnerHTML={html}` |
+| `useOptimistic` | The same |
+| Fast Refresh | `serve: 'cargo run -- serve'` in `vite.config.ts`. A change needs a Rust build of some seconds |
+| `error.tsx` overlay in development | The compiler's error, on the page |
 
-## Not here
+## Not here, on purpose
 
-- `'use cache'` on a whole page, static generation, partial prerendering. An Inertia page has
-  parts of one visitor in it; cache the components on it.
-- File conventions for routes: routes are Laravel's.
-- Actions written inside a component that capture its variables. Pass them with `bind`.
+- **Pages made in advance:** static generation and partial prerendering. An Inertia page has
+  parts of one visitor in it, such as shared props. Put `#[use_cache]` on the component that is
+  the whole content instead: only the handler then runs.
+- **Actions written inside a component** that capture its variables. Pass them with `bind`.
+
+**What Laravel already has:** routes and their files, parallel and intercepting routes, route
+handlers, middleware, `next.config.js` redirects, translations, sitemaps, sessions. `loading.tsx` and `error.tsx` have
+a component instead, see above.
+
+**What is not about server components:** `next/image`, `next/font` and `next/script`. Vite and
+packages for it do that work.
 
 ## Easily missed
 
-- Markup is compiled into the Rust binary, so a change to an `.rsx` file needs a Rust build.
+- Markup is compiled into the Rust binary, so a change to an `.rsx` file needs a Rust build. Vite can do that for you.
 - A component in a `<Suspense>` outlives the handler, so its props are owned or `'static`.
 - One `<Rsc>` per prop: server content is always a top-level prop of an Inertia page.
