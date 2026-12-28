@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 /// Rendered server content: the value of an Inertia prop that the page shows
@@ -13,6 +15,9 @@ pub struct ServerContent {
     pub(crate) dev: bool,
     /// The request this content answers: path and query.
     pub(crate) url: String,
+    /// What the route names in the address, such as `film` in `/films/{film}`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) params: BTreeMap<String, String>,
     /// React's description of the content, exactly as rust-rsc wrote it: all
     /// of it, or the first piece.
     pub(crate) flight: String,

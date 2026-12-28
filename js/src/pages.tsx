@@ -6,6 +6,7 @@ import * as React from 'react';
 import { Activity, cloneElement, isValidElement, useRef, useSyncExternalStore, type Context, type ReactElement, type ReactNode } from 'react';
 
 import * as scripts from './clients.js';
+import type { Opened } from './slot-state.js';
 
 const keepPages = scripts.keepPages ?? 0;
 
@@ -32,7 +33,25 @@ type Given = { Component: unknown; key: number | null; renderPage: () => ReactNo
 
 /** The props for Inertia's `App`, in the browser and in Node. */
 export function keeping<Props extends object>(props: Props): Props {
-  return keepPages > 0 && !('children' in props) && pageContext() ? { ...props, children: render } : props;
+  return 'children' in props ? props : { ...props, children: render };
+}
+
+/** The page itself, whatever is open in a `<Slot>` of it, which has an address of its own. */
+function identity({ component, url, props }: Page): { id: string; opened: boolean } {
+  const slot = props.$slot as Opened | undefined;
+  return { id: `${component} ${(slot?.behind ?? url).replace(/#.*/, '')}`, opened: slot !== undefined };
+}
+
+/**
+ * Inertia starts a page anew when the visitor goes back to it. When that only opens or closes
+ * something in a `<Slot>`, the page stays.
+ */
+function Same({ page: element }: { page: ReactElement }): ReactNode {
+  const { id, opened } = identity(usePage());
+  const before = useRef<{ id: string; opened: boolean; given: string | null; key: string | null }>(undefined);
+  const stays = before.current?.id === id && (before.current.given === element.key || opened || before.current.opened);
+  before.current = { id, opened, given: element.key, key: stays ? before.current!.key : element.key };
+  return cloneElement(element, { key: before.current.key });
 }
 
 /** Inertia puts layouts around the page. Only the page itself may be hidden: layouts stay. */
@@ -42,7 +61,7 @@ function render({ Component, key, renderPage }: Given): ReactNode {
 
 function replace(node: ReactNode, isPage: (element: ReactElement) => boolean): ReactNode {
   if (!isValidElement<{ children?: ReactNode }>(node)) return node;
-  if (isPage(node)) return <Pages page={node} />;
+  if (isPage(node)) return keepPages > 0 && pageContext() ? <Pages page={node} /> : <Same page={node} />;
   const { children } = node.props;
   if (!Array.isArray(children)) {
     const inner = replace(children, isPage);
@@ -57,6 +76,7 @@ type Kept = {
   /** Inertia's key for it. Another one means that the page starts anew. */
   given: string | null;
   key: number;
+  opened: boolean;
   page: Page;
   element: ReactElement;
   /** Higher is later. */
@@ -71,10 +91,10 @@ function Pages({ page: element }: { page: ReactElement }): ReactNode {
     all.round = now;
     all.kept = all.kept.filter((kept) => kept === all.shown);
   }
-  const id = `${page.component} ${page.url.replace(/#.*/, '')}`;
+  const { id, opened } = identity(page);
   const before = all.shown;
   let shown: Kept | undefined;
-  if (before?.given === element.key) {
+  if (before?.given === element.key || (before?.id === id && (opened || before.opened))) {
     shown = before; // The same page: a reload, or a visit with `preserveState`.
     // The visitor was at this address before, and would now have it twice.
     all.kept = all.kept.filter((kept) => kept === before || kept.id !== id);
@@ -85,7 +105,7 @@ function Pages({ page: element }: { page: ReactElement }): ReactNode {
   }
   if (shown === undefined) all.kept.push((shown = { key: ++all.count } as Kept));
   if (shown !== before) shown.used = ++all.count;
-  Object.assign(shown, { id, given: element.key, page, element: cloneElement(element, { key: 'page' }) });
+  Object.assign(shown, { id, opened, given: element.key, page, element: cloneElement(element, { key: 'page' }) });
   all.shown = shown;
   if (all.kept.length > keepPages + 1) {
     const oldest = all.kept.reduce((a, b) => (b.used < a.used ? b : a));

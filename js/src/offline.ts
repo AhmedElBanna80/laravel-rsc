@@ -1,0 +1,99 @@
+// The connection is gone: visits and actions wait, and go on when it is back, like
+// `useOffline` in Next.js. Client components import this file, so it has no imports from the
+// rest of this package.
+
+import { useSyncExternalStore } from 'react';
+
+/** The plugin's option `offline`. */
+let enabled = false;
+let offline = false;
+const listeners = new Set<() => void>();
+/** While the connection is gone: settles when it is back. */
+let back: Promise<void> | undefined;
+
+const onChange = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+function set(value: boolean): void {
+  if (offline === value) return;
+  offline = value;
+  listeners.forEach((listener) => listener());
+}
+
+/** Is the connection gone? Always `false` without `offline: true` in vite.config.ts. */
+export const useOffline = (): boolean => useSyncExternalStore(onChange, () => offline, () => false);
+
+export function watchConnection(): void {
+  if (enabled) return;
+  enabled = true;
+  addEventListener('offline', () => void isBack());
+}
+
+/** Between two checks, as in Next.js. The last one is repeated. */
+const DELAYS = [500, 1000, 2000, 3000];
+
+/** Settles when the server can be reached. */
+function isBack(): Promise<void> {
+  set(true);
+  back ??= (async () => {
+    for (let at = 0; !(await isReachable()); at++) await pause(DELAYS[Math.min(at, DELAYS.length - 1)]!);
+    back = undefined;
+    set(false);
+  })();
+  return back;
+}
+
+const pause = (time: number) =>
+  new Promise<void>((resolve) => {
+    const go = () => {
+      clearTimeout(timer);
+      removeEventListener('online', go);
+      resolve();
+    };
+    const timer = setTimeout(go, time);
+    addEventListener('online', go);
+  });
+
+/** Any answer will do. Without a connection the browser fails at once. */
+async function isReachable(): Promise<boolean> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 200);
+  try {
+    await fetch(`${location.origin}/favicon.ico`, { method: 'HEAD', cache: 'no-store', signal: abort.signal });
+    return true;
+  } catch {
+    return abort.signal.aborted;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Sends a request, and again when it failed because the connection was gone. A failure of
+ * the network is a `TypeError`, whatever the browser calls it.
+ */
+export async function whenOnline<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (;;) {
+    if (offline) await abortable(isBack(), signal);
+    try {
+      return await send();
+    } catch (error) {
+      if (!enabled || signal?.aborted || !(error instanceof TypeError)) throw error;
+      await abortable(isBack(), signal);
+    }
+  }
+}
+
+function abortable(wait: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return wait;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    void wait.then(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    });
+  });
+}

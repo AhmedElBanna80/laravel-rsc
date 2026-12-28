@@ -937,6 +937,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery"
+version = "0.0.0"
+dependencies = [
+ "inertia-rsc",
+ "inertia-rsc-build",
+ "laravel-rust",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"

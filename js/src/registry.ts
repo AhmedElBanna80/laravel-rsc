@@ -12,9 +12,11 @@ import { clients } from './clients.js';
 import Form from './form.js';
 import Head from './head.js';
 import Link from './link.js';
+import Script from './script.js';
+import Slot from './slots.js';
 
 /** What this package has itself. A component of the app with the same name goes first. */
-const builtIn: typeof clients = { Link: () => Link, Head: () => Head, Form: () => Form };
+const builtIn: typeof clients = { Link: () => Link, Head: () => Head, Form: () => Form, Script: () => Script, Slot: () => Slot };
 
 type Tracked = Promise<unknown> & { status?: string; value?: unknown };
 

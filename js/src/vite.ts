@@ -20,6 +20,12 @@ export type InertiaRscOptions = {
    */
   keepPages?: number;
   /**
+   * While the connection is gone, visits and actions wait, and go on when it is back.
+   * `useOffline` from `inertia-rsc/offline` tells whether that is so. An action whose answer
+   * was lost is sent again, as in Next.js. Default: `false`.
+   */
+  offline?: boolean;
+  /**
    * How Vite's dev server starts the Rust app, such as `cargo run -- serve`. It then also
    * builds the app after a change to an `.rsx` or `.rs` file, and starts it again. Pages that
    * are open show the change and keep what was typed.
@@ -39,7 +45,7 @@ const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
  * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
-  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, serve } = options;
+  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve } = options;
   let folder: string;
   let root: string;
   let dev: boolean;
@@ -120,7 +126,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       if (!dev && errors.length > 0) {
         this.error(`inertia-rsc: the props of these client components cannot be checked:\n${errors.join('\n')}`);
       }
-      return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\n`;
+      return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\nexport const offline = ${Boolean(offline)};\n`;
     },
     hotUpdate({ type, file, modules, server }) {
       // Once for each change, although Vite calls this for Node as well. With an

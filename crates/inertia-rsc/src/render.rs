@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -6,9 +7,10 @@ use crate::rust_rsc::{
     render_to_string_with, render_with, IntoNode, Node, RenderError, RenderOptions, Value,
 };
 use futures_util::{FutureExt, StreamExt};
-use laravel::axum::extract::FromRequestParts;
+use laravel::axum::extract::{FromRequestParts, RawPathParams};
 use laravel::axum::http::request::Parts;
 
+use crate::actions::RedirectTo;
 use crate::middleware::{Kind, Prepared};
 use crate::stream::Rows;
 use crate::{actions, ServerContent};
@@ -18,19 +20,34 @@ use crate::{actions, ServerContent};
 #[derive(Debug, Clone)]
 pub struct Rsc {
     prepared: Option<Arc<Prepared>>,
+    /// What the route names in the address, for `useParams`.
+    params: BTreeMap<String, String>,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Rsc {
     type Rejection = Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Infallible> {
+        let params = RawPathParams::from_request_parts(parts, state).await;
+        let params = params.iter().flat_map(|params| {
+            let pairs = params.iter();
+            pairs.map(|(name, value)| (name.to_owned(), value.to_owned()))
+        });
         Ok(Rsc {
+            params: params.collect(),
             prepared: parts.extensions.get().cloned(),
         })
     }
 }
 
 impl Rsc {
+    /// The name of the `<Slot>` that this page is opened in, by a `<Link into="…">`, such as
+    /// `Some("modal")`. `None` when it is a page of its own, for example because the visitor
+    /// has loaded it again.
+    pub fn slot(&self) -> Option<&str> {
+        self.prepared.as_ref()?.slot_name.as_deref()
+    }
+
     /// Render a server component into a value for an Inertia prop.
     ///
     /// Returns as soon as everything outside `<Suspense>` is ready. The content
@@ -69,6 +86,7 @@ impl Rsc {
             build: prepared.build,
             dev,
             url: prepared.url.clone(),
+            params: self.params.clone(),
             flight,
             open: open.then_some(number),
             shell: open && prepared.kind == Kind::Shell,
@@ -79,18 +97,32 @@ impl Rsc {
             || prepared.kind != Kind::Stream && suspends_the_page(&node);
         if waits {
             // The first HTML too, when a part of the page has nothing to show until it is ready.
-            let options = options_for(&prepared.kind, dev);
+            let options = options_for(prepared, dev);
             return Ok(content(complete(node, options).await?, false));
         }
 
-        let options = options_for(&prepared.kind, dev).on_error(|error| {
+        let options = options_for(prepared, dev).on_error(|error| {
             let (failure, id) = RenderFailed::later(error);
             // Laravel knows which of its own errors are expected outcomes.
             match &error.laravel {
-                Some(error) => laravel::report(error.clone().context(failure)),
-                None => laravel::report(failure),
+                Some(error) => {
+                    if let Some(RedirectTo(url)) = error.downcast_ref() {
+                        return Some(format!("REDIRECT-{url}"));
+                    }
+                    let status = error.status();
+                    laravel::report(error.clone().context(failure));
+                    // The page can then say so, as in Next.js.
+                    Some(if status.is_client_error() {
+                        format!("HTTP-{}-{id}", status.as_u16())
+                    } else {
+                        id
+                    })
+                }
+                None => {
+                    laravel::report(failure);
+                    Some(id)
+                }
             }
-            Some(id)
         });
         let mut rows = render_with(node, options);
         let mut writer = Writer::new();
@@ -124,10 +156,17 @@ impl Rsc {
 
 /// Titles are for the first HTML only. In the browser Inertia puts them in the document, and
 /// one of Laravel's would stay there after a visit that replaces the address.
-fn options_for(kind: &Kind, dev: bool) -> RenderOptions {
+fn options_for(prepared: &Arc<Prepared>, dev: bool) -> RenderOptions {
     let options = RenderOptions::new().dev(dev);
-    if matches!(kind, Kind::FirstVisit | Kind::Crawler) {
-        options.on_client(crate::head::merge)
+    if matches!(prepared.kind, Kind::FirstVisit | Kind::Crawler) {
+        let prepared = prepared.clone();
+        options.on_client(move |name, element| {
+            crate::head::merge(name, element);
+            let early = matches!(element.props.get("strategy"), Some(Value::String(when)) if when == "beforeInteractive");
+            if name == "Script" && early {
+                prepared.expects_nonce();
+            }
+        })
     } else {
         options
     }
@@ -220,6 +259,7 @@ async fn complete(node: impl IntoNode, options: RenderOptions) -> laravel::Resul
     let worst = failures
         .iter()
         .position(|error| error.status().is_server_error())
+        .or_else(|| failures.iter().position(|error| error.is::<RedirectTo>()))
         .unwrap_or(0);
     let worst = failures.remove(worst);
     failures.into_iter().for_each(laravel::report);

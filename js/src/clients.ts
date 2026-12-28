@@ -12,3 +12,5 @@ export const build: string | undefined = undefined;
 export const dev: boolean = false;
 /** How many pages that the visitor has left keep their state. */
 export const keepPages: number = 0;
+/** Do visits and actions wait while the connection is gone? */
+export const offline: boolean = false;

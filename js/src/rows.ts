@@ -1,6 +1,8 @@
 // Rows of server content that arrive after the page: from inline scripts on a
 // first visit, from one extra request after a navigation.
 
+import { whenOnline } from './offline.js';
+
 /**
  * On a first visit, the number the content has in that response. After a
  * navigation the response is another one, and the name of the prop is used.
@@ -90,11 +92,12 @@ export function followDocument(rows: Rows): void {
 }
 
 /** Ask for the rows of a page's content again, all of them. Aborting is not a failure. */
-export async function requestRows(rows: Rows, { url, build }: { url: string; build: string }, version: string | null, signal: AbortSignal): Promise<void> {
+export async function requestRows(rows: Rows, { url, build }: { url: string; build: string }, version: string | null, signal: AbortSignal, slot?: string): Promise<void> {
   try {
     const headers: Record<string, string> = { Accept: 'application/json', 'X-Inertia': 'true', 'X-Rsc-Stream': '1' };
     if (version !== null) headers['X-Inertia-Version'] = version;
-    const response = await fetch(url, { headers, signal });
+    if (slot !== undefined) headers['X-Rsc-Slot'] = slot;
+    const response = await whenOnline(() => fetch(url, { headers, signal }), signal);
     const answered = response.headers.get('X-Rsc-Build') ?? build;
     if (response.status === 409 || response.redirected || answered !== build) {
       // The app or its assets have changed, or the page now leads elsewhere, for

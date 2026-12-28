@@ -345,19 +345,27 @@ impl From<InvalidInput> for FieldErrors {
     }
 }
 
-/// Send the visitor to another page: `return redirect("/")`.
+/// Send the visitor to another page: `return redirect("/")`. In an action, and in an async
+/// component, also after the page has been sent.
 ///
-/// To stay on the page, return a value instead: the page is refreshed anyway.
+/// To stay on the page after an action, return a value instead: the page is refreshed anyway.
 ///
 /// # Errors
 ///
-/// Always: that is how it ends the action, whatever the action returns.
+/// Always: that is how it ends the function, whatever that returns.
 pub fn redirect<T>(url: impl Into<String>) -> laravel::Result<T> {
-    Err(RedirectTo(url.into()).into())
+    let url = url.into();
+    // For a component in a page that is not sent yet, Laravel makes the answer of it.
+    let see_other = http::StatusCode::SEE_OTHER;
+    let error = laravel::Error::new(see_other, RedirectTo(url.clone()));
+    Err(match http::HeaderValue::try_from(&url) {
+        Ok(url) => error.with_header(http::header::LOCATION, url),
+        Err(_) => error,
+    })
 }
 
 #[derive(Debug)]
-struct RedirectTo(String);
+pub(crate) struct RedirectTo(pub(crate) String);
 
 impl fmt::Display for RedirectTo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

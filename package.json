@@ -25,6 +25,30 @@
     "./action": {
       "types": "./js/dist/action.d.ts",
       "default": "./js/dist/action.js"
+    },
+    "./navigation": {
+      "types": "./js/dist/navigation.d.ts",
+      "default": "./js/dist/navigation.js"
+    },
+    "./dynamic": {
+      "types": "./js/dist/dynamic.d.ts",
+      "default": "./js/dist/dynamic.js"
+    },
+    "./web-vitals": {
+      "types": "./js/dist/web-vitals.d.ts",
+      "default": "./js/dist/web-vitals.js"
+    },
+    "./offline": {
+      "types": "./js/dist/offline.d.ts",
+      "default": "./js/dist/offline.js"
+    },
+    "./link": {
+      "types": "./js/dist/link.d.ts",
+      "default": "./js/dist/link.js"
+    },
+    "./script": {
+      "types": "./js/dist/script.d.ts",
+      "default": "./js/dist/script.js"
     }
   },
   "files": [
@@ -54,6 +78,7 @@
     "inertia-rsc": "./js/dist/props/cli.js"
   },
   "dependencies": {
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "web-vitals": "^6.2.3"
   }
 }

@@ -3,11 +3,14 @@ import { router } from '@inertiajs/react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
 import { setVersion } from './actions.js';
+import * as scripts from './clients.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { extendClient } from './http.js';
+import { watchConnection } from './offline.js';
 import { forgetPages, keeping } from './pages.js';
 import { followDocument } from './rows.js';
 import { forgetShells } from './shells.js';
+import { open, type PageData } from './slot-state.js';
 
 type Hot = { on: (event: string, listener: () => void) => void };
 // Vite looks for these very words.
@@ -30,12 +33,15 @@ export async function mountWithServerContent<Props extends AppProps>({ el, App, 
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   extendClient();
+  if (scripts.offline) watchConnection();
   // It may have signed someone in or out.
   router.on('finish', ({ detail: { visit } }: { detail: { visit: { method: string } } }) => {
     if (visit.method === 'get') return;
     forgetShells();
     forgetPages();
   });
+  // Before anything else hears of it, such as actions.ts, which may ask for the page again.
+  router.on('navigate', ({ detail: { page } }: { detail: { page: unknown } }) => open.show(page as PageData));
   // The dev server has built the Rust app again: see rust.ts.
   hot?.on('inertia-rsc:rust', () => {
     // The message of a build that failed. Vite itself would load the document again.
@@ -61,6 +67,8 @@ export async function mountWithServerContent<Props extends AppProps>({ el, App, 
  * failed in Node. That report is lost as well; Node has logged the error.
  */
 function onRecoverableError(error: unknown): void {
+  // Not a failure: a component sent the visitor to another page.
+  if ((error as { digest?: string }).digest?.startsWith('REDIRECT-') || (error as { cause?: { digest?: string } }).cause?.digest?.startsWith('REDIRECT-')) return;
   const message = error instanceof Error ? error.message : String(error);
   if (/#419\b|could not finish this Suspense boundary|does not support Suspense/.test(message)) return;
   reportError(error);

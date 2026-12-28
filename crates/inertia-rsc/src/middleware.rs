@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
-use laravel::axum::body::Body;
+use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::{self, HeaderMap, Method};
 use laravel::http::{Middleware, Next, Request, Response};
 use serde_json::json;
@@ -96,6 +96,8 @@ pub(crate) struct Prepared {
     pub(crate) url: String,
     /// Different for each request.
     pub(crate) id: String,
+    /// The `<Slot>` of another page that this one is shown in.
+    pub(crate) slot_name: Option<String>,
     slot: Mutex<Slot>,
 }
 
@@ -103,7 +105,12 @@ pub(crate) struct Prepared {
 struct Slot {
     renders: u32,
     streams: Vec<(u32, Rows)>,
+    /// Node writes a script of the app, which needs the CSP nonce.
+    script: bool,
 }
+
+/// Node puts it where the CSP nonce goes: see script.tsx.
+const NONCE: &str = " nonce=\"rsc-nonce\"";
 
 impl Prepared {
     pub(crate) fn new(build: &'static str, kind: Kind, url: String) -> Self {
@@ -112,6 +119,7 @@ impl Prepared {
             kind,
             url,
             id: laravel::str::random(16),
+            slot_name: None,
             slot: Mutex::default(),
         }
     }
@@ -126,6 +134,31 @@ impl Prepared {
     pub(crate) fn leave(&self, number: u32, rows: Rows) {
         let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         slot.streams.push((number, rows));
+    }
+
+    pub(crate) fn expects_nonce(&self) {
+        let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.script = true;
+    }
+
+    /// The document with the real nonce, if a script of the app needs it.
+    async fn with_nonce(&self, response: Response) -> laravel::Result<Response> {
+        let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if !std::mem::take(&mut { slot }.script) {
+            return Ok(response);
+        }
+        let nonce = laravel::view::csp_nonce().map_or_else(String::new, |nonce| {
+            let nonce = nonce.replace('&', "&amp;").replace('"', "&quot;");
+            format!(" nonce=\"{nonce}\"")
+        });
+        let (mut parts, body) = response.into_http().into_parts();
+        let body = to_bytes(body, usize::MAX).await?;
+        let body = match std::str::from_utf8(&body) {
+            Ok(html) => Body::from(html.replace(NONCE, &nonce)),
+            Err(_) => Body::from(body),
+        };
+        parts.headers.remove(http::header::CONTENT_LENGTH);
+        Ok(Response::from_http(http::Response::from_parts(parts, body)))
     }
 
     fn take(&self) -> Vec<(u32, Rows)> {
@@ -164,6 +197,7 @@ impl RscMiddleware {
             let (response, prepared) = self.page(request, kind, next).await;
             // Dropping rows cancels the work behind them.
             let streams = prepared.take();
+            let response = prepared.with_nonce(response).await?;
             return match kind {
                 Kind::FirstVisit if !streams.is_empty() => {
                     stream::after_html(response, streams, &prepared.id).await
@@ -214,7 +248,10 @@ impl RscMiddleware {
             .uri()
             .path_and_query()
             .map_or_else(|| "/".to_owned(), ToString::to_string);
-        let prepared = Arc::new(Prepared::new(self.build, kind, url));
+        let mut prepared = Prepared::new(self.build, kind, url);
+        let slot = request.headers().get("x-rsc-slot");
+        prepared.slot_name = slot.and_then(|name| Some(name.to_str().ok()?.to_owned()));
+        let prepared = Arc::new(prepared);
         request.extensions_mut().insert(prepared.clone());
         if matches!(kind, Kind::FirstVisit | Kind::Lines | Kind::Stream) {
             // Middleware after this one must not compress what may have to be added to.
