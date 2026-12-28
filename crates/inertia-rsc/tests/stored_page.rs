@@ -651,7 +651,7 @@ async fn a_visit_is_kept_at_an_address_of_its_own(app: Application) {
 async fn what_is_of_one_visitor_or_response_is_not_for_a_cdn(app: Application) {
     for what in ["gap", "nonce"] {
         for _ in 0..2 {
-            let page = app.get(&format!("/cdn/{what}")).await;
+            let page = app.get(format!("/cdn/{what}")).await;
             assert_eq!(cache_control(&page), NOT_SHARED, "{what}");
         }
     }

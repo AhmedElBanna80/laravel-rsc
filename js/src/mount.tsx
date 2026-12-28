@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
 import { setVersion } from './actions.js';
+import { seen } from './cdn.js';
 import * as scripts from './clients.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { extendClient } from './http.js';
@@ -32,6 +33,7 @@ export async function mountWithServerContent<Props extends AppProps>({ el, App, 
   const app = <App {...keeping(props)} />;
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
+  contents.forEach(seen);
   extendClient();
   if (scripts.offline) watchConnection();
   // It may have signed someone in or out.

@@ -3,8 +3,9 @@
 
 import { usePage } from '@inertiajs/react';
 import * as React from 'react';
-import { Activity, cloneElement, isValidElement, useRef, useSyncExternalStore, type Context, type ReactElement, type ReactNode } from 'react';
+import { Activity, cloneElement, isValidElement, useEffect, useRef, useSyncExternalStore, type Context, type ReactElement, type ReactNode } from 'react';
 
+import { arrivedAt } from './announcer.js';
 import * as scripts from './clients.js';
 import type { Opened } from './slot-state.js';
 
@@ -47,7 +48,9 @@ function identity({ component, url, props }: Page): { id: string; opened: boolea
  * something in a `<Slot>`, the page stays.
  */
 function Same({ page: element }: { page: ReactElement }): ReactNode {
-  const { id, opened } = identity(usePage());
+  const page = usePage();
+  const { id, opened } = identity(page);
+  useEffect(() => arrivedAt(page.url), [page.url]);
   const before = useRef<{ id: string; opened: boolean; given: string | null; key: string | null }>(undefined);
   const stays = before.current?.id === id && (before.current.given === element.key || opened || before.current.opened);
   before.current = { id, opened, given: element.key, key: stays ? before.current!.key : element.key };
@@ -85,6 +88,7 @@ type Kept = {
 
 function Pages({ page: element }: { page: ReactElement }): ReactNode {
   const page = usePage();
+  useEffect(() => arrivedAt(page.url), [page.url]);
   const now = useSyncExternalStore(onRound, () => round, () => 0);
   const all = useRef<{ kept: Kept[]; count: number; shown: Kept | undefined; round: number }>({ kept: [], count: 0, shown: undefined, round: now }).current;
   if (all.round !== now) {

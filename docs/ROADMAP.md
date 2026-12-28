@@ -27,6 +27,7 @@ the design.
 | **1.5** (new) | Hooks for navigation, a page that opens over a page, scripts, components loaded later, the status of an error in a page that was already sent, work without a connection | `next/navigation`, parallel and intercepting routes, `next/script`, `next/dynamic`, `catchError`, `useOffline` | **Built** |
 | **1.6** (new) | Pictures of the right size, pictures from markup, Markdown with components, files for search engines | `next/image`, `ImageResponse`, MDX, `sitemap`, `robots`, `manifest` | **Built** |
 | **1.7** (new) | Pages that are made once, with room for the visitor; draft mode; caches for one visitor or in another store; encrypted arguments of actions; a hook for errors; values that cannot be sent | Static pages, partial prerendering, `connection`, `draftMode`, `'use cache: private'`, `onRequestError`, `taint` | **Built** |
+| **1.8** (new) | Visits read out to screen readers; stored pages for a CDN; a warning and a test helper for pages that are not instant; a service of the app for pictures; the app's own list of crawlers; styles of CSS-in-JS in the first HTML; the cause of a measurement; an audit that a script checks | Route announcer, `s-maxage`, `instant`, `loader`, `htmlLimitedBots`, `useServerInsertedHTML`, `webVitalsAttribution` | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.
@@ -92,6 +93,11 @@ the design.
 - **Stored pages (1.7) are made as for a guest**, by the first middleware of the `web` routes, before a session
   starts. The part of a visitor comes with a second request, and not in the same answer as in Next.js: that answer can then
   set cookies, carries the visitor's shared props, and the stored one has nothing of anyone.
+
+- **A CDN (1.8) gets a stored page only when the handler asks for it.** Next.js sends `s-maxage` for every static page.
+  Here an action that calls `update_tag` seems to change nothing when a CDN still has the old page, so the developer chooses.
+- **The warning about a page that waits (1.8) measures it.** Next.js finds it in the code. Rust cannot see whether a slow
+  component only reads what is cached, so a short wait is not reported.
 
 ## Not planned
 

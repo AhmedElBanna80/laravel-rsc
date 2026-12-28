@@ -8,7 +8,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   plugins: [
     laravel({ input: ['resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx', refresh: true }),
     inertia({ ssr: 'resources/js/ssr.tsx' }),
-    inertiaRsc({ offline: true }),
+    inertiaRsc({ offline: true, webVitalsAttribution: true }),
     react(),
   ],
   build: isSsrBuild ? { rolldownOptions: { output: { entryFileNames: 'app.js' } } } : {},

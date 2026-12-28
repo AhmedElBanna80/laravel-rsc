@@ -1,7 +1,7 @@
 # Server components for Inertia in Laravel Rust
 
 *   **Author:** AhmedElBanna80
-*   **Status:** Implemented as version 1.7.0. The first design was approved on 2026-12-26.
+*   **Status:** Implemented as version 1.8.0. The first design was approved on 2026-12-26.
     This revision describes what was built and waits for the author's review
 *   **Date:** 2026-12-26, revised 2026-12-28
 
@@ -85,7 +85,9 @@ Each goal names the check that proves it. Paths under `e2e/` are in `examples/`.
 | 14 | **Pages that appear at once** and stay as they were | `venues/e2e/navigation.mjs`, `movies/e2e/pages.mjs` |
 | 15 | **The other features of Next.js** that Laravel, Inertia or Vite do not have | `gallery/e2e/`, and the audit |
 | 16 | **Nothing of a visitor is in what others get**: not in a stored page, nor in a cached result where the library can tell | `crates/inertia-rsc/tests/stored_page.rs`, `gallery/e2e/stored.mjs` |
-| 17 | **The gain over a plain Inertia page is measured and written down** | [measurements.md](../measurements.md) |
+| 17 | **A CDN never gives one visitor what is for another**, also one that ignores `Vary` | `crates/inertia-rsc/tests/stored_page.rs`, `gallery/e2e/cdn.mjs` |
+| 18 | **Screen readers hear of each visit** | `js/test/announcer.test.mjs`, `gallery/e2e/instant.mjs` |
+| 19 | **The gain over a plain Inertia page is measured and written down** | [measurements.md](../measurements.md) |
 
 ## Non-Goals
 
@@ -212,7 +214,7 @@ dependency of the venues example only, to compare the output with.
 
 | Middleware | Where | Task |
 |---|---|---|
-| `FindCalls` | global | Turns a call of an action into a `GET` of its page, before routing |
+| `FindCalls` | global | Turns a call of an action into a `GET` of its page, before routing. Takes `_rsc` off the address of a visit |
 | `StoredPages` | first of `web` | Answers with a stored page before a session starts; handles draft mode |
 | *the app's own `web` middleware* | `web` | Added before `install!`, so it guards actions |
 | `CheckCalls` | `web` | Laravel's check for forged requests, for calls |
@@ -234,11 +236,13 @@ follows that decision, and the handler does not see it.
 | `Visit` | `X-Inertia` alone, or `HEAD` | Gives the first piece and stops the rest |
 | `Stream` | `X-Rsc-Stream` | All rows, without a page |
 | `Shell` | `X-Inertia` and `X-Rsc-Shell` | The first piece only, for a page fetched in advance |
-| `Crawler` | The `User-Agent` | Waits for everything; a part that fails is left as its fallback |
+| `Crawler` | A word in the `User-Agent`, from our list or `crawlers` of `install!` | Waits for everything; a part that fails is left as its fallback |
 | `Complete` | A partial reload, or another method than `GET` | Waits for everything; a failure is an error |
 | `Stored`, `StoredVisit` | Set by `StoredPages` | Waits for what is the same for everyone |
 
-A component that is slow and has no `<Suspense>` around it makes the first piece wait.
+A component that is slow and has no `<Suspense>` around it makes the first piece wait. While Vite's
+dev server runs, the content then says for what, and the browser's console shows it. The name comes
+from the type of the component's future. A wait of less than 50 ms and a `#[use_cache]` function are left out.
 
 ### The server-content value
 
@@ -258,6 +262,8 @@ A component that is slow and has no `<Suspense>` around it makes the first piece
 | `shell` | The rest will not follow in this answer |
 | `stored` | The same for everyone |
 | `id` | Different in each response with more to come |
+| `waited` | In development: what the page waited for, and how long |
+| `cdn` | The app has pages that a CDN may keep |
 
 *   It must be a top-level prop of the page. An app must not use `$rsc` as a key of its own.
 *   Only values with this mark are decoded.
@@ -286,6 +292,8 @@ Browser            Rust                                      Node (Inertia SSR)
 *   Inertia's Node server takes one request and gives one answer. So Rust exchanges rows
     for HTML in further requests to the same address: some bring rows, one waits for HTML.
     `node.rs` and `server.tsx` are the two ends.
+*   **Styles of a CSS-in-JS library** go in the `<head>`, and with each slow part before its HTML. `server.tsx`
+    calls what `useServerInsertedHTML` was given each time it takes a piece of HTML.
 *   Whatever goes wrong with Node, the browser has the rows and draws the parts itself.
 *   The app's module scripts move to the end of the page and become `async`, because a
     module script otherwise waits for the end of the document.
@@ -402,6 +410,18 @@ GET /films/1
 *   The CSP nonce is replaced by a token when a page is stored, and by a new nonce when it is sent.
 *   It expires by time, by the tags of all that is in it, and by `revalidate_path`.
 
+**A CDN.** `#[stored_page(cdn)]` sends `s-maxage` with the time until the page is made again, and
+`stale-while-revalidate` with the time after that. All other answers of such a handler are `private, no-store`.
+
+*   **Not for a CDN** are a page with a part for the visitor, one with a CSP nonce, one that sets a cookie, and
+    any answer while draft mode is on.
+*   **One address, two answers.** A browser gets a document and a visit gets JSON at the same address. `Vary` says so,
+    but many CDNs ignore it. So visits add `?_rsc=` with Inertia's version, as Next.js does. Only JSON at that
+    address, asked for with that same version, is for a CDN. Requests for one visitor get a value that is never used again.
+*   **When the browser knows.** All server content says whether the app has such pages. On a page without any, a visit
+    can get the document from the CDN. It is then sent again with `_rsc`.
+*   **The CDN is not told of a change.** That is why a handler has to ask for this.
+
 **Rust cannot see that a component depends on the visitor.** Next.js finds that by itself. Here
 a part without `connection()` gets the data of a guest: wrong perhaps, but never someone else's.
 
@@ -414,12 +434,13 @@ a part without `connection()` gets the data of a guest: wrong perhaps, but never
 | `<Slot>` and `<Link into>` | The content of another page is a prop of this one, named `content@modal`, so the browser's history has it too |
 | `offline` | After a failed request it checks whether the server can be reached. If not, the request waits and is sent again. If so, the failure is an error |
 | Navigation hooks | Read Inertia's page and router |
+| Announcer | After a change of address, a hidden live region gets the new title, the first new heading, or the address |
 
 ### Pictures, Markdown and files
 
 *   **`<Image>`** asks for `/_image` with a width from a fixed list. `Images` resizes the picture
     and keeps the result on disk up to a limit. Files come from `public`, others only from
-    addresses the app allows.
+    addresses the app allows. With `loader` or `imageLoader` another service makes the sizes.
 *   **`ImageResponse`** draws markup without a browser, with the crate takumi.
 *   **Pictures of other sites** are fetched by one function for both. It refuses addresses that
     are not public, checks each redirect, and connects to the address it has checked.
@@ -761,13 +782,15 @@ became `tests/fresh-app/run.sh`.
 |---|---|
 | `<Rsc>` and starting the app | `rsc.tsx`, `mount.tsx`, `index.ts` |
 | React's decoder | `decoder.ts`, `registry.ts`, `flight.ts`, `flight-node.ts` |
-| Rows, requests | `rows.ts`, `http.ts`, `offline.ts` |
-| Node | `server.tsx` |
+| Rows, requests | `rows.ts`, `http.ts`, `cdn.ts`, `offline.ts` |
+| Node | `server.tsx`, `server-inserted.ts` |
 | Actions | `actions.ts`, `action.ts`, `arguments.ts` |
 | Pages at once, kept pages, slots | `shells.ts`, `pages.tsx`, `slots.tsx`, `slot-state.ts`, `transition.ts` |
+| Screen readers | `announcer.ts` |
+| Browser tests of an app | `playwright.ts` |
 | Built-in components | `link.tsx`, `form.tsx`, `head.tsx`, `image.tsx`, `script.tsx` |
 | For client components | `navigation.ts`, `dynamic.tsx`, `error-boundary.tsx`, `link-status.ts`, `web-vitals.ts` |
-| Vite and the props reader | `vite.ts`, `rust.ts`, `clients.ts`, `props/reader.ts`, `props/cli.ts` |
+| Vite and the props reader | `vite.ts`, `rust.ts`, `clients.ts`, `image-loader.ts`, `props/reader.ts`, `props/cli.ts` |
 
 Client components import some of these files while they load. Those files must not import the
 rest of the package, which imports the client components. Each says so at its top.
@@ -783,6 +806,7 @@ rest of the package, which imports the client components. Each says so at its to
 | In a browser, Vite's dev server | The same with `MODE=development` |
 | A new app from the packages | `tests/fresh-app/run.sh` |
 | The measurements | `examples/venues/run.sh measure` |
+| New pages in Next.js's documentation | `node scripts/nextjs-pages.mjs` |
 
 **State on 2026-12-28, version 1.7.0.** Everything passes with built scripts. With Vite's dev server the
 gallery passes. Checks that wait for a changed file, in `movies/e2e/development.mjs` and

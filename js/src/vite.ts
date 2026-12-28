@@ -26,6 +26,13 @@ export type InertiaRscOptions = {
    */
   offline?: boolean;
   /**
+   * A file whose default export makes the addresses of all pictures of `<Image>`, for a service
+   * that resizes them: `({ src, width, quality }) => string`. Like `loaderFile` in Next.js.
+   */
+  imageLoader?: string;
+  /** `useReportWebVitals` also tells what caused each measurement, in `metric.attribution`. */
+  webVitalsAttribution?: boolean;
+  /**
    * How Vite's dev server starts the Rust app, such as `cargo run -- serve`. It then also
    * builds the app after a change to an `.rsx` or `.rs` file, and starts it again. Pages that
    * are open show the change and keep what was typed.
@@ -38,6 +45,8 @@ export type InertiaRscOptions = {
  * from node_modules for good, and this one changes.
  */
 const CLIENTS = '\0inertia-rsc:clients';
+/** Takes the place of image-loader.js. */
+const LOADER = '\0inertia-rsc:image-loader';
 const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
 
 /**
@@ -45,7 +54,7 @@ const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
  * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
-  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve } = options;
+  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve, imageLoader, webVitalsAttribution = false } = options;
   let folder: string;
   let root: string;
   let dev: boolean;
@@ -109,10 +118,17 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
     resolveId(source, importer) {
       if (!importer || !normalizePath(importer).startsWith(PACKAGE)) return undefined;
       if (source === './clients.js') return CLIENTS;
+      if (source === './image-loader.js' && imageLoader !== undefined) return LOADER;
+      if (source === 'web-vitals' && webVitalsAttribution) return this.resolve('web-vitals/attribution', importer);
       const node = source === './flight.js' && this.environment.config.consumer === 'server';
       return node ? this.resolve('./flight-node.js', importer) : undefined;
     },
     load(id) {
+      if (id === LOADER) {
+        const file = resolve(root, imageLoader!);
+        if (!existsSync(file)) this.error(`inertia-rsc: the file of \`imageLoader\` does not exist: ${file}`);
+        return `export { default as loader } from ${JSON.stringify(normalizePath(file))};`;
+      }
       if (id !== CLIENTS) return undefined;
       if (!existsSync(folder) && options.clientDir !== undefined) {
         this.error(`inertia-rsc: the folder of \`clientDir\` does not exist: ${folder}`);

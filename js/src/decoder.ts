@@ -31,6 +31,10 @@ export type ServerContent = {
   readonly stored?: boolean;
   /** With `open`: different in each response, so that Inertia sees a new prop. */
   readonly id?: string;
+  /** Only in development: what the page has waited for before anything could be shown. */
+  readonly waited?: { readonly ms: number; readonly parts: readonly string[] };
+  /** The app has pages that a CDN may keep: see cdn.ts. */
+  readonly cdn?: boolean;
 };
 
 /** Server content as React elements. A failure is a rejected promise. */

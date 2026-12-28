@@ -5,6 +5,10 @@
 import { useCallback, useState, type ComponentProps, type CSSProperties } from 'react';
 import { preload as preloadIn } from 'react-dom';
 
+import { loader as appLoader, type ImageLoader } from './image-loader.js';
+
+export type { ImageLoader };
+
 /** As in images.rs, which refuses other widths. */
 const SMALL = [16, 32, 48, 64, 96, 128, 256, 384];
 const DEVICES = [640, 750, 828, 1080, 1200, 1920, 2048, 3840];
@@ -28,17 +32,20 @@ export type ImageProps = Omit<ComponentProps<'img'>, 'src' | 'srcSet' | 'width' 
   placeholder?: 'empty' | 'blur';
   /** A tiny copy for `placeholder="blur"`. `picture(…)` in Rust makes it. */
   blurDataURL?: string;
+  /** In a client component: makes the addresses, for a service that resizes pictures. For all pictures: `imageLoader` in `vite.config.ts`. */
+  loader?: ImageLoader;
   /** Use the file as it is. */
   unoptimized?: boolean;
 };
 
-const optimized = (src: string, width: number, quality: number) => `/_image?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;
+const optimized: ImageLoader = ({ src, width, quality = 75 }) => `/_image?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;
 
 /** What the `<img>` gets, for a `<picture>` or a background of your own. */
-export function getImageProps({ fill, quality = 75, preload, placeholder, blurDataURL, unoptimized, src, width, height, sizes, style, loading, ...rest }: ImageProps) {
+export function getImageProps({ fill, quality, loader = appLoader, preload, placeholder, blurDataURL, unoptimized, src, width, height, sizes, style, loading, ...rest }: ImageProps) {
   if (!fill && (width === undefined || height === undefined)) throw new Error(`<Image src="${src}"> needs a \`width\` and a \`height\`, or \`fill\`.`);
   // A drawing has every size, and one in the address has nothing to fetch.
-  const asItIs = unoptimized || /^(data|blob):/.test(src) || /\.svg($|[?#])/i.test(src);
+  const asItIs = unoptimized || /^(data|blob):/.test(src) || (!loader && /\.svg($|[?#])/i.test(src));
+  const address = (width: number) => (loader ?? optimized)({ src, width, ...(quality !== undefined && { quality }) });
   let srcSet: string | undefined;
   let shown = src;
   if (!asItIs) {
@@ -49,8 +56,8 @@ export function getImageProps({ fill, quality = 75, preload, placeholder, blurDa
     const least = parts.length > 0 ? (DEVICES[0]! * Math.min(...parts)) / 100 : 0;
     const enough = (wanted: number) => all.find((other) => other >= wanted) ?? all.at(-1)!;
     const widths = byWidth ? (sizes === undefined ? DEVICES : all.filter((other) => other >= least)) : [...new Set([enough(width!), enough(width! * 2)])];
-    srcSet = widths.map((other, at) => `${optimized(src, other, quality)} ${byWidth ? `${other}w` : `${at + 1}x`}`).join(', ');
-    shown = optimized(src, widths.at(-1)!, quality);
+    srcSet = widths.map((other, at) => `${address(other)} ${byWidth ? `${other}w` : `${at + 1}x`}`).join(', ');
+    shown = address(widths.at(-1)!);
   }
   const blur: CSSProperties =
     placeholder === 'blur' && blurDataURL ? { backgroundImage: `url("${blurDataURL}")`, backgroundSize: 'cover', backgroundPosition: '50% 50%', backgroundRepeat: 'no-repeat' } : {};

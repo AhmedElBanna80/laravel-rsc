@@ -5,6 +5,7 @@
 import * as inertia from '@inertiajs/core';
 import { http } from '@inertiajs/react';
 
+import { isAddressed, throughCdn } from './cdn.js';
 import { slowPartsFrom } from './decoder.js';
 import { whenOnline } from './offline.js';
 import { readLines } from './rows.js';
@@ -40,7 +41,7 @@ export function extendClient(): void {
         return processed({ status: 200, data: answer.page, headers: { 'x-inertia': 'true' } });
       }
       // An app's own client may do things that this one does not know of.
-      const send = (config: Config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config));
+      const send = (config: Config) => throughCdn(config, (config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config)));
       const slot = open.current;
       return slot && isReload(config, slot.url) ? both(send, config, slot) : send(config);
     },
@@ -105,6 +106,7 @@ async function visit(config: Config): Promise<Answer> {
         fetch(url, {
           headers: { 'X-Requested-With': 'XMLHttpRequest', ...(headers as Record<string, string>), 'X-Rsc-Visit': '1' },
           signal: abort.signal,
+          ...(isAddressed(url) && { cache: 'no-cache' as const }),
         }),
       abort.signal,
     );

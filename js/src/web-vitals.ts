@@ -1,9 +1,12 @@
 // `next/web-vitals`. Client components import it.
 
 import { useEffect, useRef } from 'react';
-import { onCLS, onFCP, onINP, onLCP, onTTFB, type Metric } from 'web-vitals';
+// The Vite plugin takes another build of it for the option `webVitalsAttribution`.
+import { onCLS, onFCP, onINP, onLCP, onTTFB, type Metric as Measured } from 'web-vitals';
+import type { MetricWithAttribution } from 'web-vitals/attribution';
 
-export type { Metric };
+/** With `webVitalsAttribution: true` in `vite.config.ts`, `attribution` tells what caused it. */
+export type Metric = Measured & { attribution?: MetricWithAttribution['attribution'] };
 type Report = (metric: Metric) => void;
 
 /** How the browser measures this page: `LCP`, `INP`, `CLS`, `FCP` and `TTFB`. */

@@ -33,14 +33,14 @@ Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    ```toml
    [dependencies]
-   inertia-rsc = "=1.7.0"
+   inertia-rsc = "=1.8.0"
 
    [build-dependencies]
-   inertia-rsc-build = "=1.7.0"
+   inertia-rsc-build = "=1.8.0"
    ```
 
    ```sh
-   npm install --save-exact inertia-rsc@1.7.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install --save-exact inertia-rsc@1.8.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
    ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
@@ -316,6 +316,23 @@ while the page itself is fetched. It then takes its place, in the same elements.
 - It uses Inertia's instant visits. If the page itself then answers with a redirect or an error,
   Inertia handles that as always.
 
+**When a page is not instant.** A slow component without a `<Suspense>` around it keeps the visitor on the old page. While
+Vite's dev server runs, the browser's console then names it, with the time that it took. It says so from 50 ms, and not for
+a `#[use_cache]` function. It does not see what the handler waits for before it calls `render`. If a page is to wait,
+write `rsc.instant(false).render(…)`.
+
+A test with Playwright sees everything that is not there at once, also a slow handler:
+
+```ts
+import { instant } from 'inertia-rsc/playwright';
+
+await instant(page, async () => {
+  await page.getByRole('link', { name: 'Dunes' }).click();
+  await expect(page.getByRole('heading', { name: 'Dunes' })).toBeVisible(); // From the shell.
+});
+await expect(page.getByText('f/8')).toBeVisible(); // The slow part.
+```
+
 ### Pages that stay as they were
 
 With `keepPages: 3` in `vite.config.ts`, the last three pages that the visitor left stay in the
@@ -358,6 +375,15 @@ import { usePathname, useSearchParams, useParams, useRouter, useLinkStatus } fro
 - With `offline: true` in the options of the Vite plugin, visits and actions wait for the connection, and
   `useOffline` from `inertia-rsc/offline` says so. An action whose answer was lost is sent again, so
   make it safe to run twice. When the server can be reached, a request that failed is an error at once.
+
+**Screen readers** hear of each visit, as in Next.js: the title of the new page, or else its first heading, or else its
+address. So give each page a `<Head><title>`.
+
+**CSS-in-JS:** `useServerInsertedHTML(callback)` from `inertia-rsc/navigation` sends the styles that a library has collected
+with the HTML that needs them. They get no CSP nonce.
+
+**Web Vitals:** with `webVitalsAttribution: true` in `vite.config.ts`, `metric.attribution` of `useReportWebVitals` tells
+what caused each measurement.
 
 ### A page that opens over another
 
@@ -685,6 +711,16 @@ that part and the visitor's shared props. What was on screen stays.
 and `store_pages(&app)` in a command makes them. The cache must be one that the server shares: `database` or `redis`.
 It asks for them at `APP_URL`, so that must be the address that visitors use, and in the app's own language.
 
+**A CDN** may keep the page too with `#[stored_page(cdn)]`. It gets `s-maxage` and `stale-while-revalidate` from
+`cache_life`. A page with a part for the visitor or with a CSP nonce still comes from the app.
+
+- **`update_tag` and `revalidate_path` do not reach the CDN.** Until `s-maxage` has passed it shows the old page, unless
+  your action also asks the CDN to drop it.
+- The page may depend only on its address. Do not use this when a cookie or a header chooses the language.
+- In an app with such a page, visits have `?_rsc=…` in their address, because the document and the JSON of a visit
+  otherwise share one, and many CDNs do not look at `Vary`. Your app does not see it, but the logs of the CDN do.
+- Have the CDN pass by who has the cookie `rsc_draft`.
+
 **Draft mode:** after `draft_mode().await.enable()` in a handler, that visitor gets nothing from a cache.
 Check there who it is. `draft_mode().await.is_enabled()` tells your queries to include drafts.
 
@@ -701,6 +737,9 @@ routing.routes(|route| Images::new().allow("https://cdn.example.com/films/").rou
 let poster = picture("posters/drama.jpg")?; // In `public`. It has the size and a blurred copy.
 <Image src={&poster.src} width={poster.width} height={poster.height} alt="" placeholder="blur" blurDataURL={&poster.blur_data_url} />
 ```
+
+A service can make the sizes instead: `imageLoader: 'resources/js/image-loader.ts'` in `vite.config.ts` names a file whose
+default export is `({ src, width, quality }) => address`. In a client component, `loader` does it for one picture.
 
 Without `allow` only files in `public` are used. Allow as little as you can: anyone can ask for those addresses.
 
