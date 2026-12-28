@@ -5,7 +5,7 @@ import { Link as InertiaLink, usePage } from '@inertiajs/react';
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { LinkContext } from './link-status.js';
-import { fetchShell, onShells, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
+import { fetchShell, isStored, onShells, OWN, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
 import { openIn } from './slots.js';
 import { transition } from './transition.js';
 
@@ -137,7 +137,7 @@ function ShellLink({ prefetch: _, ...props }: LinkProps) {
       cancel?.();
     };
   }, [shell, href, version, here]);
-  const instant = shell && { component: shell.component, pageProps: shell.props, onBefore: visitStarts, onFinish: visitEnds };
+  const instant = shell && { component: shell.component, pageProps: shell.props, onBefore: visitStarts, onFinish: visitEnds, ...(isStored(shell) && { headers: OWN }) };
   const events = (instant ?? {}) as Events;
   const hover = () => {
     renewShell(href);

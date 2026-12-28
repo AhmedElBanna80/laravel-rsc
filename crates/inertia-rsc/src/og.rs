@@ -8,7 +8,9 @@ use bytes::Bytes;
 use laravel::axum::body::Body;
 use laravel::axum::http::{header, Response as HttpResponse};
 use laravel::http::{client, Response};
-use takumi::prelude::{Fonts, FontResource, FromHtmlOptions, OutputFormat, RenderOptions, Viewport};
+use takumi::prelude::{
+    FontResource, Fonts, FromHtmlOptions, OutputFormat, RenderOptions, Viewport,
+};
 
 use crate::cache::CacheValue;
 use crate::files::{base64, public_file};
@@ -92,7 +94,10 @@ impl ImageResponse {
         let png = self.png().await?;
         let answer = HttpResponse::builder()
             .header(header::CONTENT_TYPE, "image/png")
-            .header(header::CACHE_CONTROL, format!("public, max-age={keep}, must-revalidate"))
+            .header(
+                header::CACHE_CONTROL,
+                format!("public, max-age={keep}, must-revalidate"),
+            )
             .body(Body::from(png))?;
         Ok(Response::from_http(answer))
     }
@@ -119,7 +124,8 @@ fn draw(html: &str, (width, height): (u32, u32), more: &[Bytes]) -> laravel::Res
         // The app's own go first.
         let mut own = Fonts::default();
         for file in more {
-            own.register(FontResource::new(file.to_vec())).map_err(failed)?;
+            own.register(FontResource::new(file.to_vec()))
+                .map_err(failed)?;
         }
         for file in [
             include_bytes!("../assets/geist/geist-latin-wght-normal.woff2").as_slice(),
@@ -155,12 +161,18 @@ fn write(node: &Node, out: &mut String) -> laravel::Result<()> {
         Node::Element(element) => {
             let tag = match &element.kind {
                 ElementType::Host(tag) if tag == crate::render::FRAGMENT => {
-                    return element.children.iter().try_for_each(|node| write(node, out));
+                    return element
+                        .children
+                        .iter()
+                        .try_for_each(|node| write(node, out));
                 }
                 ElementType::Host(tag) => tag.as_str(),
                 ElementType::Client(client) if client.id == "Image" => "img",
                 ElementType::Client(client) => {
-                    return Err(failed(format!("<{}> is a client component, and a picture has no scripts", client.id)));
+                    return Err(failed(format!(
+                        "<{}> is a client component, and a picture has no scripts",
+                        client.id
+                    )));
                 }
             };
             out.push('<');
@@ -176,7 +188,10 @@ fn write(node: &Node, out: &mut String) -> laravel::Result<()> {
             if let Some(html) = raw {
                 out.push_str(html);
             }
-            element.children.iter().try_for_each(|node| write(node, out))?;
+            element
+                .children
+                .iter()
+                .try_for_each(|node| write(node, out))?;
             let _ = write!(out, "</{tag}>");
         }
         Node::Lazy(_) | Node::Data(_) | Node::Passed(_) => {
@@ -209,7 +224,16 @@ fn attribute<'a>(name: &str, value: &'a Value, out: &mut String, raw: &mut Optio
 
 /// React's form of a style: `{"fontSize": 64}`.
 fn css(props: &Props) -> String {
-    const PLAIN: [&str; 8] = ["flex", "flex-grow", "flex-shrink", "font-weight", "line-height", "opacity", "order", "z-index"];
+    const PLAIN: [&str; 8] = [
+        "flex",
+        "flex-grow",
+        "flex-shrink",
+        "font-weight",
+        "line-height",
+        "opacity",
+        "order",
+        "z-index",
+    ];
     let mut out = String::new();
     for (name, value) in props.iter() {
         let mut property = String::new();
@@ -219,7 +243,11 @@ fn css(props: &Props) -> String {
             }
             property.push(letter.to_ascii_lowercase());
         }
-        let unit = if PLAIN.contains(&property.as_str()) { "" } else { "px" };
+        let unit = if PLAIN.contains(&property.as_str()) {
+            ""
+        } else {
+            "px"
+        };
         let _ = match value {
             Value::String(text) => write!(out, "{property}:{text};"),
             Value::Int(number) => write!(out, "{property}:{number}{unit};"),
@@ -276,7 +304,10 @@ async fn load(url: &str) -> laravel::Result<Bytes> {
     if url.starts_with("https://") || url.starts_with("http://") {
         let answer = client::get(url).timeout(Duration::from_secs(7)).await?;
         if !answer.status().is_success() {
-            return Err(failed(format!("{url} answers with status {}", answer.status())));
+            return Err(failed(format!(
+                "{url} answers with status {}",
+                answer.status()
+            )));
         }
         return Ok(answer.bytes().clone());
     }
@@ -295,9 +326,15 @@ mod tests {
     async fn markup_becomes_html() {
         let mut node = el(
             "div",
-            Props::new()
-                .with("className", "a \"b\"")
-                .with("style", Value::Object(Props::new().with("fontSize", 64).with("opacity", 0.5).with("color", "red"))),
+            Props::new().with("className", "a \"b\"").with(
+                "style",
+                Value::Object(
+                    Props::new()
+                        .with("fontSize", 64)
+                        .with("opacity", 0.5)
+                        .with("color", "red"),
+                ),
+            ),
             (
                 "1 < 2 & 3",
                 el("br", (), ()),
@@ -310,17 +347,37 @@ mod tests {
         write(&node, &mut html).unwrap();
         assert_eq!(html, "<div class=\"a &quot;b&quot;\" style=\"font-size:64px;opacity:0.5;color:red;\">1 &lt; 2 &amp; 3<br><p>slow</p>later</div>");
         let error = write(&client("Chart", ()), &mut html).unwrap_err();
-        assert!(error.to_string().contains("<Chart> is a client component"), "{error}");
+        assert!(
+            error.to_string().contains("<Chart> is a client component"),
+            "{error}"
+        );
     }
 
     /// The size is in the header of a PNG file.
     #[tokio::test]
     async fn a_picture_of_the_size_that_was_asked_for() {
-        let text = |text: &'static str| el("div", Props::new().with("style", "width: 100%; height: 100%; background: #fff; font-size: 60px"), text);
-        let png = ImageResponse::new(text("Hello")).size(300, 200).png().await.unwrap();
+        let text = |text: &'static str| {
+            el(
+                "div",
+                Props::new().with(
+                    "style",
+                    "width: 100%; height: 100%; background: #fff; font-size: 60px",
+                ),
+                text,
+            )
+        };
+        let png = ImageResponse::new(text("Hello"))
+            .size(300, 200)
+            .png()
+            .await
+            .unwrap();
         assert_eq!(&png[..4], b"\x89PNG");
         assert_eq!(png[16..24], [0, 0, 1, 44, 0, 0, 0, 200]);
-        let empty = ImageResponse::new(text("")).size(300, 200).png().await.unwrap();
+        let empty = ImageResponse::new(text(""))
+            .size(300, 200)
+            .png()
+            .await
+            .unwrap();
         assert_ne!(png, empty, "the text is drawn");
     }
 }

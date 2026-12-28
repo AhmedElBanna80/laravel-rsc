@@ -62,6 +62,22 @@ export function visitEnds({ id }: Visit): void {
   changed();
 }
 
+/** For Rust: not the stored page, which is the same for everyone. */
+export const OWN = { 'X-Rsc-Own': '1' };
+/** Content whose rest has been asked for: React's strict mode asks twice. The next visit has another object. */
+const asked = new WeakSet<object>();
+
+/** A stored page is on screen. The one of this visitor has the parts that it leaves open. */
+export function askForOwnPage(content: object): void {
+  if (asked.has(content)) return;
+  asked.add(content);
+  router.reload({ headers: OWN, showProgress: false } as Parameters<typeof router.reload>[0]);
+}
+
+/** Does the shell come from a stored page with something left open? Asking for the page would give it again. */
+export const isStored = ({ props }: Shell): boolean =>
+  Object.values(props as Record<string, { stored?: boolean; open?: number } | null>).some((value) => value?.stored === true && value.open !== undefined);
+
 /** What they show may have changed, for example who is signed in. */
 export function forgetShells(): void {
   round++;

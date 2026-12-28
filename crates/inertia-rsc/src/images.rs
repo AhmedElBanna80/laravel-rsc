@@ -116,9 +116,12 @@ impl Images {
     /// Adds the route `GET /_image`.
     pub fn routes(self, route: &mut Router) {
         let images = Arc::new(self);
-        route.get(PATH, async move |headers: HeaderMap, Query(asked): Query<Asked>| {
-            images.answer(&headers, asked).await
-        });
+        route.get(
+            PATH,
+            async move |headers: HeaderMap, Query(asked): Query<Asked>| {
+                images.answer(&headers, asked).await
+            },
+        );
     }
 
     async fn answer(&self, headers: &HeaderMap, asked: Asked) -> laravel::Result<Response> {
@@ -130,10 +133,11 @@ impl Images {
             ));
         }
         let source = self.source(&asked.url)?;
-        let webp = headers
-            .get_all(header::ACCEPT)
-            .iter()
-            .any(|accept| accept.to_str().is_ok_and(|accept| accept.contains("image/webp")));
+        let webp = headers.get_all(header::ACCEPT).iter().any(|accept| {
+            accept
+                .to_str()
+                .is_ok_and(|accept| accept.contains("image/webp"))
+        });
         let mut key = DefaultHasher::new();
         // A file that has changed is another one.
         (&asked.url, asked.w, quality, webp).hash(&mut key);
@@ -157,7 +161,10 @@ impl Images {
                 format!("public, max-age={}, must-revalidate", self.keep.as_secs()),
             )
             // It may have come from another site. Opened on its own, it is not a page of this one.
-            .header(header::CONTENT_SECURITY_POLICY, "script-src 'none'; sandbox;")
+            .header(
+                header::CONTENT_SECURITY_POLICY,
+                "script-src 'none'; sandbox;",
+            )
             .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
         let answer = if unchanged {
             answer.status(StatusCode::NOT_MODIFIED).body(Body::empty())
@@ -182,7 +189,8 @@ impl Images {
 
     fn is_allowed(&self, url: &str) -> bool {
         // `https://cdn.example.com@other.net/` and `/photos/../private`.
-        let plain = !url.contains(['\\', '@', '#']) && !has_dots(url.split('?').next().unwrap_or(url));
+        let plain =
+            !url.contains(['\\', '@', '#']) && !has_dots(url.split('?').next().unwrap_or(url));
         plain && self.allowed.iter().any(|start| url.starts_with(start))
     }
 
@@ -258,7 +266,10 @@ fn too_large() -> laravel::Error {
 
 /// `..`, also written as `%2e%2e`.
 fn has_dots(path: &str) -> bool {
-    let path = path.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/");
+    let path = path
+        .to_ascii_lowercase()
+        .replace("%2e", ".")
+        .replace("%2f", "/");
     path.split('/').any(|part| part == "..")
 }
 
@@ -297,7 +308,13 @@ async fn find(folder: &Path, key: &str, fresh: Option<Duration>) -> Option<(Imag
     found.await.ok()?
 }
 
-fn store(folder: &Path, key: &str, kind: ImageFormat, bytes: &[u8], most: u64) -> std::io::Result<()> {
+fn store(
+    folder: &Path,
+    key: &str,
+    kind: ImageFormat,
+    bytes: &[u8],
+    most: u64,
+) -> std::io::Result<()> {
     static STORED: AtomicU32 = AtomicU32::new(0);
     fs::create_dir_all(folder)?;
     let extension = KINDS.into_iter().find(|(other, _)| *other == kind);
@@ -349,7 +366,10 @@ async fn fetch(images: &Images, mut url: String) -> laravel::Result<Bytes> {
             let to = to.and_then(|to| to.to_str().ok()).unwrap_or_default();
             // It has to be allowed as well.
             if !images.is_allowed(to) {
-                return Err(laravel::abort_with(400, "the picture is at an address that is not allowed"));
+                return Err(laravel::abort_with(
+                    400,
+                    "the picture is at an address that is not allowed",
+                ));
             }
             url = to.to_owned();
             continue;
@@ -377,7 +397,10 @@ async fn refuse_local(url: &str) -> laravel::Result<()> {
     let port = uri.port_u16().unwrap_or(443);
     let mut found = tokio::net::lookup_host((host, port)).await?.peekable();
     if found.peek().is_none() || found.any(|address| !is_public(address.ip())) {
-        return Err(laravel::abort_with(400, "the picture is not on a public address"));
+        return Err(laravel::abort_with(
+            400,
+            "the picture is not on a public address",
+        ));
     }
     Ok(())
 }
@@ -429,10 +452,19 @@ fn read(bytes: &[u8]) -> image::ImageResult<(DynamicImage, ImageFormat)> {
     Ok((picture, format))
 }
 
-fn make(bytes: &Bytes, width: u32, quality: u8, webp: bool) -> image::ImageResult<(ImageFormat, Bytes)> {
+fn make(
+    bytes: &Bytes,
+    width: u32,
+    quality: u8,
+    webp: bool,
+) -> image::ImageResult<(ImageFormat, Bytes)> {
     // It may move, and only its first picture would be left.
     if bytes.starts_with(b"GIF8") || is_animated_webp(bytes) {
-        let kind = if bytes.starts_with(b"GIF8") { ImageFormat::Gif } else { ImageFormat::WebP };
+        let kind = if bytes.starts_with(b"GIF8") {
+            ImageFormat::Gif
+        } else {
+            ImageFormat::WebP
+        };
         return Ok((kind, bytes.clone()));
     }
     let (picture, format) = read(bytes)?;
@@ -465,7 +497,9 @@ fn make(bytes: &Bytes, width: u32, quality: u8, webp: bool) -> image::ImageResul
 }
 
 fn is_animated_webp(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"RIFF") && bytes.get(12..16) == Some(b"VP8X") && bytes.get(20).is_some_and(|flags| flags & 2 != 0)
+    bytes.starts_with(b"RIFF")
+        && bytes.get(12..16) == Some(b"VP8X")
+        && bytes.get(20).is_some_and(|flags| flags & 2 != 0)
 }
 
 /// Never larger than it was.
@@ -525,7 +559,11 @@ pub fn picture(path: &str) -> laravel::Result<Picture> {
     type Known = Mutex<HashMap<PathBuf, (Option<SystemTime>, Picture)>>;
     static KNOWN: LazyLock<Known> = LazyLock::new(Mutex::default);
     let url = format!("/{}", path.trim_start_matches('/'));
-    let missing = || laravel::Error::msg(format!("there is no picture `{path}` in the `public` folder"));
+    let missing = || {
+        laravel::Error::msg(format!(
+            "there is no picture `{path}` in the `public` folder"
+        ))
+    };
     let file = public_file(&url).ok_or_else(missing)?;
     let changed = file.metadata().map_err(|_| missing())?.modified().ok();
     let known = || KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -562,7 +600,9 @@ mod tests {
         } else {
             DynamicImage::new_rgb8(width, height)
         };
-        picture.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).unwrap();
+        picture
+            .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+            .unwrap();
         out.into()
     }
 
@@ -588,14 +628,22 @@ mod tests {
     #[test]
     fn what_moves_is_left_as_it_is_and_what_is_no_picture_is_refused() {
         let gif = Bytes::from_static(b"GIF89a...");
-        assert_eq!(make(&gif, 64, 75, true).unwrap(), (ImageFormat::Gif, gif.clone()));
+        assert_eq!(
+            make(&gif, 64, 75, true).unwrap(),
+            (ImageFormat::Gif, gif.clone())
+        );
         assert!(make(&Bytes::from_static(b"<svg onload='x()'>"), 64, 75, true).is_err());
     }
 
     #[test]
     fn only_allowed_addresses() {
-        let images = Images::new().allow("https://cdn.example.com").allow("https://a.net/photos/");
-        for good in ["https://cdn.example.com/a.jpg?x=1", "https://a.net/photos/b..c.jpg"] {
+        let images = Images::new()
+            .allow("https://cdn.example.com")
+            .allow("https://a.net/photos/");
+        for good in [
+            "https://cdn.example.com/a.jpg?x=1",
+            "https://a.net/photos/b..c.jpg",
+        ] {
             assert!(images.is_allowed(good), "{good}");
         }
         for bad in [
@@ -615,7 +663,19 @@ mod tests {
 
     #[test]
     fn local_networks_are_not_public() {
-        for ip in ["127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.0.1", "100.64.0.1", "0.0.0.0", "::1", "::ffff:10.0.0.1", "fd00::1", "fe80::1", "64:ff9b::a00:1"] {
+        for ip in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "169.254.169.254",
+            "192.168.0.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "::ffff:10.0.0.1",
+            "fd00::1",
+            "fe80::1",
+            "64:ff9b::a00:1",
+        ] {
             assert!(!is_public(ip.parse().unwrap()), "{ip}");
         }
         for ip in ["1.1.1.1", "2606:4700:4700::1111"] {
@@ -631,10 +691,18 @@ mod tests {
             let path = folder.join(name);
             fs::write(&path, [0; 10]).unwrap();
             let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1000 + at as u64);
-            fs::File::options().write(true).open(path).unwrap().set_modified(time).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
         }
         tidy(&folder, 20).unwrap();
-        assert_eq!(["old", "middle", "new"].map(|name| folder.join(name).exists()), [false, true, true]);
+        assert_eq!(
+            ["old", "middle", "new"].map(|name| folder.join(name).exists()),
+            [false, true, true]
+        );
         fs::remove_dir_all(folder).unwrap();
     }
 }

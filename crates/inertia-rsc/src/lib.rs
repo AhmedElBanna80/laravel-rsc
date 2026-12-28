@@ -19,6 +19,7 @@ mod after;
 mod cache;
 mod call;
 mod content;
+mod draft;
 #[cfg(any(feature = "images", feature = "og"))]
 mod files;
 mod head;
@@ -33,11 +34,15 @@ mod once;
 #[doc(hidden)]
 pub mod props;
 mod render;
+mod report;
 #[doc(hidden)]
 pub mod rust_rsc;
+mod sealed;
 mod site;
+mod stored;
 mod stream;
 mod style;
+mod tainted;
 mod typescript;
 mod use_cache;
 
@@ -50,20 +55,29 @@ pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use content::ServerContent;
+pub use draft::{draft_mode, DraftMode};
 #[cfg(feature = "images")]
 pub use images::{picture, Images, Picture};
-pub use inertia_rsc_macros::{action, once_per_request, typescript, use_cache, CacheProps};
+pub use inertia_rsc_macros::{
+    action, once_per_request, stored_page, typescript, use_cache, CacheProps,
+};
 #[doc(hidden)]
 pub use inventory;
 #[doc(hidden)]
 pub use middleware::RscMiddleware;
-#[doc(hidden)]
-pub use once::OnceCall;
 #[cfg(feature = "og")]
 pub use og::ImageResponse;
+#[doc(hidden)]
+pub use once::OnceCall;
 pub use render::{RenderFailed, Rsc};
+pub use report::{on_request_error, ErrorKind, RequestError};
+pub use sealed::Sealed;
 pub use site::{RobotsTxt, Sitemap, SitemapIndex, SitemapUrl, WebManifest};
+pub use stored::{connection, revalidate_path, store_pages, Connection};
+#[doc(hidden)]
+pub use stored::{stored_page as run_stored_page, StoredHandler, StoredPages};
 pub use style::style;
+pub use tainted::Tainted;
 #[doc(hidden)]
 pub use use_cache::CacheCall;
 pub use use_cache::CacheProps;
@@ -107,6 +121,7 @@ macro_rules! install {
         let middleware = &mut *$middleware;
         middleware.append($crate::FindCalls);
         middleware.web(|web| {
+            web.prepend($crate::StoredPages);
             #[allow(unused_variables)]
             let forgery = $crate::PreventRequestForgery::new();
             $(let forgery = $forgery;)?

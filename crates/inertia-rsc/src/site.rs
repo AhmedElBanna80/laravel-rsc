@@ -47,10 +47,18 @@ impl Sitemap {
             let _ = write!(out, "<url><loc>{}</loc>", Escaped(&absolute(&url.url)));
             for (language, other) in &url.alternates {
                 let (language, other) = (Escaped(language), absolute(other));
-                let _ = write!(out, "<xhtml:link rel=\"alternate\" hreflang=\"{language}\" href=\"{}\"/>", Escaped(&other));
+                let _ = write!(
+                    out,
+                    "<xhtml:link rel=\"alternate\" hreflang=\"{language}\" href=\"{}\"/>",
+                    Escaped(&other)
+                );
             }
             for image in &url.images {
-                let _ = write!(out, "<image:image><image:loc>{}</image:loc></image:image>", Escaped(&absolute(image)));
+                let _ = write!(
+                    out,
+                    "<image:image><image:loc>{}</image:loc></image:image>",
+                    Escaped(&absolute(image))
+                );
             }
             if let Some(time) = &url.last_modified {
                 let _ = write!(out, "<lastmod>{}</lastmod>", Escaped(time));
@@ -143,7 +151,11 @@ impl SitemapIndex {
     fn xml(&self, absolute: impl Fn(&str) -> String) -> String {
         let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
         for url in &self.urls {
-            let _ = writeln!(out, "<sitemap><loc>{}</loc></sitemap>", Escaped(&absolute(url)));
+            let _ = writeln!(
+                out,
+                "<sitemap><loc>{}</loc></sitemap>",
+                Escaped(&absolute(url))
+            );
         }
         out + "</sitemapindex>\n"
     }
@@ -197,7 +209,9 @@ impl RobotsTxt {
         let line = format!("{what}: {value}").replace(['\r', '\n'], "");
         match self.rules.iter_mut().find(|(name, _)| name == robot) {
             Some((_, lines)) => lines.push(line),
-            None => self.rules.push((robot.replace(['\r', '\n'], ""), vec![line])),
+            None => self
+                .rules
+                .push((robot.replace(['\r', '\n'], ""), vec![line])),
         }
         self
     }
@@ -247,17 +261,29 @@ fn absolute(url: &str) -> String {
 
 impl IntoResponse for Sitemap {
     fn into_response(self) -> Response {
-        ([(header::CONTENT_TYPE, "application/xml")], self.xml(absolute)).into_response()
+        (
+            [(header::CONTENT_TYPE, "application/xml")],
+            self.xml(absolute),
+        )
+            .into_response()
     }
 }
 impl IntoResponse for SitemapIndex {
     fn into_response(self) -> Response {
-        ([(header::CONTENT_TYPE, "application/xml")], self.xml(absolute)).into_response()
+        (
+            [(header::CONTENT_TYPE, "application/xml")],
+            self.xml(absolute),
+        )
+            .into_response()
     }
 }
 impl IntoResponse for RobotsTxt {
     fn into_response(self) -> Response {
-        ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], self.text(absolute)).into_response()
+        (
+            [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            self.text(absolute),
+        )
+            .into_response()
     }
 }
 impl<T: Serialize> IntoResponse for WebManifest<T> {
@@ -287,7 +313,10 @@ mod tests {
         let xml = Sitemap::new().url(url).url("/about").xml(here);
         assert!(xml.contains("<url><loc>https://a.be/?a=1&amp;b=&lt;2&gt;</loc><xhtml:link rel=\"alternate\" hreflang=\"nl\" href=\"https://a.be/nl\"/><lastmod>2026-12-28T10:00:00+01:00</lastmod><changefreq>daily</changefreq><priority>1</priority></url>\n<url><loc>https://a.be/about</loc></url>"), "{xml}");
         let index = SitemapIndex::new(["/sitemap/0.xml"]).xml(here);
-        assert!(index.contains("<sitemap><loc>https://a.be/sitemap/0.xml</loc></sitemap>"), "{index}");
+        assert!(
+            index.contains("<sitemap><loc>https://a.be/sitemap/0.xml</loc></sitemap>"),
+            "{index}"
+        );
     }
 
     #[test]

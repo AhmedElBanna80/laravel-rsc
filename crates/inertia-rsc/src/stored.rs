@@ -1,0 +1,548 @@
+//! Pages that are the same for everyone, made once and stored: Next.js's static pages, with
+//! `revalidate`, `generateStaticParams` and partial prerendering.
+//!
+//! [`StoredPages`] is the first middleware of the `web` routes. It gives the stored page before
+//! a session starts. When there is none, it makes one from a request without anything of the
+//! visitor in it, so that nothing of theirs can be in a page that others get.
+//!
+//! What comes after [`connection`] is left out. The browser shows the page with fallbacks there,
+//! and at once asks for the visitor's own page, which has those parts.
+use std::collections::HashMap;
+use std::future::Future;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::task::Poll;
+
+use futures_util::future::BoxFuture;
+use laravel::axum::body::{to_bytes, Body};
+use laravel::axum::extract::FromRequestParts;
+use laravel::axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
+use laravel::axum::http::request::Parts;
+use laravel::axum::http::{self, Method, StatusCode, Uri};
+use laravel::http::{Middleware, Next, Request, Response};
+use laravel::{Application, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::cache::{self, find_or_make, only_make, Making, Of, Place};
+use crate::call;
+use crate::draft::draft_mode;
+use crate::key::key_of;
+use crate::middleware::is_crawler;
+
+/// What `#[stored_page]` registers.
+#[doc(hidden)]
+pub struct StoredHandler {
+    pub module: &'static str,
+    pub name: &'static str,
+    /// The addresses that are known before anyone asks.
+    pub paths: Option<fn() -> Paths>,
+}
+type Paths = BoxFuture<'static, Result<Vec<String>>>;
+inventory::collect!(StoredHandler);
+
+/// The handlers, by the name that Laravel has for them.
+fn handlers() -> &'static HashMap<String, &'static StoredHandler> {
+    static HANDLERS: OnceLock<HashMap<String, &'static StoredHandler>> = OnceLock::new();
+    HANDLERS.get_or_init(|| {
+        let handlers = inventory::iter::<StoredHandler>();
+        handlers
+            .map(|handler| (format!("{}::{}", handler.module, handler.name), handler))
+            .collect()
+    })
+}
+
+/// The handler, in which `cache_tag` and `cache_life` work.
+#[doc(hidden)]
+pub async fn stored_page<F: Future>(handler: F) -> F::Output {
+    cache::page_scope(handler).await
+}
+
+/// A page that is being made to be stored.
+#[derive(Debug)]
+pub(crate) struct StoredPage {
+    pub(crate) url: String,
+    pub(crate) route: Option<String>,
+    /// Something waits for a visitor.
+    waits: AtomicBool,
+    /// Something failed. The visitor's own page tells them.
+    failed: AtomicBool,
+}
+
+impl StoredPage {
+    fn new(request: &Request) -> Self {
+        Self {
+            url: request.uri().path().to_owned(),
+            route: request.current_route().map(|route| route.uri().to_owned()),
+            waits: AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+        }
+    }
+
+    pub(crate) fn fails(&self) {
+        self.failed.store(true, Ordering::Relaxed);
+    }
+
+    /// Is there a part that is not in it?
+    pub(crate) fn has_gaps(&self) -> bool {
+        self.waits.load(Ordering::Relaxed) || self.failed.load(Ordering::Relaxed)
+    }
+
+    /// `work` renders this page.
+    pub(crate) async fn rendering<F: Future>(self: &Arc<Self>, work: F) -> F::Output {
+        STORED.scope(self.clone(), work).await
+    }
+}
+
+tokio::task_local! {
+    static STORED: Arc<StoredPage>;
+    /// Set when this part turns out to wait for a visitor.
+    static WAITS: Arc<AtomicBool>;
+}
+
+/// Runs a part of a page. `None`: it is not for a page that is being stored.
+pub(crate) async fn part<T, E>(
+    part: impl Future<Output = std::result::Result<T, E>>,
+    report: impl FnOnce(&E, &StoredPage),
+) -> Option<std::result::Result<T, E>> {
+    let Ok(page) = STORED.try_with(Clone::clone) else {
+        return Some(part.await);
+    };
+    let waits = Arc::new(AtomicBool::new(false));
+    let mut part = pin!(WAITS.scope(waits.clone(), part));
+    let result = std::future::poll_fn(|cx| match part.as_mut().poll(cx) {
+        Poll::Pending if waits.load(Ordering::Relaxed) => Poll::Ready(None),
+        poll => poll.map(Some),
+    });
+    match result.await {
+        None => {
+            page.waits.store(true, Ordering::Relaxed);
+            None
+        }
+        Some(Err(error)) => {
+            report(&error, &page);
+            page.fails();
+            None
+        }
+        done => done,
+    }
+}
+
+/// What comes after this is for one visitor, as with Next.js's `connection()`:
+///
+/// ```ignore
+/// async fn Greeting() -> laravel::Result<Node> {
+///     let visitor = connection().await;
+///     let session = visitor.extract::<Session>().await?;
+///     let name = session.get::<String>("name").unwrap_or_default();
+///     Ok(<p>Welcome back, {name}</p>)
+/// }
+/// ```
+///
+/// A [`stored_page`](macro@crate::stored_page) has the fallback of the `<Suspense>` around such a
+/// component, and the component itself follows for each visitor. Anywhere else this does nothing.
+///
+/// Next.js finds out by itself that a component reads cookies or a session. Rust cannot, so
+/// **call this first in each part of a stored page that depends on who is asking, or on the
+/// moment**. A part that does not call it gets the data of a guest, and never that of someone else.
+///
+/// # Panics
+///
+/// Panics in a stored page outside `<Suspense>`, because then there is nothing to show in its
+/// place, and in a [`use_cache`](crate::use_cache) function, whose result is for everyone.
+pub async fn connection() -> Connection {
+    let making = cache::making();
+    assert!(
+        making != Some(Making::Result),
+        "`connection()`, or a `#[use_cache(private)]` function, was called in something that is cached for everyone"
+    );
+    if WAITS
+        .try_with(|waits| waits.store(true, Ordering::Relaxed))
+        .is_ok()
+    {
+        std::future::pending::<()>().await;
+    }
+    assert!(
+        making != Some(Making::Page),
+        "`connection()`, or a `#[use_cache(private)]` function, was called outside `<Suspense>` in a stored page, so there is nothing to show until the visitor is known: put a `<Suspense>` around that component"
+    );
+    Connection(Current::of_the_request().await.get())
+}
+
+/// The visitor's request, from [`connection`].
+#[derive(Debug, Clone)]
+pub struct Connection(Option<Arc<Parts>>);
+
+impl Connection {
+    /// Anything a Laravel handler can take as an argument, other than the body, as Next.js's
+    /// `cookies()` and `headers()`: `connection().await.extract::<Session>().await?`.
+    ///
+    /// The headers may have been sent, so what a component changes in a session or in cookies
+    /// may be lost.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the handler would not have been called, for example for a guest, and outside
+    /// a request.
+    pub async fn extract<T>(&self) -> Result<T>
+    where
+        T: FromRequestParts<()>,
+        T::Rejection: Into<laravel::Error>,
+    {
+        let Some(parts) = &self.0 else {
+            return Err(laravel::Error::msg(
+                "there is no visitor here: this does not run for a page",
+            ));
+        };
+        let mut parts = Parts::clone(parts);
+        T::from_request_parts(&mut parts, &())
+            .await
+            .map_err(Into::into)
+    }
+}
+
+/// The request that a page is being made for.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Current(Arc<Mutex<Option<Arc<Parts>>>>);
+
+impl Current {
+    pub(crate) async fn of_the_request() -> Self {
+        laravel::once(|| async { Self::default() }).await
+    }
+
+    pub(crate) fn set(&self, parts: Parts) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(parts));
+    }
+
+    fn get(&self) -> Option<Arc<Parts>> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// Has the stored pages at this address made again, like Next.js's `revalidatePath`. The next
+/// visitor waits for the new one. Call it in an action, after the change.
+///
+/// `path` is an address, such as `/photos/1`, or a route as it is registered, such as
+/// `/photos/{photo}`, for all of its pages.
+///
+/// A stored page already expires with the tags of what is cached in it, so
+/// [`update_tag`](crate::update_tag) is usually what you need. This does not reach those functions.
+///
+/// # Errors
+///
+/// Fails when the cache cannot be written.
+pub async fn revalidate_path(path: &str) -> Result<()> {
+    crate::update_tag(&path_tag(path)).await
+}
+
+fn path_tag(path: &str) -> String {
+    let path = path.trim_matches('/');
+    format!("inertia-rsc:path:/{path}")
+}
+
+/// The first middleware of the `web` routes.
+#[doc(hidden)]
+#[derive(Debug, Clone)]
+pub struct StoredPages;
+
+/// The browser asks for the visitor's own page, after a stored one.
+const OWN: &str = "x-rsc-own";
+/// How it was answered: `hit` or `made`.
+const STORED_HEADER: &str = "x-rsc-stored";
+/// Stands for the CSP nonce, which is another one for each response.
+const NONCE: &str = "rsc-stored-nonce";
+
+impl Middleware for StoredPages {
+    async fn handle(&self, request: Request, next: Next) -> Result<Response> {
+        let secure = request.is_secure();
+        let draft = draft_mode().await;
+        draft.read(request.headers());
+        let place = if draft.is_enabled() {
+            None
+        } else {
+            place(&request)?
+        };
+        let mut response = match place {
+            Some(place) => serve(place, request, next).await?,
+            None => next.run(request).await,
+        };
+        draft.write(&mut response, secure)?;
+        Ok(response)
+    }
+}
+
+/// Where the page is kept, if a stored one will do for this request.
+fn place(request: &Request) -> Result<Option<Place>> {
+    let headers = request.headers();
+    let own = [
+        OWN,
+        "x-rsc-stream",
+        "x-rsc-slot",
+        "x-inertia-partial-component",
+        "range",
+    ];
+    if *request.method() != Method::GET
+        || call::is_action(request)
+        // A stranger can think of any number of these.
+        || request.uri().query().is_some()
+        || own.iter().any(|name| headers.contains_key(*name))
+        // It cannot ask for the rest.
+        || is_crawler(headers)
+    {
+        return Ok(None);
+    }
+    let Some(route) = request.current_route() else {
+        return Ok(None);
+    };
+    if !handlers().contains_key(route.handler()) {
+        return Ok(None);
+    }
+    let path = request.uri().path();
+    // Inertia answers another version with "load the document again", which is not kept.
+    let version = headers
+        .get("x-inertia-version")
+        .and_then(|version| version.to_str().ok());
+    let form = headers
+        .contains_key("x-inertia")
+        .then(|| version.unwrap_or_default());
+    let scripts = std::fs::metadata(laravel::config().app.public_path("build/manifest.json"));
+    let scripts = scripts.and_then(|file| file.modified()).ok();
+    let scripts = scripts.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
+    let site = laravel::url::to("/");
+    let arguments = key_of(&(
+        site,
+        path,
+        form,
+        scripts.map(|time| time.as_nanos().to_string()),
+    ))?;
+    let mut hasher = DefaultHasher::new();
+    (crate::use_cache::build(), &arguments).hash(&mut hasher);
+    Ok(Some(Place {
+        key: format!("inertia-rsc:page:{:016x}", hasher.finish()),
+        name: route.handler().to_owned(),
+        arguments,
+        tags: vec![path_tag(path), path_tag(route.uri())],
+        life: None,
+        store: None,
+        of: Of::EveryoneAsAPage,
+    }))
+}
+
+/// A response that can be kept.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Kept {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+async fn serve(place: Place, request: Request, next: Next) -> Result<Response> {
+    let made = Arc::new(AtomicBool::new(false));
+    let seen = made.clone();
+    let make = move || async move {
+        seen.store(true, Ordering::Relaxed);
+        make(request, next).await
+    };
+    // The scripts change all the time while Vite's dev server runs.
+    let kept = if laravel::view::vite_react_refresh().as_str().is_empty() {
+        find_or_make(place, make).await?
+    } else {
+        only_make(&place, make).await?
+    };
+    let how = if made.load(Ordering::Relaxed) {
+        "made"
+    } else {
+        "hit"
+    };
+    kept.into_response(how)
+}
+
+/// Asks the app for the page, as a guest.
+async fn make(request: Request, next: Next) -> Result<Kept> {
+    let page = Arc::new(StoredPage::new(&request));
+    let mut request = request.into_http();
+    *request.body_mut() = Body::empty();
+    let headers = request.headers_mut();
+    *headers = impersonal(headers);
+    request.extensions_mut().insert(page.clone());
+    let response = next.run(Request::from_http(request)).await;
+
+    let (parts, body) = response.into_http().into_parts();
+    let body = String::from_utf8(to_bytes(body, usize::MAX).await?.into())?;
+    let html = parts
+        .headers
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+    // Without Node the page is made in the browser. The next visitor may have more luck.
+    let without_node = html && !body.contains(crate::node::STORED) && laravel::config().inertia.ssr;
+    if parts.status != StatusCode::OK || page.failed.load(Ordering::Relaxed) || without_node {
+        cache::do_not_keep();
+    }
+    let nonce = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
+    let hide = |text: &str| match &nonce {
+        Some(nonce) => text.replace(nonce.as_str(), NONCE),
+        None => text.to_owned(),
+    };
+    let headers = parts
+        .headers
+        .iter()
+        .filter(|(name, _)| !of_one_response(name));
+    let headers = headers
+        .filter_map(|(name, value)| Some((name.as_str().to_owned(), hide(value.to_str().ok()?))));
+    Ok(Kept {
+        status: parts.status.as_u16(),
+        headers: headers.collect(),
+        body: hide(&body.replace(crate::node::STORED, "")),
+    })
+}
+
+/// Only what does not tell visitors apart. A list of what may stay, because an app can sign
+/// someone in by any header.
+fn impersonal(headers: &HeaderMap) -> HeaderMap {
+    const STAY: [&str; 9] = [
+        "host",
+        "accept",
+        "x-inertia",
+        "x-inertia-version",
+        "x-requested-with",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+        "x-forwarded-port",
+        "x-forwarded-prefix",
+    ];
+    let stay = headers
+        .iter()
+        .filter(|(name, _)| STAY.contains(&name.as_str()));
+    stay.map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
+/// The cookies are of a session that nobody has.
+fn of_one_response(name: &HeaderName) -> bool {
+    [
+        header::SET_COOKIE,
+        header::CONTENT_LENGTH,
+        header::DATE,
+        header::TRANSFER_ENCODING,
+        header::CONNECTION,
+    ]
+    .contains(name)
+        || name == "x-request-id"
+}
+
+impl Kept {
+    fn into_response(self, how: &'static str) -> Result<Response> {
+        let written = self.body.contains(NONCE)
+            || self.headers.iter().any(|(_, value)| value.contains(NONCE));
+        // The middleware that makes one may not have run.
+        let nonce = written.then(|| {
+            let own = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
+            own.map_or_else(
+                || laravel::str::random(32),
+                |nonce| nonce.replace(['"', '<', '&'], ""),
+            )
+        });
+        let show = |text: String| match &nonce {
+            Some(nonce) => text.replace(NONCE, nonce),
+            None => text,
+        };
+        let mut response = http::Response::builder().status(self.status);
+        for (name, value) in self.headers {
+            response = response.header(name, show(value));
+        }
+        let mut response = response.body(Body::from(show(self.body)))?;
+        response
+            .headers_mut()
+            .insert(STORED_HEADER, HeaderValue::from_static(how));
+        Ok(Response::from_http(response))
+    }
+}
+
+/// Makes the stored pages before anyone asks for them, like `next build`: those whose route has
+/// no parameters, and those that `#[stored_page(paths = …)]` names. Returns their addresses.
+///
+/// Call it in a command that you run on each deploy, with the program that will serve them. The
+/// store of the cache must be one that the server also uses, such as `redis` or `database`, and
+/// not `memory`. Node must run too.
+///
+/// ```ignore
+/// // `configure()` is what `main` runs.
+/// async fn store() -> laravel::Result<()> {
+///     let app = configure().create();
+///     app.boot().await?;
+///     store_pages(&app).await?;
+///     Ok(())
+/// }
+/// ```
+///
+/// # Errors
+///
+/// Fails when a page is not a page, for example because its handler fails, or when a function
+/// for `paths` fails.
+pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
+    let mut paths = Vec::new();
+    for route in app.routes().iter() {
+        let Some(handler) = handlers().get(&route.handler) else {
+            continue;
+        };
+        match handler.paths {
+            Some(of) => paths.extend(app.scope(async || of().await).await?),
+            None if !route.uri.contains('{') => paths.push(route.uri.clone()),
+            None => {} // Each is stored when someone first asks for it.
+        }
+    }
+    let site: Uri = app.config().app.url.parse()?;
+    let host = site
+        .authority()
+        .map_or_else(|| "localhost".to_owned(), ToString::to_string);
+    let router = app.clone().into_router();
+    for path in &paths {
+        let ask = |version: Option<HeaderValue>| {
+            let mut request = http::Request::get(path.as_str()).header(header::HOST, &host);
+            if let Some(scheme) = site.scheme_str() {
+                request = request.header("x-forwarded-proto", scheme);
+            }
+            if let Some(version) = version {
+                request = request
+                    .header("x-inertia", "true")
+                    .header("x-inertia-version", version);
+            }
+            let router = router.clone();
+            async move {
+                let response = call_router(router, request.body(Body::empty())?).await;
+                let (parts, body) = response.into_parts();
+                to_bytes(body, usize::MAX).await?;
+                Ok::<_, laravel::Error>(parts)
+            }
+        };
+        let page = ask(None).await?;
+        if page.status != StatusCode::OK {
+            let status = page.status;
+            return Err(laravel::Error::msg(format!(
+                "the page {path} was not stored: it has status {status}"
+            )));
+        }
+        // For visits. Inertia tells which version it wants.
+        let answer = ask(Some(HeaderValue::from_static("?"))).await?;
+        if answer.status == StatusCode::CONFLICT {
+            if let Some(version) = answer.headers.get("x-inertia-version") {
+                ask(Some(version.clone())).await?;
+            }
+        }
+    }
+    Ok(paths)
+}
+
+async fn call_router(
+    mut router: laravel::axum::Router,
+    request: http::Request<Body>,
+) -> http::Response<Body> {
+    use laravel::axum::extract::Request as AxumRequest;
+    let service =
+        <laravel::axum::Router as tower_service::Service<AxumRequest>>::call(&mut router, request);
+    service.await.unwrap_or_else(|never| match never {})
+}

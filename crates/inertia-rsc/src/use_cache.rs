@@ -9,7 +9,7 @@ use laravel::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Action};
-use crate::cache::{find_or_make, CacheValue, Place};
+use crate::cache::{find_or_make, only_make, CacheValue, Of, Place};
 use crate::key::key_of;
 use crate::rust_rsc::{
     ClientReference, Element, ElementType, LazyState, Node, Props, RenderError, SuspenseNode, Value,
@@ -83,6 +83,8 @@ pub struct CacheCall {
     arguments: Vec<String>,
     passed: Vec<Node>,
     failed: Option<laravel::Error>,
+    private: bool,
+    store: Option<&'static str>,
 }
 
 impl CacheCall {
@@ -93,7 +95,23 @@ impl CacheCall {
             arguments: Vec::new(),
             passed: Vec::new(),
             failed: None,
+            private: false,
+            store: None,
         }
+    }
+
+    /// Each visitor has a result of their own.
+    #[must_use]
+    pub fn private(mut self) -> Self {
+        self.private = true;
+        self
+    }
+
+    /// Kept in this store of Laravel's cache.
+    #[must_use]
+    pub fn store(mut self, name: &'static str) -> Self {
+        self.store = Some(name);
+        self
     }
 
     #[must_use]
@@ -115,9 +133,24 @@ impl CacheCall {
         if let Some(error) = self.failed {
             return Err(error);
         }
+        // Laravel makes another token when someone signs in or out, so a result never outlives
+        // that. Only its hash is kept.
+        let visitor = if self.private {
+            // A page for everyone leaves room for it, and a cached function has no visitor.
+            crate::stored::connection().await;
+            laravel::session::csrf_token().ok().map(|token| {
+                let mut hasher = DefaultHasher::new();
+                (token.as_str(), 1).hash(&mut hasher);
+                let first = hasher.finish();
+                (token.as_str(), 2).hash(&mut hasher);
+                format!("{first:016x}{:016x}", hasher.finish())
+            })
+        } else {
+            None
+        };
         // The language and the address are what Laravel's helpers know without an argument.
         let known = (laravel::lang::locale(), laravel::url::to("/"));
-        let arguments = (&self.name, known, self.arguments);
+        let arguments = (&self.name, known, self.arguments, &visitor);
         let arguments = key_of(&arguments)?;
         let mut hasher = DefaultHasher::new();
         (build(), &arguments).hash(&mut hasher);
@@ -127,8 +160,18 @@ impl CacheCall {
             arguments,
             tags: Vec::new(),
             life: None,
+            store: self.store,
+            of: if self.private {
+                Of::OneVisitor
+            } else {
+                Of::Everyone
+            },
         };
-        let mut value = find_or_make(place, make).await?;
+        let mut value = if self.private && visitor.is_none() {
+            only_make(&place, make).await? // There is no session, so nobody to keep it for.
+        } else {
+            find_or_make(place, make).await?
+        };
         value.pass(&mut self.passed.into_iter().map(Some).collect::<Vec<_>>());
         Ok(value)
     }

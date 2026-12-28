@@ -24,6 +24,11 @@ export type ServerContent = {
   readonly open?: number;
   /** The page was fetched in advance without its slow parts. They do not follow. */
   readonly shell?: boolean;
+  /**
+   * It is the same for everyone. With `shell`, the page of this visitor, which has the rest,
+   * is to be asked for.
+   */
+  readonly stored?: boolean;
   /** With `open`: different in each response, so that Inertia sees a new prop. */
   readonly id?: string;
 };
@@ -74,7 +79,7 @@ function once(content: ServerContent): ReadableStream<Uint8Array> {
 
 /** Decode the first page's content. If it has slow parts, those go to `rows`. */
 export function decodeDocument(contents: ServerContent[]): { trees: Tree[]; rows: Rows | undefined } {
-  const open = contents.filter((content) => content.open !== undefined && !refusal(content));
+  const open = contents.filter((content) => content.open !== undefined && !content.stored && !refusal(content));
   const rows = open.length > 0 ? new Rows() : undefined;
   if (rows) {
     const trees = new Map<number, Tree>(); // One content can be in two props.

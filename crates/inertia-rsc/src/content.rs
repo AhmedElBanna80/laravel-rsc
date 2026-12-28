@@ -27,6 +27,10 @@ pub struct ServerContent {
     /// What is still to come never will: this page was only fetched in advance.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) shell: bool,
+    /// It is the same for everyone. If it is a `shell` too, the page of this visitor, which
+    /// has the rest, is to be asked for.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) stored: bool,
     /// Different in each response, when there is more to come. Inertia keeps
     /// the old prop when the new one is equal, and the browser would then not
     /// ask for the slow parts, which may have changed.

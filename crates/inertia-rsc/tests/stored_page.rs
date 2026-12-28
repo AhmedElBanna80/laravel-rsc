@@ -1,0 +1,449 @@
+//! `#[stored_page]`: Next.js's static pages, with `connection()`, `revalidatePath` and draft mode.
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use inertia_rsc::rust_rsc::{el, suspense};
+use inertia_rsc::{
+    cache_life, cache_tag, cached, connection, draft_mode, on_request_error, revalidate_path,
+    store_pages, stored_page, update_tag, use_cache, CacheLife, ErrorKind, FindCalls, Rsc,
+    RscMiddleware, StoredPages,
+};
+use laravel::inertia::{self, props, Page};
+use laravel::session::Session;
+use laravel::testing::prelude::*;
+use laravel::testing::TestResponse;
+use laravel::Result;
+
+struct Shared;
+
+impl inertia::Middleware for Shared {
+    fn root_view(&self, page: &inertia::RootPage<'_>) -> Result<laravel::view::Html> {
+        Ok(page.body())
+    }
+}
+
+fn app() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "testing"),
+            ("CACHE_STORE", "memory"),
+            (
+                "APP_KEY",
+                "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            ),
+        ])
+        .with_routing(|routing, _| {
+            routing.web(|route: &mut Router| {
+                route.get("/plain", plain);
+                route.get("/photos/{photo}", photo);
+                route.get("/visitor", visitor);
+                route.get("/gone", gone);
+                route.get("/fails/{key}", fails);
+                route.get("/outside", outside);
+                route.get("/short", short);
+                route.get("/draft/{what}", draft);
+                route.get("/ordinary", ordinary);
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.append(FindCalls);
+            middleware.web(|web| {
+                web.prepend(StoredPages);
+                web.append(RscMiddleware::new("test", ""));
+                web.append(inertia_rsc::inertia_middleware(Shared));
+            });
+        })
+        .create()
+}
+
+fn with_photos_only() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "testing"),
+            ("CACHE_STORE", "memory"),
+            (
+                "APP_KEY",
+                "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            ),
+        ])
+        .with_routing(|routing, _| {
+            routing.web(|route: &mut Router| {
+                route.get("/photos/{photo}", photo);
+                route.get("/ordinary", ordinary);
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.web(|web| {
+                web.prepend(StoredPages);
+                web.append(RscMiddleware::new("test", ""));
+                web.append(inertia_rsc::inertia_middleware(Shared));
+            });
+        })
+        .create()
+}
+
+macro_rules! counter {
+    ($($name:ident)*) => { $(static $name: AtomicU32 = AtomicU32::new(0);)* };
+}
+counter!(PLAIN PHOTO VISITOR GONE FAILS SHORT);
+fn next(counter: &AtomicU32) -> u32 {
+    counter.fetch_add(1, Ordering::SeqCst) + 1
+}
+fn show(content: inertia_rsc::ServerContent) -> Page {
+    inertia::render("Show", props! { content => content })
+}
+
+#[stored_page]
+async fn plain(rsc: Rsc) -> Result<Page> {
+    let made = next(&PLAIN);
+    let slow = suspense("waiting", async move {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        el("p", (), format!("slow {made}"))
+    });
+    Ok(show(rsc.render(el("main", (), slow)).await?))
+}
+
+async fn photo_paths() -> Result<Vec<String>> {
+    Ok(vec!["/photos/1".into(), "/photos/2".into()])
+}
+
+#[stored_page(paths = photo_paths)]
+async fn photo(rsc: Rsc, Params(id): Params<u32>) -> Result<Page> {
+    cache_life(CacheLife::HOURS);
+    cache_tag(format!("photo:{id}"));
+    let made = next(&PHOTO);
+    let title = cached(
+        &format!("title:{id}"),
+        ["titles"],
+        CacheLife::DAYS,
+        async || Ok("Dunes".to_owned()),
+    )
+    .await?;
+    Ok(show(
+        rsc.render(el("h1", (), format!("{title} {id} made {made}")))
+            .await?,
+    ))
+}
+
+#[stored_page]
+async fn visitor(rsc: Rsc, request: laravel::http::Request) -> Result<Page> {
+    let made = next(&VISITOR);
+    let seen = request
+        .headers()
+        .keys()
+        .map(|name| name.as_str().to_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let one = suspense("who?", async move {
+        let session = connection().await.extract::<Session>().await.unwrap();
+        let name = session.get::<String>("name");
+        el(
+            "p",
+            (),
+            format!("hello {}", name.unwrap_or_else(|| "guest".into())),
+        )
+    });
+    let all = suspense("wait", async move {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        el("p", (), format!("for all, made {made}"))
+    });
+    Ok(show(
+        rsc.render(el("main", (), (el("i", (), seen), one, all)))
+            .await?,
+    ))
+}
+
+#[stored_page]
+async fn gone(rsc: Rsc) -> Result<Page> {
+    if next(&GONE) == 1 {
+        return Err(laravel::abort(404));
+    }
+    Ok(show(rsc.render("here").await?))
+}
+
+#[stored_page]
+async fn fails(rsc: Rsc, Params(_key): Params<String>) -> Result<Page> {
+    let part = suspense("wait", async {
+        tokio::task::yield_now().await;
+        if next(&FAILS) == 1 {
+            panic!("no database");
+        }
+        el("p", (), "it works")
+    });
+    Ok(show(rsc.render(part).await?))
+}
+
+#[stored_page]
+async fn outside(rsc: Rsc) -> Result<Page> {
+    connection().await;
+    Ok(show(rsc.render("never").await?))
+}
+
+#[stored_page]
+async fn short(rsc: Rsc) -> Result<Page> {
+    cache_life(CacheLife::new(Duration::ZERO, Duration::from_secs(60)));
+    let made = next(&SHORT);
+    Ok(show(rsc.render(format!("made {made}")).await?))
+}
+
+async fn draft(Params(what): Params<String>) -> Result<String> {
+    let mode = draft_mode().await;
+    match &*what {
+        "on" => mode.enable(),
+        "off" => mode.disable(),
+        _ => {}
+    }
+    Ok(format!("{}", mode.is_enabled()))
+}
+
+/// Not stored: `connection` does nothing here, also outside `<Suspense>`.
+async fn ordinary(rsc: Rsc) -> Result<Page> {
+    connection().await;
+    Ok(show(rsc.render("ordinary").await?))
+}
+
+/// What the browser has, as text.
+fn flight(response: &TestResponse) -> String {
+    response.assert_ok();
+    let page = response.text();
+    let first: serde_json::Value = serde_json::from_str(page.lines().next().unwrap()).unwrap();
+    first["props"]["content"]["flight"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+macro_rules! visit {
+    ($app:expr, $url:expr $(, $name:expr => $value:expr)*) => {
+        $app.get($url).header("X-Inertia", "true").header("X-Inertia-Version", "")$(.header($name, $value))*.await
+    };
+}
+
+#[laravel::test(app = app)]
+async fn it_is_made_once_with_its_slow_parts(app: Application) {
+    let first = visit!(app, "/plain", "X-Rsc-Visit" => "1");
+    first.assert_header("x-rsc-stored", "made");
+    let second = visit!(app, "/plain", "X-Rsc-Visit" => "1");
+    second.assert_header("x-rsc-stored", "hit");
+    assert_eq!(first.text(), second.text());
+    assert!(flight(&second).contains("slow"), "{}", second.text());
+    assert!(second.json()["props"]["content"]["open"].is_null());
+    second
+        .assert_header("x-inertia", "true")
+        .assert_header_missing("set-cookie");
+}
+
+/// The visitor's cookies, headers and session, and what they ask for with those.
+#[laravel::test(app = app)]
+async fn nothing_of_a_visitor_is_in_it(app: Application) {
+    let ann = || {
+        app.get("/visitor")
+            .with_session(serde_json::json!({ "name": "Ann" }))
+            .header("X-Inertia", "true")
+            .header("X-Inertia-Version", "")
+            .header("Authorization", "Bearer secret")
+            .header("User-Agent", "Ann's browser")
+            .header("X-Api-Key", "k")
+    };
+    let stored = ann().await;
+    let shell = flight(&stored);
+    let seen = shell
+        .split("\"i\",null,")
+        .nth(1)
+        .unwrap()
+        .split('}')
+        .next()
+        .unwrap()
+        .to_owned();
+    for name in ["cookie", "authorization", "user-agent", "x-api-key"] {
+        assert!(!seen.contains(name), "{seen}");
+    }
+    assert!(
+        !stored.text().contains("Ann") && !stored.text().contains("hello"),
+        "{}",
+        stored.text()
+    );
+    // The slow part that is for everyone is in it. The other one is left open.
+    assert!(shell.contains("for all"), "{shell}");
+    let content = &stored.json()["props"]["content"];
+    assert_eq!(
+        (&content["shell"], &content["stored"]),
+        (&true.into(), &true.into())
+    );
+    assert!(content["open"].is_u64());
+    stored.assert_header_missing("set-cookie");
+
+    let own = ann()
+        .header("X-Rsc-Own", "1")
+        .header("X-Rsc-Visit", "1")
+        .await;
+    own.assert_header_missing("x-rsc-stored");
+    assert!(own.text().contains("hello Ann"), "{}", own.text());
+    assert!(!own.text().contains("\"shell\""));
+    assert!(ann().await.text() == stored.text());
+}
+
+#[laravel::test(app = app)]
+async fn tags_and_addresses_expire_it(app: Application) {
+    let made = async |id: u32| flight(&visit!(app, &format!("/photos/{id}")));
+    let (one, two) = (made(1).await, made(2).await);
+    assert_eq!((made(1).await, made(2).await), (one.clone(), two.clone()));
+    let expire = async |tag: &'static str| app.scope(async || update_tag(tag).await).await.unwrap();
+    // A tag of the page itself, and one of a cached function in it.
+    expire("photo:1").await;
+    let newer = made(1).await;
+    assert_ne!(newer, one);
+    assert_eq!(made(2).await, two);
+    expire("titles").await;
+    let (one, two) = (made(1).await, made(2).await);
+    assert_ne!(newer, one);
+
+    let path = async |path: &'static str| {
+        app.scope(async || revalidate_path(path).await)
+            .await
+            .unwrap()
+    };
+    path("/photos/1").await;
+    assert_ne!(made(1).await, one);
+    assert_eq!(made(2).await, two);
+    path("/photos/{photo}").await;
+    assert_ne!(made(2).await, two);
+}
+
+#[laravel::test(app = app)]
+async fn only_a_page_that_works_is_kept(app: Application) {
+    visit!(app, "/gone").assert_not_found();
+    assert!(flight(&visit!(app, "/gone")).contains("here"));
+
+    static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    on_request_error(|error, at| {
+        let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+        told.push(format!(
+            "{} {:?} {} {}",
+            at.url,
+            at.route,
+            at.kind,
+            at.digest.is_some()
+        ));
+        assert!(!error.to_string().is_empty());
+    });
+    let first = visit!(app, "/fails/x");
+    // The visitor's own page shows what is wrong.
+    assert_eq!(first.json()["props"]["content"]["shell"], true);
+    let told = TOLD
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|text| text.starts_with("/fails"))
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        told,
+        [format!(
+            "/fails/x Some(\"/fails/{{key}}\") {} true",
+            ErrorKind::StoredPage
+        )]
+    );
+    assert!(flight(&visit!(app, "/fails/x")).contains("it works"));
+}
+
+#[laravel::test(app = app)]
+async fn an_old_one_is_shown_while_it_is_made_again(app: Application) {
+    let first = flight(&visit!(app, "/short"));
+    assert_eq!(flight(&visit!(app, "/short")), first);
+    for _ in 0..200 {
+        if SHORT.load(Ordering::SeqCst) >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_ne!(flight(&visit!(app, "/short")), first);
+}
+
+#[laravel::test(app = app)]
+async fn some_requests_get_a_page_of_their_own(app: Application) {
+    visit!(app, "/plain?page=2").assert_header_missing("x-rsc-stored");
+    visit!(app, "/plain", "X-Rsc-Slot" => "modal").assert_header_missing("x-rsc-stored");
+    visit!(app, "/plain", "User-Agent" => "Googlebot/2.1").assert_header_missing("x-rsc-stored");
+    visit!(app, "/ordinary")
+        .assert_header_missing("x-rsc-stored")
+        .assert_ok();
+}
+
+#[laravel::test(app = app)]
+async fn connection_needs_a_fallback(app: Application) {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if panic
+            .to_string()
+            .contains("outside `<Suspense>` in a stored page")
+        {
+            SAID.store(true, Ordering::SeqCst);
+        }
+        before(panic);
+    }));
+    visit!(app, "/outside").assert_server_error();
+    assert!(SAID.load(Ordering::SeqCst));
+}
+
+#[laravel::test(app = app)]
+async fn an_editor_in_draft_mode_sees_nothing_stored(app: Application) {
+    #[use_cache]
+    async fn number() -> Result<u32> {
+        counter!(NUMBER);
+        Ok(next(&NUMBER))
+    }
+    app.get("/draft/none")
+        .await
+        .assert_see("false")
+        .assert_header_missing("x-rsc-stored");
+    let on = app.get("/draft/on").await;
+    on.assert_cookie_present("rsc_draft");
+    app.get("/draft/none")
+        .with_cookies_from(&on)
+        .await
+        .assert_see("true");
+    app.get("/draft/none")
+        .header("Cookie", "rsc_draft=inertia-rsc:draft")
+        .await
+        .assert_see("false");
+    let page = app
+        .get("/plain")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", "");
+    page.with_cookies_from(&on)
+        .await
+        .assert_header_missing("x-rsc-stored");
+    let off = app.get("/draft/off").with_cookies_from(&on).await;
+    off.assert_cookie_expired("rsc_draft");
+
+    app.scope(async || {
+        assert_eq!((number().await.unwrap(), number().await.unwrap()), (1, 1));
+        draft_mode().await.enable();
+        assert_eq!((number().await.unwrap(), number().await.unwrap()), (2, 3));
+        draft_mode().await.disable();
+        assert_eq!(number().await.unwrap(), 1);
+    })
+    .await;
+}
+
+#[laravel::test(app = app)]
+async fn pages_can_be_made_in_advance(app: Application) {
+    // One of the others does not work without a visitor.
+    let error = store_pages(&app).await.unwrap_err().to_string();
+    assert!(
+        error.contains("/outside was not stored") || error.contains("/gone was not stored"),
+        "{error}"
+    );
+
+    let app = with_photos_only();
+    let paths = store_pages(&app).await.unwrap();
+    assert_eq!(paths, ["/photos/1", "/photos/2"]);
+    let page = visit!(app, "/photos/1");
+    page.assert_header("x-rsc-stored", "hit");
+}

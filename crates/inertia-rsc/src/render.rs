@@ -12,6 +12,8 @@ use laravel::axum::http::request::Parts;
 
 use crate::actions::RedirectTo;
 use crate::middleware::{Kind, Prepared};
+use crate::report::{self, ErrorKind, RequestError};
+use crate::stored::StoredPage;
 use crate::stream::Rows;
 use crate::{actions, ServerContent};
 
@@ -89,7 +91,8 @@ impl Rsc {
             params: self.params.clone(),
             flight,
             open: open.then_some(number),
-            shell: open && prepared.kind == Kind::Shell,
+            shell: open && (prepared.kind == Kind::Shell || prepared.stored.is_some()),
+            stored: prepared.stored.is_some(),
             id: open.then(|| prepared.id.clone()),
         };
         let node = node.into_node();
@@ -98,10 +101,24 @@ impl Rsc {
         if waits {
             // The first HTML too, when a part of the page has nothing to show until it is ready.
             let options = options_for(prepared, dev);
-            return Ok(content(complete(node, options).await?, false));
+            let flight = complete(node, options).await;
+            let flight = flight.inspect_err(|error| {
+                let kind = if prepared.stored.is_some() {
+                    ErrorKind::StoredPage
+                } else {
+                    ErrorKind::Render
+                };
+                tell(prepared, error, kind, None);
+            });
+            return Ok(content(flight?, false));
         }
 
-        let options = options_for(prepared, dev).on_error(|error| {
+        let about = prepared.clone();
+        let options = options_for(prepared, dev).on_error(move |error| {
+            let prepared = &about;
+            if let Some(page) = &prepared.stored {
+                page.fails();
+            }
             let (failure, id) = RenderFailed::later(error);
             // Laravel knows which of its own errors are expected outcomes.
             match &error.laravel {
@@ -110,6 +127,7 @@ impl Rsc {
                         return Some(format!("REDIRECT-{url}"));
                     }
                     let status = error.status();
+                    tell(prepared, error, ErrorKind::SlowPart, Some(&id));
                     laravel::report(error.clone().context(failure));
                     // The page can then say so, as in Next.js.
                     Some(if status.is_client_error() {
@@ -119,6 +137,8 @@ impl Rsc {
                     })
                 }
                 None => {
+                    let failure = laravel::Error::from(failure);
+                    tell(prepared, &failure, ErrorKind::SlowPart, Some(&id));
                     laravel::report(failure);
                     Some(id)
                 }
@@ -132,6 +152,15 @@ impl Rsc {
             return Ok(content(String::new(), true));
         }
         let mut first = String::new();
+        if let Some(page) = &prepared.stored {
+            let all = page.rendering(async {
+                while let Some(row) = rows.next().await {
+                    first.push_str(&writer.text(&row));
+                }
+            });
+            all.await;
+            return Ok(content(first, page.has_gaps()));
+        }
         if prepared.kind == Kind::Crawler {
             while let Some(row) = rows.next().await {
                 first.push_str(&writer.text(&row));
@@ -154,11 +183,44 @@ impl Rsc {
     }
 }
 
+/// A part that failed in a page that is being stored, and is left out of it.
+pub(crate) fn left_out(error: &RenderError, page: &StoredPage) {
+    let (failure, id) = RenderFailed::later(error);
+    let error = match &error.laravel {
+        Some(error) if error.is::<RedirectTo>() => return,
+        Some(error) => error.clone().context(failure),
+        None => failure.into(),
+    };
+    let at = RequestError {
+        url: &page.url,
+        route: page.route.as_deref(),
+        kind: ErrorKind::StoredPage,
+        action: None,
+        digest: Some(&id),
+    };
+    report::tell(&error, &at);
+    laravel::report(error);
+}
+
+fn tell(prepared: &Prepared, error: &laravel::Error, kind: ErrorKind, digest: Option<&str>) {
+    let at = RequestError {
+        url: &prepared.url,
+        route: prepared.route.as_deref(),
+        kind,
+        action: None,
+        digest,
+    };
+    report::tell(error, &at);
+}
+
 /// Titles are for the first HTML only. In the browser Inertia puts them in the document, and
 /// one of Laravel's would stay there after a visit that replaces the address.
 fn options_for(prepared: &Arc<Prepared>, dev: bool) -> RenderOptions {
     let options = RenderOptions::new().dev(dev);
-    if matches!(prepared.kind, Kind::FirstVisit | Kind::Crawler) {
+    if matches!(
+        prepared.kind,
+        Kind::FirstVisit | Kind::Crawler | Kind::Stored
+    ) {
         let prepared = prepared.clone();
         options.on_client(move |name, element| {
             crate::head::merge(name, element);

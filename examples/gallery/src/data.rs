@@ -9,6 +9,9 @@ pub struct Photo {
     pub likes: u32,
 }
 
+/// What visitors have written, in memory.
+pub static STORIES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 static PHOTOS: LazyLock<Mutex<Vec<Photo>>> = LazyLock::new(|| {
     let titles = [
         ("dunes", "Dunes"),

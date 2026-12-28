@@ -14,7 +14,9 @@ pub fn style(css: &str) -> Props {
     let mut props = Props::new();
     for rule in split(css, ';') {
         // Only the first colon: a value has its own, such as in an address.
-        let Some((name, value)) = rule.split_once(':') else { continue };
+        let Some((name, value)) = rule.split_once(':') else {
+            continue;
+        };
         let (name, value) = (name.trim(), value.trim());
         if !name.is_empty() && !value.is_empty() {
             props.insert(react_name(name), value);
@@ -25,7 +27,9 @@ pub fn style(css: &str) -> Props {
 
 /// The `style` of an element, when it is a text.
 pub(crate) fn react_style(props: &mut Props) {
-    let Some(Value::String(css)) = props.get("style") else { return };
+    let Some(Value::String(css)) = props.get("style") else {
+        return;
+    };
     let object = style(css);
     props.insert("style", Value::Object(object));
 }
@@ -38,7 +42,11 @@ fn react_name(name: &str) -> String {
     let name = name.to_ascii_lowercase();
     let mut out = String::new();
     let mut upper = false;
-    for letter in name.strip_prefix("-ms-").map_or(name.as_str(), |_| &name[1..]).chars() {
+    for letter in name
+        .strip_prefix("-ms-")
+        .map_or(name.as_str(), |_| &name[1..])
+        .chars()
+    {
         match letter {
             '-' => upper = true,
             letter if upper => {
@@ -53,7 +61,8 @@ fn react_name(name: &str) -> String {
 
 /// The parts between `separator`, except inside quotes and brackets.
 fn split(css: &str, separator: char) -> Vec<&str> {
-    let (mut parts, mut start, mut depth, mut quote, mut escaped) = (Vec::new(), 0, 0_usize, None, false);
+    let (mut parts, mut start, mut depth, mut quote, mut escaped) =
+        (Vec::new(), 0, 0_usize, None, false);
     for (index, letter) in css.char_indices() {
         if escaped {
             escaped = false;
@@ -95,22 +104,35 @@ mod tests {
     }
 
     fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
-        all.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
+        all.iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
     }
 
     #[test]
     fn names_are_the_ones_of_react() {
         assert_eq!(
             entries("font-size: 4px; -webkit-line-clamp: 2; -ms-flex: 1; --my-Gap: 2px;COLOR:red;"),
-            pairs(&[("fontSize", "4px"), ("WebkitLineClamp", "2"), ("msFlex", "1"), ("--my-Gap", "2px"), ("color", "red")])
+            pairs(&[
+                ("fontSize", "4px"),
+                ("WebkitLineClamp", "2"),
+                ("msFlex", "1"),
+                ("--my-Gap", "2px"),
+                ("color", "red")
+            ])
         );
     }
 
     #[test]
     fn a_value_keeps_its_own_colons_and_semicolons() {
         assert_eq!(
-            entries("background: url(data:image/png;base64,AA); content: \"a;b\\\";c\"; broken; : x"),
-            pairs(&[("background", "url(data:image/png;base64,AA)"), ("content", "\"a;b\\\";c\"")])
+            entries(
+                "background: url(data:image/png;base64,AA); content: \"a;b\\\";c\"; broken; : x"
+            ),
+            pairs(&[
+                ("background", "url(data:image/png;base64,AA)"),
+                ("content", "\"a;b\\\";c\"")
+            ])
         );
     }
 }

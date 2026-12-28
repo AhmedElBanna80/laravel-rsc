@@ -134,7 +134,11 @@ impl Out<'_> {
             self.literal(&rest[..at]);
             rest = &rest[at + OPEN.len_utf8()..];
             let end = rest.find(CLOSE).unwrap_or(rest.len());
-            if let Some(piece) = rest[..end].parse().ok().and_then(|at: usize| pieces.get(at)) {
+            if let Some(piece) = rest[..end]
+                .parse()
+                .ok()
+                .and_then(|at: usize| pieces.get(at))
+            {
                 self.at(piece.line);
                 self.put(&piece.code);
             }
@@ -150,7 +154,8 @@ impl Out<'_> {
     }
 
     fn markdown(&mut self, markdown: &str, pieces: &[Piece]) {
-        let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+        let options =
+            Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
         let events: Vec<_> = Parser::new_ext(markdown, options).collect();
         let mut columns: Vec<Alignment> = Vec::new();
         let (mut column, mut in_head) = (0, false);
@@ -164,7 +169,10 @@ impl Out<'_> {
                     Event::End(TagEnd::Image) => {
                         let (url, title, alt) = picture.take().expect("was found");
                         let title = attribute("title", &title);
-                        self.open("img", &format!(" src={{{:?}}} alt={{{alt:?}}}{title} /", &*url));
+                        self.open(
+                            "img",
+                            &format!(" src={{{:?}}} alt={{{alt:?}}}{title} /", &*url),
+                        );
                     }
                     _ => {}
                 }
@@ -198,10 +206,14 @@ impl Out<'_> {
                     }
                     bare = false;
                 }
-                Event::Start(Tag::Image { dest_url, title, .. }) => {
+                Event::Start(Tag::Image {
+                    dest_url, title, ..
+                }) => {
                     picture = Some((dest_url.clone(), title.clone(), String::new()));
                 }
-                Event::Start(Tag::Link { dest_url, title, .. }) => {
+                Event::Start(Tag::Link {
+                    dest_url, title, ..
+                }) => {
                     let title = attribute("title", title);
                     self.open("a", &format!(" href={{{:?}}}{title}", &**dest_url));
                 }
@@ -308,7 +320,12 @@ fn is_bare(events: &[Event], pieces: &[Piece]) -> bool {
             Event::Text(text) => {
                 for part in text.split_inclusive([OPEN, CLOSE]) {
                     if let Some(number) = part.strip_suffix(CLOSE) {
-                        match number.parse().ok().and_then(|at: usize| pieces.get(at)).map(|piece| &piece.kind) {
+                        match number
+                            .parse()
+                            .ok()
+                            .and_then(|at: usize| pieces.get(at))
+                            .map(|piece| &piece.kind)
+                        {
                             Some(Kind::Opens(name)) => open.push(name),
                             // One that was opened in an earlier paragraph ends here.
                             Some(Kind::Closes(_)) => drop(open.pop()),
@@ -347,7 +364,9 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
                 .take_while(|c| matches!(c, '`' | '~'))
                 .collect();
             let is_mark = mark.len() >= 3 && mark.chars().all(|c| mark.starts_with(c));
-            let ends = fence.as_ref().is_some_and(|open| mark.starts_with(open.as_str()));
+            let ends = fence
+                .as_ref()
+                .is_some_and(|open| mark.starts_with(open.as_str()));
             if fence.is_some() || is_mark {
                 if fence.is_none() {
                     fence = Some(mark);
@@ -379,7 +398,9 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
             '`' => {
                 let ticks = rest.len() - rest.trim_start_matches('`').len();
                 let mark = &rest[..ticks];
-                let end = rest[ticks..].find(mark).map_or(ticks, |end| end + 2 * ticks);
+                let end = rest[ticks..]
+                    .find(mark)
+                    .map_or(ticks, |end| end + 2 * ticks);
                 out.push_str(&rest[..end]);
                 line += rest[..end].matches('\n').count();
                 at += end;
@@ -398,7 +419,9 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
                 };
                 let code = &rest[..length];
                 let name = code.trim_start_matches(['<', '/']);
-                let name = name.split(|c: char| c.is_whitespace() || matches!(c, '>' | '/')).next();
+                let name = name
+                    .split(|c: char| c.is_whitespace() || matches!(c, '>' | '/'))
+                    .next();
                 let name = name.unwrap_or_default().to_owned();
                 let kind = if code.starts_with("</") {
                     Kind::Closes(name)
@@ -408,7 +431,8 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
                     Kind::Opens(name)
                 };
                 let after = &rest[length..];
-                let alone = starts_line && after.trim_start_matches(' ').starts_with(['\n']) || (starts_line && after.trim().is_empty());
+                let alone = starts_line && after.trim_start_matches(' ').starts_with(['\n'])
+                    || (starts_line && after.trim().is_empty());
                 let is_whole = kind == Kind::Whole;
                 number(&mut out, &mut pieces, code, line, kind);
                 if alone && !is_whole {
@@ -525,35 +549,82 @@ mod tests {
 
     #[test]
     fn markdown() {
-        assert_eq!(body("# A *b*\n\nText `x < {y}` and [c](/d \"e\").\n"), r#"<h1>{"A "}<em>{"b"}</em></h1><p>{"Text "}<code>{"x < {y}"}</code>{" and "}<Link href={"/d"} title={"e"}>{"c"}</Link>{"."}</p>"#);
-        assert_eq!(body("```rust\nlet a = <b>{c};\n```\n"), r#"<pre><code className={"language-rust"}>{"let a = <b>{c};\n"}</code></pre>"#);
-        assert_eq!(body("| a | b |\n|---|--:|\n| 1 | 2 |\n"), r#"<table><thead><tr><th>{"a"}</th><th align={"right"}>{"b"}</th></tr></thead><tbody><tr><td>{"1"}</td><td align={"right"}>{"2"}</td></tr></tbody></table>"#);
-        assert_eq!(body("1. a\n2. b\n\n![c *d*](e.jpg)\n"), r#"<ol><li>{"a"}</li><li>{"b"}</li></ol><p><img src={"e.jpg"} alt={"c d"} /></p>"#);
-        assert_eq!(body("3 < 4, \\{a\\} \\<b> <https://a.be>"), r#"<p>{"3 "}{"<"}{" 4, "}{"{a"}{"} "}{"<b> "}<Link href={"https://a.be"}>{"https://a.be"}</Link></p>"#);
+        assert_eq!(
+            body("# A *b*\n\nText `x < {y}` and [c](/d \"e\").\n"),
+            r#"<h1>{"A "}<em>{"b"}</em></h1><p>{"Text "}<code>{"x < {y}"}</code>{" and "}<Link href={"/d"} title={"e"}>{"c"}</Link>{"."}</p>"#
+        );
+        assert_eq!(
+            body("```rust\nlet a = <b>{c};\n```\n"),
+            r#"<pre><code className={"language-rust"}>{"let a = <b>{c};\n"}</code></pre>"#
+        );
+        assert_eq!(
+            body("| a | b |\n|---|--:|\n| 1 | 2 |\n"),
+            r#"<table><thead><tr><th>{"a"}</th><th align={"right"}>{"b"}</th></tr></thead><tbody><tr><td>{"1"}</td><td align={"right"}>{"2"}</td></tr></tbody></table>"#
+        );
+        assert_eq!(
+            body("1. a\n2. b\n\n![c *d*](e.jpg)\n"),
+            r#"<ol><li>{"a"}</li><li>{"b"}</li></ol><p><img src={"e.jpg"} alt={"c d"} /></p>"#
+        );
+        assert_eq!(
+            body("3 < 4, \\{a\\} \\<b> <https://a.be>"),
+            r#"<p>{"3 "}{"<"}{" 4, "}{"{a"}{"} "}{"<b> "}<Link href={"https://a.be"}>{"https://a.be"}</Link></p>"#
+        );
     }
 
     #[test]
     fn components_in_it() {
-        assert_eq!(body("<Chart data={[1, 2].iter().map(|n| n * 2)} title=\"a > b\" />\n"), r#"<Chart data={[1, 2].iter().map(|n| n * 2)} title="a > b" />"#);
-        assert_eq!(body("<Note>\nSome *text*.\n</Note>\n"), r#"<Note><p>{"Some "}<em>{"text"}</em>{"."}</p></Note>"#);
-        assert_eq!(body("<Note>\n\n- a\n- b\n\n</Note>\n"), r#"<Note><ul><li>{"a"}</li><li>{"b"}</li></ul></Note>"#);
-        assert_eq!(body("<Head><title>A guide</title></Head>\n\nIt has {1 + 1} parts, <b>two</b>."), r#"<Head><title>{"A guide"}</title></Head><p>{"It has "}{1 + 1}{" parts, "}<b>{"two"}</b>{"."}</p>"#);
-        assert_eq!(body(r#"{format!("}} {}", '{')}"#), r#"{format!("}} {}", '{')}"#);
+        assert_eq!(
+            body("<Chart data={[1, 2].iter().map(|n| n * 2)} title=\"a > b\" />\n"),
+            r#"<Chart data={[1, 2].iter().map(|n| n * 2)} title="a > b" />"#
+        );
+        assert_eq!(
+            body("<Note>\nSome *text*.\n</Note>\n"),
+            r#"<Note><p>{"Some "}<em>{"text"}</em>{"."}</p></Note>"#
+        );
+        assert_eq!(
+            body("<Note>\n\n- a\n- b\n\n</Note>\n"),
+            r#"<Note><ul><li>{"a"}</li><li>{"b"}</li></ul></Note>"#
+        );
+        assert_eq!(
+            body("<Head><title>A guide</title></Head>\n\nIt has {1 + 1} parts, <b>two</b>."),
+            r#"<Head><title>{"A guide"}</title></Head><p>{"It has "}{1 + 1}{" parts, "}<b>{"two"}</b>{"."}</p>"#
+        );
+        assert_eq!(
+            body(r#"{format!("}} {}", '{')}"#),
+            r#"{format!("}} {}", '{')}"#
+        );
     }
 
     #[test]
     fn pieces_stay_on_their_line() {
         let rsx = to_rsx("---\ntitle: \"A: b\"\ndraft: true\n---\nuse crate::Chart;\n\n# T\n\ntext\n\n<Chart\n  a={1} />\n\n{x}", None).unwrap();
         let line = |text: &str| rsx.lines().position(|line| line.contains(text)).unwrap() + 1;
-        assert_eq!((line("use crate::Chart;"), line("<Chart"), line("a={1}"), line("{x}")), (5, 11, 12, 14), "{rsx}");
-        assert!(rsx.contains(r#"FRONT_MATTER: &[(&str, &str)] = &[("title", "A: b"), ("draft", "true")];"#), "{rsx}");
+        assert_eq!(
+            (
+                line("use crate::Chart;"),
+                line("<Chart"),
+                line("a={1}"),
+                line("{x}")
+            ),
+            (5, 11, 12, 14),
+            "{rsx}"
+        );
+        assert!(
+            rsx.contains(
+                r#"FRONT_MATTER: &[(&str, &str)] = &[("title", "A: b"), ("draft", "true")];"#
+            ),
+            "{rsx}"
+        );
     }
 
     #[test]
     fn components_for_the_tags_of_markdown() {
         let tags = ["a".to_owned(), "h1".to_owned()];
         let rsx = to_rsx("# [a](/b) *c*", Some(("crate::mdx", &tags))).unwrap();
-        assert!(rsx.contains(r#"<crate.mdx.H1><crate.mdx.A href={"/b"}>{"a"}</crate.mdx.A>{" "}<em>"#), "{rsx}");
+        assert!(
+            rsx.contains(r#"<crate.mdx.H1><crate.mdx.A href={"/b"}>{"a"}</crate.mdx.A>{" "}<em>"#),
+            "{rsx}"
+        );
     }
 
     #[test]

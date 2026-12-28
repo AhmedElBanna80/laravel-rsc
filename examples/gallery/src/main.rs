@@ -5,10 +5,14 @@ mod data;
 inertia_rsc::rsx_mod!(gallery);
 inertia_rsc::rsx_mod!(guide); // guide.mdx
 inertia_rsc::rsx_mod!(parts);
+inertia_rsc::rsx_mod!(stories);
 
 use std::process::ExitCode;
 
-use inertia_rsc::{ImageResponse, Images, RobotsTxt, Rsc, Sitemap, SitemapUrl, WebManifest};
+use inertia_rsc::{
+    cache_life, cache_tag, draft_mode, stored_page, CacheLife, ImageResponse, Images, RobotsTxt,
+    Rsc, Sitemap, SitemapUrl, WebManifest,
+};
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::Response;
 use laravel::inertia::{self, props, Page};
@@ -73,22 +77,63 @@ async fn guide_page(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("Show", props! { content => content }))
 }
 
+/// The same for everyone, so it is made once, except for the name of who looks at it.
+#[stored_page]
+async fn story(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
+    cache_life(CacheLife::HOURS);
+    cache_tag("photos");
+    let photo = data::photo(id)?;
+    let nonce = laravel::str::random(24);
+    laravel::view::use_csp_nonce(&nonce);
+    let content = rsc.render(stories::story(photo)).await?;
+    let policy = format!("object-src 'none'; base-uri 'nonce-{nonce}'");
+    Ok(inertia::render("Show", props! { content => content })
+        .with_header("X-Example-Policy", policy))
+}
+
+/// Nothing in it is of one visitor.
+#[stored_page]
+async fn about(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(stories::about()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+async fn write_as(session: Session, Params(name): Params<String>) -> laravel::Result<Redirect> {
+    session.put("name", name);
+    Ok(Redirect::to("/about"))
+}
+
+/// An app checks here who asks.
+async fn preview(Params(what): Params<String>) -> laravel::Result<Redirect> {
+    let mode = draft_mode().await;
+    match &*what {
+        "on" => mode.enable(),
+        _ => mode.disable(),
+    }
+    Ok(Redirect::to("/about"))
+}
+
 /// For a link to a photo in a message or on another site.
 async fn share_picture(Params(id): Params<u32>) -> laravel::Result<Response> {
     let photo = data::photo(id)?;
-    ImageResponse::new(gallery::share_card(&photo)).response().await
+    ImageResponse::new(gallery::share_card(&photo))
+        .response()
+        .await
 }
 
 async fn sitemap() -> Sitemap {
     let photos = data::photos().clone();
     let photos = photos.iter().map(|photo| {
-        SitemapUrl::new(format!("/photos/{}", photo.id)).image(format!("/images/{}.jpg", photo.file))
+        SitemapUrl::new(format!("/photos/{}", photo.id))
+            .image(format!("/images/{}.jpg", photo.file))
     });
     Sitemap::new().url("/").urls(photos)
 }
 
 async fn robots() -> RobotsTxt {
-    RobotsTxt::new().disallow("*", "/parts").sitemap("/sitemap.xml")
+    RobotsTxt::new()
+        .disallow("*", "/parts")
+        .sitemap("/sitemap.xml")
 }
 
 async fn manifest() -> WebManifest<serde_json::Value> {
@@ -107,6 +152,10 @@ fn configure() -> ApplicationBuilder {
                 route.get("/scripts", scripts);
                 route.get("/pictures", pictures);
                 route.get("/guide", guide_page);
+                route.get("/stories/{story}", story);
+                route.get("/about", about);
+                route.get("/as/{name}", write_as);
+                route.get("/preview/{what}", preview);
             });
             // Files have no session.
             routing.routes(|route| {

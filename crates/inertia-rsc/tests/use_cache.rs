@@ -719,3 +719,89 @@ async fn what_is_in_the_key_of_cached_was_passed_in(_app: Application) {
     }
     assert_eq!(count(&MADE), 1);
 }
+
+fn with_two_stores() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([("APP_ENV", "testing"), ("CACHE_STORE", "memory")])
+        .with_config(|config, _| {
+            let memory = laravel::config::cache::StoreConfig::Memory;
+            config.cache.stores.insert("second".into(), memory);
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route: &mut laravel::routing::Router| {
+                route.get("/basket", basket);
+                route.get("/in-public", in_public);
+            });
+        })
+        .create()
+}
+
+static BASKETS: AtomicU32 = AtomicU32::new(0);
+#[use_cache(private)]
+async fn items(kind: String) -> Result<String> {
+    Ok(format!("{kind} {}", next(&BASKETS)))
+}
+async fn basket() -> Result<String> {
+    items("shoes".into()).await
+}
+async fn in_public() -> Result<String> {
+    #[use_cache]
+    async fn all() -> Result<String> {
+        items("hats".into()).await
+    }
+    all().await
+}
+
+/// Next.js's `'use cache: private'`.
+#[laravel::test(app = with_two_stores)]
+async fn a_private_result_is_of_one_visitor(app: Application) {
+    let first = app.get("/basket").await;
+    first.assert_see("shoes 1");
+    app.get("/basket")
+        .with_cookies_from(&first)
+        .await
+        .assert_see("shoes 1");
+    let other = app.get("/basket").await;
+    other.assert_see("shoes 2");
+    app.get("/basket")
+        .with_cookies_from(&first)
+        .await
+        .assert_see("shoes 1");
+    app.get("/in-public")
+        .with_cookies_from(&first)
+        .await
+        .assert_server_error();
+    // Without a session there is nobody to keep it for.
+    app.scope(async || {
+        assert_eq!(items("a".into()).await.unwrap(), "a 3");
+        assert_eq!(items("a".into()).await.unwrap(), "a 4");
+    })
+    .await;
+}
+
+/// Next.js's `'use cache: remote'` and `cacheHandlers`.
+#[laravel::test(app = with_two_stores)]
+async fn a_result_can_be_in_another_store(_app: Application) {
+    counter!(MADE);
+    #[use_cache(store = "second")]
+    async fn slow(id: u32) -> Result<u32> {
+        cache_tag("slow");
+        Ok(id * 10 + next(&MADE))
+    }
+    assert_eq!((slow(1).await.unwrap(), slow(1).await.unwrap()), (11, 11));
+    laravel::cache::store("second")
+        .unwrap()
+        .flush()
+        .await
+        .unwrap();
+    assert_eq!(slow(1).await.unwrap(), 12);
+    update_tag("slow").await.unwrap();
+    assert_eq!(slow(1).await.unwrap(), 13);
+
+    #[use_cache(store = "nowhere")]
+    async fn lost() -> Result<u32> {
+        Ok(1)
+    }
+    assert!(lost().await.unwrap_err().to_string().contains("nowhere"));
+}

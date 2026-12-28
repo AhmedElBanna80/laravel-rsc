@@ -140,7 +140,8 @@ impl std::fmt::Debug for RscStream {
     }
 }
 
-type PendingRow = BoxFuture<'static, (u32, Result<Node, RenderError>)>;
+/// `None`: the row is left out of a page that is being stored.
+type PendingRow = BoxFuture<'static, (u32, Option<Result<Node, RenderError>>)>;
 
 struct DriverState<E> {
     encoder: E,
@@ -154,7 +155,10 @@ async fn next_chunk<E: Encoder>(mut state: DriverState<E>) -> Option<(Bytes, Dri
         let chunk = if let Some(root) = state.root.take() {
             state.encoder.start(root)
         } else if let Some((id, result)) = state.pending.next().await {
-            state.encoder.resolve(id, result)
+            match result {
+                Some(result) => state.encoder.resolve(id, result),
+                None => String::new(),
+            }
         } else if !state.finished {
             state.finished = true;
             state.encoder.finish()
@@ -174,18 +178,17 @@ async fn next_chunk<E: Encoder>(mut state: DriverState<E>) -> Option<(Bytes, Dri
 /// A panic in a server component becomes a render error for its row instead
 /// of taking down the whole response.
 fn contain_panics(id: u32, future: LazyFuture) -> PendingRow {
-    AssertUnwindSafe(future)
-        .catch_unwind()
-        .map(move |result| {
-            let result = result.unwrap_or_else(|panic| {
-                let message = panic
-                    .downcast_ref::<&str>()
-                    .map(|s| s.to_string())
-                    .or_else(|| panic.downcast_ref::<String>().cloned())
-                    .unwrap_or_else(|| "server component panicked".to_string());
-                Err(RenderError::new(message))
-            });
-            (id, result)
+    let result = AssertUnwindSafe(future).catch_unwind().map(|result| {
+        result.unwrap_or_else(|panic| {
+            let message = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "server component panicked".to_string());
+            Err(RenderError::new(message))
         })
+    });
+    crate::stored::part(result, crate::render::left_out)
+        .map(move |result| (id, result))
         .boxed()
 }
