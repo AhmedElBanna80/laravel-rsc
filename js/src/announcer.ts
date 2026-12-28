@@ -5,10 +5,13 @@ import { router } from '@inertiajs/react';
 
 type Names = { title: string; headings: string[] };
 
+/** Safari has `checkVisibility` since 17.4. */
+const isVisible = (element: Element): boolean => (typeof element.checkVisibility === 'function' ? element.checkVisibility() : element.getClientRects().length > 0);
+
 /** Pages that are kept are still in the document, but hidden. */
 const names = (): Names => ({
   title: document.title.trim(),
-  headings: [...document.querySelectorAll('h1')].filter((heading) => heading.checkVisibility()).map((heading) => heading.textContent.trim()).filter(Boolean),
+  headings: [...document.querySelectorAll('h1')].filter(isVisible).map((heading) => heading.textContent.trim()).filter(Boolean),
 });
 
 let address: { path: string; query: string } | undefined;

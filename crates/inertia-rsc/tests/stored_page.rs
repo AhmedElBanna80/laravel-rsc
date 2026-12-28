@@ -276,6 +276,7 @@ async fn for_a_cdn(
             Ok(show(content))
         }
         "gone" => Err(laravel::abort(404)),
+        "link" => Ok(show(rsc.render(laravel::url::to("/login")).await?)),
         "once" => {
             cache_life(CacheLife::new(Duration::ZERO, Duration::from_secs(60)));
             Ok(show(rsc.render("old at once").await?))
@@ -669,4 +670,22 @@ async fn what_is_of_one_visitor_or_response_is_not_for_a_cdn(app: Application) {
         "{}",
         cache_control(&old)
     );
+}
+
+/// Anyone can send these headers, and the CDN has one page for all.
+#[laravel::test(app = app)]
+async fn a_page_for_another_site_is_not_for_a_cdn(app: Application) {
+    let own = app.get("/cdn/link").await;
+    assert!(cache_control(&own).contains("s-maxage"));
+    for (name, value) in [
+        ("X-Forwarded-Host", "evil.test"),
+        ("X-Forwarded-Proto", "https"),
+        ("Host", "evil.test"),
+    ] {
+        for _ in 0..2 {
+            let page = app.get("/cdn/link").header(name, value).await;
+            assert_ne!(page.text(), own.text(), "{name}");
+            assert_eq!(cache_control(&page), NOT_SHARED, "{name}");
+        }
+    }
 }

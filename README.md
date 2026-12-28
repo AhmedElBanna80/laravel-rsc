@@ -318,7 +318,7 @@ while the page itself is fetched. It then takes its place, in the same elements.
 
 **When a page is not instant.** A slow component without a `<Suspense>` around it keeps the visitor on the old page. While
 Vite's dev server runs, the browser's console then names it, with the time that it took. It says so from 50 ms, and not for
-a `#[use_cache]` function. It does not see what the handler waits for before it calls `render`. If a page is to wait,
+a `#[use_cache]` function or while a stored page is made. It does not see what the handler waits for before it calls `render`. If a page is to wait,
 write `rsc.instant(false).render(…)`.
 
 A test with Playwright sees everything that is not there at once, also a slow handler:
@@ -714,8 +714,10 @@ It asks for them at `APP_URL`, so that must be the address that visitors use, an
 **A CDN** may keep the page too with `#[stored_page(cdn)]`. It gets `s-maxage` and `stale-while-revalidate` from
 `cache_life`. A page with a part for the visitor or with a CSP nonce still comes from the app.
 
-- **`update_tag` and `revalidate_path` do not reach the CDN.** Until `s-maxage` has passed it shows the old page, unless
-  your action also asks the CDN to drop it.
+- **`update_tag` and `revalidate_path` do not reach the CDN.** It may show the old page for
+  both times of `cache_life`: up to an hour with `CacheLife::MINUTES`. Have your action ask the CDN to drop it as well.
+- The app must see the host and scheme of `APP_URL`. A page asked for with another is not for the CDN: anyone can send
+  an `X-Forwarded-Host`, and the links in the page would follow it.
 - The page may depend only on its address. Do not use this when a cookie or a header chooses the language.
 - In an app with such a page, visits have `?_rsc=…` in their address, because the document and the JSON of a visit
   otherwise share one, and many CDNs do not look at `Vary`. Your app does not see it, but the logs of the CDN do.

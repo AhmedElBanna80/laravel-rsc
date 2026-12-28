@@ -1,6 +1,7 @@
 // Rows of server content that arrive after the page: from inline scripts on a
 // first visit, from one extra request after a navigation.
 
+import { addressed } from './cdn.js';
 import { whenOnline } from './offline.js';
 
 /**
@@ -97,7 +98,8 @@ export async function requestRows(rows: Rows, { url, build }: { url: string; bui
     const headers: Record<string, string> = { Accept: 'application/json', 'X-Inertia': 'true', 'X-Rsc-Stream': '1' };
     if (version !== null) headers['X-Inertia-Version'] = version;
     if (slot !== undefined) headers['X-Rsc-Slot'] = slot;
-    const response = await whenOnline(() => fetch(url, { headers, signal }), signal);
+    const { url: address } = addressed({ method: 'get', url, headers });
+    const response = await whenOnline(() => fetch(address, { headers, signal }), signal);
     const answered = response.headers.get('X-Rsc-Build') ?? build;
     if (response.status === 409 || response.redirected || answered !== build) {
       // The app or its assets have changed, or the page now leads elsewhere, for

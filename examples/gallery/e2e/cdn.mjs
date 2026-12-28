@@ -16,7 +16,7 @@ const cdn = createServer((request, response) => {
     return response.end(found.body);
   }
   log.push(`${request.method} ${request.url}`);
-  const onward = ask({ host: origin.hostname, port: origin.port, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+  const onward = ask({ host: origin.hostname, port: origin.port, path: request.url, method: request.method, headers: { ...request.headers, host: origin.host } }, (answer) => {
     response.writeHead(answer.statusCode, { ...answer.headers, 'x-cdn': 'miss' });
     const pieces = [];
     answer.on('data', (piece) => (pieces.push(piece), response.write(piece)));

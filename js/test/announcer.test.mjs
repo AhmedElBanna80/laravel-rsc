@@ -18,6 +18,12 @@ const pass = (ms) => { for (let at = 0; at < ms; at += 50) { now += 50; mock.tim
 const { arrivedAt } = await import('../dist/announcer.js');
 const said = () => host.child.textContent;
 
+test('a browser that cannot tell what is visible', () => {
+  delete h1[0].checkVisibility;
+  h1[0].getClientRects = () => [{}];
+  arrivedAt('/');
+});
+
 test('nothing for the first page, which the browser reads itself', () => {
   arrivedAt('/');
   pass(2_000);

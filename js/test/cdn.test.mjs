@@ -37,3 +37,11 @@ test('what is of one visitor never has the address of what is shared', () => {
   const other = { method: 'get', url: '/api', headers: {} };
   assert.equal(addressed(other), other);
 });
+
+test('slow parts that are asked for again are not at the address of the document', async () => {
+  const { requestRows } = await import('../dist/rows.js');
+  let sent;
+  globalThis.fetch = async (url) => ((sent = url), new Response('', { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  await requestRows({ add() {}, stop() {} }, { url: '/a?b=1', build: 'b' }, 'v 1', new AbortController().signal);
+  assert.match(sent, /\/a\?b=1&_rsc=own-/);
+});

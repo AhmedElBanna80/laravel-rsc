@@ -15,7 +15,7 @@ export function seen(content: { cdn?: boolean }): void {
 }
 
 /** With one of these headers, the answer is not the page that everyone gets. */
-const NOT_THE_PAGE = ['x-inertia-partial-component', 'x-rsc-own', 'x-rsc-slot'];
+const NOT_THE_PAGE = ['x-inertia-partial-component', 'x-rsc-own', 'x-rsc-slot', 'x-rsc-stream'];
 
 export function addressed<C extends Config>(config: C): C {
   const { method, url, headers = {} } = config;

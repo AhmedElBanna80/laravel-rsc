@@ -161,6 +161,7 @@ pub fn once_per_request(options: TokenStream, item: TokenStream) -> TokenStream 
 ///   visitor, or with a CSP nonce, still comes from the app each time. **Your app has to tell the
 ///   CDN when the page changes**: `update_tag` and `revalidate_path` do not reach it. And the page
 ///   must depend on nothing but its address: not on a language from a cookie or a header.
+///   Only the site at `APP_URL` is kept, so the CDN has to pass on that host and scheme.
 ///   Have the CDN pass by who has the cookie of draft mode, `rsc_draft`.
 /// - While Vite's dev server runs, the page is made for each visit, but still as for a guest.
 ///

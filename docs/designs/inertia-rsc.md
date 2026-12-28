@@ -242,7 +242,8 @@ follows that decision, and the handler does not see it.
 
 A component that is slow and has no `<Suspense>` around it makes the first piece wait. While Vite's
 dev server runs, the content then says for what, and the browser's console shows it. The name comes
-from the type of the component's future. A wait of less than 50 ms and a `#[use_cache]` function are left out.
+from the type of the component's future. A wait of less than 50 ms and a `#[use_cache]` function are left out, and so
+is a stored page.
 
 ### The server-content value
 
@@ -413,8 +414,8 @@ GET /films/1
 **A CDN.** `#[stored_page(cdn)]` sends `s-maxage` with the time until the page is made again, and
 `stale-while-revalidate` with the time after that. All other answers of such a handler are `private, no-store`.
 
-*   **Not for a CDN** are a page with a part for the visitor, one with a CSP nonce, one that sets a cookie, and
-    any answer while draft mode is on.
+*   **Not for a CDN** are a page with a part for the visitor, one with a CSP nonce, one that sets a cookie,
+    one asked for at another site than `APP_URL`, and any answer while draft mode is on.
 *   **One address, two answers.** A browser gets a document and a visit gets JSON at the same address. `Vary` says so,
     but many CDNs ignore it. So visits add `?_rsc=` with Inertia's version, as Next.js does. Only JSON at that
     address, asked for with that same version, is for a CDN. Requests for one visitor get a value that is never used again.
@@ -808,11 +809,10 @@ rest of the package, which imports the client components. Each says so at its to
 | The measurements | `examples/venues/run.sh measure` |
 | New pages in Next.js's documentation | `node scripts/nextjs-pages.mjs` |
 
-**State on 2026-12-28, version 1.7.0.** Everything passes with built scripts. With Vite's dev server the
-gallery passes. Checks that wait for a changed file, in `movies/e2e/development.mjs` and
-`venues/e2e/plugin.mjs`, are unreliable on the author's computer, where macOS reports file changes
-late or not at all. Version 1.4 fails in the same way there. Those in `venues/e2e/plugin.mjs` have not been
-seen to pass together on 1.7.0 yet, and should run again on a computer without that problem.
+**State on 2026-12-28, version 1.8.0.** Everything passes, with built scripts and with Vite's dev server. Checks
+that wait for a changed file, in `movies/e2e/development.mjs` and `venues/e2e/plugin.mjs`, can fail on macOS
+when the system reports file changes late or not at all. No real CDN was used: `gallery/e2e/cdn.mjs` has a small
+one of its own, which ignores `Vary`.
 
 --------------------------------------------------------------------------------
 

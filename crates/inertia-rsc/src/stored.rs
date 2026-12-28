@@ -285,7 +285,7 @@ impl Middleware for StoredPages {
             place(&request)?
         };
         let cdn = handler_of(&request).is_some_and(|handler| handler.cdn);
-        let own_address = cdn && has_its_own_address(&request);
+        let own_address = cdn && has_its_own_address(&request) && is_for_the_site();
         let (mut response, left) = match place {
             Some(place) => serve(place, request, next).await?,
             None => (next.run(request).await, None),
@@ -311,6 +311,20 @@ fn has_its_own_address(request: &Request) -> bool {
     address.is_some_and(|address| address.0.as_bytes() == version)
 }
 
+/// Is it asked for at `APP_URL`? The links in a page can have the address that the request names,
+/// and a CDN may pass on an `X-Forwarded-Host` that anyone has sent, and then keep the page.
+fn is_for_the_site() -> bool {
+    let origin = |url: &str| {
+        let url: Uri = url.parse().ok()?;
+        let scheme = url.scheme_str()?.to_ascii_lowercase();
+        let port = url.port_u16();
+        let port = port.unwrap_or(if scheme == "https" { 443 } else { 80 });
+        Some((scheme, url.host()?.to_ascii_lowercase(), port))
+    };
+    let site = origin(&laravel::config().app.url);
+    site.is_some() && site == origin(&laravel::url::to("/"))
+}
+
 /// As Next.js does for a static page, and for one that is not.
 fn tell_the_cdn(headers: &mut HeaderMap, left: Option<Left>) {
     let left = left.filter(|_| !headers.contains_key(header::SET_COOKIE));
@@ -329,7 +343,7 @@ fn tell_the_cdn(headers: &mut HeaderMap, left: Option<Left>) {
     headers.append(
         header::VARY,
         HeaderValue::from_static(
-            "X-Inertia, X-Inertia-Version, X-Inertia-Partial-Component, X-Rsc-Own, X-Rsc-Slot",
+            "X-Inertia, X-Inertia-Version, X-Inertia-Partial-Component, X-Rsc-Own, X-Rsc-Slot, X-Rsc-Stream",
         ),
     );
 }

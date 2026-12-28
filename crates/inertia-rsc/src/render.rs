@@ -62,7 +62,8 @@ impl Rsc {
     ///
     /// Without it, the browser's console names the components that a page has waited for, while
     /// Vite's dev server runs. A visitor sees the old page during that time. A wait of less than
-    /// 50 ms is not reported, nor is one for a [`use_cache`](crate::use_cache) function. What the
+    /// 50 ms is not reported, nor is one for a [`use_cache`](crate::use_cache) function. In a [`stored_page`](macro@crate::stored_page) nothing is
+    /// reported while it is made. What the
     /// handler itself waits for, before it calls `render`, is not seen here: `instant` from
     /// `inertia-rsc/playwright` finds that too.
     #[must_use]
