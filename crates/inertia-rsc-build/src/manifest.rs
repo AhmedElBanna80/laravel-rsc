@@ -53,6 +53,8 @@ pub(crate) enum Ty {
     Node,
     /// The browser's `FormData`, as an argument of a function.
     Form,
+    /// `boolean | 'shell'`, only of the built-in `<Link>`.
+    Prefetch,
     /// Not checked, except that it can be sent.
     Json,
     /// One of a fixed set of texts, such as `'info' | 'warning'`.
@@ -83,11 +85,25 @@ pub(crate) enum Ty {
     },
 }
 
-/// The client component that the npm package has itself: `js/src/link.tsx`.
-const LINK: &str = r#"{"props": [
+/// The client components that the npm package has itself: `js/src/link.tsx`,
+/// `head.tsx` and `form.tsx`.
+const BUILT_IN: &str = r#"{"Head": {"props": [
+    {"name": "children", "optional": false, "type": {"kind": "node"}}
+]}, "Form": {"props": [
+    {"name": "action", "optional": false, "type": {"kind": "string"}},
+    {"name": "children", "optional": true, "type": {"kind": "node"}},
+    {"name": "replace", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "preserveScroll", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "preserveState", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "className", "optional": true, "type": {"kind": "string"}},
+    {"name": "id", "optional": true, "type": {"kind": "string"}},
+    {"name": "role", "optional": true, "type": {"kind": "string"}},
+    {"name": "style", "optional": true, "type": {"kind": "json"}},
+    {"name": "aria-label", "optional": true, "type": {"kind": "string"}}
+]}, "Link": {"props": [
     {"name": "href", "optional": false, "type": {"kind": "string"}},
     {"name": "children", "optional": true, "type": {"kind": "node"}},
-    {"name": "prefetch", "optional": true, "type": {"kind": "boolean"}},
+    {"name": "prefetch", "optional": true, "type": {"kind": "prefetch"}},
     {"name": "cacheFor", "optional": true, "type": {"kind": "string"}},
     {"name": "replace", "optional": true, "type": {"kind": "boolean"}},
     {"name": "preserveScroll", "optional": true, "type": {"kind": "boolean"}},
@@ -101,12 +117,14 @@ const LINK: &str = r#"{"props": [
     {"name": "style", "optional": true, "type": {"kind": "json"}},
     {"name": "aria-label", "optional": true, "type": {"kind": "string"}},
     {"name": "aria-current", "optional": true, "type": {"kind": "string"}}
-]}"#;
+]}}"#;
+
+pub(crate) const BUILT_IN_NAMES: [&str; 3] = ["Link", "Head", "Form"];
 
 pub(crate) fn built_in(name: &str) -> Option<&'static Component> {
-    static COMPONENT: LazyLock<Component> =
-        LazyLock::new(|| serde_json::from_str(LINK).expect("LINK is a component"));
-    (name == "Link").then(|| &*COMPONENT)
+    static COMPONENTS: LazyLock<BTreeMap<String, Component>> =
+        LazyLock::new(|| serde_json::from_str(BUILT_IN).expect("BUILT_IN has components"));
+    COMPONENTS.get(name)
 }
 
 impl Manifest {
@@ -235,6 +253,7 @@ impl Ty {
             Ty::String | Ty::Strings { .. } => format!("{CHECK}::ts::string"),
             Ty::Number => format!("{CHECK}::ts::number"),
             Ty::Boolean => format!("{CHECK}::ts::boolean"),
+            Ty::Prefetch => format!("{CHECK}::ts::prefetch"),
             Ty::Node => format!("{CHECK}::ts::ReactNode"),
             Ty::Form => format!("{CHECK}::ts::FormData"),
             // An object is copied, and the value of a promise is checked on its own.
@@ -259,6 +278,7 @@ impl Ty {
             Ty::String => "string".into(),
             Ty::Number => "number".into(),
             Ty::Boolean => "boolean".into(),
+            Ty::Prefetch => "boolean | \"shell\"".into(),
             Ty::Json => "any".into(),
             Ty::Node => "ReactNode".into(),
             Ty::Form => "FormData".into(),

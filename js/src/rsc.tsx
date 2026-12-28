@@ -1,9 +1,10 @@
 import { usePage } from '@inertiajs/react';
-import { startTransition, use, useEffect, useState, type ReactNode } from 'react';
+import { startTransition, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
+import { isVisiting, onShells } from './shells.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. What is in it may change. */
 export type PublicContent = { readonly $rsc: number };
@@ -46,9 +47,14 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   const [shown, setShown] = useState<Version>(() => ({ content, tree: decode(content) }));
   // The same page again: a reload, or a refresh after a change. As in Next.js,
   // what is on screen stays until the new version is there.
-  const refreshing = content !== shown.content && content.url === shown.content.url && needsRequest(content);
+  const again = content !== shown.content && content.url === shown.content.url && !shown.content.shell;
+  const refreshing = again && needsRequest(content);
+  // The page itself is on its way. If it does not come, the slow parts are asked for here.
+  const visiting = useSyncExternalStore(onShells, isVisiting, () => false);
+  const waits = content.shell === true && visiting;
 
   useEffect(() => {
+    if (waits) return;
     if (!needsRequest(content)) {
       setShown((now) => (now.content === content ? now : { content, tree: decode(content) }));
       return;
@@ -65,7 +71,7 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
       current = false;
       leave();
     };
-  }, [content]);
+  }, [content, waits]);
 
   // While a newer version is on its way, this one is still on screen and may
   // still be receiving slow parts of its own.

@@ -13,15 +13,17 @@ use futures_util::future::{BoxFuture, FutureExt};
 use futures_util::stream::{FuturesUnordered, Stream, StreamExt};
 
 use super::flight::{FlightEncoder, FlightWriter};
-use super::node::{IntoNode, LazyFuture, Node, RenderError};
+use super::node::{Element, IntoNode, LazyFuture, Node, RenderError};
 
 type ErrorHook = Arc<dyn Fn(&RenderError) -> Option<String> + Send + Sync>;
+type ClientHook = Arc<dyn Fn(&str, &Element) + Send + Sync>;
 
 /// Options for [`render_with`] and the HTML renderers.
 #[derive(Clone, Default)]
 pub struct RenderOptions {
     pub(crate) dev: bool,
     pub(crate) on_error: Option<ErrorHook>,
+    pub(crate) on_client: Option<ClientHook>,
 }
 
 impl RenderOptions {
@@ -45,6 +47,15 @@ impl RenderOptions {
         F: Fn(&RenderError) -> Option<String> + Send + Sync + 'static,
     {
         self.on_error = Some(Arc::new(hook));
+        self
+    }
+
+    /// Called for every client component that is written, with its name.
+    pub(crate) fn on_client<F>(mut self, hook: F) -> Self
+    where
+        F: Fn(&str, &Element) + Send + Sync + 'static,
+    {
+        self.on_client = Some(Arc::new(hook));
         self
     }
 }

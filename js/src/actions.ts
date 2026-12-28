@@ -6,8 +6,10 @@ import { ActionError, connect } from './action.js';
 import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
+import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
 import { readLines } from './rows.js';
+import { forgetShells } from './shells.js';
 
 /** The last call that was made. Calls run one at a time, in order, as in Next.js. */
 let last: Promise<unknown> = Promise.resolve();
@@ -51,6 +53,25 @@ function bodyOf(args: unknown[]): string | FormData {
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
 type Head = { result?: unknown; redirect?: string; page?: boolean; content?: string };
 
+/** How often something was changed, and how often it was when each address was last fetched. */
+let changes = 0;
+const fetched = new Map<string, number>();
+
+/**
+ * From here on, going back to a page brings its new version too. Inertia shows a page as
+ * the browser's history has it, from before the change.
+ */
+function outdated(): void {
+  if (changes++ > 0) return;
+  router.on('navigate', ({ detail: { page, type } }: { detail: { page: { url: string }; type?: string } }) => {
+    const now = changes;
+    const isNew = () => void fetched.set(page.url, now);
+    if (type !== 'history') isNew();
+    // Only when it has arrived: the visitor may be gone before that.
+    else if ((fetched.get(page.url) ?? 0) < now) router.reload({ onSuccess: isNew });
+  });
+}
+
 const here = () => location.pathname + location.search;
 
 async function run(id: string, body: string | FormData): Promise<Answer> {
@@ -85,6 +106,8 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
 
   // Pages that were fetched before may show what the action has changed.
   router.flushAll();
+  forgetShells();
+  outdated();
   if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
@@ -113,6 +136,7 @@ async function follow(url: URL): Promise<Answer> {
   // is left that waits for a value the action did not return.
   const same = url.pathname === location.pathname;
   const { slowParts } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same);
+  forgetPages(); // The action may have signed someone in or out.
   return { slowParts };
 }
 

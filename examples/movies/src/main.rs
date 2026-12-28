@@ -39,20 +39,14 @@ async fn movies(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page>
     }
     let found = data::search(&search.genre, search.q.trim(), search.sort).await?;
     let content = rsc.render(pages::movies(&search, &genres, &found)).await?;
-    Ok(inertia::render(
-        "Show",
-        props! { title => "Movies", content => content },
-    ))
+    Ok(inertia::render("Show", props! { content => content }))
 }
 
 async fn movie(rsc: Rsc, session: Session, Params(id): Params<i64>) -> laravel::Result<Page> {
     let movie = data::movie(id).await?;
     let visitor = actions::visitor(&session);
     let content = rsc.render(pages::movie(&movie, visitor)).await?;
-    Ok(inertia::render(
-        "Show",
-        props! { title => movie.title, content => content },
-    ))
+    Ok(inertia::render("Show", props! { content => content }))
 }
 
 fn configure() -> ApplicationBuilder {

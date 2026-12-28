@@ -71,16 +71,19 @@ impl Rsc {
             url: prepared.url.clone(),
             flight,
             open: open.then_some(number),
+            shell: open && prepared.kind == Kind::Shell,
             id: open.then(|| prepared.id.clone()),
         };
         let node = node.into_node();
         let waits = prepared.kind == Kind::Complete
             || prepared.kind != Kind::Stream && suspends_the_page(&node);
         if waits {
-            return Ok(content(complete(node, dev).await?, false));
+            // The first HTML too, when a part of the page has nothing to show until it is ready.
+            let options = options_for(&prepared.kind, dev);
+            return Ok(content(complete(node, options).await?, false));
         }
 
-        let options = RenderOptions::new().dev(dev).on_error(|error| {
+        let options = options_for(&prepared.kind, dev).on_error(|error| {
             let (failure, id) = RenderFailed::later(error);
             // Laravel knows which of its own errors are expected outcomes.
             match &error.laravel {
@@ -103,7 +106,8 @@ impl Rsc {
             }
             return Ok(content(first, false));
         }
-        // Whatever is ready now belongs to the first piece.
+        // Whatever is ready now belongs to the first piece. Of a shell that is all, and
+        // dropping the rest stops the work behind it.
         loop {
             match rows.next().now_or_never() {
                 Some(Some(row)) => first.push_str(&writer.text(&row)),
@@ -115,6 +119,17 @@ impl Rsc {
             prepared.leave(number, Rows::produce(rows, writer));
         }
         Ok(content(first, true))
+    }
+}
+
+/// Titles are for the first HTML only. In the browser Inertia puts them in the document, and
+/// one of Laravel's would stay there after a visit that replaces the address.
+fn options_for(kind: &Kind, dev: bool) -> RenderOptions {
+    let options = RenderOptions::new().dev(dev);
+    if matches!(kind, Kind::FirstVisit | Kind::Crawler) {
+        options.on_client(crate::head::merge)
+    } else {
+        options
     }
 }
 
@@ -181,13 +196,13 @@ impl Writer {
 const FORMAT: u8 = 2;
 
 /// Everything, including the content of each `<Suspense>`.
-async fn complete(node: impl IntoNode, dev: bool) -> laravel::Result<String> {
+async fn complete(node: impl IntoNode, options: RenderOptions) -> laravel::Result<String> {
     // rust-rsc writes a failure into otherwise successful output. Nothing has
     // been sent yet, so return an error instead: the first one that is not an expected
     // outcome such as a 404, or else the first. The others are only reported.
     let failures = Arc::new(Mutex::new(Vec::new()));
     let seen = failures.clone();
-    let options = RenderOptions::new().dev(dev).on_error(move |error| {
+    let options = options.on_error(move |error| {
         let error = error.clone();
         let error = error
             .laravel
@@ -273,7 +288,7 @@ mod tests {
 
     #[tokio::test]
     async fn output_is_what_rust_rsc_writes() {
-        let flight = complete(page(), false).await.unwrap();
+        let flight = complete(page(), RenderOptions::new()).await.unwrap();
         assert_eq!(flight, render_to_string(page()).await);
     }
 
@@ -299,10 +314,14 @@ mod tests {
     #[tokio::test]
     async fn inside_suspense_no_empty_boundary_hides_the_fallback() {
         let card = || client_with_children("Card", (), chart());
-        let flight = complete(suspense("LOADING", async move { card() }), false).await;
+        let flight = complete(
+            suspense("LOADING", async move { card() }),
+            RenderOptions::new(),
+        )
+        .await;
         let flight = flight.unwrap();
         assert!(!flight.contains("\"fallback\":null"), "{flight}");
-        let flight = complete(card(), false).await.unwrap();
+        let flight = complete(card(), RenderOptions::new()).await.unwrap();
         assert!(flight.contains("\"fallback\":null"), "{flight}");
     }
 
@@ -313,7 +332,7 @@ mod tests {
             panic!("no database")
         }
         let node = el("main", (), suspense("wait", async { broken().await }));
-        let error = complete(node, false).await.unwrap_err();
+        let error = complete(node, RenderOptions::new()).await.unwrap_err();
         assert!(error.to_string().contains("no database"), "{error}");
     }
 
@@ -333,15 +352,20 @@ mod tests {
     #[tokio::test]
     async fn a_key_works_on_whatever_a_component_returns() {
         let pair = || crate::rust_rsc::fragment(["a", "b"]);
-        let flight = complete(crate::rust_rsc::list([crate::keyed(pair(), 7)]), false)
-            .await
-            .unwrap();
+        let flight = complete(
+            crate::rust_rsc::list([crate::keyed(pair(), 7)]),
+            RenderOptions::new(),
+        )
+        .await
+        .unwrap();
         assert_eq!(
             flight,
             "0:[[\"$\",\"$Sreact.fragment\",\"7\",{\"children\":[\"a\",\"b\"]}]]\n"
         );
         let imitation = "[\"$\",\"inertia-rsc:fragment\",";
-        let flight = complete(el("p", (), imitation), false).await.unwrap();
+        let flight = complete(el("p", (), imitation), RenderOptions::new())
+            .await
+            .unwrap();
         assert_eq!(flight, render_to_string(el("p", (), imitation)).await);
     }
 }

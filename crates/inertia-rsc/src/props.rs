@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::fmt::Display;
 use std::future::Future;
 
-use crate::rust_rsc::{failure, lazy, IntoNode, Node, RenderError, Value};
+use crate::rust_rsc::{failure, lazy, IntoNode, Node, Props, RenderError, Value};
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
 use serde::Serialize;
@@ -24,6 +24,8 @@ pub mod ts {
     pub struct string;
     pub struct number;
     pub struct boolean;
+    /// `boolean | 'shell'`.
+    pub struct prefetch;
     pub struct ReactNode;
     pub struct FormData;
     /// `any`, mixed types and the like: not checked, except that it can be sent.
@@ -51,6 +53,7 @@ macro_rules! accepts {
 }
 accepts!(ts::string: &str, String, &String, Cow<'_, str>);
 accepts!(ts::boolean: bool);
+accepts!(ts::prefetch: bool, &str);
 
 macro_rules! numbers {
     ($($rust:ty),*) => {$(
@@ -153,6 +156,11 @@ impl<Ts, T: Accepts<Ts>> MaybeAccepts<Ts, Opt> for Option<T> {
 /// `.rsx` file.
 pub fn required<Ts, T: Accepts<Ts>>(value: T) -> Value {
     value.into_value()
+}
+
+/// The value of `dangerouslySetInnerHTML`, as React wants it.
+pub fn raw_html(html: impl Into<String>) -> Value {
+    Value::Object(Props::new().with("__html", html.into()))
 }
 
 pub fn maybe<Ts, Kind, T: MaybeAccepts<Ts, Kind>>(value: T, none: Value) -> Value {

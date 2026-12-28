@@ -1,10 +1,17 @@
 import type { ComponentType } from 'react';
+import { router } from '@inertiajs/react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
 import { setVersion } from './actions.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { extendClient } from './http.js';
+import { forgetPages, keeping } from './pages.js';
 import { followDocument } from './rows.js';
+import { forgetShells } from './shells.js';
+
+type Hot = { on: (event: string, listener: () => void) => void };
+// Vite looks for these very words.
+const hot = (import.meta as { hot?: Hot }).hot;
 
 type AppProps = { initialPage: { props: Record<string, unknown>; version?: string | null } };
 /** What `createInertiaApp` gives to `setup`. */
@@ -19,10 +26,22 @@ export type Setup<Props extends AppProps> = { el: HTMLElement | null; App: Compo
  */
 export async function mountWithServerContent<Props extends AppProps>({ el, App, props }: Setup<Props>): Promise<void> {
   if (el === null) throw new Error("The page has no element for Inertia's app.");
-  const app = <App {...props} />;
+  const app = <App {...keeping(props)} />;
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   extendClient();
+  // It may have signed someone in or out.
+  router.on('finish', ({ detail: { visit } }: { detail: { visit: { method: string } } }) => {
+    if (visit.method === 'get') return;
+    forgetShells();
+    forgetPages();
+  });
+  // The dev server has built the Rust app again: see rust.ts.
+  hot?.on('inertia-rsc:rust', () => {
+    // The message of a build that failed. Vite itself would load the document again.
+    document.querySelectorAll('vite-error-overlay').forEach((overlay) => overlay.remove());
+    router.reload();
+  });
   const { trees, rows } = decodeDocument(contents);
   if (rows) followDocument(rows);
   await Promise.allSettled(trees);

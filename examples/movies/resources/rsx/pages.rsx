@@ -7,6 +7,7 @@ use crate::Search;
 pub fn movies(search: &Search, genres: &[String], found: &[Movie]) -> Node {
     let genre = search.genre.as_str();
     <main className="page">
+        <Head><title>Movies</title></Head>
         <h1>Movies</h1>
         <SearchBox query={&search.q} genre={genre} sort={sort_name(search.sort)} />
         <nav className="genres" aria-label="Genres">
@@ -83,7 +84,7 @@ struct CardProps<'a> {
 
 fn Card(CardProps { movie }: CardProps) -> Node {
     <article className="card">
-        <h2><Link href={format!("/movies/{}", movie.id)}>{&movie.title}</Link></h2>
+        <h2><Link href={format!("/movies/{}", movie.id)} prefetch="shell">{&movie.title}</Link></h2>
         <p className="muted">{format!("{} · {}", movie.genre, movie.year)}</p>
         <p>{&movie.summary}</p>
         <Numbers movie={movie} />
@@ -108,6 +109,10 @@ fn count(number: i64, what: &str) -> String {
 pub fn movie(movie: &Movie, visitor: Option<String>) -> Node {
     let similar = data::similar(movie.clone()); // Not awaited: a promise.
     <main className="page">
+        <Head>
+            <title>{&movie.title} ({movie.year})</title>
+            <meta name="description" content={&movie.summary} />
+        </Head>
         <p><Link href="/">← All movies</Link></p>
         <h1>{&movie.title}</h1>
         <p className="muted">{format!("{} · {}", movie.genre, movie.year)}</p>

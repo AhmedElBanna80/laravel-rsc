@@ -1,0 +1,62 @@
+// Pages that stay as they were when the visitor leaves them (`keepPages`), and what an
+// action changes on them.
+import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+
+const browser = await launch();
+try {
+  const page = await browser.newPage();
+  const problems = watch(page);
+  const heading = (name) => happens(page.getByRole('heading', { name, level: 1 }).waitFor({ timeout: 5000 }));
+  const main = page.locator('main:visible');
+
+  await page.goto(BASE_URL);
+  await page.waitForFunction(hydrated('.search input'));
+  check('the title comes from Rust', (await page.title()) === 'Movies', await page.title());
+  const search = page.getByRole('searchbox');
+  await search.fill('heat');
+  await happens(page.waitForFunction(() => document.querySelectorAll('.card').length === 1));
+  await page.evaluate(() => (document.querySelector('.search').__mine = true));
+
+  await main.getByRole('link', { name: 'Heat' }).first().click();
+  check('another page', (await heading('Heat')) && (await page.title()) === 'Heat (1995)', await page.title());
+  check('its description', ((await page.locator('meta[name=description]').getAttribute('content')) ?? '').length > 10);
+  await main.getByLabel('Your name').fill('Jo');
+  await main.getByLabel('Review', { exact: true }).fill('Half a rev');
+
+  await page.goBack();
+  await heading('Movies');
+  const same = () => page.evaluate(() => [...document.querySelectorAll('.search')].some((form) => form.__mine && form.checkVisibility()));
+  check('back: what was typed is there, in the same elements', (await search.inputValue()) === 'heat' && (await same()));
+  check('and the title of that page', (await page.title()) === 'Movies' && (await page.locator('meta[name=description]').count()) === 0, await page.title());
+  await page.goForward();
+  await heading('Heat');
+  check('forward: the half-written review is there', (await main.getByLabel('Review', { exact: true }).inputValue()) === 'Half a rev');
+
+  const loves = async () => Number((await main.getByRole('button', { name: /very much/ }).textContent()).replace(/\D/g, ''));
+  const before = await loves();
+  await main.getByRole('button', { name: /very much/ }).click();
+  await page.locator('.rate[aria-pressed=true]:visible').waitFor();
+  await page.goBack();
+  await heading('Movies');
+  check('back after an action: the page has the change', await happens(page.locator('.card:visible', { hasText: `❤️ ${before + 1}` }).waitFor({ timeout: 5000 })), await page.locator('.card:visible').first().textContent());
+  check('and what was typed', (await search.inputValue()) === 'heat');
+
+  // More pages than are kept.
+  await page.goForward();
+  await heading('Heat');
+  for (const [, name] of [[1], [2], [3], [4]].entries()) {
+    await main.getByRole('link', { name: '← All movies' }).click();
+    await heading('Movies');
+    await main.locator('.card h2 a').nth(name[0] + 1).click();
+    await page.waitForFunction(() => /^\/movies/.test(location.pathname) && [...document.querySelectorAll('.review-form')].some((form) => form.checkVisibility()));
+  }
+  const kept = await page.locator('main').count();
+  check('not more pages than asked for are kept', kept === 4, `${kept} with the one on screen`);
+  // A form that Inertia sends may sign someone out.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('inertia:finish', { detail: { visit: { method: 'post' } } })));
+  check('after such a form no hidden page is left', await happens(page.waitForFunction(() => document.querySelectorAll('main').length === 1, null, { timeout: 2000 })));
+  check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 500));
+} finally {
+  await browser.close();
+}
+finish();

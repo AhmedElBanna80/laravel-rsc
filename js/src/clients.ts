@@ -10,3 +10,5 @@ export const clients: Record<string, Client> = {};
 export const build: string | undefined = undefined;
 /** Do these scripts have React's development build? */
 export const dev: boolean = false;
+/** How many pages that the visitor has left keep their state. */
+export const keepPages: number = 0;

@@ -1,11 +1,12 @@
 // The Vite plugin: `inertiaRsc()` in vite.config.ts.
 
 import { existsSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizePath, type Logger, type Plugin, type ViteDevServer } from 'vite';
 
+import { serveRust } from './rust.js';
 import { componentFiles, describe, isClientFile, write, type Description } from './props/reader.js';
 
 export type InertiaRscOptions = {
@@ -13,6 +14,17 @@ export type InertiaRscOptions = {
   clientDir?: string;
   /** Components whose code the browser fetches only when a page first shows them. */
   lazy?: string[];
+  /**
+   * How many pages stay as they were when the visitor leaves them, so that what was typed
+   * and opened is still there on return. Next.js keeps 3. Default: 0.
+   */
+  keepPages?: number;
+  /**
+   * How Vite's dev server starts the Rust app, such as `cargo run -- serve`. It then also
+   * builds the app after a change to an `.rsx` or `.rs` file, and starts it again. Pages that
+   * are open show the change and keep what was typed.
+   */
+  serve?: string;
 };
 
 /**
@@ -27,7 +39,7 @@ const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
  * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
-  const { clientDir = 'resources/js/components', lazy = [] } = options;
+  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, serve } = options;
   let folder: string;
   let root: string;
   let dev: boolean;
@@ -50,6 +62,8 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
     config: {
       order: 'post', // After laravel-vite-plugin has set the app's entry files.
       handler: ({ build, optimizeDeps }, { command }) => ({
+        // Cargo writes thousands of files there.
+        server: { watch: { ignored: ['**/target/**'] } },
         // A linked package has a node_modules of its own. Two Reacts do not work.
         resolve: { dedupe: ['react', 'react-dom', 'react-server-dom-webpack', '@inertiajs/react', '@inertiajs/core'] },
         optimizeDeps: {
@@ -73,10 +87,15 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       dev = config.command === 'serve';
     },
     configureServer(server) {
-      if (!existsSync(folder)) return;
-      watcher = server.watcher;
-      watcher.add(folder); // It may be outside the app's own folder.
-      report(server.config.logger, update());
+      let props = '';
+      if (existsSync(folder)) {
+        watcher = server.watcher;
+        watcher.add(folder); // It may be outside the app's own folder.
+        report(server.config.logger, update());
+        props = normalizePath(resolve(dirname(folder), 'client-props.json'));
+      }
+      // Not for the server that Vitest starts, which has no pages.
+      if (serve !== undefined && server.httpServer) serveRust(server, serve, props);
     },
     buildStart() {
       if (!dev) description = undefined; // `vite build --watch` builds again.
@@ -101,7 +120,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       if (!dev && errors.length > 0) {
         this.error(`inertia-rsc: the props of these client components cannot be checked:\n${errors.join('\n')}`);
       }
-      return clientsModule(files, later, build, dev);
+      return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\n`;
     },
     hotUpdate({ type, file, modules, server }) {
       // Once for each change, although Vite calls this for Node as well. With an

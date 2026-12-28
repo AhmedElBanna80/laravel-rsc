@@ -23,6 +23,7 @@ the design.
 | **1.1** (new) | Cached data with tags, which an action can expire; a movie app that uses it | `'use cache'` for data, `cacheTag`, `updateTag`, `revalidateTag` | **Built** |
 | **1.2** (new) | Cached components and functions: the arguments are the key, `children` pass through, tags inside; laravel-rust 0.6.0 | `'use cache'` on components and functions, `cacheTag`, `cacheLife` | **Built** |
 | **1.3** (new) | Data read once for each request; promises as props of client components; request data in a cached function is refused or not stored | `cache` from React, `use(promise)`, the error for `cookies()` in `'use cache'` | **Built** |
+| **1.4** (new) | Pages that appear at once and stay as they were; titles, raw HTML and a search form in `.rsx`; work after the response; the Rust app built again by Vite | Prefetched shells, `<Activity>`, `generateMetadata`, `next/form`, `after`, Fast Refresh | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.
@@ -36,8 +37,8 @@ the design.
 - **1.0 is ready to publish, and the author publishes it.** The design waits for an app outside
   this repository to use the library first (decision 12). Whether that condition still holds
   is open.
-- **A page title is set with Inertia's `<Head>`**, not with `<title>` in `.rsx`:
-  Inertia manages the title and removes the one React adds.
+- **A page title is set with `<Head>`**, not with `<title>` alone: Inertia manages the title
+  and removes the one React adds. Since 1.4 it can be in an `.rsx` file.
 
 - **Streaming (0.2) differs from the design in five ways.** The app's script moves to the
   end of the page, so no marker script is needed. Content carries the `url` it answers.

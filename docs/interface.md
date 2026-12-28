@@ -6,7 +6,7 @@ reach it.
 
 **`inertia-rsc`**
 
-- `#[once_per_request]`, since 1.3
+- `#[once_per_request]`, since 1.3. `after`, since 1.4
 - `Rsc` as a handler argument, `Rsc::render`, `ServerContent`, `RenderFailed` and its `id`
 - `rsx_mod!`, `install!` with `inertia` and `forgery`, `check_typescript!`, `is_action`
 - `Node` as a type, and `Props::new`, `with` and `with_all`
@@ -22,17 +22,18 @@ reach it.
 
 **The npm package**
 
-- `inertia-rsc`: `mountWithServerContent`, `Rsc` and their types. What is in a
+- `inertia-rsc`: `mountWithServerContent`, `Rsc` and their types, and `forgetPages` since 1.4. What is in a
   `ServerContent` is not covered
 - `inertia-rsc/action`: `ActionError`, for client components. The main entry has it too
 - `inertia-rsc/server`: `renderPages`
-- `inertia-rsc/vite`: the plugin, with `clientDir` and `lazy`
+- `inertia-rsc/vite`: the plugin, with `clientDir` and `lazy`, and since 1.4 `keepPages` and `serve`
 - `inertia-rsc/error-boundary`: `ErrorBoundary`, whose fallback gets `error` and `retry`
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**
 
 - JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}`
+- `<Head>`, `<Form>`, `<Link prefetch="shell">` and `dangerouslySetInnerHTML`, since 1.4
 - a `Promise` prop of a client component takes a future of the value or of a `Result`, since 1.3
 - `<Card />` calls `Card` with a `CardProps`, and what is inside it is the field `children`
 - the names of modules and components that come from files and folders. The name `client` in

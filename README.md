@@ -33,14 +33,14 @@ Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    ```toml
    [dependencies]
-   inertia-rsc = "=1.3.0"
+   inertia-rsc = "=1.4.0"
 
    [build-dependencies]
-   inertia-rsc-build = "=1.3.0"
+   inertia-rsc-build = "=1.4.0"
    ```
 
    ```sh
-   npm install --save-exact inertia-rsc@1.3.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
+   npm install --save-exact inertia-rsc@1.4.0 react@19.3.1 react-dom@19.3.1 react-server-dom-webpack@19.3.1
    ```
 2. **`build.rs`**. Each `.tsx` file in the client folder, and in the folders in it, is a
    client component, named after the file.
@@ -85,6 +85,8 @@ Needs Rust 1.99, laravel-rust 0.6.0, @inertiajs/react 3.12.0, React 19.3.1 and V
 
    inertiaRsc({
      lazy: ['FavoriteButton'], // code that is fetched when a page first shows it
+     keepPages: 3, // see "Pages that stay as they were"
+     serve: 'cargo run -- serve', // see "While you develop"
    })
    ```
 7. **`app.tsx` and `ssr.tsx`**: `setup: mountWithServerContent` in the first, and
@@ -103,6 +105,20 @@ two differ, the page is loaded again once; if they still differ, `errorFallback`
 and the error names both.
 
 Run Inertia's Node process with `NODE_ENV=production`.
+
+## While you develop
+
+With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
+an `.rsx` or `.rs` file it builds the app, starts it again, and tells open pages to fetch their
+content. What was typed and opened stays. An error of the compiler is shown on the page, with the
+line in your `.rsx` file, until it is repaired.
+
+- Start only Vite then, not the app. The command must start with `cargo run`; its options are used
+  for the build too.
+- A change to markup in the movie app is on the page after about 3.6 seconds, half of it for
+  the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
+  build about a third faster.
+- The old server gets a third of a second to finish what it is doing. Then it is stopped.
 
 ## Props of client components
 
@@ -147,8 +163,30 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   when the pointer rests on the link, and `cacheFor="1m"` says how long it is used. An address
   outside the app becomes an ordinary link. It also takes `replace`, `preserveScroll`,
   `preserveState`, `viewTransition`, `className`, `id`, `title`, `target`, `rel`, `style`,
-  `aria-label` and `aria-current`. A client component of your own called `Link` takes its
-  place, and so does a function in the file, or one that a `use` line names.
+  `aria-label` and `aria-current`. While its page is on the way it has the attribute
+  `data-loading`, for CSS. `prefetch="shell"`: [see below](#pages-that-appear-at-once).
+- **`<Head>`** sets the title of the page and its `<meta>` and `<link>` tags:
+
+  ```rust
+  <Head>
+      <title>{&movie.title} - Movies</title>
+      <meta name="description" content={&movie.summary} />
+  </Head>
+  ```
+
+  They change with the page. In the first HTML they are in the document's head when they are
+  ready together with the page. From a `<Suspense>` they follow by script, except for
+  crawlers, which get them at once. A title is used as it is, without your
+  `title_template` or the `title` option of `createInertiaApp` in that HTML.
+- **`<Form action="/search">`** is a form whose fields go into the address, without loading the
+  document, like `next/form`. It takes `replace`, `preserveScroll`, `preserveState`,
+  `className`, `id`, `role`, `style` and `aria-label`. To change something, use an action in a
+  `<form>`.
+- **A component of your own** with one of these names takes its place: a client component, a
+  function in the file, or one that a `use` line names.
+- **`dangerouslySetInnerHTML={html}`** on an HTML element puts in a text without escaping it, for
+  Markdown or the content of a CMS. Unlike in React the value is the text itself. **Whoever
+  writes that text can run scripts in your page**, so clean it first unless you trust them.
 - **`ssrFallback`** on a client component is shown in its place while its code is still being
   fetched (`lazy`), and in the HTML when it fails in Node.
 - **`{...values}`** passes many attributes. On an HTML element it takes `inertia_rsc::Props`,
@@ -244,6 +282,61 @@ pub async fn current_team(user: i64) -> laravel::Result<Team> { … }
 - **Prefer it to `#[laravel::once]`** for what a page shows. Laravel's keeps its values for the
   whole request, also after an action and inside cached functions, so old data could be
   cached for everyone.
+
+### Work after the response
+
+`after` is for what the visitor need not wait for, as in Next.js:
+
+```rust
+inertia_rsc::after(async move { stats::count_visit(venue).await }).await;
+```
+
+- It works in handlers, server components and actions. The `.await` only registers the work.
+- It starts when the whole response has been sent, with its slow parts. It also starts when that
+  is an error or a redirect, or when the visitor has left.
+- The work returns nothing or a `Result`, whose error Laravel logs. It cannot change the session
+  or cookies.
+- It is lost when the server stops. For what must not be lost, use Laravel's queue.
+
+## Pages that appear at once
+
+`<Link href="/venues" prefetch="shell">` fetches what the page has ready at once, when the link
+scrolls into view. On a click that is shown without waiting, with the fallbacks of the slow parts,
+while the page itself is fetched. It then takes its place, in the same elements.
+
+- **What it costs:** the handler runs once for each link that comes into view, and again on the
+  click. Slow parts are started and stopped at once. Four are fetched at a time, and none when
+  the browser asks to save data. Next.js can use one shell for many links; here each address
+  has its own, because only the handler knows what it shows. So use it where a visitor
+  probably goes next, and `prefetch` for the rest.
+- **How long it is kept:** five minutes, or until an action or a request that is not a `GET`.
+  A visitor may see old content for the moment that the page takes to arrive. After five minutes
+  it is fetched again when the link comes back into view or the pointer is on it.
+- A page that has no `<Suspense>` around its slow parts is fetched whole.
+- It uses Inertia's instant visits. If the page itself then answers with a redirect or an error,
+  Inertia handles that as always.
+
+### Pages that stay as they were
+
+With `keepPages: 3` in `vite.config.ts`, the last three pages that the visitor left stay in the
+document, hidden, as Next.js does with `cacheComponents`. On return, what was typed, opened and scrolled is
+still there, and the content is refreshed in place. That goes for the back button and for a link to the same
+address.
+
+- **Effects are cleaned up** while a page is hidden and run again on return. State stays, so a
+  dialog that was open is open again.
+- **When someone signs in or out**, the hidden pages must go. That happens after a request of Inertia
+  that is not a `GET`, and after an action that redirects. If yours does it in another way, call
+  `forgetPages()` from `inertia-rsc`. The browser's own history is Inertia's: see its
+  `clearHistory`.
+- Layouts are not part of a page and stay on screen. A page with another layout is not kept.
+- Hidden pages are still in the document: `document.querySelector` and tests can find elements
+  in them. Ids that two pages share are there twice.
+- `<Link preserveState>` and the like work as before. A form that returns to its own address starts
+  that page anew.
+
+After an action, going back also fetches a page again, with or without `keepPages`: the browser's history has it from
+before the change.
 
 ## Errors
 
@@ -363,7 +456,7 @@ requests, give it to `install!` too: `forgery = ...`.
 There is no route to add. One request brings what the function returned, the page as it now
 is, and the slow parts of that page.
 
-- `useActionState`, `useFormStatus`, `useTransition` and calling the function from an
+- `useActionState`, `useFormStatus`, `useOptimistic`, `useTransition` and calling the function from an
   event handler work as in Next.js. The call is pending until the page is up to date.
   Calls run one at a time, in order.
 - A `<form>` gives a `FormData`. For a form that shows the messages itself:
@@ -519,10 +612,9 @@ Good to know:
 - A "not found" from inside a `<Suspense>` comes after the page has started, so its status
   stays 200, as in Next.js.
 - A slow part cannot change the session; the response has already started.
-- Set the title with Inertia's `<Head>` in the page. A `<title>` in `.rsx` is a build
-  error, except in an SVG picture: Inertia manages the title, so it would not be updated on
-  navigation. Laravel's `head::merge` works too, except for visits with `replace: true`,
-  which Inertia does not apply it to.
+- A `<title>` outside `<Head>` is a build error, except in an SVG picture: it would not be
+  updated on navigation. A title from Inertia's `<Head>` in a page is not in the first HTML,
+  because Laravel gives its own precedence. One from `<Head>` in an `.rsx` file is.
 - Server content must be a top-level page prop. Do not use `$rsc` as a key in your own
   props.
 

@@ -19,6 +19,8 @@ export type ServerContent = {
   readonly flight: string;
   /** Slow parts are still to come, under this number. */
   readonly open?: number;
+  /** The page was fetched in advance without its slow parts. They do not follow. */
+  readonly shell?: boolean;
   /** With `open`: different in each response, so that Inertia sees a new prop. */
   readonly id?: string;
 };

@@ -1,16 +1,17 @@
 //! Finds what a misspelled tag probably meant.
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, BUILT_IN_NAMES};
 use crate::parse::Piece;
 
-/// `Suspense`, `Link` or the client component whose name is almost `name`, unless the file's own Rust
+/// `Suspense`, a built-in component such as `Link`, or the client component whose name is almost `name`, unless the file's own Rust
 /// code has a word `name`: then it is a function defined or imported there.
 pub fn tag<'a>(name: &str, file: &[Piece], clients: &'a Manifest) -> Option<&'a str> {
     let (known, _) = clients
         .components
         .keys()
         .map(String::as_str)
-        .chain(["Suspense", "Link"])
+        .chain(["Suspense"])
+        .chain(BUILT_IN_NAMES)
         .map(|known| (known, distance(name, known)))
         // Short names are often close to each other: `Map` and `Nav`.
         .filter(|(known, distance)| *distance <= if known.len() < 6 { 1 } else { 2 })

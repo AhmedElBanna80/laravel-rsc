@@ -5,6 +5,7 @@ use crate::manifest::{Component, Manifest, Prop, Ty};
 use crate::parse::{Attr, AttrValue, Child, Element, Piece, SPREAD};
 use crate::{manifest, suggest, Error};
 
+const RAW: &str = "dangerouslySetInnerHTML";
 const RT: &str = "::inertia_rsc";
 const CHECK: &str = "::inertia_rsc::props";
 const RSC: &str = "::inertia_rsc::rust_rsc";
@@ -26,6 +27,8 @@ pub struct Emitter<'a> {
     line: usize,
     /// How many elements of an SVG picture are around the current one.
     svg: usize,
+    /// In the built-in `<Head>`.
+    head: bool,
 }
 
 impl<'a> Emitter<'a> {
@@ -36,6 +39,7 @@ impl<'a> Emitter<'a> {
             out: String::new(),
             line: 1,
             svg: 0,
+            head: false,
         }
     }
 
@@ -135,10 +139,13 @@ impl<'a> Emitter<'a> {
                 fail(format!("<{}>: namespaced tags are not supported", e.name))
             }
             // In an SVG picture it is a description, not the title of the page.
-            Some(_) if e.name == "title" && self.svg == 0 => fail(
-                "<title> in an .rsx file is not updated on navigation. Set the title in the Inertia page, with <Head title=\"…\" />".into(),
+            Some(_) if e.name == "title" && self.svg == 0 && !self.head => fail(
+                "put <title> in a <Head>: <Head><title>…</title></Head>. On its own it is not updated on navigation".into(),
             ),
             Some(_) => {
+                if let Some(html) = attr(e, RAW) {
+                    raw_html(e, html).or_else(fail)?;
+                }
                 self.put(&format!("{RSC}::el({:?}, ", e.name));
                 self.props(e)?;
                 self.put(", ");
@@ -152,7 +159,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// One of the app's client components, or the built-in `<Link>` if neither the app
+    /// One of the app's client components, or a built-in one, such as `<Link>`, if neither the app
     /// nor this file has another one.
     fn client(&self, name: &str) -> Option<&'a Component> {
         let own = self.clients.components.get(name);
@@ -191,7 +198,13 @@ impl<'a> Emitter<'a> {
             self.put(")");
         }
         self.put(", ");
+        let around = self.head;
+        if name == "Head" && !self.clients.components.contains_key("Head") {
+            only_tags_of_a_head(&e.children)?;
+            self.head = true;
+        }
         self.children(&e.children)?;
+        self.head = around;
         self.put(")");
         if let Some(a) = attr(e, "ssrFallback") {
             self.put(".fallback(");
@@ -330,7 +343,13 @@ impl<'a> Emitter<'a> {
             } else {
                 self.put(&format!(".with({:?}, ", a.name));
             }
-            self.value(a)?;
+            if a.name == RAW {
+                self.put(&format!("{CHECK}::raw_html("));
+                self.value(a)?;
+                self.put(")");
+            } else {
+                self.value(a)?;
+            }
             self.put(")");
         }
         Ok(())
@@ -391,6 +410,47 @@ impl<'a> Emitter<'a> {
     }
 }
 
+/// React takes an object with `__html`, which Rust cannot write.
+fn raw_html(e: &Element, html: &Attr) -> std::result::Result<(), String> {
+    let written_for_react = match &html.value {
+        AttrValue::Expr(pieces) => matches!(
+            pieces.first(),
+            Some(Piece::Rust { code, .. })
+                if code.trim_start().strip_prefix('{').is_some_and(|code| code.trim_start().starts_with("__html"))
+        ),
+        AttrValue::True => true,
+        AttrValue::Text(_) => false,
+    };
+    if written_for_react {
+        return Err(format!("write the HTML itself: {RAW}={{html}}"));
+    }
+    if !e.children.is_empty() {
+        return Err(format!(
+            "<{}> has both `{RAW}` and children. React allows one of them",
+            e.name
+        ));
+    }
+    Ok(())
+}
+
+/// The browser moves these to the document's head. Anything else would be lost.
+fn only_tags_of_a_head(children: &[Child]) -> Result<()> {
+    for child in children {
+        let Child::Element(e) = child else { continue };
+        if !matches!(e.name.as_str(), "title" | "meta" | "link") {
+            return Err(Error {
+                message: format!(
+                    "<Head> can have <title>, <meta> and <link> in it, not <{}>",
+                    e.name
+                ),
+                line: e.line,
+                column: e.column,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// What can be checked without knowing the types of Rust values.
 fn check(e: &Element, component: &Component) -> std::result::Result<(), String> {
     let name = &e.name;
@@ -425,6 +485,13 @@ fn check(e: &Element, component: &Component) -> std::result::Result<(), String> 
                     "prop `{}` of <{name}> must be one of {}, not {text:?}",
                     a.name,
                     ty.describe()
+                ));
+            }
+            (Ty::Prefetch, AttrValue::Text(text)) if text != "shell" => {
+                return Err(format!(
+                    "prop `{}` of <{name}> must be one of {}, not {text:?}",
+                    a.name,
+                    Ty::Prefetch.describe()
                 ));
             }
             _ => {}

@@ -41,9 +41,13 @@ else
   npx vite build --ssr --logLevel warn
   NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
 fi
-$BIN serve & APP=$!
+[ "$MODE" = development ] || { $BIN serve & APP=$!; } # Vite starts it, and again after a change.
 for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
   until nc -z localhost $port 2>/dev/null; do sleep 0.2; done
 done
 
-if [ "$1" = serve ]; then wait; else node e2e/movies.mjs; fi
+if [ "$1" = serve ]; then wait; elif [ "$MODE" = development ]; then
+  node e2e/movies.mjs && node e2e/pages.mjs && node e2e/development.mjs
+else
+  node e2e/movies.mjs && node e2e/pages.mjs
+fi

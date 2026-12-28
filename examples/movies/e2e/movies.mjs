@@ -5,29 +5,31 @@ const browser = await launch();
 try {
   const page = await browser.newPage();
   const problems = watch(page);
-  const titles = () => page.locator('.card h2').allTextContents();
+  // Pages that the visitor has left are still there, hidden.
+  const main = page.locator('main:visible');
+  const titles = () => main.locator('.card h2').allTextContents();
   const shows = (...wanted) =>
     happens(page.waitForFunction((wanted) => {
-      const found = [...document.querySelectorAll('.card h2')].map((title) => title.textContent);
+      const found = [...document.querySelectorAll('.card h2')].filter((title) => title.checkVisibility()).map((title) => title.textContent);
       return found.length === wanted.length && wanted.every((title, i) => found[i] === title);
     }, wanted, { timeout: 5000 }));
-  const press = (name) => page.getByRole('button', { name });
+  const press = (name) => main.getByRole('button', { name });
   const pressed = (name, text) =>
-    happens(page.locator('.rate[aria-pressed=true]', { hasText: name }).filter({ hasText: text }).waitFor({ timeout: 5000 }));
+    happens(main.locator('.rate[aria-pressed=true]', { hasText: name }).filter({ hasText: text }).waitFor({ timeout: 5000 }));
 
   await page.goto(BASE_URL);
   await page.waitForFunction(hydrated('.search input'));
   check('all movies are listed', (await titles()).length === 12);
 
-  const search = page.getByRole('searchbox');
+  const search = main.getByRole('searchbox');
   await search.pressSequentially('matrix');
   check('search by title', await shows('The Matrix'));
   await search.fill('bathhouse');
   check('search by review text', await shows('Spirited Away'));
   await search.fill('');
-  await page.getByRole('link', { name: 'Crime' }).click();
+  await main.getByRole('link', { name: 'Crime' }).click();
   check('movies of one genre', await shows('Heat', 'Knives Out'));
-  await page.getByLabel('Sort by').selectOption('rating');
+  await main.getByLabel('Sort by').selectOption('rating');
   check('the best rated first, in the same genre', await shows('Knives Out', 'Heat'));
   check('the address says so', new URL(page.url()).search === '?genre=Crime&sort=rating', page.url());
 
@@ -37,15 +39,15 @@ try {
   await other.goto(BASE_URL);
   const before = await loved();
 
-  await page.getByRole('link', { name: 'Heat' }).click();
-  await page.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
-  check('similar movies come from a promise', await happens(page.locator('.similar a', { hasText: 'Knives Out (2019)' }).waitFor({ timeout: 5000 })));
+  await main.getByRole('link', { name: 'Heat' }).click();
+  await main.getByRole('heading', { name: 'Heat', level: 1 }).waitFor();
+  check('similar movies come from a promise', await happens(main.locator('.similar a', { hasText: 'Knives Out (2019)' }).waitFor({ timeout: 5000 })));
   await press(/very much/).click();
   check('like very much shows at once', await pressed('Like very much', '1'));
   await press(/👍/).click();
   check('one visitor has one rating', (await pressed('👍 Like', '1')) && (await press(/very much/).textContent()).endsWith('0'));
   await press(/👍/).click();
-  check('pressing it again takes it back', await happens(page.waitForFunction(() => !document.querySelector('.rate[aria-pressed=true]'), null, { timeout: 5000 })));
+  check('pressing it again takes it back', await happens(page.waitForFunction(() => ![...document.querySelectorAll('.rate[aria-pressed=true]')].some((button) => button.checkVisibility()), null, { timeout: 5000 })));
   await press(/very much/).click();
   await pressed('Like very much', '1');
 
@@ -64,11 +66,11 @@ try {
   check("a visitor's own rating is not shown to another", (await other.locator('.rate[aria-pressed=true]').count()) === 0);
 
   await press('Add review').click();
-  check('an empty review gets messages', await happens(page.locator('.error').nth(1).waitFor({ timeout: 5000 })));
-  await page.getByLabel('Your name').fill('Jo');
-  await page.getByLabel('Review', { exact: true }).fill('Two people drink coffee & <b>nobody</b> blinks.');
+  check('an empty review gets messages', await happens(main.locator('.error').nth(1).waitFor({ timeout: 5000 })));
+  await main.getByLabel('Your name').fill('Jo');
+  await main.getByLabel('Review', { exact: true }).fill('Two people drink coffee & <b>nobody</b> blinks.');
   await press('Add review').click();
-  const added = page.locator('.reviews li', { hasText: '<b>nobody</b> blinks' });
+  const added = main.locator('.reviews li', { hasText: '<b>nobody</b> blinks' });
   check('a new review shows at once', await happens(added.waitFor({ timeout: 5000 })));
 
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();

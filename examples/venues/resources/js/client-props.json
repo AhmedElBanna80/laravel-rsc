@@ -10,7 +10,7 @@
     "components/ReviewsError.tsx": "8e216825a7ae4fe9",
     "components/SearchBox.tsx": "23eaf10ba593dd30",
     "components/guest-book/LatestNote.tsx": "69f9729f6cc27dfb",
-    "components/guest-book/LikeButton.tsx": "6ea58d8fdfba18e3",
+    "components/guest-book/LikeButton.tsx": "82cac361d6d05d92",
     "components/guest-book/NoteForm.tsx": "b237d1310c1ed9b9",
     "components/guest-book/SubmitButton.tsx": "2f4a99e2fc8a355b",
     "server/actions.ts": "1c7182b2141198f7"
