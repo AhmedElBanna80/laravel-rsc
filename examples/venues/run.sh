@@ -54,40 +54,28 @@ elif [ "$1" = compare ]; then
 else
   LOGS=$(mktemp -d)
   STATUS=0
+  RUNNING=
+  # Beside the others, and what it says comes at the end. On a slow computer one after another: many checks measure time.
+  suite() {
+    if [ -n "$SLOW_PARTS" ]; then
+      node "e2e/$1.mjs" || STATUS=1
+    else
+      node "e2e/$1.mjs" > "$LOGS/$1" 2>&1 & RUNNING="$RUNNING $!"
+    fi
+  }
   # Vite compiles each file at its first visit, which takes seconds. The checks are about the pages, not about that.
   # `streaming` measures time, and these pages have hundreds of scripts, so there it is alone.
   [ "$MODE" != development ] || { node e2e/warm.mjs; node e2e/streaming.mjs || STATUS=1; }
-  # At the same time, except that in production `hydration` stops the Node process.
-  node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
-  node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!
-  node e2e/html.mjs > "$LOGS/html" 2>&1 & HTML=$!
-  node e2e/link.mjs > "$LOGS/link" 2>&1 & LINK=$!
-  node e2e/errors.mjs > "$LOGS/errors" 2>&1 & ERRORS=$!
-  node e2e/steady.test.mjs > "$LOGS/steady" 2>&1 & STEADY=$!
-  # In development `plugin` makes every open page load again, so it runs alone.
-  if [ "$MODE" = development ]; then
-    node e2e/hydration.mjs > "$LOGS/hydration" 2>&1 & OTHER=$!
-  else
-    node e2e/plugin.mjs > "$LOGS/plugin" 2>&1 & OTHER=$!
-  fi
+  for name in content actions html link errors steady.test; do suite $name; done
+  # In production `hydration` stops the Node process, and in development `plugin` makes every open page load again.
+  # So each of them is alone there, at the end.
+  if [ "$MODE" = development ]; then LAST=plugin; suite hydration; else LAST=hydration; suite plugin; fi
   [ "$MODE" = development ] || node e2e/streaming.mjs || STATUS=1
   # After `streaming`: both measure time, and starting a browser takes much of it.
-  node e2e/promises.mjs > "$LOGS/promises" 2>&1 & PROMISES=$!
-  node e2e/navigation.mjs > "$LOGS/navigation" 2>&1 & NAVIGATION=$!
-  wait $CONTENT || STATUS=1
-  wait $ACTIONS || STATUS=1
-  wait $HTML || STATUS=1
-  wait $LINK || STATUS=1
-  wait $ERRORS || STATUS=1
-  wait $PROMISES || STATUS=1
-  wait $NAVIGATION || STATUS=1
-  wait $STEADY || STATUS=1
-  wait $OTHER || STATUS=1
-  if [ "$MODE" = development ]; then
-    MODE=development node e2e/plugin.mjs || STATUS=1
-  else
-    node e2e/hydration.mjs || STATUS=1
-  fi
-  cat "$LOGS"/*
+  suite promises
+  suite navigation
+  for process in $RUNNING; do wait "$process" || STATUS=1; done
+  node "e2e/$LAST.mjs" || STATUS=1
+  [ -n "$SLOW_PARTS" ] || cat "$LOGS"/*
   exit $STATUS
 fi
