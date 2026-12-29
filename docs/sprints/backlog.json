@@ -10,7 +10,9 @@
     "Nothing has ever been run on Windows, and the review found a mistake there with line ends.",
     "Pages can now be tested in normal Rust tests. Actions, which change data, still need a started app.",
     "A visitor who took their consent back was still counted when the page had changed since. A review found it, no test did.",
-    "A new test passed without the repair that it was written for. Each such test now also runs without the repair."
+    "A new test passed without the repair that it was written for. Each such test now also runs without the repair.",
+    "The answer of the first visitor about consent was stored in a page for everyone. A review found it, no test did.",
+    "A check of links accepted every address in a fresh app, because of a fallback route, and looked as if it worked."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -46,6 +48,8 @@
     "other-editors": {"text": "Settings for Neovim, Zed and JetBrains editors that start the same language server, each tried out.", "state": "done"},
     "faster-encoder": {"text": "Write the content of server components with less processor time: measure where it goes, and remove what is spent for nothing.", "state": "done"},
     "action-tests": {"text": "A helper to call a server action in a normal Rust test as its component does, and to see its result, its validation errors and which stored parts it made old.", "state": "done"},
-    "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"}
+    "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"},
+    "stored-guard": {"text": "While you develop, a page that is stored for everyone fails with a clear message when its code reads something of one visitor, such as the session, a cookie or the user.", "state": "open"},
+    "zed-extension": {"text": "An extension for the Zed editor with colours and the language server, tried out in Zed.", "state": "open"}
   }
 }

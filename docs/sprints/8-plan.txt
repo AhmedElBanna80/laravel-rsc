@@ -1,0 +1,8 @@
+item                    value  often  lesson  protects  points  priority
+*stored-guard            0.58   0.58    0.78      0.78     2.1      4.18
+*redirect-one-request    0.35   0.34    0.27      0.18     2.0      1.85
+*docs-site               0.31   0.31    0.34      0.09     3.4      1.33
+*large-first-visit       0.46   0.24    0.24      0.04     3.4      1.32
+ zed-extension           0.13   0.55    0.04      0.04     3.4      0.89
+
+* for 8 points: stored-guard, redirect-one-request, docs-site, large-first-visit (10.8)
