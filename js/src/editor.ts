@@ -13,7 +13,7 @@ export type Problem = { file: string; line: number; column: number; end: number;
 
 const FILES = /\.(rsx|rs)$/;
 
-function filesIn(folder: string, name: RegExp): string[] {
+export function filesIn(folder: string, name: RegExp): string[] {
   if (!existsSync(folder)) return [];
   return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && name.test(entry.name))

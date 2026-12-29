@@ -17,12 +17,21 @@ function findServer(file) {
   }
 }
 
+/** Where it is by the settings, else that of the Rust extension, else the one in the `PATH`. `false` is none. */
+function rustAnalyzer() {
+  const settings = vscode.workspace.getConfiguration('rsx');
+  if (!settings.get('rustAnalyzer.enable')) return false;
+  const rust = vscode.extensions.getExtension('rust-lang.rust-analyzer')?.extensionPath;
+  const own = rust && join(rust, 'server', process.platform === 'win32' ? 'rust-analyzer.exe' : 'rust-analyzer');
+  return settings.get('rustAnalyzer.path') || (own && existsSync(own) ? own : undefined);
+}
+
 async function start(document) {
   // Only of the folder that is open: that one is trusted, and a file from elsewhere is not.
   if (client || document.languageId !== 'rsx' || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
   const server = findServer(document.fileName);
   if (!server) return;
-  const files = ['**/*.rs', '**/Cargo.toml', '**/client-props.json'].map((glob) => vscode.workspace.createFileSystemWatcher(glob));
+  const files = ['**/*.rs', '**/*.rsx', '**/Cargo.toml', '**/client-props.json'].map((glob) => vscode.workspace.createFileSystemWatcher(glob));
   client = new LanguageClient(
     'inertia-rsc',
     'RSX',
@@ -30,7 +39,7 @@ async function start(document) {
     {
       documentSelector: [{ scheme: 'file', language: 'rsx' }],
       synchronize: { fileEvents: files },
-      initializationOptions: { build: vscode.workspace.getConfiguration('rsx').get('build') },
+      initializationOptions: { build: vscode.workspace.getConfiguration('rsx').get('build'), rustAnalyzer: rustAnalyzer() },
     },
   );
   try {

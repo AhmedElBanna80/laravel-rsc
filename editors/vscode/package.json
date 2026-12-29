@@ -27,6 +27,17 @@
           "type": "string",
           "default": "cargo build",
           "description": "The command that compiles the app, to find its errors. Such as `cargo build -p shop`. With the options of your dev server nothing is built twice."
+        },
+        "rsx.rustAnalyzer.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Suggestions for the Rust in .rsx files. This starts a rust-analyzer of its own, next to that of the Rust extension, which needs memory for the whole app again."
+        },
+        "rsx.rustAnalyzer.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Where rust-analyzer is, when it is not that of the Rust extension or the one in the PATH."
         }
       }
     }

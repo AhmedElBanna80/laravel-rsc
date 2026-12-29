@@ -6,19 +6,29 @@ import { existsSync } from 'node:fs';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { Analyzer } from './analyzer.js';
 import { components, find, problems, signature, tagAt, unexplained, type Component } from './editor.js';
+import { listen, write, type Message } from './messages.js';
+import { rustView } from './rust-view.js';
 
 type Position = { line: number; character: number };
 type Params = {
   textDocument: { uri: string; text: string };
   position: Position;
   contentChanges: { text: string }[];
-  changes: { uri: string }[];
-  /** `build`: the command that compiles the app, such as `cargo build -p shop`. */
-  initializationOptions?: { build?: string } | null;
+  changes: { uri: string; type?: number }[];
+  context?: object;
+  capabilities?: { textDocument?: object };
+  /** `build`: the command that compiles the app, such as `cargo build -p shop`. `rustAnalyzer`: where it is, or `false` for none. */
+  initializationOptions?: { build?: string; rustAnalyzer?: string | false } | null;
 };
-type Request = { id?: number | string; method?: string; params: Params };
 
+type Item = { label: string; kind?: number; sortText?: string; data?: unknown };
+/** Fields go first. To rust-analyzer `{film.}` is a block without a value, for which it prefers `clone`. */
+const FIELD = 5;
+
+/** How long rust-analyzer stays without an open `.rsx` file. */
+const UNUSED = 5 * 60_000;
 /** Files are often saved together. */
 const TOGETHER = 200;
 
@@ -27,9 +37,30 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
   const checks = new Map<string, Check>();
   let command = ['cargo', 'build'];
 
-  const send = (message: object) => {
-    const body = JSON.stringify({ jsonrpc: '2.0', ...message });
-    output.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  let rustAnalyzer: string | false = 'rust-analyzer';
+  let capabilities: Params['capabilities'];
+  /** One for each app, from the first letter that is typed or the first question. It takes gigabytes. */
+  const analyzers = new Map<string, Analyzer>();
+  const unused = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const send = (message: object) => write(output, message as Message);
+  const analyzerOf = (uri: string) => {
+    const root = appOf(uri);
+    if (root === undefined || rustAnalyzer === false) return undefined;
+    if (!analyzers.has(root)) {
+      // Not a window in the way: all else works without it.
+      const onEnd = (reason: string) => send({ method: 'window/logMessage', params: { type: 2, message: `inertia-rsc: no suggestions for Rust, because rust-analyzer does not run. \`rustup component add rust-analyzer rust-src\` installs it. ${reason}` } });
+      const analyzer = new Analyzer(root, rustAnalyzer, command, capabilities, onEnd);
+      analyzers.set(root, analyzer);
+      for (const [other, text] of texts) if (appOf(other) === root) analyzer.show(fileURLToPath(other), text);
+    }
+    return analyzers.get(root);
+  };
+  /** What rust-analyzer says of this place, when it is Rust and not markup. */
+  const askRust = (method: string, { textDocument: { uri }, position, context }: Params) => {
+    const text = texts.get(uri);
+    if (text === undefined || !rustView(text).isRust(offsetOf(text, position))) return undefined;
+    return analyzerOf(uri)?.ask(method, fileURLToPath(uri), position, context && { context });
   };
   const check = (uri: string) => {
     const root = appOf(uri);
@@ -47,7 +78,9 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
   };
 
   const answers: Record<string, (params: Params) => unknown> = {
-    initialize: ({ initializationOptions }) => {
+    initialize: ({ initializationOptions, capabilities: able }) => {
+      capabilities = able && { textDocument: able.textDocument };
+      rustAnalyzer = initializationOptions?.rustAnalyzer ?? rustAnalyzer;
       const build = initializationOptions?.build?.trim();
       if (build) command = build.split(/\s+/);
       return {
@@ -56,12 +89,14 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
           textDocumentSync: { openClose: true, change: 1, save: true },
           definitionProvider: true,
           hoverProvider: true,
-          completionProvider: { triggerCharacters: ['<', ' '] },
+          completionProvider: { triggerCharacters: ['<', ' ', '.', ':'], resolveProvider: true },
         },
       };
     },
     shutdown: () => null,
     'textDocument/definition': (params) => {
+      const rust = askRust('textDocument/definition', params);
+      if (rust) return rust;
       const here = at(params);
       const to = here?.tag.on === 'name' ? find(here.all, here.tag.name, here.file) : undefined;
       if (!to) return null;
@@ -69,6 +104,8 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
       return { uri: pathToFileURL(to.file).href, range: { start, end: start } };
     },
     'textDocument/hover': (params) => {
+      const rust = askRust('textDocument/hover', params);
+      if (rust) return rust;
       const here = at(params);
       const component = here && find(here.all, here.tag.name, here.file);
       if (!component) return null;
@@ -76,8 +113,20 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
       if (here.tag.on === 'name') return shown(signature(component));
       return here.tag.on === 'attribute' && prop ? shown(`${prop.name}${prop.optional ? '?' : ''}: ${prop.type}`) : null;
     },
-    'textDocument/completion': (params) => {
+    'textDocument/completion': async (params) => {
       const here = at(params);
+      // `<` alone can be a tag that is just starting.
+      if (!(here?.tag.on === 'name' && here.tag.name === '')) {
+        const uri = params.textDocument.uri;
+        const asked = askRust('textDocument/completion', params);
+        if (asked) {
+          const found = await asked;
+          // It is still reading the app: the editor asks again with the next letter.
+          if (!found) return { isIncomplete: analyzerOf(uri)?.loading ?? false, items: [] };
+          const { items, isIncomplete = false } = Array.isArray(found) ? { items: found as Item[] } : (found as { items: Item[]; isIncomplete?: boolean });
+          return { isIncomplete, items: items.map((item) => ({ ...item, sortText: `${item.kind === FIELD ? 0 : 1}${item.sortText ?? item.label}`, data: { app: uri, own: item.data } })) };
+        }
+      }
       if (!here) return [];
       const { tag, all, file } = here;
       if (tag.on === 'name') return names(all).map((component) => ({ label: component.name, kind: 7, detail: `${component.kind} component` }));
@@ -94,52 +143,67 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
           insertTextFormat: 2,
         }));
     },
+    'completionItem/resolve': async (params) => {
+      const { data, ...item } = params as unknown as Item;
+      const { app, own } = (data ?? {}) as { app?: string; own?: unknown };
+      if (app === undefined) return params;
+      return (await analyzerOf(app)?.resolve({ ...item, data: own })) ?? item;
+    },
   };
   const notices: Record<string, (params: Params) => void> = {
     'textDocument/didOpen': ({ textDocument: { uri, text } }) => {
       const first = ![...texts.keys()].some((other) => appOf(other) === appOf(uri));
       texts.set(uri, text);
+      const root = appOf(uri);
+      if (root !== undefined) {
+        clearTimeout(unused.get(root));
+        analyzers.get(root)?.show(fileURLToPath(uri), text);
+      }
       if (first) check(uri);
     },
-    'textDocument/didChange': ({ textDocument: { uri }, contentChanges }) => void texts.set(uri, contentChanges.at(-1)!.text),
-    'textDocument/didClose': ({ textDocument: { uri } }) => void texts.delete(uri),
+    'textDocument/didChange': ({ textDocument: { uri }, contentChanges }) => {
+      const { text } = contentChanges.at(-1)!;
+      texts.set(uri, text);
+      analyzerOf(uri)?.show(fileURLToPath(uri), text);
+    },
+    'textDocument/didClose': ({ textDocument: { uri } }) => {
+      texts.delete(uri);
+      const root = appOf(uri);
+      const analyzer = root === undefined ? undefined : analyzers.get(root);
+      if (root === undefined || !analyzer) return;
+      analyzer.show(fileURLToPath(uri)); // What was not saved is gone.
+      if ([...texts.keys()].some((other) => appOf(other) === root)) return;
+      const stop = () => (analyzer.stop(), analyzers.delete(root));
+      unused.set(root, setTimeout(stop, UNUSED).unref());
+    },
     'textDocument/didSave': ({ textDocument: { uri } }) => check(uri),
-    'workspace/didChangeWatchedFiles': ({ changes }) => changes.forEach(({ uri }) => check(uri)),
+    'workspace/didChangeWatchedFiles': ({ changes }) => {
+      for (const { uri } of changes) if (!uri.endsWith('.rsx')) check(uri); // A saved `.rsx` file is told of as well.
+      const known = changes.filter(({ uri }) => appOf(uri) !== undefined);
+      for (const analyzer of analyzers.values()) analyzer.changed(known, (uri) => texts.has(uri));
+    },
     exit: () => {
       checks.forEach((check) => check.stop());
+      analyzers.forEach((analyzer) => analyzer.stop());
       process.exit();
     },
   };
 
-  let rest: Buffer = Buffer.alloc(0);
-  input.on('data', (data: Buffer) => {
-    rest = Buffer.concat([rest, data]);
-    for (;;) {
-      const head = rest.indexOf('\r\n\r\n');
-      const length = head < 0 ? undefined : /content-length: *(\d+)/i.exec(rest.toString('latin1', 0, head))?.[1];
-      if (length === undefined || rest.length < head + 4 + Number(length)) return;
-      const body = rest.toString('utf8', head + 4, head + 4 + Number(length));
-      rest = rest.subarray(head + 4 + Number(length));
-      let message: Request;
-      try {
-        message = JSON.parse(body) as Request;
-      } catch {
-        send({ id: null, error: { code: -32700, message: 'this is not JSON' } });
-        continue;
-      }
-      hear(message);
-    }
+  listen(input, (message) => {
+    if (message) void hear(message);
+    else send({ id: null, error: { code: -32700, message: 'this is not JSON' } });
   });
   // The editor is gone.
   input.on('end', () => notices.exit!({} as Params));
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => notices.exit!({} as Params));
 
-  function hear({ id, method = '', params }: Request): void {
+  async function hear({ id, method = '', params: any }: Message): Promise<void> {
+    const params = any as Params;
     if (id === undefined) return notices[method]?.(params);
     const answer = answers[method];
     if (!answer) return send({ id, error: { code: -32601, message: `${method} is not known` } });
     try {
-      send({ id, result: answer(params) });
+      send({ id, result: (await answer(params)) ?? null });
     } catch (error) {
       send({ id, error: { code: -32603, message: (error as Error).message } });
     }

@@ -191,8 +191,12 @@ stdin and stdout. It builds the app when a file is saved, with `cargo build`, or
 
 - What you type is checked when you save it.
 - It reads `resources/js/client-props.json`. With another place for it, client components are not known.
-- Completion knows the components and their props. In the Rust between braces it does nothing: rust-analyzer does not
-  read `.rsx` files.
+- Completion knows the components and their props. For the Rust in the file it asks rust-analyzer, which does not read
+  `.rsx` files itself: fields, functions, what they are and where. `rustup component add rust-analyzer rust-src`
+  installs it. The first answer takes a while, 17 seconds in the movie app, and later ones a few hundredths of a second.
+- That rust-analyzer is one of its own, next to that of your `.rs` files, and took 2 GB of memory there. It starts when you
+  first type in an `.rsx` file and stops five minutes after you close the last one. `rustAnalyzer: false` in
+  `initializationOptions`, or `rsx.rustAnalyzer.enable` in VS Code, leaves it out.
 
 ## Props of client components
 

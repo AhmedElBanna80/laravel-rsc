@@ -131,7 +131,7 @@ const marks = async () => {
 };
 
 test('it says what it can do', async () => {
-  const { result } = await ask('initialize', { initializationOptions: { build: `${process.execPath} cargo.mjs` } });
+  const { result } = await ask('initialize', { initializationOptions: { build: `${process.execPath} cargo.mjs`, rustAnalyzer: false } });
   assert.equal(result.capabilities.definitionProvider, true);
   assert.equal((await ask('textDocument/unknown', {})).error.code, -32601);
 });

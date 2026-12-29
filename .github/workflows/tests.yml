@@ -38,6 +38,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup component add rustfmt rust-analyzer rust-src # For the Rust in `.rsx` files, in an editor.
       - run: npm ci
       - run: npm test
 
