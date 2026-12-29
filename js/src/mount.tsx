@@ -65,8 +65,15 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
     return createRoot(el).render(app);
   }
   const streams = contents.some((content) => content.open !== undefined);
+  if (scripts.dev && streams) {
+    const letters = el.innerText.replace(/\s/g, '').length;
+    if (letters <= SAFARI_DRAWS_AFTER) console.info(`inertia-rsc: Safari shows nothing of this page until its scripts have loaded, because it starts with only ${letters} letters. With more than ${SAFARI_DRAWS_AFTER} it shows the page and its fallbacks at once.`);
+  }
   hydrateRoot(el, app, streams ? { onRecoverableError } : {});
 }
+
+/** Measured in WebKit: visible letters, without spaces, in what has arrived of a page. */
+const SAFARI_DRAWS_AFTER = 200;
 
 /**
  * When Node cannot go on with the slow parts, it leaves them to the browser, and

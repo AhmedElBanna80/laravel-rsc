@@ -864,8 +864,9 @@ one with emoji, to `.font(…)`.
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
-- Safari shows nothing of a page that is still arriving until it has some hundreds of letters of text. On a page with
-  less, the fallbacks and slow parts come once the scripts have loaded. That is so for every page that streams.
+- Safari shows nothing of a page that is still arriving until it has more than 200 letters, without spaces. On a page
+  with less, the fallbacks and slow parts come once the scripts have loaded. That is so for every page that streams.
+  In development the browser's console says so for such a page.
 - Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
   send it since 2023, and only over HTTPS or to `localhost`.
 - Objects of an action with `#[serde(flatten)]`, a `tag`, another conversion of serde's or `#[ts(rename)]` are not

@@ -36,11 +36,15 @@ try {
       check(`${path}: slow parts appear before the app's script has loaded`, (await happens(shown.nth(count - 1).waitFor({ timeout: 6000 }))) && !(await page.evaluate(hydrated('.card'))));
       await page.evaluate(() => (window.__rating = document.querySelector('.card .rating')));
     }
+    const told = [];
+    page.on('console', (message) => message.text().includes('Safari shows nothing') && told.push(message.text()));
     release();
     // Not `waitForFunction`: the policy of /compare forbids that a page evaluates text.
     while (!(await page.evaluate(hydrated('.card .rating')))) await page.waitForTimeout(50);
     if (early) check(`${path}: React takes over those elements, it does not draw them again`, await page.evaluate(() => window.__rating === document.querySelector('.card .rating')));
     else check(`${path}: slow parts appear`, await happens(shown.nth(count - 1).waitFor({ timeout: 6000 })));
+    // The app's page has enough text, and the other has not.
+    if (process.env.MODE === 'development') check(`${path}: ${path === '/' ? 'no word about' : 'a note that'} Safari shows it late`, told.length === (path === '/' ? 0 : 1), told.join());
     await page.locator('.card .favorite').first().click();
     check(`${path}: no errors or warnings`, problems.length === 0, problems.join(' | ').slice(0, 400));
     await page.close();
