@@ -237,6 +237,16 @@ async fn a_client_component_that_waits_for_its_promise() {
     assert_eq!(slow.find("Similar").prop("films"), 7);
     let quick = show(similar(0)).await.unwrap();
     assert_eq!(quick.at_first().text(), "films");
+    // Without a `<Suspense>` of the app, only that component waits, and nothing is in its place.
+    let later = lazy(async {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        Node::Data(Box::new(Value::Int(7)))
+    });
+    let props = Props::new().with("films", Value::Promise(Box::new(later)));
+    let alone = client_with_children("Similar", props, "films");
+    let page = show(el("main", (), ("Heat ", alone))).await.unwrap();
+    assert_eq!(page.at_first().text(), "Heat");
+    assert_eq!(page.text(), "Heat films");
 }
 
 #[tokio::test]

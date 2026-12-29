@@ -19,7 +19,9 @@ use futures_util::FutureExt;
 use serde_json::{Map, Value as Json};
 
 use crate::render::FRAGMENT;
-use crate::rust_rsc::{ElementType, IntoNode, Lazy, LazyFuture, LazyState, Node, RenderError, Value};
+use crate::rust_rsc::{
+    ElementType, IntoNode, Lazy, LazyFuture, LazyState, Node, RenderError, Value,
+};
 
 /// What a component shows, or a part of that.
 #[derive(Clone, Debug)]
@@ -69,7 +71,7 @@ impl Tag {
 ///
 /// The first error of a component in it.
 pub async fn show(node: impl IntoNode) -> laravel::Result<Shown> {
-    let (parts, _) = parts(node.into_node()).await.map_err(as_laravel)?;
+    let (parts, _) = parts(node.into_node(), false).await.map_err(as_laravel)?;
     Ok(Shown { parts, found: None })
 }
 
@@ -455,23 +457,29 @@ fn find<'a>(parts: &'a [Part], what: &Selector, above: &mut Vec<&'a Tag>, found:
 /// With `true` when something in it was waited for, outside a `<Suspense>` of its own.
 type Parts = Result<(Vec<Part>, bool), RenderError>;
 
-fn parts(node: Node) -> BoxFuture<'static, Parts> {
+/// `inside`: there is a `<Suspense>` of the app around it.
+fn parts(node: Node, inside: bool) -> BoxFuture<'static, Parts> {
     async move {
         Ok(match node {
             Node::Empty | Node::Passed(_) | Node::Data(_) => (Vec::new(), false),
             Node::Text(text) => (vec![Part::Text(text.into_owned())], false),
             Node::Number(number) => (vec![Part::Text(as_in_javascript(number))], false),
-            Node::Fragment(nodes) | Node::List(nodes) => all(nodes).await?,
+            Node::Fragment(nodes) | Node::List(nodes) => all(nodes, inside).await?,
             Node::Lazy(Lazy(LazyState::Future(mut later), _)) => {
                 let (node, waited) = come(&mut later).await?;
-                let (parts, slow) = parts(node).await?;
+                let (parts, slow) = parts(node, inside).await?;
                 (parts, slow || waited)
             }
             Node::Lazy(_) => (Vec::new(), true),
+            // The writer leaves these out too, so that the app's own fallback shows.
+            Node::Suspense(boundary) if inside && boundary.is_empty_of_client() => {
+                parts(boundary.content, inside).await?
+            }
             Node::Suspense(boundary) => {
-                let (content, slow) = parts(boundary.content).await?;
+                let own = inside || !boundary.is_of_client();
+                let (content, slow) = parts(boundary.content, own).await?;
                 if slow {
-                    let (fallback, _) = parts(boundary.fallback).await?;
+                    let (fallback, _) = parts(boundary.fallback, inside).await?;
                     (vec![Part::Slow(fallback, content)], false)
                 } else {
                     (content, false)
@@ -480,15 +488,15 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
             Node::Element(element) => {
                 let (name, client) = match element.kind {
                     ElementType::Host(tag) if tag == FRAGMENT => {
-                        return all(element.children).await
+                        return all(element.children, inside).await
                     }
                     ElementType::Host(tag) => (tag, false),
                     ElementType::Client(client) => (client.id, true),
                 };
-                let (mut children, mut slow) = all(element.children).await?;
+                let (mut children, mut slow) = all(element.children, inside).await?;
                 let mut props = Map::new();
                 for (key, value) in element.props.into_entries() {
-                    let given = given(value).await?;
+                    let given = given(value, inside).await?;
                     if !client && key == "dangerouslySetInnerHTML" {
                         let html = given.json.get("__html").and_then(Json::as_str);
                         children.push(Part::Text(text_of_html(html.unwrap_or_default())));
@@ -521,8 +529,8 @@ async fn come(later: &mut LazyFuture) -> Result<(Node, bool), RenderError> {
 }
 
 /// At the same time, as on a page.
-async fn all(nodes: Vec<Node>) -> Parts {
-    let all = try_join_all(nodes.into_iter().map(parts)).await?;
+async fn all(nodes: Vec<Node>, inside: bool) -> Parts {
+    let all = try_join_all(nodes.into_iter().map(|node| parts(node, inside))).await?;
     let slow = all.iter().any(|(_, slow)| *slow);
     Ok((all.into_iter().flat_map(|(parts, _)| parts).collect(), slow))
 }
@@ -544,7 +552,7 @@ impl From<Json> for Given {
     }
 }
 
-fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
+fn given(value: Value, inside: bool) -> BoxFuture<'static, Result<Given, RenderError>> {
     async move {
         Ok(match value {
             Value::Null | Value::Undefined => Json::Null.into(),
@@ -555,7 +563,7 @@ fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
             Value::Array(items) => {
                 let mut whole = Given::default();
                 let mut array = Vec::new();
-                for item in try_join_all(items.into_iter().map(given)).await? {
+                for item in try_join_all(items.into_iter().map(|item| given(item, inside))).await? {
                     array.push(item.json);
                     whole.parts.extend(item.parts);
                     whole.slow |= item.slow;
@@ -567,7 +575,8 @@ fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
                 let (keys, values): (Vec<_>, Vec<_>) = props.into_entries().into_iter().unzip();
                 let mut whole = Given::default();
                 let mut object = Map::new();
-                let values = try_join_all(values.into_iter().map(given)).await?;
+                let values =
+                    try_join_all(values.into_iter().map(|value| given(value, inside))).await?;
                 for (key, value) in keys.into_iter().zip(values) {
                     object.insert(key.into_owned(), value.json);
                     whole.parts.extend(value.parts);
@@ -576,15 +585,15 @@ fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
                 whole.json = Json::Object(object);
                 whole
             }
-            Value::Node(node) => given_node(node).await?,
+            Value::Node(node) => given_node(node, inside).await?,
             Value::Promise(node) => {
                 let (node, waited) = match *node {
                     Node::Lazy(Lazy(LazyState::Future(mut later), _)) => come(&mut later).await?,
                     node => (node, false),
                 };
                 let mut later = match node {
-                    Node::Data(value) => given(*value).await?,
-                    node => given_node(node).await?,
+                    Node::Data(value) => given(*value, inside).await?,
+                    node => given_node(node, inside).await?,
                 };
                 if waited && !later.parts.is_empty() {
                     later.parts = vec![Part::Slow(Vec::new(), later.parts)];
@@ -598,8 +607,8 @@ fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
     .boxed()
 }
 
-async fn given_node(node: Node) -> Result<Given, RenderError> {
-    let (parts, slow) = parts(node).await?;
+async fn given_node(node: Node, inside: bool) -> Result<Given, RenderError> {
+    let (parts, slow) = parts(node, inside).await?;
     let json = Shown {
         parts: parts.clone(),
         found: None,

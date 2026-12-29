@@ -97,7 +97,8 @@ repository is on GitHub. The encoder, which an experiment in another language sh
 **What it taught:** the review found fifteen defects, and the worst were about consent: a visitor who took it back on a page
 without the counter was still counted. A helper for tests can itself be wrong in silence: `find_all("ul li")` found
 nothing, so a test that expects nothing passed. What it does not know is an error now. And a new check for a dialog passed
-without the repair, because the page had fetched the photo before the check could change it. `Node::Text` and the names in
+without the repair, because the page had fetched the photo before the check could change it. The repair of the
+test helper was wrong itself at first: the movie app's own test found that it no longer saw a fallback. `Node::Text` and the names in
 `ElementType` and `ClientReference` hold a `Cow` since 1.14; code that builds these by hand needs `.into()`.
 
 ## Not in the list

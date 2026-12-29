@@ -63,7 +63,7 @@ try {
   const more = await browser.newPage();
   const wrong = watch(more);
   const theirs = [];
-  const fake = (route) => (theirs.push(route.request().url()), route.fulfill({ contentType: route.request().resourceType() === 'script' ? 'text/javascript' : 'text/html', body: '' }));
+  const fake = (route) => (theirs.push(route.request().url()), route.fulfill(route.request().resourceType() === 'script' ? { contentType: 'text/javascript', body: '' } : { contentType: 'text/html', body: '<!DOCTYPE html><title>Theirs</title>' }));
   await more.route(/^https:/, fake);
   await more.route('**/their/**', fake);
   const click = (name) => more.getByRole('button', { name }).click();
@@ -109,8 +109,10 @@ try {
   await more.locator('iframe').waitFor();
   await click('Next video');
   check('one video is shown, the next one asks again', (await happens(more.getByRole('button', { name: 'Show the video from YouTube' }).waitFor({ timeout: 2000 }))) && !theirs.some((url) => url.includes('/two')), theirs.join(' '));
-  check('no errors or warnings in these', wrong.length === 0, wrong.join(' | ').slice(0, 600));
-  check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 600));
+  // YouTube's player asks for these, and Firefox does not know them.
+  const others = (all) => all.filter((problem) => !/Skipping unsupported feature name “(autoplay|encrypted-media)”/.test(problem));
+  check('no errors or warnings in these', others(wrong).length === 0, others(wrong).join(' | ').slice(0, 600));
+  check('no errors or warnings', others(problems).length === 0, others(problems).join(' | ').slice(0, 600));
 } finally {
   await browser.close();
 }
