@@ -5,7 +5,7 @@
 const WORD = /[\p{L}\p{N}_]/u;
 
 /** Is `<` at `at`, where an expression may start, a tag? The same rule as in the compiler, parse.rs. */
-function isTag(text: string, at: number): boolean {
+export function isTag(text: string, at: number): boolean {
   if (text[at + 1] === '>') return true;
   const name = /^<[\p{L}_][\p{L}\p{N}_.:-]*/u.exec(text.slice(at, at + 200))?.[0];
   if (!name) return false;
@@ -14,7 +14,7 @@ function isTag(text: string, at: number): boolean {
 }
 
 /** The text behind the comment, text, letter or lifetime that starts at `at`, or `at` when none does. */
-function skipToken(text: string, at: number): number {
+export function skipToken(text: string, at: number): number {
   const until = (end: string, from: number) => {
     const found = text.indexOf(end, from);
     return found < 0 ? text.length : found + end.length;

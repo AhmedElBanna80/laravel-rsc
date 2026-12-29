@@ -13,7 +13,7 @@ function app(t) {
   const root = mkdtempSync(join(tmpdir(), 'make-'));
   t.after(() => rmSync(root, { recursive: true }));
   cpSync(fileURLToPath(new URL('starter', import.meta.url)), root, { recursive: true });
-  init(root, '1.12.0');
+  init(root, '1.13.0');
   return { root, read: (file) => readFileSync(join(root, file), 'utf8'), has: (file) => existsSync(join(root, file)) };
 }
 

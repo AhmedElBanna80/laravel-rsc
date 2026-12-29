@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 
+import { noticeFlicker } from './steady.mjs';
+
 export const BASE_URL = process.env.BASE_URL ?? 'http://localhost:8000';
 /** The app's entry script: a built file, or the source file on Vite's dev server. */
 export const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\/js\/app\.tsx$/.test(url.pathname);
@@ -38,9 +40,10 @@ export function finish() {
   process.exit(failed ? 1 : 0);
 }
 
-/** Errors and warnings the page reports, collected as they happen. */
+/** Errors and warnings the page reports, and what flickers in it, collected as they happen. */
 export function watch(page) {
   const problems = [];
+  page.addInitScript(noticeFlicker, 400).catch(() => {}); // Before the next page. The browser may be closed already.
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;

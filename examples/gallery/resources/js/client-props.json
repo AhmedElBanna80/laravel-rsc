@@ -6,7 +6,7 @@
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/Badge.tsx": "0ebb87bf9fe30445",
     "components/Caught.tsx": "1b75334ed0b6becf",
-    "components/Chart.tsx": "a5bd5857cdcd2146",
+    "components/Chart.tsx": "ab6e2949e6c82fd5",
     "components/Counter.tsx": "839d7f0b9730c666",
     "components/Hosted.tsx": "97e568a76beee08b",
     "components/Modal.tsx": "48a361946215e2a0",
@@ -15,7 +15,7 @@
     "components/Styles.tsx": "6bba6e2cc023a0ca",
     "components/Vitals.tsx": "688fdf3033fb1e34",
     "components/Where.tsx": "6ad3d4f61d6c81dd",
-    "lazy/Legend.tsx": "63b504ec1921ac8d",
+    "lazy/Legend.tsx": "2bd5f5d90b58cb7a",
     "lazy/Map.tsx": "ba95c3e508d617e9",
     "lib/styles.ts": "b51c5fd4054a44a6"
   },

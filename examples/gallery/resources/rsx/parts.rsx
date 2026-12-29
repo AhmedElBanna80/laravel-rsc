@@ -9,7 +9,9 @@ pub fn tour() -> Node {
         <Head><title>Tour</title></Head>
         <h1>Tour</h1>
         <Where />
-        <Link href="/tour/inside/bedroom?floor=2" transitionTypes={["forwards"]}>Bedroom <Pending /></Link>
+        <Link href="/tour/inside/bedroom?floor=2" transitionTypes={["forwards"]}>
+            Bedroom <Pending />
+        </Link>
         <form action={leave}><button>To the kitchen</button></form>
     </main>
 }

@@ -180,10 +180,18 @@ line in your `.rsx` file, until it is repaired.
 The track "Server Components" has each async component, when it started and how long it took, as in Next.js. Cached ones
 are marked `[Cache]`. A page from `#[stored_page]` has no times. Queries are in Laravel's own log.
 
+### Formatting
+
+`npx inertia-rsc fmt` formats the files in `resources/rsx`, or those that you name. `--check` only lists what is not formatted,
+for CI. rustfmt does the Rust, with your `rustfmt.toml`, and must be installed. In the markup your line breaks stay, except in a line that is too long.
+A file that it cannot format without changing what it means, it leaves alone.
+
 ### In your editor
 
 For VS Code, [install the extension](editors/vscode/README.md): colours, closing tags, the compiler's errors at their
 place in the `.rsx` file, props while you type, and a jump from `<Card` to its file.
+
+Your editor's "format" works in these files too.
 
 Other editors can start the same language server, for files that end in `.rsx`: `npx inertia-rsc lsp`, over
 stdin and stdout. It builds the app when a file is saved, with `cargo build`, or with the command in

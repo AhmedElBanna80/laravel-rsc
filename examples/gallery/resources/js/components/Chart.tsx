@@ -11,7 +11,7 @@ export default function Chart() {
   return (
     <>
       <Map zoom={3} />
-      <Legend />
+      <Legend state={ready} />
       <Script src="/scripts/own.js" onReady={() => setReady('ready')} />
       <Script src="/scripts/gone.js" onError={() => setFailed('one failed')} />
       <p className="own">{ready} {failed}</p>

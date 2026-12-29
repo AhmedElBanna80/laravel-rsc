@@ -3,21 +3,25 @@
 // inertia-rsc make page Venue   markup, handler, client page and route
 // inertia-rsc doctor          is everything in this app as the library needs it?
 // inertia-rsc lsp             a language server for .rsx files, which an editor starts
+// inertia-rsc fmt             format the .rsx files, or those that are named
+// inertia-rsc fmt --check     only name those that are not formatted, for CI
 // inertia-rsc props           write client-props.json
 // inertia-rsc props --check   only fail when it is out of date, for CI
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { examine, examinePage, type Own } from '../doctor.js';
+import { filesIn } from '../editor.js';
+import { format, FormatError, optionsFor } from '../format.js';
 import { init, type Outcome } from '../init.js';
 import { serve } from '../lsp.js';
 import { makePage } from '../make.js';
 import { describe, isWritten, write } from './reader.js';
 
-const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc lsp\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
+const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc lsp\n       inertia-rsc fmt [--check] [files or folders]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -31,6 +35,7 @@ if (positionals[0] === 'make' && positionals[1] === 'page' && positionals.length
   make(positionals[2]!);
   process.exit();
 }
+if (positionals[0] === 'fmt') process.exit(formatFiles(positionals.slice(1)));
 if (positionals.join() === 'doctor') process.exit(await examineApp());
 if (positionals.join() === 'lsp') serve();
 else writeProps();
@@ -49,6 +54,30 @@ function writeProps(): void {
   }
   if (description.errors.length > 0) fail(`${description.errors.join('\n')}\nThe props of these client components are not checked until this is fixed.`);
   console.log(`${file} is up to date.`);
+}
+
+function formatFiles(names: string[]): number {
+  const missing = names.find((name) => !existsSync(name));
+  if (missing !== undefined) fail(`${missing} does not exist.`);
+  if (names.length === 0 && !existsSync('resources/rsx')) fail(`resources/rsx does not exist.\n${USAGE}`);
+  const files = (names.length > 0 ? names : ['resources/rsx']).flatMap((name) => (statSync(name).isDirectory() ? filesIn(name, /\.rsx$/).sort() : [name]));
+  let [changed, wrong] = [0, 0];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    try {
+      const formatted = format(text, optionsFor(dirname(resolve(file))));
+      if (formatted === text) continue;
+      changed++;
+      if (values.check) console.log(`${file} is not formatted.`);
+      else writeFileSync(file, formatted);
+    } catch (error) {
+      if (!(error instanceof FormatError)) throw error;
+      wrong++;
+      console.error(`${file}:${/^\d/.test(error.message) ? '' : ' '}${error.message}`);
+    }
+  }
+  if (!values.check) console.log(`${changed} of ${files.length} files changed.`);
+  return wrong > 0 || (values.check && changed > 0) ? 1 : 0;
 }
 
 /** This package. */

@@ -34,23 +34,40 @@ struct GenreProps<'a> {
     search: &'a Search,
 }
 
-fn Genre(GenreProps { name, label, search }: GenreProps) -> Node {
+fn Genre(
+    GenreProps {
+        name,
+        label,
+        search,
+    }: GenreProps,
+) -> Node {
     let sort = sort_name(search.sort);
-    let address = format!("/?{}", query(&[("q", &search.q), ("genre", name), ("sort", sort)]));
+    let address = format!(
+        "/?{}",
+        query(&[("q", &search.q), ("genre", name), ("sort", sort)])
+    );
     let current = search.genre == name;
-    <Link href={address} className={if current { "chip current" } else { "chip" }} preserveScroll>{label}</Link>
+    <Link href={address} className={if current { "chip current" } else { "chip" }} preserveScroll>
+        {label}
+    </Link>
 }
 
 fn query(values: &[(&str, &str)]) -> String {
     let given = values.iter().filter(|(_, value)| !value.is_empty());
-    given.map(|(name, value)| format!("{name}={}", encode(value))).collect::<Vec<_>>().join("&")
+    given
+        .map(|(name, value)| format!("{name}={}", encode(value)))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 fn encode(value: &str) -> String {
-    value.bytes().map(|byte| match byte {
-        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(byte).to_string(),
-        _ => format!("%{byte:02X}"),
-    }).collect()
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(byte).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 fn sort_name(sort: Sort) -> &'static str {
@@ -97,7 +114,12 @@ struct NumbersProps<'a> {
 
 fn Numbers(NumbersProps { movie }: NumbersProps) -> Node {
     <p className="numbers muted">
-        {format!("👍 {} · ❤️ {} · {}", movie.likes, movie.loves, count(movie.reviews, "review"))}
+        {format!(
+            "👍 {} · ❤️ {} · {}",
+            movie.likes,
+            movie.loves,
+            count(movie.reviews, "review")
+        )}
     </p>
 }
 
@@ -118,8 +140,20 @@ pub fn movie(movie: &Movie, visitor: Option<String>) -> Node {
         <p className="muted">{format!("{} · {}", movie.genre, movie.year)}</p>
         <p>{&movie.summary}</p>
         <div className="ratings">
-            <Rate movie={movie.id} score={Score::Like} label="👍 Like" count={movie.likes} visitor={visitor.clone()} />
-            <Rate movie={movie.id} score={Score::LikeVeryMuch} label="❤️ Like very much" count={movie.loves} visitor={visitor} />
+            <Rate
+                movie={movie.id}
+                score={Score::Like}
+                label="👍 Like"
+                count={movie.likes}
+                visitor={visitor.clone()}
+            />
+            <Rate
+                movie={movie.id}
+                score={Score::LikeVeryMuch}
+                label="❤️ Like very much"
+                count={movie.loves}
+                visitor={visitor}
+            />
         </div>
         <h2>Reviews</h2>
         <ReviewForm save={add_review.bind(movie.id)} />
@@ -168,7 +202,11 @@ async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
     Ok(<ul className="reviews">
         {reviews.iter().map(|review| <li key={review.id}>
             <p>{&review.body}</p>
-            <p className="muted">{format!("{}, {}", review.name, review.created_at.strftime("%-d %B %Y"))}</p>
+            <p className="muted">{format!(
+                "{}, {}",
+                review.name,
+                review.created_at.strftime("%-d %B %Y")
+            )}</p>
         </li>)}
     </ul>)
 }

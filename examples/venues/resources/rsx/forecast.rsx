@@ -15,8 +15,20 @@ pub struct Day {
 async fn days(city: String) -> laravel::Result<Vec<Day>> {
     tokio::time::sleep(Duration::from_millis(700)).await;
     match city.as_str() {
-        "Ghent" => Ok(vec![Day { name: "Friday", degrees: 18 }, Day { name: "Saturday", degrees: 21 }]),
-        "Bruges" => Ok(vec![Day { name: "Friday", degrees: 15 }]),
+        "Ghent" => Ok(vec![
+            Day {
+                name: "Friday",
+                degrees: 18,
+            },
+            Day {
+                name: "Saturday",
+                degrees: 21,
+            },
+        ]),
+        "Bruges" => Ok(vec![Day {
+            name: "Friday",
+            degrees: 15,
+        }]),
         _ => Err(laravel::Error::msg("no weather station there")),
     }
 }
@@ -25,7 +37,9 @@ pub fn page(city: String) -> Node {
     let forecast = days(city.clone()); // Not awaited: a promise.
     <main className="page">
         <h1>{format!("Weather in {city}")}</h1>
-        <p><Link href="/forecast?city=Ghent">Ghent</Link> <Link href="/forecast?city=Bruges">Bruges</Link></p>
+        <p><Link href="/forecast?city=Ghent">Ghent</Link> <Link href="/forecast?city=Bruges">
+            Bruges
+        </Link></p>
         <Suspense fallback={<p className="reading">Reading the forecast…</p>}>
             <Forecast days={forecast} />
         </Suspense>

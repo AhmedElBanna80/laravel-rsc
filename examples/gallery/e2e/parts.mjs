@@ -92,6 +92,7 @@ try {
     check('the script of the slow part has run, once', await happens(page.waitForFunction(() => window.__late === 1)));
     check('`onReady` and `onError`', await shows(page, '.own', /ready.*one failed/), await text(page, '.own'));
     check('the map is there in the browser', await shows(page, '.map', 'Map of 3'));
+    check('a part whose code came later has the newest props', await shows(page, '.state', 'Its state: ready'), await text(page, '.state'));
     check('web vitals are reported', await shows(page, '.vitals', /FCP.*TTFB/), await text(page, '.vitals'));
     await page.getByRole('link', { name: 'Photos' }).click();
     await shows(page, 'h1', 'Photos');

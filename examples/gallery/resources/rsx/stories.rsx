@@ -2,7 +2,9 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use inertia_rsc::{action, cache_tag, connection, use_cache, update_tag, ActionContext, Node, Sealed};
+use inertia_rsc::{
+    action, cache_tag, connection, update_tag, use_cache, ActionContext, Node, Sealed,
+};
 use laravel::session::Session;
 
 use crate::data::{Photo, STORIES};
@@ -16,7 +18,9 @@ pub fn story(photo: Photo) -> Node {
         <h1>{&photo.title}</h1>
         <p className="made">{format!("Made {made} times, {} likes", photo.likes)}</p>
         <Suspense fallback={<p>Looking for the text…</p>}><Text id={photo.id} /></Suspense>
-        <Suspense fallback={<p className="who">Who are you?</p>}><Visitor id={photo.id} /></Suspense>
+        <Suspense fallback={<p className="who">Who are you?</p>}>
+            <Visitor id={photo.id} />
+        </Suspense>
         <Counter start={0}>Pressed</Counter>
         <Link href="/about" prefetch="shell">About</Link>
     </main>
@@ -44,15 +48,25 @@ async fn Visitor(props: VisitorProps) -> laravel::Result<Node> {
     let visitor = connection().await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let session = visitor.extract::<Session>().await?;
-    let name = session.get::<String>("name").unwrap_or_else(|| "stranger".to_owned());
+    let name = session
+        .get::<String>("name")
+        .unwrap_or_else(|| "stranger".to_owned());
 
     #[action]
-    async fn write(_cx: ActionContext, Sealed((id, name)): Sealed<(u32, String)>) -> laravel::Result<()> {
-        STORIES.lock().unwrap().push(format!("{name} was at photo {id}"));
+    async fn write(
+        _cx: ActionContext,
+        Sealed((id, name)): Sealed<(u32, String)>,
+    ) -> laravel::Result<()> {
+        STORIES
+            .lock()
+            .unwrap()
+            .push(format!("{name} was at photo {id}"));
         update_tag("stories").await
     }
     let was_there = write.bind(Sealed((props.id, name.clone())));
-    Ok(<form className="who" action={was_there}>{format!("Hello, {name}. ")}<button>I was there</button></form>)
+    Ok(<form className="who" action={was_there}>{format!("Hello, {name}. ")}<button>
+        I was there
+    </button></form>)
 }
 
 pub fn about() -> Node {

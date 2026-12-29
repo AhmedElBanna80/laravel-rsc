@@ -10,25 +10,22 @@ pub fn venues_page(query: &str) -> Node {
         <header className="page-header">
             <h1>Wedding venues</h1>
             <p className="muted">Rendered in Rust, streamed to React.</p>
-            <SearchBox
-                query={query}
-                ssrFallback={
-                    <form method="get">
-                        <input
-                            className="search"
-                            type="search"
-                            name="q"
-                            placeholder="Search by name or city"
-                            aria-label="Search venues"
-                            defaultValue={query}
-                        />
-                    </form>
-                }
-            />
+            <SearchBox query={query} ssrFallback={<form method="get">
+                <input
+                    className="search"
+                    type="search"
+                    name="q"
+                    placeholder="Search by name or city"
+                    aria-label="Search venues"
+                    defaultValue={query}
+                />
+            </form>} />
         </header>
         <VenueGrid venues={&venues} />
         <aside className="availability">
-            <Suspense key={query} fallback={<p className="muted">Checking availability this weekend…</p>}>
+            <Suspense key={query} fallback={<p className="muted">
+                Checking availability this weekend…
+            </p>}>
                 {availability(venues).await}
             </Suspense>
         </aside>
@@ -56,10 +53,11 @@ fn VenueCard(VenueCardProps { venue }: VenueCardProps) -> Node {
     <article className="card">
         <header>
             <h2>{venue.name}</h2>
-            <FavoriteButton
-                name={venue.name}
-                ssrFallback={<button className="favorite" disabled aria-label="Favorites are loading">♡</button>}
-            />
+            <FavoriteButton name={venue.name} ssrFallback={<button
+                className="favorite"
+                disabled
+                aria-label="Favorites are loading"
+            >♡</button>} />
         </header>
         <p className="muted">{format!("{} · up to {} guests", venue.city, venue.capacity)}</p>
         <Suspense fallback={<p className="rating muted">Loading reviews…</p>}>

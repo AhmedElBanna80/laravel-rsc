@@ -42,6 +42,7 @@ jobs:
       - run: rustup component add rustfmt rust-analyzer rust-src # For the Rust in `.rsx` files, in an editor.
       - run: npm ci
       - run: npm test
+      - run: node js/dist/props/cli.js fmt --check examples/venues/resources/rsx examples/movies/resources/rsx examples/gallery/resources/rsx
 
   # The extension in a real VS Code.
   editor:

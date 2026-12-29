@@ -3,11 +3,12 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { sep } from 'node:path';
+import { dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { Analyzer } from './analyzer.js';
 import { components, find, problems, signature, tagAt, unexplained, type Component } from './editor.js';
+import { format, FormatError, optionsFor } from './format.js';
 import { listen, write, type Message } from './messages.js';
 import { rustView } from './rust-view.js';
 
@@ -89,6 +90,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
           textDocumentSync: { openClose: true, change: 1, save: true },
           definitionProvider: true,
           hoverProvider: true,
+          documentFormattingProvider: true,
           completionProvider: { triggerCharacters: ['<', ' ', '.', ':'], resolveProvider: true },
         },
       };
@@ -142,6 +144,19 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
           insertText: type === 'boolean' ? name : `${name}={$1}`,
           insertTextFormat: 2,
         }));
+    },
+    'textDocument/formatting': ({ textDocument: { uri } }) => {
+      const text = texts.get(uri);
+      if (text === undefined) return null;
+      try {
+        const newText = format(text, optionsFor(dirname(fileURLToPath(uri))));
+        return newText === text ? [] : [{ range: { start: { line: 0, character: 0 }, end: { line: text.split('\n').length, character: 0 } }, newText }];
+      } catch (error) {
+        // With format on save this is every save of a file that is not finished: no window for it.
+        if (!(error instanceof FormatError)) throw error;
+        send({ method: 'window/logMessage', params: { type: 2, message: `inertia-rsc: not formatted: ${error.message}` } });
+        return null;
+      }
     },
     'completionItem/resolve': async (params) => {
       const { data, ...item } = params as unknown as Item;
