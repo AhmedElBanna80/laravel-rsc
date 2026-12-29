@@ -394,7 +394,9 @@ async fn it_is_made_once_with_its_slow_parts(app: Application) {
 
 /// The visitor's cookies, headers and session, and what they ask for with those.
 #[stored_page]
-async fn agreed(rsc: Rsc, consent: Consent) -> Result<Page> {
+async fn agreed(rsc: Rsc, request: laravel::http::Request) -> Result<Page> {
+    // As an argument it does not compile.
+    let consent = request.extension::<Consent>().cloned().unwrap_or_default();
     let own = suspense("who?", async {
         let consent: Consent = connection().await.extract().await.unwrap();
         format!("yours: {:?}", consent.answer("analytics"))

@@ -49,7 +49,7 @@
     "faster-encoder": {"text": "Write the content of server components with less processor time: measure where it goes, and remove what is spent for nothing.", "state": "done"},
     "action-tests": {"text": "A helper to call a server action in a normal Rust test as its component does, and to see its result, its validation errors and which stored parts it made old.", "state": "done"},
     "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"},
-    "stored-guard": {"text": "While you develop, a page that is stored for everyone fails with a clear message when its code reads something of one visitor, such as the session, a cookie or the user.", "state": "open"},
+    "stored-guard": {"text": "While you develop, a page that is stored for everyone fails with a clear message when its code reads something of one visitor, such as the session, a cookie or the user.", "state": "done"},
     "zed-extension": {"text": "An extension for the Zed editor with colours and the language server, tried out in Zed.", "state": "open"}
   }
 }

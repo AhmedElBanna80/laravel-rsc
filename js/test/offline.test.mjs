@@ -6,6 +6,8 @@ const listeners = {};
 globalThis.addEventListener = (name, listener) => (listeners[name] ??= new Set()).add(listener);
 globalThis.removeEventListener = (name, listener) => listeners[name]?.delete(listener);
 globalThis.location = new URL('http://app.test/page');
+const browserSays = (onLine) => Object.defineProperty(globalThis, 'navigator', { value: { onLine }, configurable: true });
+browserSays(true);
 let up = true;
 let checks = 0;
 globalThis.fetch = async () => {
@@ -74,4 +76,34 @@ test('a request that the browser stops because the page is left is no failure', 
   const start = performance.now();
   await assert.rejects(unlessLeaving(() => Promise.reject(new TypeError('Failed to fetch')), 1000), /Failed/);
   assert.ok(performance.now() - start < 500);
+});
+
+test('a page whose connection was gone before its scripts ran knows it too', async (t) => {
+  t.after(() => (browserSays(true), (up = true), listeners.online.forEach((listener) => listener())));
+  const before = checks;
+  browserSays(false);
+  up = false;
+  (await import('../dist/offline.js?early')).watchConnection();
+  assert.equal(checks, before + 1);
+});
+
+test('no answer in time is no proof of a connection when the browser says there is none', async (t) => {
+  const usual = globalThis.fetch;
+  t.after(() => (globalThis.fetch = usual));
+  globalThis.fetch = (_, { signal }) =>
+    new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  let sent = 0;
+  const failing = () => (sent++, Promise.reject(new TypeError('Failed to fetch')));
+  // Slow, but the browser has a connection: the failure was a real one.
+  browserSays(true);
+  await assert.rejects(whenOnline(failing), /Failed to fetch/);
+  browserSays(false);
+  const abort = new AbortController();
+  const waiting = whenOnline(failing, abort.signal);
+  setTimeout(() => abort.abort(new Error('left')), 400);
+  await assert.rejects(waiting, /left/);
+  assert.equal(sent, 2);
+  browserSays(true);
+  globalThis.fetch = usual;
+  listeners.online.forEach((listener) => listener());
 });

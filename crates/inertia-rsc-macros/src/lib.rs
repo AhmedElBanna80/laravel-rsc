@@ -185,7 +185,14 @@ pub fn stored_page(options: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Arguments that only a visitor has.
-const OF_A_VISITOR: [&str; 5] = ["Session", "Auth", "Authenticated", "Cookies", "Flash"];
+const OF_A_VISITOR: [&str; 6] = [
+    "Session",
+    "Auth",
+    "Authenticated",
+    "Consent",
+    "Cookies",
+    "Flash",
+];
 
 fn expand_stored(
     options: proc_macro2::TokenStream,

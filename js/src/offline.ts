@@ -28,6 +28,8 @@ export function watchConnection(): void {
   if (enabled) return;
   enabled = true;
   addEventListener('offline', () => void isBack());
+  // It may have gone while the scripts of the page were on their way.
+  if (!navigator.onLine) void isBack();
 }
 
 /** Between two checks, as in Next.js. The last one is repeated. */
@@ -65,7 +67,10 @@ const pause = (time: number) =>
     addEventListener('online', go);
   });
 
-/** Any answer will do. Without a connection the browser fails at once. */
+/**
+ * Any answer will do. Without a connection the browser fails at once, but a busy computer can take
+ * longer to say so. Then what the browser knows decides.
+ */
 async function isReachable(): Promise<boolean> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 200);
@@ -73,7 +78,7 @@ async function isReachable(): Promise<boolean> {
     await fetch(`${location.origin}/favicon.ico`, { method: 'HEAD', cache: 'no-store', signal: abort.signal });
     return true;
   } catch {
-    return abort.signal.aborted;
+    return abort.signal.aborted && navigator.onLine;
   } finally {
     clearTimeout(timer);
   }
