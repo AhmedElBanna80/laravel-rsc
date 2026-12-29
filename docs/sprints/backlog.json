@@ -1,12 +1,12 @@
 {
   "product": "A library that adds React server components, written in Rust, to web apps of a Laravel-like framework. Its users are developers who know Next.js.",
   "lessons": [
-    "Safari and Firefox report a request that is stopped because the page is left as an error, and the library showed it. Chrome hid this for ten versions.",
+    "On every first visit the title of the page was gone for some milliseconds. A check that failed now and then had seen it, and was taken for noise at first.",
     "The first HTML of a large page takes as long as in Next.js, because React makes it in one process.",
-    "The comparison with the other framework was unfair at first: the review found it, not the measurement.",
-    "Mistakes in the objects of an action are found by a build, but the editor does not show them.",
+    "Instructions for users were wrong because nobody had followed them as they are written.",
     "The workflow files for automatic tests have never run on the service they are written for.",
-    "Only small example apps use the library. A stranger has not tried it."
+    "Only small example apps use the library. A stranger has not tried it.",
+    "In the editor, Rust code inside markup has errors but no completion."
   ],
   "items": {
     "make-page": { "text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done" },
@@ -32,6 +32,9 @@
     "large-first-visit": { "text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "open" },
     "actions-in-editor": { "text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "done" },
     "early-text": { "text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "done" },
+    "follow-the-docs": { "text": "A test that follows the instructions of the README word by word, in a new app, and fails when one of them does not work.", "state": "open" },
+    "what-moves": { "text": "The browser tests notice when something on a page disappears or jumps for a moment while it loads.", "state": "open" },
+    "rust-in-editor": { "text": "Completion for the Rust code inside markup files, through rust-analyzer.", "state": "open" },
     "docs-site": { "text": "A documentation site made with the library.", "state": "open" }
   }
 }

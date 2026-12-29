@@ -25,8 +25,6 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 trap 'kill $SSR $APP 2>/dev/null' EXIT
 if [ "$MODE" = development ]; then
-  # macOS can report changes late, or not at all, when much else writes files. Vite then compares them.
-  [ "$(uname)" = Darwin ] && export CHOKIDAR_USEPOLLING=1
   node_modules/.bin/vite & SSR=$!
 else
   rm -f public/hot

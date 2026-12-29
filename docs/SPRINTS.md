@@ -64,9 +64,18 @@ so each such test is now also run without it.
 - [x] The compiler's errors in the `.rsx` file, at the right line, and mistakes in the objects of an action too.
 - [x] From a component in the markup to its file, and its props while typing.
 
-**What it taught:** a check that fails now and then can be right. On every first visit since 0.4 the title of the page was
+**What it taught:** a check that fails now and then can be right. On every first visit since 1.4 the title of the page was
 gone for about ten milliseconds, until server content brought its `<Head>`. And the instructions for a user must be run
 as they are written: the extension could not be packaged that way. The review found fifteen defects, two of them serious.
+
+## Sprint 5 (1.13): what the docs promise
+
+[The plan's numbers](sprints/5-plan.txt).
+
+- [ ] A test that follows the README word by word in a new app.
+- [ ] Completion for the Rust inside `.rsx` files, through rust-analyzer.
+- [ ] The browser checks notice what disappears or jumps while a page loads.
+- [ ] A formatter for `.rsx` files.
 
 ## Not in the list
 

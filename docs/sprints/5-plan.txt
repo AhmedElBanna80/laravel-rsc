@@ -1,0 +1,12 @@
+item                    value  often  lesson  protects  points  priority
+*follow-the-docs         0.74   0.39    0.93      0.05     2.2      3.32
+*rust-in-editor          0.58   0.69    0.93      0.04     2.7      3.11
+*what-moves              0.45   0.41    0.83      0.05     1.8      2.90
+*fmt                     0.34   0.70    0.64      0.03     2.7      2.27
+ third-parties           0.30   0.27    0.15      0.78     2.4      2.15
+ redirect-one-request    0.38   0.39    0.25      0.08     1.9      1.87
+ typed-links             0.37   0.47    0.25      0.07     2.4      1.75
+ large-first-visit       0.48   0.34    0.40      0.04     3.3      1.64
+ docs-site               0.33   0.26    0.53      0.04     3.3      1.45
+
+* for 8 points: follow-the-docs, rust-in-editor, what-moves, fmt (9.5)

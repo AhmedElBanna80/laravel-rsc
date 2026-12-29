@@ -28,8 +28,6 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 if [ "$MODE" = development ]; then
   export SKIP_NODE_DOWN=1
-  # macOS can report changes late, or not at all, when much else writes files. Vite then compares them.
-  [ "$(uname)" = Darwin ] && export CHOKIDAR_USEPOLLING=1
   node_modules/.bin/vite & SSR=$! # Not with npx: stopping that leaves Vite running.
 else
   rm -f public/hot
