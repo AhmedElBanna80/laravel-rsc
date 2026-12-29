@@ -12,7 +12,7 @@ export const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\
 export const BROWSER = process.env.BROWSER ?? 'chromium';
 
 export function launch() {
-  // Installed with `npx playwright-core install webkit firefox`.
+  // Installed with `npx playwright-core install webkit firefox` in examples/venues.
   if (BROWSER !== 'chromium') return { firefox, webkit }[BROWSER].launch();
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
   const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;

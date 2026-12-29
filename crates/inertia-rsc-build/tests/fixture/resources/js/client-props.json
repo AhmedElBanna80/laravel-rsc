@@ -1,11 +1,12 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "4177b27e3eb60e29",
+  "build": "7f5d92046ee164aa",
   "inputs": {
     "../../tsconfig.json": "881f2c08c8b986db",
     "components/Badge.tsx": "cfe051906c3ef7d4",
     "components/Calendar.tsx": "dfc95b313293f1b5",
+    "components/Comments.tsx": "6eb14b36101e5782",
     "components/Dialog.tsx": "40972885427d9580",
     "components/FavoriteButton.tsx": "7363270953e678ca",
     "components/Forecast.tsx": "740ac84a41c8207a",
@@ -72,6 +73,61 @@
           "type": {
             "kind": "unsupported",
             "reason": "a function that answers at once, and a Rust action answers later"
+          }
+        }
+      ]
+    },
+    "Comments": {
+      "props": [
+        {
+          "name": "load",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "string"
+              }
+            ],
+            "result": {
+              "kind": "array",
+              "item": {
+                "kind": "object",
+                "name": "Comment",
+                "fields": [
+                  {
+                    "name": "author",
+                    "optional": false,
+                    "type": {
+                      "kind": "nullable",
+                      "inner": {
+                        "kind": "object",
+                        "name": "User",
+                        "fields": [
+                          {
+                            "name": "name",
+                            "optional": false,
+                            "type": {
+                              "kind": "string"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "pinned",
+                    "optional": false,
+                    "type": {
+                      "kind": "nullable",
+                      "inner": {
+                        "kind": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           }
         }
       ]

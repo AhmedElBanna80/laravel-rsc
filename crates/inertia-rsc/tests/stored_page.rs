@@ -76,12 +76,17 @@ fn app_with(debug: &str) -> Application {
 }
 
 fn with_photos_only() -> Application {
+    with_photos_only_and(|_| {})
+}
+
+fn with_photos_only_and(more: fn(&mut Router)) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),
             ("CACHE_STORE", "memory"),
             ("APP_URL", "https://shop.test"),
+            ("APP_DEBUG", "false"),
             (
                 "APP_KEY",
                 "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -92,6 +97,7 @@ fn with_photos_only() -> Application {
                 route.get("/photos/{photo}", photo);
                 route.get("/titles/{title}", title);
                 route.get("/ordinary", ordinary);
+                more(route);
             });
         })
         .with_middleware(|middleware, _| {
@@ -287,6 +293,12 @@ async fn must_be_static(rsc: Rsc, Params(what): Params<String>) -> Result<Page> 
         "visitor" => suspense("who?", Greeting()),
         _ => suspense("...", async { "the same for all" }),
     };
+    Ok(show(rsc.render(el("main", (), part)).await?))
+}
+
+#[stored_page(static)]
+async fn always_static(rsc: Rsc) -> Result<Page> {
+    let part = suspense("who?", Greeting());
     Ok(show(rsc.render(el("main", (), part)).await?))
 }
 
@@ -792,6 +804,18 @@ async fn in_production_it_is_only_logged(app: Application) {
         .await
         .assert_ok()
         .assert_see("who?");
+}
+
+/// Also when a visitor came first, whose request has stored the page with its gap.
+#[laravel::test(app = in_production)]
+async fn making_static_pages_fails_after_a_visit_too(app: Application) {
+    drop(app);
+    let app = with_photos_only_and(|route| {
+        route.get("/always-static", always_static);
+    });
+    visit!(app, "/always-static").assert_header("x-rsc-stored", "made");
+    let error = store_pages(&app).await.unwrap_err().to_string();
+    assert!(error.contains("Greeting"), "{error}");
 }
 
 /// `/names/ab` can be written in many ways, and each would take room.

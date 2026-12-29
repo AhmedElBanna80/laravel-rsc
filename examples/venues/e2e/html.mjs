@@ -26,18 +26,21 @@ try {
     check('each fallback comes before what replaces it', html.indexOf('Loading reviews…</p>') < html.search(RATING));
     check('nothing of the library\'s own is left in it', !html.includes('rsc-html'));
   }
-  // Safari draws nothing of a page with little text until all its scripts are there, and React waits for
-  // the first drawing. That is /compare.
-  const paths = [['/', 6], ['/compare', 2]].slice(0, BROWSER === 'webkit' ? 1 : 2);
-  for (const [path, count] of paths) {
+  for (const [path, count] of [['/', 6], ['/compare', 2]]) {
     const { page, problems, release } = await held(path);
     const shown = page.locator('.card .rating:not(.muted)');
-    check(`${path}: slow parts appear before the app's script has loaded`, (await happens(shown.nth(count - 1).waitFor({ timeout: 6000 }))) && !(await page.evaluate(hydrated('.card'))));
-    await page.evaluate(() => (window.__rating = document.querySelector('.card .rating')));
+    // Safari draws nothing of a page with little text until all its scripts are there, and React waits
+    // for the first drawing. So on /compare the slow parts are not there before the scripts.
+    const early = BROWSER !== 'webkit' || path === '/';
+    if (early) {
+      check(`${path}: slow parts appear before the app's script has loaded`, (await happens(shown.nth(count - 1).waitFor({ timeout: 6000 }))) && !(await page.evaluate(hydrated('.card'))));
+      await page.evaluate(() => (window.__rating = document.querySelector('.card .rating')));
+    }
     release();
     // Not `waitForFunction`: the policy of /compare forbids that a page evaluates text.
     while (!(await page.evaluate(hydrated('.card .rating')))) await page.waitForTimeout(50);
-    check(`${path}: React takes over those elements, it does not draw them again`, await page.evaluate(() => window.__rating === document.querySelector('.card .rating')));
+    if (early) check(`${path}: React takes over those elements, it does not draw them again`, await page.evaluate(() => window.__rating === document.querySelector('.card .rating')));
+    else check(`${path}: slow parts appear`, await happens(shown.nth(count - 1).waitFor({ timeout: 6000 })));
     await page.locator('.card .favorite').first().click();
     check(`${path}: no errors or warnings`, problems.length === 0, problems.join(' | ').slice(0, 400));
     await page.close();

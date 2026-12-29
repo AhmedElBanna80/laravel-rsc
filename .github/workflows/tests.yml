@@ -72,7 +72,8 @@ jobs:
           shared-key: browser
       - run: npm ci
       - if: matrix.browser != 'chromium'
-        run: npx playwright-core install --with-deps ${{ matrix.browser }}
+        # With the version that the checks use: each has its own builds of the browsers.
+        run: node scripts/example-packages.mjs && node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}
       - run: examples/${{ matrix.app }}/run.sh
 
   # As a stranger would install it: a small app, and Laravel's own.

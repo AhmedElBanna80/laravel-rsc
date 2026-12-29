@@ -103,7 +103,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/background-jobs` | Laravel | Queues. `after` for short work |
 | `app/guides/building` | Guide | `cargo build`, `vite build`, `store_pages` |
 | `app/guides/caching-without-cache-components` | Here | The older model. `#[stored_page]` and `#[use_cache]` do its work |
-| `app/guides/cdn-caching` | Here | `#[stored_page(cdn)]`. A CDN is not told when a page changes, as in Next.js |
+| `app/guides/cdn-caching` | Here | `#[stored_page(cdn)]`, and `on_expire` tells the CDN when a page changes |
 | `app/guides/ci-build-caching` | Not for us | Of `.next/cache`. Cargo and Vite have their own |
 | `app/guides/client-side-data-fetching` | Inertia | Any React library works in a client component; Inertia has partial reloads, polling and `useHttp` |
 | `app/guides/client-side-data-fetching/swr` | Inertia | Any React library works in a client component; Inertia has partial reloads, polling and `useHttp` |

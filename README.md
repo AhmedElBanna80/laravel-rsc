@@ -868,8 +868,9 @@ one with emoji, to `.font(…)`.
   less, the fallbacks and slow parts come once the scripts have loaded. That is so for every page that streams.
 - Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
   send it since 2023, and only over HTTPS or to `localhost`.
-- Objects of an action with `#[serde(flatten)]`, a `tag` or another conversion of serde's are not compared with a type
-  you write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
+- Objects of an action with `#[serde(flatten)]`, a `tag`, another conversion of serde's or `#[ts(rename)]` are not
+  compared with a type you write in the `.tsx` file. Nor are fields of a generic type, maps, tuples and more than six
+  objects in each other. A field that serde sometimes leaves out counts as always there. Declare the prop as `typeof addNote` to use Rust's.
 - Without JavaScript, a visitor sees the fallbacks, as in Next.js: a small script moves
   each part to its place. Crawlers are the exception.
 - With several Node processes behind one address, as with Inertia's `cluster: true`, slow

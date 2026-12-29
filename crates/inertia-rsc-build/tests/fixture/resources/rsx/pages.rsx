@@ -41,6 +41,7 @@ pub fn actions_page() -> Node {
         <SortMenu options={["name"]} onChange={sort_in.bind(7)} />
         <SortMenu options={["name"]} onChange={count_all} onClear={None::<inertia_rsc::Action<fn() -> laravel::Result<()>>>} />
         <NoteForm save={crate::notes::save} />
+        <Comments load={crate::notes::comments} />
         <Dialog title="x" onClose={refresh}>text</Dialog>
     </main>
 }

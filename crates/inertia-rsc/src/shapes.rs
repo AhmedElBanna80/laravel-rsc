@@ -5,8 +5,9 @@
 //! component's type. Rust's own trait errors cannot name a field, so the two are compared in
 //! constants, whose failure is an error with a text of our own.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use crate::actions::FormData;
 
@@ -33,9 +34,22 @@ pub struct Field {
     pub shape: Shape,
     /// Whoever reads the object cannot do without it.
     pub needed: bool,
-    /// It is in every object that is sent.
+    /// It is in every object that is sent. Only of the component: what serde leaves out counts as
+    /// there, as in the type that ts-rs writes.
     pub always: bool,
 }
+
+/// How many objects may be in each other before what is inside is no longer compared. Types can
+/// contain each other, and a constant cannot refer to itself. So each depth has its own.
+#[derive(Debug)]
+pub struct Under<Depth>(PhantomData<Depth>);
+pub type Depth0 = ();
+pub type Depth1 = Under<Depth0>;
+pub type Depth2 = Under<Depth1>;
+pub type Depth3 = Under<Depth2>;
+pub type Depth4 = Under<Depth3>;
+pub type Depth5 = Under<Depth4>;
+pub type Depth6 = Under<Depth5>;
 
 /// A Rust type whose shape is known.
 #[diagnostic::on_unimplemented(
@@ -43,7 +57,7 @@ pub struct Field {
     label = "an action takes or returns this type",
     note = "put `#[inertia_rsc::typescript]` above its `#[derive(...)]`, or declare it as `unknown` in the .tsx file"
 )]
-pub trait Described {
+pub trait Described<Depth = Depth6> {
     const SHAPE: Shape;
 }
 
@@ -53,54 +67,50 @@ pub trait Declared {
 }
 
 macro_rules! described {
-    ($shape:expr, $($rust:ty),*) => {$(impl Described for $rust { const SHAPE: Shape = $shape; })*};
+    ($shape:expr; $([$($letter:ident),*] $rust:ty),*) => {$(
+        impl<Depth, $($letter),*> Described<Depth> for $rust { const SHAPE: Shape = $shape; }
+    )*};
 }
-described!(Shape::String, String, char);
-described!(Shape::Boolean, bool);
-described!(
-    Shape::Number,
-    i8,
-    i16,
-    i32,
-    i64,
-    isize,
-    u8,
-    u16,
-    u32,
-    u64,
-    usize,
-    f32,
-    f64
-);
-described!(Shape::Form, FormData);
-described!(Shape::Any, serde_json::Value);
-impl<T> Described for HashMap<String, T> {
-    const SHAPE: Shape = Shape::Any;
+described!(Shape::String; [] String, [] char);
+described!(Shape::Boolean; [] bool);
+described!(Shape::Number; [] i8, [] i16, [] i32, [] i64, [] isize, [] u8, [] u16, [] u32, [] u64, [] usize, [] f32, [] f64);
+described!(Shape::Form; [] FormData);
+// A map and a tuple are not compared.
+described!(Shape::Any; [] serde_json::Value, [K, V, S] HashMap<K, V, S>, [K, V] BTreeMap<K, V>);
+described!(Shape::Any; [A] (A,), [A, B] (A, B), [A, B, C] (A, B, C), [A, B, C, D] (A, B, C, D));
+
+macro_rules! lists {
+    ($([$($letter:ident),*] $rust:ty),*) => {$(
+        impl<Depth, T: Described<Depth>, $($letter),*> Described<Depth> for $rust {
+            const SHAPE: Shape = Shape::Array(&T::SHAPE);
+        }
+    )*};
 }
-impl<T> Described for BTreeMap<String, T> {
-    const SHAPE: Shape = Shape::Any;
-}
-impl<T: Described> Described for Vec<T> {
+lists!([] Vec<T>, [S] HashSet<T, S>, [] BTreeSet<T>);
+impl<Depth, T: Described<Depth>, const N: usize> Described<Depth> for [T; N] {
     const SHAPE: Shape = Shape::Array(&T::SHAPE);
 }
-impl<T: Described> Described for Option<T> {
+impl<Depth, T: Described<Depth>> Described<Depth> for Option<T> {
     const SHAPE: Shape = Shape::Nullable(&T::SHAPE);
 }
-impl<T: Described> Described for Box<T> {
+impl<Depth, T: Described<Depth>> Described<Depth> for Box<T> {
+    const SHAPE: Shape = T::SHAPE;
+}
+impl<Depth, T: Described<Depth>> Described<Depth> for Arc<T> {
     const SHAPE: Shape = T::SHAPE;
 }
 
-/// `Probe::<T>::SHAPE` is that of a `Described` type, and otherwise `Any`: the constant of the type
-/// itself goes before that of a trait.
+/// `Probe::<T, _>::SHAPE` is that of a `Described` type, and otherwise `Any`: the constant of the
+/// type itself goes before that of a trait.
 #[derive(Debug)]
-pub struct Probe<T>(PhantomData<T>);
-impl<T: Described> Probe<T> {
+pub struct Probe<T, Depth>(PhantomData<(T, Depth)>);
+impl<Depth, T: Described<Depth>> Probe<T, Depth> {
     pub const SHAPE: Shape = T::SHAPE;
 }
 pub trait Unknown {
     const SHAPE: Shape = Shape::Any;
 }
-impl<T> Unknown for Probe<T> {}
+impl<T, Depth> Unknown for Probe<T, Depth> {}
 
 /// Who sends the value.
 #[derive(Clone, Copy)]
@@ -187,6 +197,8 @@ const fn misfit(from: &Shape, to: &Shape, sender: Sender, place: Text) -> Option
         | (Shape::Form, Shape::Form) => None,
         // As with a prop: any text of Rust's goes where the component wants one of a few.
         (Shape::String, Shape::Strings(_)) if matches!(sender, Sender::Action) => None,
+        // The compiler does not like long work.
+        (Shape::Strings(sent), Shape::Strings(known)) if sent.len() * known.len() > 40_000 => None,
         (Shape::Strings(sent), Shape::Strings(known)) => {
             let mut at = 0;
             while at < sent.len() {
@@ -243,13 +255,11 @@ const fn misfit(from: &Shape, to: &Shape, sender: Sender, place: Text) -> Option
                     let given = &sent[other];
                     if same(given.name, wanted.name) {
                         found = true;
-                        if needed && !given.always {
-                            return Some(match sender {
-                                Sender::Component => place
+                        if needed && !given.always && matches!(sender, Sender::Component) {
+                            return Some(
+                                place
                                     .and("the component can leave it out, and the action needs it"),
-                                Sender::Action => place
-                                    .and("the action can leave it out, and the component needs it"),
-                            });
+                            );
                         }
                         // With `skip_serializing_if = "Option::is_none"` it is absent, not null.
                         let shape = match (sender, &given.shape) {

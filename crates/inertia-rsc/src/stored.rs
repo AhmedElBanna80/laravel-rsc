@@ -114,25 +114,28 @@ impl StoredPage {
     }
 
     /// What `#[stored_page(static)]` says is not so.
-    fn check(&self) -> Result<()> {
+    fn check(&self) -> Result<Option<String>> {
         let parts: Vec<_> = self
             .waits()
             .iter()
-            .map(|part| format!("`{part}`"))
+            .map(|part| match *part {
+                "" => "a `Promise` for a client component".to_owned(),
+                part => format!("`{part}`"),
+            })
             .collect();
         if !self.is_static || parts.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
-        let error = laravel::Error::msg(format!(
+        let reason = format!(
             "the page {} is `#[stored_page(static)]`, but {} in it waits for the visitor: `connection()`, or a `#[use_cache(private)]` function, was called",
             self.url,
             parts.join(" and ")
-        ));
+        );
         if laravel::config().app.debug || STRICT.try_with(|()| ()).is_ok() {
-            return Err(error);
+            return Err(laravel::Error::msg(reason));
         }
-        laravel::report(error);
-        Ok(())
+        laravel::report(laravel::Error::msg(reason.clone()));
+        Ok(Some(reason))
     }
 
     /// `work` renders this page.
@@ -456,6 +459,9 @@ struct Kept {
     /// Stands for the CSP nonce, which is another one for each response. Nobody can know it, or
     /// text of a visitor could become the nonce.
     nonce: Option<String>,
+    /// Why it is not the static page that its handler says. A visitor's request may have made it.
+    #[serde(default)]
+    not_static: Option<String>,
 }
 
 /// The page, and how long a CDN may keep it.
@@ -472,6 +478,9 @@ async fn serve(place: Place, request: Request, next: Next) -> Result<(Response, 
     } else {
         (only_make(&place, make).await?, None)
     };
+    if let (Some(reason), Ok(())) = (&kept.not_static, STRICT.try_with(|()| ())) {
+        return Err(laravel::Error::msg(reason.clone()));
+    }
     let how = if made.load(Ordering::Relaxed) {
         "made"
     } else {
@@ -505,7 +514,7 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
     request.extensions_mut().insert(page.clone());
     let response = next.run(Request::from_http(request)).await;
 
-    page.check()?;
+    let not_static = page.check()?;
     let (parts, body) = response.into_http().into_parts();
     let body = String::from_utf8(to_bytes(body, usize::MAX).await?.into())?;
     let html = parts
@@ -538,6 +547,7 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
         body,
         whole: !page.has_gaps(),
         nonce: is_there.then_some(place),
+        not_static,
     })
 }
 

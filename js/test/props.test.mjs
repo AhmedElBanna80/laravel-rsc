@@ -151,6 +151,7 @@ test('functions that a Rust action can stand for', () => {
     { name: 'at', optional: true, type: { kind: 'json' } },
     { name: 'by', optional: false, type: { kind: 'nullable', inner: { kind: 'string' } } },
   ]);
+  assert.equal(shape('(note: { body: string | undefined }) => void').params[0].fields[0].optional, true);
   assert.deepEqual(shape('(note: { at: Date }) => void').params, [{ kind: 'json' }]);
   for (const answer of ['void', 'Promise<void>', 'void | Promise<void>']) {
     assert.deepEqual(shape(`() => ${answer}`), { kind: 'function', params: [] }, answer);

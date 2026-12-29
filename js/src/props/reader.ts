@@ -193,11 +193,16 @@ class Reader {
   }
 
   #properties(type: ts.Type, owner: string, depth: number): Prop[] {
-    return this.#checker.getPropertiesOfType(type).map((property) => ({
-      name: property.name,
-      optional: (property.flags & ts.SymbolFlags.Optional) !== 0,
-      type: this.#shape(this.#checker.getTypeOfSymbol(property), owner + pascal(property.name), depth),
-    }));
+    return this.#checker.getPropertiesOfType(type).map((property) => {
+      const of = this.#checker.getTypeOfSymbol(property);
+      // JSON has no `undefined`: such a field of an object is left out.
+      const absent = depth > 0 && of.flags & F.Union && (of as ts.UnionType).getTypes().some((member) => member.flags & F.Undefined);
+      return {
+        name: property.name,
+        optional: (property.flags & ts.SymbolFlags.Optional) !== 0 || Boolean(absent),
+        type: this.#shape(of, owner + pascal(property.name), depth),
+      };
+    });
   }
 
   #shape(type: ts.Type, name: string, depth: number): Shape {

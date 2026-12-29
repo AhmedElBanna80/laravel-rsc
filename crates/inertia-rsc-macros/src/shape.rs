@@ -2,26 +2,42 @@
 //! serde's attributes. With one that is not known here, nothing is compared.
 
 use proc_macro2::TokenStream;
-use quote::{quote, ToTokens};
+use quote::{format_ident, quote};
 use syn::meta::ParseNestedMeta;
 use syn::{Attribute, Data, DeriveInput, Expr, Fields, FieldsNamed, Ident, LitStr, Result, Token};
 
-/// The implementation of `Described`.
+/// The implementations of `Described`: one for each depth, because types can contain each other.
 pub fn of(item: &DeriveInput) -> TokenStream {
+    let depths: Vec<_> = (0..=6).map(|depth| format_ident!("Depth{depth}")).collect();
     let shape = known(item).unwrap_or_else(|| quote!(Shape::Any));
     let name = &item.ident;
     let (generics, arguments, bounds) = item.generics.split_for_impl();
-    quote! {
-        #[automatically_derived]
-        #[allow(clippy::all, clippy::pedantic)]
-        impl #generics ::inertia_rsc::shapes::Described for #name #arguments #bounds {
-            const SHAPE: ::inertia_rsc::shapes::Shape = {
-                #[allow(unused_imports)]
-                use ::inertia_rsc::shapes::{Field, Probe, Shape, Unknown as _};
-                #shape
-            };
+    let of_depth = |depth: &Ident, shape: &TokenStream| {
+        quote! {
+            #[automatically_derived]
+            #[allow(clippy::all, clippy::pedantic)]
+            impl #generics ::inertia_rsc::shapes::Described<::inertia_rsc::shapes::#depth> for #name #arguments #bounds {
+                const SHAPE: ::inertia_rsc::shapes::Shape = {
+                    #[allow(unused_imports)]
+                    use ::inertia_rsc::shapes::{Field, Probe, Shape, Unknown as _};
+                    #shape
+                };
+            }
         }
-    }
+    };
+    let deepest = of_depth(&depths[0], &quote!(Shape::Any));
+    let others = depths.windows(2).map(|pair| {
+        let inside = &pair[0];
+        of_depth(
+            &pair[1],
+            &quote! {
+                #[allow(dead_code)]
+                type __Inside = ::inertia_rsc::shapes::#inside;
+                #shape
+            },
+        )
+    });
+    quote!(#deepest #(#others)*)
 }
 
 fn known(item: &DeriveInput) -> Option<TokenStream> {
@@ -33,14 +49,14 @@ fn known(item: &DeriveInput) -> Option<TokenStream> {
     match &item.data {
         Data::Struct(data) => match &data.fields {
             Fields::Named(fields) => {
-                let fields = named(fields, &container, &item.ident)?;
+                let fields = named(fields, &container)?;
                 Some(quote!(Shape::Object(#text, &[#(#fields),*])))
             }
             // `struct Id(u32)` is a number.
             Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
                 let field = &fields.unnamed[0];
                 let plain = Options::read(&field.attrs)? == Options::default();
-                (plain && !mentions(&field.ty, &item.ident)).then(|| probe(&field.ty))
+                plain.then(|| probe(&field.ty))
             }
             _ => None,
         },
@@ -53,11 +69,11 @@ fn known(item: &DeriveInput) -> Option<TokenStream> {
                 }
                 if !options.skip {
                     let name = variant.ident.to_string();
-                    names.push(
-                        options
-                            .name
-                            .unwrap_or_else(|| container.case.variant(&name)),
-                    );
+                    let name = options
+                        .name
+                        .unwrap_or_else(|| container.case.variant(&name));
+                    let conditions = conditions(&variant.attrs);
+                    names.push(quote!(#(#conditions)* #name));
                 }
             }
             Some(quote!(Shape::Strings(&[#(#names),*])))
@@ -66,7 +82,7 @@ fn known(item: &DeriveInput) -> Option<TokenStream> {
     }
 }
 
-fn named(fields: &FieldsNamed, container: &Options, own: &Ident) -> Option<Vec<TokenStream>> {
+fn named(fields: &FieldsNamed, container: &Options) -> Option<Vec<TokenStream>> {
     let mut found = Vec::new();
     for field in &fields.named {
         let options = Options::read(&field.attrs)?;
@@ -76,31 +92,26 @@ fn named(fields: &FieldsNamed, container: &Options, own: &Ident) -> Option<Vec<T
         let ident = field.ident.as_ref()?.to_string();
         let ident = ident.trim_start_matches("r#");
         let name = options.name.unwrap_or_else(|| container.case.field(ident));
-        // A type that contains itself has no end.
-        let shape = match options.other || mentions(&field.ty, own) {
+        let shape = match options.other {
             true => quote!(Shape::Any),
             false => probe(&field.ty),
         };
         let needed = !(options.default || container.default);
         let always = !options.optional;
-        found.push(quote!(Field { name: #name, shape: #shape, needed: #needed, always: #always }));
+        let conditions = conditions(&field.attrs);
+        found.push(quote!(#(#conditions)* Field { name: #name, shape: #shape, needed: #needed, always: #always }));
     }
     Some(found)
 }
 
 fn probe(ty: &syn::Type) -> TokenStream {
-    quote!(<Probe<#ty>>::SHAPE)
+    quote!(<Probe<#ty, __Inside>>::SHAPE)
 }
 
-fn mentions(ty: &syn::Type, name: &Ident) -> bool {
-    fn inside(tokens: TokenStream, name: &Ident) -> bool {
-        tokens.into_iter().any(|token| match token {
-            proc_macro2::TokenTree::Ident(ident) => ident == *name || ident == "Self",
-            proc_macro2::TokenTree::Group(group) => inside(group.stream(), name),
-            _ => false,
-        })
-    }
-    inside(ty.to_token_stream(), name)
+/// `#[cfg(...)]`, which the compiler has not applied yet.
+fn conditions(attributes: &[Attribute]) -> Vec<&Attribute> {
+    let conditions = attributes.iter().filter(|a| a.path().is_ident("cfg"));
+    conditions.collect()
 }
 
 /// What serde's attributes say, of the type, a field or a variant.
@@ -127,6 +138,8 @@ impl Options {
                 attribute.parse_nested_meta(|meta| options.serde(&meta))
             } else if attribute.path().is_ident("ts") {
                 attribute.parse_nested_meta(|meta| options.ts(&meta))
+            } else if attribute.path().is_ident("cfg_attr") {
+                return None; // It may hold one of serde's.
             } else {
                 Ok(())
             };
@@ -179,6 +192,10 @@ impl Options {
         match name.as_str() {
             // TypeScript is told something else than what is sent.
             "optional" => {
+                self.other = true;
+                value(meta)
+            }
+            "type" | "as" => {
                 self.other = true;
                 value(meta)
             }

@@ -139,6 +139,27 @@ pub mod notes {
         })
     }
 
+    // Types that contain each other, fields that are not there, and an answer of another kind of list.
+    #[inertia_rsc::typescript]
+    #[derive(Serialize)]
+    pub struct User {
+        pub name: String,
+        pub comments: Vec<Comment>,
+    }
+    #[inertia_rsc::typescript]
+    #[derive(Serialize)]
+    pub struct Comment {
+        pub author: Option<Box<User>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub pinned: Option<bool>,
+        #[cfg(any())]
+        pub missing: Missing,
+    }
+    #[action]
+    pub async fn comments(_cx: ActionContext, _user: String) -> laravel::Result<[Comment; 2]> {
+        unreachable!()
+    }
+
     // Each of these differs from what `NoteForm` declares in one way.
     macro_rules! wrong {
         ($name:ident takes { $($taken:tt)* } gives { $($given:tt)* }) => {
