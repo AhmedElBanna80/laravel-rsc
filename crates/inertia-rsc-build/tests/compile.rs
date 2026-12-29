@@ -334,4 +334,9 @@ fn a_description_at_the_top_of_a_file_becomes_a_comment() {
     let out = out.unwrap();
     assert!(out.starts_with("// About it.\n// More.\n\nfn a()"), "{out}");
     assert!(out.contains("//! no"), "Rust explains that one");
+    let licence = compile(
+        "/* MIT\n   Someone */\n//! About it.\nfn a() {}\n",
+        &Default::default(),
+    );
+    assert!(licence.unwrap().contains("*/\n// About it.\nfn a()"));
 }

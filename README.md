@@ -1039,8 +1039,9 @@ one with emoji, to `.font(…)`.
   objects in each other. A field that serde sometimes leaves out counts as always there. Declare the prop as `typeof addNote` to use Rust's.
 - Without JavaScript, a visitor sees the fallbacks, as in Next.js: a small script moves
   each part to its place. Crawlers are the exception.
-- With several Node processes that something else than Inertia's `cluster: true` puts behind one address, slow
+- With several Node processes behind one address, slow
   parts may reach one that has not rendered the page. The browser then draws them itself, once the scripts have loaded.
+  Inertia's `cluster: true` has no such problem.
 - Vite's dev server prints a line `SSR slow parts` for each exchange about them.
 - Do not show flash messages in server content: where a second request is needed, it no
   longer has them. Show them in the Inertia page.

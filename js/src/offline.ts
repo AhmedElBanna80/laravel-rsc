@@ -69,11 +69,12 @@ const pause = (time: number) =>
 
 /**
  * Any answer will do. Without a connection the browser fails at once, but a busy computer can take
- * longer to say so. Then what the browser knows decides.
+ * longer to say so. Then what the browser knows decides. It can be wrong about a server on
+ * this computer or nearby, so that one gets more time to answer.
  */
 async function isReachable(): Promise<boolean> {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 200);
+  const timer = setTimeout(() => abort.abort(), navigator.onLine ? 200 : 5000);
   try {
     await fetch(`${location.origin}/favicon.ico`, { method: 'HEAD', cache: 'no-store', signal: abort.signal });
     return true;

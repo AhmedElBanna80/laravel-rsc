@@ -35,22 +35,30 @@ pub struct Emitter<'a> {
 
 /// Rust has `//!` at the top of a file, but not in a file that `include!` brings in.
 fn without_inner_docs(source: &str) -> String {
-    let mut top = true;
     let mut out = String::with_capacity(source.len());
-    for line in source.split_inclusive('\n') {
-        let start = line.trim_start();
-        match start.strip_prefix("//!") {
-            Some(rest) if top => {
+    let mut rest = source;
+    loop {
+        let start = rest.trim_start();
+        out.push_str(&rest[..rest.len() - start.len()]);
+        // Only what is before the first code.
+        let length = if start.starts_with("//") {
+            start.find('\n').unwrap_or(start.len())
+        } else if start.starts_with("/*") {
+            start.find("*/").map_or(start.len(), |end| end + 2)
+        } else {
+            out.push_str(start);
+            return out;
+        };
+        let (comment, after) = start.split_at(length);
+        match comment.strip_prefix("//!") {
+            Some(text) => {
                 out.push_str("//");
-                out.push_str(rest);
+                out.push_str(text);
             }
-            _ => {
-                top &= start.is_empty() || start.starts_with("//");
-                out.push_str(line);
-            }
+            None => out.push_str(comment),
         }
+        rest = after;
     }
-    out
 }
 
 impl<'a> Emitter<'a> {

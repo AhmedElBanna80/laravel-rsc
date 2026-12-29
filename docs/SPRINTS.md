@@ -129,6 +129,11 @@ the first document of a visit and not at a click.
 - [x] Not in the plan: a page noticed no lost connection when it went before the scripts ran. A check that failed one time in
   three had shown it.
 
+**What it taught:** a check that fails now and then can be right: look for the order of events that breaks it before calling
+it noise. Using the library for its own texts found what no test had: `//!` in an `.rsx` file, and links that nobody
+had checked. A repair needs the opposite case too: the one for a lost connection made visits wait for ever when the
+browser was wrong and the server slow. The review found that, and four smaller things.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

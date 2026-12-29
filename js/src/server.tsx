@@ -77,7 +77,7 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     if (nonce !== undefined) app = <NoncePlace value={nonce}>{app}</NoncePlace>;
     const rendering = new Rendering(rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start(app);
-    const own = id !== undefined && !stored && cluster.isWorker ? `:${await ownPort()}` : '';
+    const own = id !== undefined && !stored && cluster.isWorker ? await ownPort().then((port) => `:${port}`, () => '') : ''; // At worst another process is asked.
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}${own}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
   });
@@ -280,11 +280,19 @@ let port: Promise<number> | undefined;
 function ownPort(): Promise<number> {
   return (port ??= new Promise((resolve, reject) => {
     const server = createServer(async (request, response) => {
-      const message = await json(request).then((page) => (page as { $rsc?: Message }).$rsc, () => undefined);
-      response.writeHead(message ? 200 : 400, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify(message ? await answer(message) : {}));
+      let answered: Answer | undefined;
+      try {
+        answered = await answer((await json(request) as { $rsc: Message }).$rsc);
+      } catch {
+        // It is no message of Rust. The process goes on for the others.
+      }
+      response.writeHead(answered ? 200 : 400, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(answered ?? {}));
     });
-    server.once('error', reject);
+    server.once('error', (error) => {
+      port = undefined; // The next page tries again.
+      reject(error);
+    });
     // `exclusive`: otherwise the processes share this one too.
     server.listen({ port: 0, host: '127.0.0.1', exclusive: true }, () => resolve((server.address() as AddressInfo).port));
   }));

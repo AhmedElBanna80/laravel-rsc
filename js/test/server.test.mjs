@@ -179,4 +179,9 @@ test('with several Node processes, Rust can reach the one that has the page', as
     assert.match(html, /<b>Ready<\/b>/);
   }
   assert.equal(ports.size, 2, 'both processes made pages');
+  for (const own of ports) {
+    const nonsense = await fetch(`http://127.0.0.1:${own}/render`, { method: 'POST', headers: { Connection: 'close' }, body: 'null' });
+    assert.equal(nonsense.status, 400);
+    assert.deepEqual(await post(`http://127.0.0.1:${own}/render`, { $rsc: { id: 'gone', wait: true } }), { head: ['done'], body: '' }, 'it goes on');
+  }
 });

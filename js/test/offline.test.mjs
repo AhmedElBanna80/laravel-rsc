@@ -107,3 +107,18 @@ test('no answer in time is no proof of a connection when the browser says there 
   globalThis.fetch = usual;
   listeners.online.forEach((listener) => listener());
 });
+
+test('a slow server that can be reached is no lost connection, whatever the browser says', async (t) => {
+  const usual = globalThis.fetch;
+  t.after(() => (browserSays(true), (globalThis.fetch = usual)));
+  browserSays(false);
+  globalThis.fetch = (_, { signal } = {}) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(new Response()), 300);
+      signal?.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)));
+    });
+  let sent = 0;
+  const failing = () => (sent++, Promise.reject(new TypeError('Failed to fetch')));
+  await assert.rejects(whenOnline(failing, AbortSignal.timeout(2000)), /Failed to fetch/);
+  assert.equal(sent, 1);
+});

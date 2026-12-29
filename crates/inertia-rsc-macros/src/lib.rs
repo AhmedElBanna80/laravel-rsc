@@ -184,6 +184,23 @@ pub fn stored_page(options: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
+/// `Auth` of `laravel::Auth<User>`, and also of `Option<Auth<User>>`.
+fn last_name(argument: &Type) -> Option<&syn::PathSegment> {
+    let Type::Path(path) = argument else {
+        return None;
+    };
+    let last = path.path.segments.last()?;
+    match &last.arguments {
+        syn::PathArguments::AngleBracketed(inner) if last.ident == "Option" => {
+            match inner.args.first()? {
+                syn::GenericArgument::Type(inner) => last_name(inner),
+                _ => None,
+            }
+        }
+        _ => Some(last),
+    }
+}
+
 /// Arguments that only a visitor has.
 const OF_A_VISITOR: [&str; 6] = [
     "Session",
@@ -219,10 +236,7 @@ fn expand_stored(
         let FnArg::Typed(argument) = argument else {
             continue;
         };
-        let Type::Path(path) = &*argument.ty else {
-            continue;
-        };
-        let Some(last) = path.path.segments.last() else {
+        let Some(last) = last_name(&argument.ty) else {
             continue;
         };
         if OF_A_VISITOR.iter().any(|name| last.ident == name) {
@@ -611,6 +625,30 @@ mod tests {
         let function = syn::parse2(quote!(async fn f() -> laravel::Result<String> { #body }));
         let result = expand_cached(quote!(), function.unwrap());
         result.err().map(|error| error.to_string())
+    }
+
+    #[test]
+    fn a_stored_page_takes_nothing_of_one_visitor() {
+        let refused = |argument: proc_macro2::TokenStream| {
+            let function =
+                syn::parse_quote!(async fn page(rsc: Rsc, own: #argument) -> Result<Page> {});
+            let error = expand_stored(quote!(), function).err()?;
+            Some(error.to_string())
+        };
+        for argument in [
+            quote!(Consent),
+            quote!(inertia_rsc::Consent),
+            quote!(Auth<User>),
+            quote!(Option<Consent>),
+            quote!(Option<Auth<User>>),
+        ] {
+            let message =
+                refused(argument.clone()).unwrap_or_else(|| panic!("{argument} is accepted"));
+            assert!(message.contains("is of one visitor"), "{message}");
+        }
+        for argument in [quote!(Params<u32>), quote!(Option<Page>)] {
+            assert_eq!(refused(argument), None);
+        }
     }
 
     #[test]
