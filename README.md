@@ -206,6 +206,8 @@ async fn a_venue_can_be_a_favorite() {
 
 - `page.at_first()` is the page as it is before the slow parts have come, with their fallbacks. That is what
   a click on a link shows. With an async component outside `<Suspense>`, the first document of a visit has all of it at once.
+  What asks a database, or anything else of tokio such as its `Mutex`, always counts as slow here, also when the answer is
+  there at once. A visitor then sees no fallback, but a test must not depend on that.
 - `find` takes a tag, `.class`, `li.class`, `#id` or the name of a client component, `main li` for one inside another, and
   `h1, h2` for one of both. The rest of CSS is an error. `find_all` gives all of them. What
   is found has the same functions, so `page.find(".reviews").assert_see("Loud")` looks only there.

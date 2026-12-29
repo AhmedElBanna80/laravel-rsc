@@ -643,7 +643,8 @@ fn parts(node: Node, inside: bool) -> BoxFuture<'static, Parts> {
 /// What is ready when it is asked for the first time comes with the page. `true` when it was not.
 ///
 /// A database on this computer sometimes answers that fast, and a test must not depend on it. Without tokio's budget,
-/// what waits for another thread or for the network has to be asked twice. A value in the memory cache does not.
+/// what waits for another thread or for the network has to be asked twice, and so has all else of tokio, such as a lock that
+/// is free. A value in the memory cache does not.
 async fn come(later: &mut LazyFuture) -> Result<(Node, bool), RenderError> {
     let first = poll_fn(|cx| {
         // The budget is 128. It never ends in `unconstrained`, so this does not wait for that.
