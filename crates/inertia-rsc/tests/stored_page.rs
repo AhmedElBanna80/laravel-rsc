@@ -80,6 +80,7 @@ fn with_photos_only() -> Application {
         .with_routing(|routing, _| {
             routing.web(|route: &mut Router| {
                 route.get("/photos/{photo}", photo);
+                route.get("/titles/{title}", title);
                 route.get("/ordinary", ordinary);
             });
         })
@@ -117,6 +118,15 @@ async fn plain(rsc: Rsc) -> Result<Page> {
 
 async fn photo_paths() -> Result<Vec<String>> {
     Ok(vec!["/photos/1".into(), "/photos/2".into()])
+}
+
+async fn title_paths() -> Result<Vec<String>> {
+    Ok(vec!["/titles/één twee".to_owned()])
+}
+
+#[stored_page(paths = title_paths)]
+async fn title(rsc: Rsc, Params(title): Params<String>) -> Result<Page> {
+    Ok(show(rsc.render(title).await?))
 }
 
 #[stored_page(paths = photo_paths)]
@@ -600,7 +610,9 @@ async fn pages_can_be_made_in_advance(app: Application) {
 
     let app = with_photos_only();
     let paths = store_pages(&app).await.unwrap();
-    assert_eq!(paths, ["/photos/1", "/photos/2"]);
+    assert_eq!(paths, ["/photos/1", "/photos/2", "/titles/één twee"]);
+    let page = visit!(app, "/titles/%C3%A9%C3%A9n%20twee", "Host" => "shop.test", "X-Forwarded-Proto" => "https");
+    page.assert_header("x-rsc-stored", "hit");
     // As a proxy that ends TLS asks for it.
     let page = visit!(app, "/photos/1", "Host" => "shop.test", "X-Forwarded-Proto" => "https");
     page.assert_header("x-rsc-stored", "hit");

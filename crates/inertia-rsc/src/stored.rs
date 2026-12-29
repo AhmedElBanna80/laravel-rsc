@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::cache::{self, find_or_make_until, only_make, Left, Making, Of, Place};
 use crate::call::{self, VisitAddress};
 use crate::draft::draft_mode;
-use crate::files::{decoded, is_usual};
+use crate::files::{as_usual, decoded};
 use crate::key::key_of;
 use crate::middleware::is_crawler;
 
@@ -361,7 +361,7 @@ fn place(request: &Request) -> Result<Option<Place>> {
         // A stranger can think of any number of these.
         || request.uri().query().is_some()
         // Nor of these. The page also has the address in it, for every next visitor.
-        || !is_usual(request.uri().path())
+        || as_usual(request.uri().path()) != request.uri().path()
         || own.iter().any(|name| headers.contains_key(*name))
         // It cannot ask for the rest.
         || is_crawler(headers)
@@ -624,7 +624,10 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
         let ask = |version: Option<HeaderValue>| {
             // The scheme is in the address. No proxy sends this, so Laravel would not believe
             // a header.
-            let address = format!("{scheme}://{host}/{}", path.trim_start_matches('/'));
+            let address = format!(
+                "{scheme}://{host}/{}",
+                as_usual(path.trim_start_matches('/'))
+            );
             let mut request = http::Request::get(address).header(header::HOST, &host);
             if let Some(version) = version {
                 request = request
@@ -644,6 +647,11 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
             let status = page.status;
             return Err(laravel::Error::msg(format!(
                 "the page {path} was not stored: it has status {status}"
+            )));
+        }
+        if !page.headers.contains_key(STORED_HEADER) {
+            return Err(laravel::Error::msg(format!(
+                "the page {path} was not stored: `paths` gives addresses without a query"
             )));
         }
         // For visits. Inertia tells which version it wants.

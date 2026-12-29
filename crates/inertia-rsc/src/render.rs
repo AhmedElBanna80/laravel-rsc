@@ -521,11 +521,11 @@ mod tests {
     #[tokio::test]
     async fn in_development_the_browser_hears_when_a_component_ran() {
         #[allow(non_snake_case)]
-        async fn Exif() -> Node {
+        async fn Exif<T>(_of: T) -> Node {
             tokio::time::sleep(Duration::from_millis(20)).await;
             Node::Empty
         }
-        let page = || el("main", (), crate::rust_rsc::lazy(Exif()));
+        let page = || el("main", (), crate::rust_rsc::lazy(Exif(String::new())));
         let flight = render_to_string_with(page(), RenderOptions::new().timed(true)).await;
         let about: Vec<_> = flight.lines().filter(|row| row.contains(":D{")).collect();
         let [start, name, end] = &*about else {

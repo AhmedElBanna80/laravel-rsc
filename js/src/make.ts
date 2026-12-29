@@ -22,7 +22,11 @@ export function addModule(text: string, module: string): string {
   if (modules.some(([, name]) => name === module)) return text;
   const line = `pub mod ${module};`;
   const next = modules.find(([, name]) => name! > module);
-  if (next) return `${text.slice(0, next.index)}${line}\n${text.slice(next.index)}`;
+  if (next) {
+    // Its attributes and comments stay with it.
+    const before = text.slice(0, next.index).replace(/(?:^[ \t]*(?:#\[|\/\/(?!!)).*\n)+$/m, '');
+    return `${before}${line}\n${text.slice(before.length)}`;
+  }
   const last = modules.at(-1);
   if (!last) return `${text && `${text.trimEnd()}\n\n`}${line}\n`;
   const end = last.index + last[0].length;
@@ -37,7 +41,9 @@ export function addRoute(text: string, address: string, module: string): string 
   const end = closing(text, open);
   if (end < 0) return undefined;
   const body = text.slice(open + 1, end);
-  const fallback = new RegExp(`\\n(?:[ \\t]*//.*\\n)*[ \\t]*${start[1]}\\s*\\.fallback\\(`).exec(body);
+  // Not that of a group, whose prefix and middleware the page would get.
+  const fallbacks = body.matchAll(new RegExp(`\\n(?:[ \\t]*//.*\\n)*[ \\t]*${start[1]}\\s*\\.fallback\\(`, 'g'));
+  const fallback = [...fallbacks].find(({ index }) => closing(`{${body.slice(0, index)}\n}`, 0) === index + 2);
   const at = body.slice(0, fallback?.index ?? body.length).trimEnd().length;
 
   // One line of names can take another. Otherwise the route has the whole path.
@@ -112,6 +118,7 @@ ${tab}return <Rsc content={content} />;
   ];
   const taken = files.find(([file]) => existsSync(join(root, file)));
   if (taken) throw new Error(`${taken[0]} is already there. Nothing was written.`);
+  if (addModule(modules, module) === modules || existsSync(join(root, HANDLERS, module))) throw new Error(`${HANDLERS} already has a module ${module}. Nothing was written.`);
 
   const left: string[] = [];
   files.push([MODULES, addModule(modules, module)]);

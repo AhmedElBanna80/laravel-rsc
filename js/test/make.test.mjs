@@ -1,6 +1,6 @@
 // `npx inertia-rsc make page Venue`. `starter` holds files of Laravel's own starter app (0.7.0, MIT).
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -58,6 +58,9 @@ test('nothing is overwritten, and nothing is half done', (t) => {
   const routes = read('src/routes/web.rs');
   writeFileSync(join(root, 'resources/rsx/venue.rsx'), 'mine');
   assert.throws(() => makePage(root, 'Venue'), /resources\/rsx\/venue\.rsx is already there/);
+  mkdirSync(join(root, 'src/http/handlers/shop'));
+  assert.throws(() => makePage(root, 'Shop'), /already has a module shop/);
+  assert.throws(() => makePage(root, 'Welcome'), /already has a module welcome/);
   assert.throws(() => makePage(root, 'Home', '/'), /already has a route for \//);
   assert.throws(() => makePage(root, 'venue'), /starts with a capital/);
   assert.throws(() => makePage(root, '../Venue'), /starts with a capital/);
@@ -91,6 +94,8 @@ test('a page of JavaScript, with the indentation of the app', (t) => {
 test('modules stay in order, whatever is around them', () => {
   assert.equal(addModule('//! Handlers.\n\npub mod a;\nmod c;\n', 'b'), '//! Handlers.\n\npub mod a;\npub mod b;\nmod c;\n');
   assert.equal(addModule('pub mod a;\n\nfn help() {}\n', 'b'), 'pub mod a;\npub mod b;\n\nfn help() {}\n');
+  assert.equal(addModule('//! All.\n\npub mod a;\n// The shop.\n#[cfg(feature = "shop")]\npub mod shop;\n', 'b'), '//! All.\n\npub mod a;\npub mod b;\n// The shop.\n#[cfg(feature = "shop")]\npub mod shop;\n');
+  assert.equal(addModule('//! All.\npub mod c;\n', 'b'), '//! All.\npub mod b;\npub mod c;\n');
   assert.equal(addModule('', 'b'), 'pub mod b;\n');
   assert.equal(addModule('pub mod b;\n', 'b'), 'pub mod b;\n');
 });
@@ -100,5 +105,8 @@ test('a route goes before the fallback and its comment, or at the end', () => {
   const full = '    r.get("/b", crate::http::handlers::b::show);\n';
   assert.equal(addRoute(routes('    r.get("/", home);\n\n    // Last.\n    r.fallback(gone);\n'), '/b', 'b'), routes(`    r.get("/", home);\n${full}\n    // Last.\n    r.fallback(gone);\n`));
   assert.equal(addRoute(routes('    r.get("/", home);\n'), '/b', 'b'), routes(`    r.get("/", home);\n${full}`));
+  const group = '    r.get("/", home);\n    r.prefix("/admin").group(|r| {\n        r.get("/", "a }");\n        r.fallback(gone);\n    });\n';
+  assert.equal(addRoute(routes(group), '/b', 'b'), routes(`${group}${full}`));
+  assert.equal(addRoute(routes(`${group}\n    r.fallback(gone);\n`), '/b', 'b'), routes(`${group}${full}\n    r.fallback(gone);\n`));
   assert.equal(addRoute('pub fn other() {}\n', '/b', 'b'), undefined);
 });

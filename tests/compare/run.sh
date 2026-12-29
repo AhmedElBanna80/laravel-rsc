@@ -1,7 +1,7 @@
 #!/bin/sh
 # The table of examples/venues here and in Next.js, on Node and on Bun: how long an answer takes, how
 # many a second, and how much memory the server has. Prints tables for docs/measurements.md.
-# Needs the network, `ab`, and free ports 8000, 13714, 3001 and 3002. Bun is left out if it is not there.
+# Needs the network, and free ports 8000, 13714, 3001 and 3002. Bun is left out if it is not there.
 #
 #   PREPARED=folder tests/compare/run.sh    use a Next.js app that was built there before
 set -e
@@ -17,4 +17,4 @@ if [ ! -d "$WORK/.next/standalone" ]; then
 fi
 PORT=3001 HOSTNAME=127.0.0.1 node "$WORK/.next/standalone/server.js" > /dev/null 2>&1 & NEXT=$!
 if command -v bun > /dev/null; then PORT=3002 HOSTNAME=127.0.0.1 bun --bun "$WORK/.next/standalone/server.js" > /dev/null 2>&1 & BUN=$!; fi
-NEXT=$NEXT BUN=$BUN ../../examples/venues/run.sh compare
+AUTOCANNON="$WORK/node_modules/autocannon/autocannon.js" NEXT=$NEXT BUN=$BUN ../../examples/venues/run.sh compare

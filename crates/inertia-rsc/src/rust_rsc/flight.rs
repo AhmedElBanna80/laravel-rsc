@@ -83,7 +83,10 @@ impl Times {
             "Server"
         };
         let path = crate::use_cache::function_of(future);
-        let name = path.rsplit("::").next().unwrap_or(path);
+        // `List` for `app::List<app::Item>`.
+        let path = path.split_once('<').map_or(path, |(path, _)| path);
+        let name = path.trim_end_matches("::").rsplit("::").next();
+        let name = name.filter(|name| !name.is_empty()).unwrap_or("component");
         let _ = write!(out, "{id:x}:D{{\"name\":");
         write_json_string(&mut out, name);
         let _ = writeln!(out, ",\"env\":\"{env}\",\"key\":null}}");

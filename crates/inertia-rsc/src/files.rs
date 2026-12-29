@@ -38,31 +38,33 @@ pub(crate) fn decoded(path: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Is this path of a request written as browsers and libraries write it? `/ab` has many other
-/// spellings, such as `/%61b`, which the router reads as another address. `/a%40b` and `/a@b` are both
-/// usual, because one function of JavaScript escapes that and another does not.
-pub(crate) fn is_usual(path: &str) -> bool {
+/// This path as browsers and libraries write it. `/ab` has many other spellings, such as `/%61b`,
+/// which the router reads as another address. `/a%40b` and `/a@b` both stay, because one function of
+/// JavaScript escapes that and another does not.
+pub(crate) fn as_usual(path: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(path.len());
     let mut rest = path.as_bytes();
     while let [first, after @ ..] = rest {
-        rest = after;
-        if *first == b'%' {
-            let Some(digits) = after.get(..2) else {
-                return false;
-            };
-            let upper = |digit: &u8| digit.is_ascii_digit() || (b'A'..=b'F').contains(digit);
-            let byte = std::str::from_utf8(digits).ok();
-            let byte = byte.and_then(|digits| u8::from_str_radix(digits, 16).ok());
-            let needless =
-                byte.is_none_or(|byte| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte));
-            if needless || !digits.iter().all(upper) {
-                return false;
-            }
+        let digits = after.get(..2).filter(|_| *first == b'%');
+        let digits = digits.filter(|digits| digits.iter().all(u8::is_ascii_hexdigit));
+        let escaped = digits
+            .and_then(|digits| u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok());
+        let byte = escaped.unwrap_or(*first);
+        let as_it_is = if escaped.is_some() {
             rest = &after[2..];
-        } else if !first.is_ascii_graphic() || b"\"<>^`{}".contains(first) {
-            return false;
+            byte.is_ascii_alphanumeric() || b"-._~".contains(&byte)
+        } else {
+            rest = after;
+            byte.is_ascii_graphic() && !b"%\"<>^`{}".contains(&byte)
+        };
+        if as_it_is {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
         }
     }
-    true
+    out
 }
 
 #[cfg(any(feature = "images", feature = "og"))]
@@ -253,12 +255,18 @@ mod tests {
             "/%C3%A9",
             "/%252F",
         ] {
-            assert!(is_usual(path), "{path}");
+            assert_eq!(as_usual(path), path);
         }
-        for path in [
-            "/%61", "/%c3%a9", "/%7E", "/%zz", "/%f", "/%", "/%+1", "/a\"b", "/é",
+        for (path, usual) in [
+            ("/%61", "/a"),
+            ("/%c3%a9", "/%C3%A9"),
+            ("/é", "/%C3%A9"),
+            ("/%7E", "/~"),
+            ("/a b", "/a%20b"),
+            ("/%zz%+1%", "/%25zz%25+1%25"),
+            ("/a\"b", "/a%22b"),
         ] {
-            assert!(!is_usual(path), "{path}");
+            assert_eq!(as_usual(path), usual);
         }
     }
 

@@ -6,6 +6,9 @@ const [ours, next, bun] = process.argv.slice(2).map((ids) => ids.split(',').filt
 const RUNS = 101;
 const SECONDS = 4;
 const AT_ONCE = 16;
+/** Next.js compresses by itself, and this app leaves it to a server in front of it. */
+const PLAIN = { 'Accept-Encoding': 'identity' };
+const AUTOCANNON = process.env.AUTOCANNON;
 
 const text = await (await fetch('http://localhost:8000/measure/rsc?rows=10')).text();
 const { version } = JSON.parse(/<script[^>]*data-page=[^>]*>(.*?)<\/script>/s.exec(text)[1]);
@@ -19,14 +22,15 @@ const servers = [
 const addresses = new Map();
 async function addressOf(server, rows, headers) {
   const key = [server.name, rows, ...Object.keys(headers)].join();
-  if (!addresses.has(key)) addresses.set(key, (await fetch(`${server.url}?rows=${rows}`, { headers })).url);
+  if (!addresses.has(key)) addresses.set(key, (await fetch(`${server.url}?rows=${rows}`, { headers: { ...PLAIN, ...headers } })).url);
   return addresses.get(key);
 }
 async function answer(server, rows, headers) {
   const address = await addressOf(server, rows, headers);
   const started = performance.now();
-  const response = await fetch(address, { headers, redirect: 'error' });
+  const response = await fetch(address, { headers: { ...PLAIN, ...headers }, redirect: 'error' });
   const body = await response.text();
+  if (response.headers.has('content-encoding')) throw new Error(`${server.name} compresses`);
   if (response.status !== 200 || !body.includes(`Venue number ${rows}`)) throw new Error(`${server.name} answered ${response.status} without the rows`);
   return { time: performance.now() - started, body };
 }
@@ -39,14 +43,13 @@ async function middle(server, rows, headers) {
   return times.sort((a, b) => a - b)[RUNS >> 1];
 }
 async function perSecond(server, rows, headers) {
-  const address = await addressOf(server, rows, headers);
-  // `ab` would go to `::1`, and Laravel knows only the name.
-  const lines = Object.entries({ Host: new URL(server.url).host, ...headers }).flatMap(([name, value]) => ['-H', `${name}: ${value}`]);
-  const said = execFileSync('ab', ['-q', '-k', '-l', '-t', String(SECONDS), '-n', '1000000', '-c', String(AT_ONCE), ...lines, address.replace('localhost', '127.0.0.1')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e9 });
-  const wrong = Number(/Failed requests:\s+(\d+)/.exec(said)[1]) + Number(/Non-2xx responses:\s+(\d+)/.exec(said)?.[1] ?? 0);
-  const sent = Number(/HTML transferred:\s+(\d+)/.exec(said)[1]);
-  if (wrong > 0 || sent < 1_000_000 || /Write errors/.test(said)) throw new Error(`${server.name}: ${wrong} answers failed, ${sent} bytes arrived`);
-  return Number(/Requests per second:\s+([\d.]+)/.exec(said)[1]);
+  const lines = Object.entries({ ...PLAIN, ...headers }).flatMap(([name, value]) => ['-H', `${name}=${value}`]);
+  const said = JSON.parse(execFileSync(process.execPath, [AUTOCANNON, '--json', '-n', '-c', String(AT_ONCE), '-w', '4', '-d', String(SECONDS), ...lines, await addressOf(server, rows, headers)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  if (said.non2xx + said.errors + said.timeouts > 0 || said.requests.total === 0) throw new Error(`${server.name}: ${said.non2xx} other answers, ${said.errors} errors, ${said.requests.total} requests`);
+  // Of everything that was asked for, all has arrived.
+  const { body } = await answer(server, rows, headers);
+  if (said.throughput.total < said.requests.total * Buffer.byteLength(body) * 0.95) throw new Error(`${server.name}: answers were cut short`);
+  return said.requests.total / said.duration;
 }
 /** In MB. On macOS `ps` leaves out what is compressed. */
 function memory({ ids }) {
