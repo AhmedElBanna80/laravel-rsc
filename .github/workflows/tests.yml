@@ -108,6 +108,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.more) }}
     env:
       MODE: ${{ matrix.mode }}
+      SLOW_PARTS: 3 # For a machine with two cores.
       BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v7

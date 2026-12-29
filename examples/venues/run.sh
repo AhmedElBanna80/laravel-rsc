@@ -29,6 +29,7 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 if [ "$MODE" = development ]; then
   export SKIP_NODE_DOWN=1
+  export LARAVEL_BYPASS_ENV_CHECK=1 # Laravel's plugin does not start this server in CI.
   node_modules/.bin/vite & SSR=$! # Not with npx: stopping that leaves Vite running.
 else
   rm -f public/hot
@@ -38,8 +39,10 @@ else
 fi
 trap 'kill $SSR $APP 2>/dev/null' EXIT
 $BIN serve & APP=$!
+# shellcheck disable=SC1091
+. ../wait.sh
 for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
-  until nc -z localhost $port 2>/dev/null; do sleep 0.2; done
+  wait_for $port $SSR $APP
 done
 
 if [ "$1" = serve ]; then

@@ -36,6 +36,7 @@ $BIN migrate --force
 $BIN db:seed --force
 
 if [ "$MODE" = development ]; then
+  export LARAVEL_BYPASS_ENV_CHECK=1 # Laravel's plugin does not start this server in CI.
   node_modules/.bin/vite & SSR=$!
 else
   rm -f public/hot
@@ -44,8 +45,10 @@ else
   NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
 fi
 [ "$MODE" = development ] || { $BIN serve & APP=$!; } # Vite starts it, and again after a change.
+# shellcheck disable=SC1091
+. ../wait.sh
 for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
-  until nc -z localhost $port 2>/dev/null; do sleep 0.2; done
+  wait_for $port $SSR $APP
 done
 
 if [ "$1" = serve ]; then wait; elif [ "$MODE" = development ]; then
