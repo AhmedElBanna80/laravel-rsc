@@ -88,7 +88,7 @@ request here too. Measure again with `tests/compare/run.sh`.
 
 - **Navigation is where Rust helps:** about 2.5 times as fast as Next.js on Node for one visitor, and 10 to
   15 times as many answers. On Bun it is about 2 and 6 to 9 times.
-- **A large first visit is no faster.** React makes the HTML in one Node process here too, and that takes
+- **A large first visit is no faster.** React made the HTML in one Node process here too, and that takes
   almost all of the time. Next.js on Bun was faster for it. `#[stored_page]` makes such a page once.
 - **It is not a comparison of equal work.** Rust uses all eight cores, and Next.js was started once, on one. With a
   process for each core it would answer more, with more memory. Two runs differed by up to a fifth.
@@ -97,6 +97,20 @@ request here too. Measure again with `tests/compare/run.sh`.
 
 **It also found a defect.** Node kept each page for ten seconds after it was sent, and used 1.4 GB in this
 measurement. Since 1.10 it lets go at once.
+
+### Several Node processes
+
+Version 1.16 with Inertia's `cluster: true`, on the same page and computer with eight cores. Both were measured twice, in turn, while
+other programs used about three of the cores. 16 visitors at once, who ask from the same computer.
+
+| | One process | Eight and the one that starts them |
+|---|---|---|
+| 1000 rows, first visit: one at a time | 18.2 and 18.9 ms | 17.7 and 18.2 ms |
+| 1000 rows, first visit: answers a second | 75 and 75 | 297 and 272 |
+| 10 rows, first visit: answers a second | 4,867 and 4,734 | 5,550 and 5,398 |
+| Memory of Node after that | 462 and 590 MB | 3,364 and 3,112 MB |
+
+Before 1.16 slow parts often reached a process that did not have the page, so they had no HTML of their own.
 
 ## A shorter form for repeated markup, tried and left out
 

@@ -162,6 +162,11 @@ and the error names both.
 In production, build with `npm run build:ssr` and run Inertia's Node process with `NODE_ENV=production`:
 `NODE_ENV=production npm run ssr`.
 
+**Large pages and many visitors.** React makes the HTML of a first visit, and one Node process uses one core for it.
+Inertia can start one for each core, in `ssr.tsx`: `{ host: '127.0.0.1', cluster: true }`. In
+[a measurement](docs/measurements.md#several-node-processes) with 1000 rows, eight of them answered about four times as many visitors a second, with
+about six times the memory. A single visitor waits just as long. Inertia does not start one again that has crashed.
+
 ## While you develop
 
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
@@ -1019,7 +1024,8 @@ one with emoji, to `.font(…)`.
 
 ## Limits
 
-- An action that redirects takes a second request, for the new page.
+- An action that redirects takes a second request, for the new page. That page has its own route and middleware, and
+  Laravel Rust 0.7 has no way to answer a second request from inside the first.
 - An action can receive one `FormData`. A file must be in it.
 - Safari shows nothing of a page that is still arriving until it has more than 200 letters, without spaces. On a page
   with less, the fallbacks and slow parts come once the scripts have loaded. That is so for every page that streams.
@@ -1031,9 +1037,8 @@ one with emoji, to `.font(…)`.
   objects in each other. A field that serde sometimes leaves out counts as always there. Declare the prop as `typeof addNote` to use Rust's.
 - Without JavaScript, a visitor sees the fallbacks, as in Next.js: a small script moves
   each part to its place. Crawlers are the exception.
-- With several Node processes behind one address, as with Inertia's `cluster: true`, slow
-  parts may reach one that has not rendered the page. The browser then draws them itself,
-  once the scripts have loaded.
+- With several Node processes that something else than Inertia's `cluster: true` puts behind one address, slow
+  parts may reach one that has not rendered the page. The browser then draws them itself, once the scripts have loaded.
 - Vite's dev server prints a line `SSR slow parts` for each exchange about them.
 - Do not show flash messages in server content: where a second request is needed, it no
   longer has them. Show them in the Inertia page.

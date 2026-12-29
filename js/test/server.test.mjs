@@ -1,19 +1,14 @@
 // The exchange between Rust and Inertia's Node process. Run with `npm test`.
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 
 import { createElement, Suspense } from 'react';
 
-// What the Vite plugin does.
-registerHooks({
-  load: (url, context, next) =>
-    url.endsWith('/dist/clients.js')
-      ? { format: 'module', shortCircuit: true, source: "export const clients = {}, build = 'b', dev = false;" }
-      : next(url, context),
-});
+import './plugin.mjs';
 
 const { renderPages } = await import('../dist/server.js');
 const { Rsc } = await import('../dist/index.js');
@@ -21,12 +16,12 @@ const { Rsc } = await import('../dist/index.js');
 const Page = ({ content }) => createElement('main', null, createElement(Rsc, { content }));
 const render = renderPages({ resolve: () => Page });
 const message = ($rsc) => render({ component: 'slow parts', props: {}, url: '', $rsc });
-const visit = (content) =>
-  render({ component: 'Page', url: '/', version: null, props: { errors: {}, content: { $rsc: 2, build: 'b', dev: false, url: '/', ...content } } });
+const pageOf = (content) => ({ component: 'Page', url: '/', version: null, props: { errors: {}, content: { $rsc: 2, build: 'b', dev: false, url: '/', ...content } } });
+const visit = (content) => render(pageOf(content));
 
 /** A page with a fallback, whose slow part is row 2. */
-const open = (id) =>
-  visit({ id, open: 1, flight: '1:"$Sreact.suspense"\n0:["$","$1",null,{"fallback":["$","i",null,{"children":"Loading"}],"children":"$L2"}]\n' });
+const SLOW = '1:"$Sreact.suspense"\n0:["$","$1",null,{"fallback":["$","i",null,{"children":"Loading"}],"children":"$L2"}]\n';
+const open = (id) => visit({ id, open: 1, flight: SLOW });
 
 test('content without slow parts is rendered whole, without a mark', async () => {
   const { body } = await visit({ flight: '0:["$","p",null,{"children":"All of it"}]\n' });
@@ -159,4 +154,29 @@ test('styles that a library has collected go before the HTML that needs them', a
   assert.match(answer.body, /^<style>\.late\{color:red\}<\/style>.*<b class="late">/s);
   await message({ id: 'css', rows: [[1, '2:"x"\n'], [1, null]], end: true });
   assert.doesNotMatch((await message({ id: 'css', wait: true })).body, /<style>/);
+});
+
+test('with several Node processes, Rust can reach the one that has the page', async (t) => {
+  const port = 13790;
+  const primary = spawn(process.execPath, [new URL('several.mjs', import.meta.url).pathname, String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => primary.kill());
+  let started = 0;
+  for await (const line of createInterface({ input: primary.stdout })) if (line.includes('server started') && ++started === 2) break;
+  // A new connection each time: a process keeps the ones it has.
+  const post = async (address, page) => (await fetch(address, { method: 'POST', headers: { Connection: 'close' }, body: JSON.stringify(page) })).json();
+  const ports = new Set();
+  for (let number = 0; number < 6; number++) {
+    const id = `page${number}`;
+    const page = pageOf({ id, open: 1, flight: SLOW });
+    const { body } = await post(`http://127.0.0.1:${port}/render`, page);
+    const own = new RegExp(`<!--rsc-html:${id}:(\\d+)-->$`).exec(body)?.[1];
+    assert.ok(own, body);
+    ports.add(own);
+    const ask = ($rsc) => post(`http://127.0.0.1:${own}/render`, { component: 'slow parts', props: {}, url: '', $rsc: { id, ...$rsc } });
+    await ask({ rows: [[1, '2:["$","b",null,{"children":"Ready"}]\n'], [1, null]], end: true });
+    let html = '';
+    for (let answer; !answer?.head.includes('done'); html += answer.body) answer = await ask({ wait: true });
+    assert.match(html, /<b>Ready<\/b>/);
+  }
+  assert.equal(ports.size, 2, 'both processes made pages');
 });

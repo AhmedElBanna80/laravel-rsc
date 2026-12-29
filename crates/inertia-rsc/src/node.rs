@@ -31,16 +31,39 @@ const DONE: &str = "done";
 /// Node leaves it in a page that will be stored: it has rendered this one.
 pub(crate) const STORED: &str = "<!--rsc-html:stored-->";
 
-pub(crate) fn mark(id: &str) -> String {
-    format!("<!--rsc-html:{id}-->")
+/// Takes the mark for the content `id` out of `html`, and says where Node goes on with it.
+pub(crate) fn take_mark(html: &mut String, id: &str) -> Option<Place> {
+    let start = format!("<!--rsc-html:{id}");
+    let from = html.find(&start)?;
+    let rest = &html[from + start.len()..];
+    let length = rest.find("-->")?;
+    let place = match &rest[..length] {
+        "" => Place::Shared,
+        port => Place::Own(port.strip_prefix(':')?.parse().ok()?),
+    };
+    html.replace_range(from..from + start.len() + length + "-->".len(), "");
+    Some(place)
+}
+
+/// Which of Node's addresses has the page.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Place {
+    /// The one that Inertia's gateway uses.
+    Shared,
+    /// One of several processes, at a port of its own on this computer.
+    Own(u16),
 }
 
 /// The HTML for `rows`, which are JSON, in pieces as React finishes them.
 pub(crate) fn html(
     id: String,
+    place: &Place,
     rows: UnboundedReceiver<String>,
 ) -> impl Stream<Item = String> + Send {
-    let url = address();
+    let url = match place {
+        Place::Shared => address(),
+        Place::Own(port) => format!("http://127.0.0.1:{port}/render"),
+    };
     let stopped = Arc::new(AtomicBool::new(false));
     let bring = bring(url.clone(), id.clone(), rows, stopped.clone());
     let fetch = stream::unfold(false, move |done| {
@@ -97,5 +120,30 @@ fn address() -> String {
     match std::fs::read_to_string(hot) {
         Ok(server) => format!("{}/__inertia_ssr", server.trim().trim_end_matches('/')),
         Err(_) => "http://127.0.0.1:13714/render".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mark_says_which_process_has_the_page() {
+        let take = |html: &str| {
+            let mut html = html.to_owned();
+            let place = take_mark(&mut html, "ab");
+            (html, place)
+        };
+        assert_eq!(
+            take("a<!--rsc-html:ab-->b"),
+            ("ab".into(), Some(Place::Shared))
+        );
+        assert_eq!(
+            take("a<!--rsc-html:ab:5123-->b"),
+            ("ab".into(), Some(Place::Own(5123)))
+        );
+        for other in ["<!--rsc-html:abc-->", "<!--rsc-html:ab:99999-->", "ab"] {
+            assert_eq!(take(other), (other.into(), None));
+        }
     }
 }

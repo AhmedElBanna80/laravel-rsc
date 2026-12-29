@@ -5,8 +5,12 @@
 // Everything goes through the one function that Inertia's server calls.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import cluster from 'node:cluster';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
+import { json } from 'node:stream/consumers';
 
 import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType, ReactElement, ReactNode } from 'react';
@@ -73,7 +77,8 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     if (nonce !== undefined) app = <NoncePlace value={nonce}>{app}</NoncePlace>;
     const rendering = new Rendering(rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start(app);
-    const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}-->`;
+    const own = id !== undefined && !stored && cluster.isWorker ? `:${await ownPort()}` : '';
+    const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}${own}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
   });
 }
@@ -266,9 +271,28 @@ class Rendering {
   }
 }
 
+let port: Promise<number> | undefined;
+
+/**
+ * With `cluster: true` several processes share Inertia's address, and only one of them has the
+ * page. It tells Rust where to reach it, and answers there as Inertia's server does.
+ */
+function ownPort(): Promise<number> {
+  return (port ??= new Promise((resolve, reject) => {
+    const server = createServer(async (request, response) => {
+      const message = await json(request).then((page) => (page as { $rsc?: Message }).$rsc, () => undefined);
+      response.writeHead(message ? 200 : 400, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(message ? await answer(message) : {}));
+    });
+    server.once('error', reject);
+    // `exclusive`: otherwise the processes share this one too.
+    server.listen({ port: 0, host: '127.0.0.1', exclusive: true }, () => resolve((server.address() as AddressInfo).port));
+  }));
+}
+
 async function answer({ id, rows, end = false, wait }: Message): Promise<Answer> {
   const rendering = renderings.get(id);
-  // For example with several Node processes: this one has not rendered the page.
+  // For example because the process was started again: this one has not rendered the page.
   if (rendering === undefined) return { head: [DONE], body: '' };
   rendering.touch();
   if (rows) rendering.add(rows, end);
