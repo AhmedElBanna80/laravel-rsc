@@ -495,6 +495,40 @@ with the HTML that needs them. They get no CSP nonce.
 **Web Vitals:** with `webVitalsAttribution: true` in `vite.config.ts`, `metric.attribution` of `useReportWebVitals` tells
 what caused each measurement.
 
+### Scripts of others, and consent
+
+`inertia-rsc/third-parties` has the components of `@next/third-parties/google`: `GoogleAnalytics`, `GoogleTagManager`,
+`GoogleMapsEmbed`, `YouTubeEmbed`, `sendGAEvent` and `sendGTMEvent`. **Unlike in Next.js, nothing is asked of Google before
+the visitor agrees.** The question is yours:
+
+```tsx
+import { GoogleAnalytics, setConsent, useConsent } from 'inertia-rsc/third-parties';
+
+export default function Analytics() {
+  const { analytics } = useConsent(); // `undefined` until there is an answer.
+  return (
+    <>
+      <GoogleAnalytics gaId="G-XYZ" />
+      {analytics === undefined && (
+        <p>
+          May we count your visit? <button onClick={() => setConsent({ analytics: true })}>Yes</button>
+          <button onClick={() => setConsent({ analytics: false })}>No</button>
+        </p>
+      )}
+    </>
+  );
+}
+```
+
+- Put it in a layout, or as `<Analytics />` in an `.rsx` file.
+- **Analytics and tags** ask for the purpose `analytics`. Events before that are dropped, and not sent later.
+- **Maps and videos** ask for `media`. Until then there is a button of the same size, which shows that one alone, or your own
+  `placeholder={(show) => …}`.
+- `consent="marketing"` asks for a purpose of your own, and `consent={false}` for none.
+- The answers are in the browser's `localStorage`, for all tabs. When one is taken back, no more events are sent and Google
+  Analytics is told to be silent, but its script and its cookies stay: load the document again and remove those yourself.
+- Whether this is enough for the law where you are is for you to find out. It was tested with stand-ins for Google.
+
 ### A page that opens over another
 
 A link can open its page in a part of the page that is on screen, with an address of its own. Next.js does

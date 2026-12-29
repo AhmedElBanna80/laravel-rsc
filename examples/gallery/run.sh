@@ -39,6 +39,6 @@ done
 
 if [ "$1" = serve ]; then wait; else
   STATUS=0
-  for suite in ${SUITES:-parts pictures stored gallery instant cdn}; do node e2e/$suite.mjs || STATUS=1; done
+  for suite in ${SUITES:-parts outside pictures stored gallery instant cdn}; do node e2e/$suite.mjs || STATUS=1; done
   exit $STATUS
 fi

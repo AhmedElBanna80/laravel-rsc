@@ -1,6 +1,6 @@
 {
   "name": "inertia-rsc",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "license": "MIT",
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
@@ -49,6 +49,10 @@
     "./script": {
       "types": "./js/dist/script.d.ts",
       "default": "./js/dist/script.js"
+    },
+    "./third-parties": {
+      "types": "./js/dist/third-parties.d.ts",
+      "default": "./js/dist/third-parties.js"
     },
     "./image": {
       "types": "./js/dist/image.d.ts",

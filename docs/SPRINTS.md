@@ -90,9 +90,9 @@ formatter loses text: the worst was a build that went on after the editor had cl
 turned out to exist: [from-nextjs.md](from-nextjs.md). And there is no Windows computer here, so Windows waits until the
 repository is on GitHub. The encoder, which an experiment in another language showed to be slow, takes their place.
 
-- [ ] A helper to test a page or a component in a normal Rust test, with its slow parts.
-- [ ] Ready-made components for outside scripts such as analytics and maps, which wait for consent.
-- [ ] Less processor time to write the content of server components.
+- [x] A helper to test a page or a component in a normal Rust test, with its slow parts.
+- [x] Ready-made components for outside scripts such as analytics and maps, which wait for consent.
+- [x] Less processor time to write the content of server components.
 
 ## Not in the list
 

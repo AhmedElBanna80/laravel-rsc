@@ -131,6 +131,20 @@ Rendering in Rust is fast, and elements are larger than the values in them, so *
 component is slower when it shows all that it has read**. It is much faster when it reads much
 and shows little. A store on another computer adds its own time to both, more for larger entries.
 
+## Making and writing server content
+
+Version 1.14 against 1.13, a table with a client component in each row, on one processor core. Measure again with
+`cargo test --release -p inertia-rsc --test measure_encoder -- --ignored --nocapture`.
+
+| | 1.13 | 1.14 |
+|---|---|---|
+| 10 rows, 3 kB | 22 µs | 14 µs |
+| 1000 rows, 320 kB | 1.85 ms | 1.12 ms |
+| Pieces of memory asked for, each row | 47 | 21 |
+
+Tags, names of props and texts that are fixed in the markup are no longer copied, and a text is written straight into the
+answer. The times above this were measured before that.
+
 ## When it pays off
 
 These were not measured; they follow from how it works.

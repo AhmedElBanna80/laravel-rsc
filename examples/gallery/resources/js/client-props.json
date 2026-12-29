@@ -1,7 +1,7 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "a4a7413831e2441c",
+  "build": "956aa8e20610564f",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/Badge.tsx": "0ebb87bf9fe30445",
@@ -11,6 +11,7 @@
     "components/Hosted.tsx": "97e568a76beee08b",
     "components/Modal.tsx": "48a361946215e2a0",
     "components/Note.tsx": "14f21132acad7598",
+    "components/Outside.tsx": "4edf5fb61a8b24e1",
     "components/Pending.tsx": "3b2180dad3b1a8fb",
     "components/Styles.tsx": "6bba6e2cc023a0ca",
     "components/Vitals.tsx": "688fdf3033fb1e34",
@@ -99,6 +100,9 @@
       ]
     },
     "Note": {
+      "props": []
+    },
+    "Outside": {
       "props": []
     },
     "Pending": {

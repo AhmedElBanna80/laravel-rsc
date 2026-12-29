@@ -60,6 +60,7 @@ fn middleware() -> ApplicationBuilder { Application::configure()
     file: 'resources/js/readme/navigation.ts',
     after: 'export const all = [usePathname, useSearchParams, useParams, useRouter, useLinkStatus];',
   },
+  "import { GoogleAnalytics, setConsent, useConsent } from 'inertia-rsc/third-parties';": { file: `${COMPONENTS}/Analytics.tsx` },
   '<Link href={format!("/photos/{}", photo.id)} into="modal"><Image … /></Link>': {
     file: rsx('modal'),
     before: 'use inertia_rsc::Node;\nuse crate::readme::data::Photo;\n\npub fn modal(photo: &Photo) -> Node {\n<main>',

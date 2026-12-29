@@ -23,6 +23,7 @@ details.
 | `@modal/(.)photos/[id]`: parallel and intercepting routes | `<Link into="modal">`, `<Slot name="modal">`, and `rsc.slot()` in the handler |
 | `next/dynamic` | `inertia-rsc/dynamic` |
 | `next/script` | `<Script strategy>`, without an import. `worker` is not there: it is experimental in Next.js |
+| `@next/third-parties/google` | `inertia-rsc/third-parties`, with the same names. Nothing is loaded before the visitor agrees, unless `consent={false}` |
 | `useReportWebVitals`, `useOffline` | `inertia-rsc/web-vitals`, `inertia-rsc/offline` |
 | `webVitalsAttribution` | The same in `vite.config.ts`: `true`, for all five |
 | `useServerInsertedHTML` | The same, from `inertia-rsc/navigation` |

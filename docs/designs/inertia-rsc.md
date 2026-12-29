@@ -1,7 +1,7 @@
 # Server components for Inertia in Laravel Rust
 
 *   **Author:** AhmedElBanna80
-*   **Status:** Implemented as version 1.13.0. The first design was approved on 2026-12-26.
+*   **Status:** Implemented as version 1.14.0. The first design was approved on 2026-12-26.
     This revision describes what was built and waits for the author's review
 *   **Date:** 2026-12-26, revised 2026-12-28
 

@@ -77,6 +77,10 @@ async fn Part(props: PartProps) -> laravel::Result<Node> {
     }
 }
 
+pub fn outside() -> Node {
+    <main className="page"><h1>From others</h1><Outside /></main>
+}
+
 pub fn scripts() -> Node {
     <main className="page">
         <h1>Scripts</h1>
