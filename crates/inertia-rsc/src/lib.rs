@@ -193,11 +193,13 @@ macro_rules! check_typescript {
 /// For a test: does each `<Link>` in an `.rsx` file lead to a route of the app? It sees the addresses that are written in
 /// the `href`, as a text or in a `format!`.
 ///
+/// Put it in the crate that has the `.rsx` files, in `src`. A test in `tests/` sees no links, and fails when it sees none.
+///
 /// It also keeps `resources/js/server/routes.d.ts` up to date, as [`check_typescript!`] does with the actions. With that file,
 /// TypeScript refuses other addresses in `<Link>` and `useRouter`.
 ///
 /// ```ignore
-/// #[laravel::test]
+/// #[laravel::test(app = crate::testing::create)]
 /// async fn links_lead_somewhere(app: Application) {
 ///     inertia_rsc::check_links!(app);
 /// }

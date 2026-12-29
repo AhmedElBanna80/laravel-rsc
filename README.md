@@ -209,13 +209,14 @@ An [action](#server-actions) is called as its component calls it, on a page of t
 ```rust
 use inertia_rsc::testing;
 
-#[laravel::test]
+#[laravel::test(app = crate::testing::create)]
 async fn a_guest_removes_nothing(app: Application) {
     let response = testing::action(&app, "/venue", remove_note.bind(7)).await;
     response.assert_unauthorized();
 }
 ```
 
+- This one is in `src`. In the folder `tests`, `#[laravel::test]` is enough.
 - `testing::action` gives Laravel's own test request, so `acting_as(&user)` and `with_session(…)` go after it, and
   `assert_forbidden()` on what comes back. The middleware of the app runs too.
 - `testing::submit(&app, "/venue", add_note.bind(before), [("text", "Hello")])` is for an action that takes `FormData` last.
@@ -230,12 +231,13 @@ them, and says in which line:
 ```rust
 use inertia_rsc::check_links;
 
-#[laravel::test]
+#[laravel::test(app = crate::testing::create)]
 async fn links_lead_somewhere(app: Application) {
     check_links!(app);
 }
 ```
 
+- Put it in the crate with the `.rsx` files, under `src`. In the folder `tests` it sees no links.
 - It sees addresses that are written in the `href`: `"/films"` and `format!("/films/{}", film.id)`. A file in `public` is fine too.
 - It also writes `resources/js/server/routes.d.ts`, which you commit. From then on TypeScript refuses other addresses in
   `<Link>` and `useRouter`. One that you compute needs a word: `address as Address`, a type from `inertia-rsc/navigation`.

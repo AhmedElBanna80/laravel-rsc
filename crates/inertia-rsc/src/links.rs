@@ -23,6 +23,10 @@ inventory::collect!(LinkTo);
 #[doc(hidden)]
 #[track_caller]
 pub fn check_links(app: &Application, folder: &str) {
+    assert!(
+        inventory::iter::<LinkTo>().next().is_some(),
+        "this test sees no links. Put it in the crate that has the .rsx files, in `src` and not in `tests/`"
+    );
     let patterns: BTreeSet<&str> = app
         .routes()
         .iter()
@@ -156,7 +160,11 @@ fn segment_fits(segment: &str, pattern: &str) -> bool {
 /// For TypeScript, which can say "starts with" but not "one segment".
 fn declaration(patterns: &BTreeSet<&str>) -> String {
     let mut paths = BTreeSet::new();
-    for pattern in patterns {
+    // Those with `_` are of Laravel itself, and no pages.
+    for pattern in patterns
+        .iter()
+        .filter(|pattern| !pattern.trim_start_matches('/').starts_with('_'))
+    {
         let mut path = String::new();
         let segments = pattern
             .trim_matches('/')
@@ -234,7 +242,14 @@ mod tests {
 
     #[test]
     fn the_addresses_for_typescript() {
-        let patterns = ["/", "/films/{film}", "/list/{genre?}", "/docs/{*path}"].into();
+        let patterns = [
+            "/",
+            "/films/{film}",
+            "/list/{genre?}",
+            "/docs/{*path}",
+            "/_health",
+        ]
+        .into();
         let code = declaration(&patterns);
         let lines: Vec<_> = code
             .lines()

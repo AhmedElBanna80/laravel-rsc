@@ -28,6 +28,10 @@ sed -i.bak 's/^inertia-rsc = "\(.*\)"$/inertia-rsc = { version = "\1", features 
 grep -q '"images", "og"' Cargo.toml
 sed -e 's/^SESSION_DRIVER=.*/SESSION_DRIVER=cookie/' -e 's/^CACHE_STORE=.*/CACHE_STORE=memory/' .env.example > .env
 
+# The starter's tests want Postgres. Those of the README ask nothing of a database.
+grep -q 'refresh_database()' src/testing.rs
+sed -i.bak '/\.refresh_database()/d' src/testing.rs
+
 # As the README says: the first run of the test writes the TypeScript interface and fails, the second passes.
 # Before that, a component that imports it cannot be checked.
 if npx inertia-rsc props > props.log 2>&1; then echo 'FAIL  NoteForm.tsx has its types too early'; exit 1; fi

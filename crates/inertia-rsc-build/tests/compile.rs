@@ -295,3 +295,29 @@ fn a_link_is_built_in() {
     assert!(ok("fn Link() -> Node { x }\nlet x = <Link/>;").contains("component!(Link())"));
     assert!(ok("use crate::Link;\nlet x = <Link/>;").contains("component!(Link())"));
 }
+
+#[test]
+fn the_links_that_are_written_in_the_file_are_for_a_test() {
+    let source = r#"fn page() -> Node {
+    <p>
+        <Link href="/films">A</Link><Link href={format!("/films/{}?a={b}", film.id)}>B</Link>
+        <Link href={"/a{b"}>C</Link>
+        <Link href={address}>D</Link><Link href="https://laravel.com">E</Link><Link href="?page=2">F</Link>
+        <Link href={"/x".to_owned() + &name}>G</Link><a href="/file.pdf">H</a>
+    </p>
+}"#;
+    let code = inertia_rsc_build::compile(source, &inertia_rsc_build::Manifest::default()).unwrap();
+    let links: Vec<_> = code
+        .lines()
+        .filter_map(|line| line.split_once("LinkTo { address: "))
+        .map(|(_, rest)| rest.replace(", module: ::core::module_path!()", ""))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            r#""/films", line: 3 } }"#,
+            r#""/films/{}?a={b}", line: 3 } }"#,
+            r#""/a{{b", line: 4 } }"#
+        ]
+    );
+}

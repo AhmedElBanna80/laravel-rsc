@@ -27,7 +27,7 @@ const PLACES = {
     file: 'src/readme/links.rs',
     before: 'use laravel::testing::prelude::*;\n',
     // The README has links to pages that this app does not have.
-    put: { '#[laravel::test]\n': '#[laravel::test]\n#[should_panic(expected = "/photos/{} in ")]\n' },
+    put: { '::create)]\n': '::create)]\n#[should_panic(expected = "/photos/{} in ")]\n' },
   },
   'use inertia_rsc::testing;': {
     file: 'src/readme/actions.rs',

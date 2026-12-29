@@ -36,7 +36,7 @@ struct NewReview {
 #[inertia_rsc::typescript]
 #[derive(Serialize, Deserialize)]
 pub struct ReviewState {
-    errors: Option<FieldErrors>,
+    pub errors: Option<FieldErrors>,
 }
 
 #[action]

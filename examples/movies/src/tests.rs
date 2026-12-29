@@ -162,7 +162,7 @@ async fn a_visitor_rates_a_movie(app: Application) {
     let page = format!("/movies/{heat}");
     let rate = |score| testing::action(&app, &page, actions::rate.bind(heat).bind(score));
     let first = rate(Some(Score::Like)).await;
-    assert_eq!(testing::answer(&first).result, serde_json::Value::Null);
+    assert!(testing::answer(&first).result.is_null());
     assert_eq!(testing::answer(&first).redirect, None);
     assert_eq!(data::movie(heat).await.unwrap().likes, 1);
     // The same visitor, who takes it back.
