@@ -3,6 +3,7 @@
 import { BASE_URL, check, finish, happens, hydrated, launch, watch } from './support.mjs';
 
 const browser = await launch();
+const SLOW = Number(process.env.SLOW_PARTS ?? 1); // On a slow computer the answer takes longer too, and the page still half of that.
 const isShell = (request) => request.headers()['x-rsc-shell'] === '1';
 
 async function open(path = '/links', before = () => {}) {
@@ -44,17 +45,17 @@ try {
     await page.close();
   }
   {
-    const { page, problems, shells } = await open('/links', (page) => visits(page, later(1200)));
+    const { page, problems, shells } = await open('/links', (page) => visits(page, later(1200 * SLOW)));
     await page.waitForTimeout(800);
     check('a link in view: only its page is fetched, once, without its slow parts', shells.join() === '?q=brugge', shells.join());
     const start = Date.now();
     await page.getByRole('link', { name: 'Shell in advance' }).click();
-    const shown = await happens(page.locator('.card').first().waitFor({ timeout: 900 }));
+    const shown = await happens(page.locator('.card').first().waitFor({ timeout: 900 * SLOW }));
     const took = Date.now() - start;
-    check('the page is there long before the server has answered', shown && took < 600, `${took} ms; the answer takes 1200 ms`);
+    check('the page is there long before the server has answered', shown && took < 600 * SLOW, `${took} ms; the answer takes ${1200 * SLOW} ms`);
     check('with fallbacks for its slow parts', (await seen(page, '.card .rating.muted')) > 0 && (await seen(page, '.card .rating:not(.muted)')) === 0);
     await page.evaluate(() => (document.querySelector('.card').__kept = true));
-    check('the slow parts follow', await happens(page.waitForFunction(() => document.querySelector('.card .rating:not(.muted)') && !document.querySelector('.card .rating.muted'), null, { timeout: 6000 })));
+    check('the slow parts follow', await happens(page.waitForFunction(() => document.querySelector('.card .rating:not(.muted)') && !document.querySelector('.card .rating.muted'), null, { timeout: 6000 * SLOW })));
     check('in the same elements', await page.evaluate(() => document.querySelector('.card').__kept === true));
     check('shell: the same document, no errors or warnings', (await page.evaluate(() => window.__same === true)) && problems.length === 0, problems.join(' | ').slice(0, 400));
     await page.goBack();
