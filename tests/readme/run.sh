@@ -1,0 +1,53 @@
+#!/bin/sh
+# Follows the README in Laravel's starter app: runs its commands, puts every block of code where the README says,
+# compiles and checks them, opens the page, and makes the mistakes whose messages it shows.
+# Needs the network, and free ports 8000 and 13714.
+set -e
+cd "$(dirname "$0")"
+node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
+HERE=$PWD
+WORK=$(mktemp -d)
+trap 'pkill -P $SSR 2>/dev/null; kill $SSR $APP 2>/dev/null; rm -rf "$WORK"' EXIT
+export CARGO_TARGET_DIR="$HERE/../../target/starter" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
+BIN="$CARGO_TARGET_DIR/debug/laravel-rust-skeleton"
+if nc -z localhost 8000 2>/dev/null; then echo 'Port 8000 is in use.'; exit 1; fi
+quiet() { "$@" > "$WORK/step.log" 2>&1 || { echo "FAIL  $*"; grep -A12 -E '^error|panicked' "$WORK/step.log" | head -80 || true; tail -20 "$WORK/step.log"; exit 1; }; }
+
+../pack.sh "$WORK/packed" &
+PACK=$!
+git clone -q --depth 1 --branch v0.7.0 https://github.com/laravel/rust.git "$WORK/app" 2>/dev/null
+wait $PACK
+cd "$WORK/app"
+{ echo; cat ../packed/patch.toml; } >> Cargo.toml
+# Not published yet, so the README's `inertia-rsc` is the packed file.
+node "$HERE/place.mjs" commands 'npm install' | sed "s| inertia-rsc\$| $(echo "$WORK"/packed/inertia-rsc-*.tgz)|" > setup.sh
+quiet sh -e setup.sh
+node "$HERE/place.mjs" "$WORK/app"
+# The features that the README names for pictures.
+sed -i.bak 's/^inertia-rsc = "\(.*\)"$/inertia-rsc = { version = "\1", features = ["images", "og"] }/' Cargo.toml
+grep -q '"images", "og"' Cargo.toml
+sed -e 's/^SESSION_DRIVER=.*/SESSION_DRIVER=cookie/' -e 's/^CACHE_STORE=.*/CACHE_STORE=memory/' .env.example > .env
+
+# As the README says: the first run of the test writes the TypeScript interface and fails, the second passes.
+# Before that, a component that imports it cannot be checked.
+if npx inertia-rsc props > props.log 2>&1; then echo 'FAIL  NoteForm.tsx has its types too early'; exit 1; fi
+if cargo test --quiet --lib > first.log 2>&1; then echo 'FAIL  the first test should write the interface'; exit 1; fi
+grep -q 'server/notes.ts' first.log || { grep -A12 '^error' first.log | head -80; exit 1; }
+quiet npx inertia-rsc props
+quiet cargo test --quiet --lib &
+TEST=$!
+quiet npm run --silent types:check
+quiet npm run --silent build:ssr
+wait $TEST
+quiet cargo build --quiet
+quiet "$BIN" key:generate
+echo 'PASS  every block of code compiles'
+
+ready() { for _ in $(seq 240); do nc -z localhost 8000 2>/dev/null && nc -z localhost 13714 2>/dev/null && return; sleep 0.25; done; echo 'The app did not start'; tail -20 app.log ssr.log; exit 1; }
+NODE_ENV=production npm run --silent ssr > ssr.log 2>&1 & SSR=$!
+$BIN serve > app.log 2>&1 & APP=$!
+ready
+node "$HERE/place.mjs" commands doctor > doctor.sh
+quiet sh -e doctor.sh
+echo 'PASS  doctor finds nothing'
+node "$HERE/check.mjs" "$WORK/app"

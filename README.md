@@ -1,7 +1,7 @@
 # inertia-rsc
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app.
-Version 1.0, not published yet: [docs/publishing.md](docs/publishing.md). How it got here:
+Not published yet: [docs/publishing.md](docs/publishing.md). How it got here:
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [Coming from Next.js](docs/from-nextjs.md) ·
@@ -74,7 +74,8 @@ install it from this repository.
    }
    ```
 
-   And the handler, with a route to it. A failure in the content shows Laravel's error page, and a
+   And the handler, in `src/http/handlers/venue.rs`. Add `pub mod venue;` to the `mod.rs` next to it, and
+   `route.get("/venue", crate::http::handlers::venue::show);` to `src/routes/web.rs`. A failure in the content shows Laravel's error page, and a
    component that returns a `laravel::Result` keeps the status of its error:
    `Err(laravel::abort(404))` is a page "not found".
 
@@ -198,8 +199,8 @@ stdin and stdout. It builds the app when a file is saved, with `cargo build`, or
 The `.tsx` file says what a component accepts, and the Rust build checks each use of it:
 
 ```text
-error: resources/rsx/pages.rsx:9:9: <FavoriteButton> has no prop `title`. Its props are: name: string
-error[E0277]: `u32` cannot be passed to a client component prop of TypeScript type `ts::string`
+error: resources/rsx/pages.rsx:7:9: <FavoriteButton> has no prop `title`. Its props are: name: string
+error[E0277]: `u32` cannot be passed to a client component prop of TypeScript type `inertia_rsc::props::ts::string`
 ```
 
 - **How it knows:** the Vite plugin reads the props with TypeScript and writes
@@ -519,7 +520,7 @@ export default function ReviewsError({ children }: { children: ReactNode }) {
 **In an `.rsx` file**, a tag that is almost the name of a client component stops the build:
 
 ```text
-resources/rsx/pages.rsx:9:9: there is no <FavoritButton>. Did you mean <FavoriteButton>? …
+resources/rsx/pages.rsx:7:9: there is no <FavoritButton>. Did you mean <FavoriteButton>? …
 ```
 
 A server component with such a name needs its function in the same file, or in a `use` line
@@ -533,6 +534,9 @@ Rust functions that the browser calls, as in Next.js. `#[action]` takes the plac
 ```rust
 // src/notes.rs
 use inertia_rsc::{action, ActionContext};
+use laravel::prelude::*;
+
+use crate::models::User;
 
 /// Removes one note.
 #[action]
@@ -603,6 +607,19 @@ is, and the slow parts of that page.
 - A `<form>` gives a `FormData`. For a form that shows the messages itself:
 
   ```rust
+  #[inertia_rsc::typescript]
+  #[derive(Default, Deserialize, Serialize)] // From serde.
+  pub struct NoteState {
+      errors: Option<FieldErrors>,
+  }
+
+  #[derive(Deserialize, Validate)] // `laravel::validation::Validate`
+  #[validate(anyone)] // Who may send it. Without this line it does not compile.
+  struct NewNote {
+      #[validate(required, max_length(200))]
+      text: String,
+  }
+
   #[action]
   pub async fn add_note(_cx: ActionContext, _before: NoteState, form: FormData) -> laravel::Result<NoteState> {
       let note = match form.check::<NewNote>().await? { // Laravel's rules
@@ -666,7 +683,7 @@ async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
 }
 
 #[action]
-pub async fn review(_cx: ActionContext, film: i64, body: String) -> laravel::Result<()> {
+pub async fn add_review(_cx: ActionContext, film: i64, body: String) -> laravel::Result<()> {
     // … check who is calling, validate, and save …
     update_tag(&format!("film:{film}")).await
 }
@@ -912,6 +929,7 @@ npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
 tests/fresh-app/run.sh                          # a new app from the packages
 tests/starter/run.sh                            # Laravel's own starter app, set up with `init`
+tests/readme/run.sh                             # every command and block of code above, in a new app
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
