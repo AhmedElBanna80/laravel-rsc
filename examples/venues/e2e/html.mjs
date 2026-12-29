@@ -1,6 +1,6 @@
 // Slow parts as HTML, and navigation in one request, as in Next.js.
 // Run with ../run.sh.
-import { APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, launch, watch } from './support.mjs';
+import { APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, isHydrated, launch, watch } from './support.mjs';
 
 const browser = await launch();
 const RATING = /<p class="rating">★ \d/;
@@ -60,7 +60,7 @@ try {
     const page = await browser.newPage();
     const problems = watch(page);
     await page.goto(BASE_URL + '/compare');
-    await page.waitForFunction(hydrated('.topbar'));
+    await page.waitForFunction(isHydrated, '.topbar');
     const requests = contentRequests(page);
     await page.getByRole('link', { name: 'All venues' }).click();
     check('navigation: the page comes first, with its fallbacks', await happens(page.getByText('Loading reviews…').first().waitFor({ timeout: 1500 })));

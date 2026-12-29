@@ -91,9 +91,13 @@ export const visitPlainly = (page, url, stream) =>
     return route.continue({ headers });
   });
 
-/** For `waitForFunction` and `evaluate`: has React taken over this element? */
-export const hydrated = (selector) =>
-  `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some((k) => k.startsWith('__reactFiber')); })()`;
+/** Runs in the page: has React taken over this element? Where a policy forbids text as a script: `waitForFunction(isHydrated, selector)`. */
+export const isHydrated = (selector) => {
+  const element = document.querySelector(selector);
+  return !!element && Object.keys(element).some((key) => key.startsWith('__reactFiber'));
+};
+/** The same as text, for `waitForFunction` and `evaluate`. */
+export const hydrated = (selector) => `(${isHydrated})(${JSON.stringify(selector)})`;
 
 /** True when it happens within `timeout` ms. */
 export const happens = (promise) => promise.then(() => true, () => false);
