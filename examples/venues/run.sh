@@ -55,7 +55,8 @@ else
   LOGS=$(mktemp -d)
   STATUS=0
   # Vite compiles each file at its first visit, which takes seconds. The checks are about the pages, not about that.
-  [ "$MODE" != development ] || node e2e/warm.mjs
+  # `streaming` measures time, and these pages have hundreds of scripts, so there it is alone.
+  [ "$MODE" != development ] || { node e2e/warm.mjs; node e2e/streaming.mjs || STATUS=1; }
   # At the same time, except that in production `hydration` stops the Node process.
   node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
   node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!
@@ -69,7 +70,7 @@ else
   else
     node e2e/plugin.mjs > "$LOGS/plugin" 2>&1 & OTHER=$!
   fi
-  node e2e/streaming.mjs || STATUS=1
+  [ "$MODE" = development ] || node e2e/streaming.mjs || STATUS=1
   # After `streaming`: both measure time, and starting a browser takes much of it.
   node e2e/promises.mjs > "$LOGS/promises" 2>&1 & PROMISES=$!
   node e2e/navigation.mjs > "$LOGS/navigation" 2>&1 & NAVIGATION=$!

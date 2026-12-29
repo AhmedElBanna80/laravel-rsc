@@ -19,7 +19,7 @@ export function noticeFlicker(moment) {
     titles = [];
   };
   addEventListener('popstate', forget);
-  const say = (what) => console.warn(`flicker: ${what}`);
+  const say = (what) => console.warn(`flicker: ${what}, at ${location.pathname}${location.search}, ${Math.round(performance.now())} ms after the document`);
 
   // The title changes between two frames too, and the tab shows it.
   new MutationObserver(() => {

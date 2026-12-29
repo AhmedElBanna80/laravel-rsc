@@ -69,6 +69,8 @@ try {
     await page.locator('.card').first().waitFor();
     await page.goBack();
     await page.waitForURL('**/links');
+    // Before that, the title changes and changes back, as asked.
+    await page.getByRole('link', { name: 'Shell in advance' }).waitFor();
     await page.unroute(/q=brugge/);
     await page.goForward();
     check('a shell from the history still gets its slow parts', await happens(page.waitForFunction(() => document.querySelector('.card .rating:not(.muted)') && !document.querySelector('.card .rating.muted'), null, { timeout: 6000 })));
