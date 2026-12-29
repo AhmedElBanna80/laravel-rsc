@@ -1,0 +1,14 @@
+item                    value  often  lesson  protects  points  priority
+*early-text              0.39   0.48    0.74      0.05     1.7      2.85
+*editor-errors           0.50   0.27    0.85      0.05     2.3      2.52
+*editor-jump             0.46   0.58    0.72      0.03     2.7      2.46
+ third-parties           0.34   0.30    0.16      0.79     2.4      2.27
+ actions-in-editor       0.43   0.24    0.60      0.07     2.1      2.15
+*editor-colours          0.26   0.80    0.24      0.03     1.9      2.10
+ typed-links             0.39   0.56    0.31      0.10     2.2      2.09
+ fmt                     0.33   0.64    0.31      0.03     2.6      1.82
+ redirect-one-request    0.34   0.32    0.18      0.08     2.0      1.53
+ large-first-visit       0.46   0.18    0.40      0.05     3.3      1.46
+ docs-site               0.23   0.21    0.36      0.05     3.3      1.06
+
+* for 8 points: early-text, editor-colours, editor-errors, editor-jump (8.7)

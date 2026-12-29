@@ -30,6 +30,8 @@
     "other-browsers": { "text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "done" },
     "version-watch": { "text": "A weekly automatic test against new versions of the framework, React and Vite.", "state": "done", "needs": ["ci"] },
     "large-first-visit": { "text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "open" },
+    "actions-in-editor": { "text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "open" },
+    "early-text": { "text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "open" },
     "docs-site": { "text": "A documentation site made with the library.", "state": "open" }
   }
 }

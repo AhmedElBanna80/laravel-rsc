@@ -51,7 +51,18 @@ memory, and Next.js answered with redirects at first. The review found that Next
 
 **What it taught:** another engine finds what Chrome hides. When a page is left, Safari and Firefox report a stopped
 request as an error, and the library showed it. And "the computer was busy" was the wrong explanation for a failed check:
-macOS reported old files as changed.
+macOS reported old files as changed. The review found twelve defects, two of them serious: types that contain each other no
+longer compiled, and `typeof addNote` could be refused. A test for one of its findings passed without the fix at first,
+so each such test is now also run without it.
+
+## Sprint 4 (1.12): the editor helps
+
+[The plan's numbers](sprints/4-plan.txt). Errors and jumps need the same thing, a language server for `.rsx` files.
+
+- [ ] A warning in development when Safari would show nothing of a page until its scripts have loaded.
+- [ ] Syntax colours and closing tags in VS Code.
+- [ ] The compiler's errors in the `.rsx` file, at the right line.
+- [ ] From a component in the markup to its file, and its props while typing.
 
 ## Not in the list
 
