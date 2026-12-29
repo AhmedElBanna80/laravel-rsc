@@ -87,18 +87,36 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
 /** How long a process must have worked. One that crashes at once would otherwise keep the computer busy. */
 const WORKED = 10_000;
 
+/** So many in a row that ended before they could answer: another one will not do better, for example with a broken build. */
+const ATTEMPTS = 10;
+
 /** With `cluster: true` Inertia starts the processes, but none in the place of one that has crashed. */
 function startAgain(): void {
-  if (!cluster.isPrimary) return;
+  // Once, also when Vite's dev server loads this file again.
+  if (!cluster.isPrimary || shared.__rscStartsAgain) return;
+  shared.__rscStartsAgain = true;
   const started = new Map<number, number>();
+  const answered = new Set<number>();
   let worked = false;
-  cluster.on('listening', () => void (worked = true));
+  let failed = 0;
+  cluster.on('listening', ({ id }) => {
+    worked = true;
+    failed = 0;
+    answered.add(id);
+  });
   cluster.on('fork', ({ id }) => started.set(id, Date.now()));
   cluster.on('exit', (worker, code, signal) => {
     const wait = Date.now() - (started.get(worker.id) ?? 0) < WORKED ? 1000 : 0;
     started.delete(worker.id);
     // On purpose, or it never worked, for example because the port is in use.
+    const hasAnswered = answered.delete(worker.id);
     if (worker.exitedAfterDisconnect || !worked) return;
+    if (!hasAnswered && ++failed >= ATTEMPTS) {
+      console.error(`Node process ${worker.process.pid} has stopped before it could answer, like ${ATTEMPTS - 1} before it. No other one is started.`);
+      // This process ends with the last of them, and what has started it can see that something is wrong.
+      process.exitCode = 1;
+      return;
+    }
     console.error(`Node process ${worker.process.pid} has stopped (${signal ?? `code ${code}`}). It is started again.`);
     setTimeout(() => cluster.fork(), wait);
   });
@@ -108,7 +126,7 @@ function startAgain(): void {
  * Pages whose slow parts are still to come, by the id of their content. For the
  * whole process: Vite's dev server can load this file again for each request.
  */
-const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number };
+const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number; __rscStartsAgain?: boolean };
 const renderings = (shared.__rscRenderings ??= new Map());
 
 /**

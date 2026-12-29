@@ -44,6 +44,78 @@ const MARKDOWN: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
     .union(Options::ENABLE_TASKLISTS);
 
+/// What is before the Markdown: `title: …` between two lines `---`, and `use` for the components in it.
+struct Top<'a> {
+    front_matter: &'a str,
+    /// Each with its line.
+    uses: Vec<(usize, &'a str)>,
+    /// Where the Markdown starts, and its line.
+    end: usize,
+    line: usize,
+}
+
+fn top(source: &str) -> Result<Top<'_>, Error> {
+    let mut top = Top {
+        front_matter: "",
+        uses: Vec::new(),
+        end: 0,
+        line: 1,
+    };
+    if let Some(after) = source.strip_prefix("---\n") {
+        let mut end = 0;
+        let last = after.split_inclusive('\n').find(|text| {
+            let found = text.trim_end() == "---";
+            end += if found { 0 } else { text.len() };
+            found
+        });
+        let Some(last) = last else {
+            return Err(Error {
+                message: "the values at the top end with a line `---`".into(),
+                line: 1,
+                column: 1,
+            });
+        };
+        top.front_matter = &after[..end];
+        top.end = source.len() - after.len() + end + last.len();
+        top.line += source[..top.end].matches('\n').count();
+    }
+    // What the components in it need, as in Rust.
+    loop {
+        let rest = &source[top.end..];
+        let (first, after) = rest.split_once('\n').unwrap_or((rest, ""));
+        if first.starts_with("use ") && first.trim_end().ends_with(';') {
+            top.uses.push((top.line, first));
+        } else if !first.trim().is_empty() || after.is_empty() {
+            break;
+        }
+        top.line += 1;
+        top.end = source.len() - after.len();
+    }
+    Ok(top)
+}
+
+/// The headings of a whole file, as [`to_rsx`] finds them, with their places in that file.
+pub(crate) fn headings_of(source: &str) -> Result<Vec<Heading>, Error> {
+    let text = source.replace("\r\n", "\n");
+    let top = top(&text)?;
+    let taken = take_out(&text[top.end..], top.line)?;
+    let mut found = headings(&taken.markdown);
+    // Where the line ends of Windows were, the file is longer.
+    let longer: Vec<usize> = source
+        .match_indices("\r\n")
+        .enumerate()
+        .map(|(before, (at, _))| at - before)
+        .collect();
+    let place = |at: usize| {
+        let at = top.end + taken.place(at);
+        at + longer.partition_point(|&end| end < at)
+    };
+    for heading in &mut found {
+        heading.range = place(heading.range.start)..place(heading.range.end);
+    }
+    Ok(found)
+}
+
 /// The headings of a text, with the ids that GitHub gives them.
 pub(crate) fn headings(markdown: &str) -> Vec<Heading> {
     let mut found: Vec<Heading> = Vec::new();
@@ -74,12 +146,19 @@ pub(crate) fn headings(markdown: &str) -> Vec<Heading> {
                     .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
                     .map(|c| if c == ' ' { '-' } else { c })
                     .collect();
-                let before = ids.entry(id.clone()).or_default();
-                heading.id = match *before {
-                    0 => id,
-                    before => format!("{id}-{before}"),
-                };
-                *before += 1;
+                heading.id.clone_from(&id);
+                // `Set up 1` can have the id that the second `Set up` would get.
+                while ids.contains_key(&heading.id) {
+                    let before = ids.entry(id.clone()).or_default();
+                    *before += 1;
+                    heading.id = format!("{id}-{before}");
+                }
+                ids.insert(heading.id.clone(), 0);
+            }
+            Event::SoftBreak | Event::HardBreak if inside => {
+                if let Some(heading) = found.last_mut() {
+                    heading.text.push(' ');
+                }
             }
             Event::Text(text) | Event::Code(text) if inside => {
                 // Without the numbers of what Markdown must not look into.
@@ -104,43 +183,17 @@ pub(crate) fn to_rsx(source: &str, wishes: Wishes) -> Result<String, Error> {
         line: 1,
         wishes,
     };
-    let mut rest = source.as_str();
-    let mut line = 1;
-    if let Some(after) = rest.strip_prefix("---\n") {
-        let mut end = 0;
-        let last = after.split_inclusive('\n').find(|text| {
-            let found = text.trim_end() == "---";
-            end += if found { 0 } else { text.len() };
-            found
-        });
-        let Some(last) = last else {
-            return Err(Error {
-                message: "the values at the top end with a line `---`".into(),
-                line: 1,
-                column: 1,
-            });
-        };
-        out.front_matter(&after[..end]);
-        let used = rest.len() - after.len() + end + last.len();
-        line += rest[..used].matches('\n').count();
-        rest = &rest[used..];
-    } else {
-        out.front_matter("");
-    }
-    // What the components in it need, as in Rust.
-    loop {
-        let (first, after) = rest.split_once('\n').unwrap_or((rest, ""));
-        if first.starts_with("use ") && first.trim_end().ends_with(';') {
-            out.at(line);
-            out.put(first);
-        } else if !first.trim().is_empty() || after.is_empty() {
-            break;
-        }
-        line += 1;
-        rest = after;
+    let top = top(&source)?;
+    out.front_matter(top.front_matter);
+    for (line, code) in &top.uses {
+        out.at(*line);
+        out.put(code);
     }
 
-    let (markdown, pieces) = take_out(rest, line)?;
+    let line = top.line;
+    let Taken {
+        markdown, pieces, ..
+    } = take_out(&source[top.end..], line)?;
     let headings = headings(&markdown);
     let list: String = headings
         .iter()
@@ -350,7 +403,7 @@ impl Out<'_> {
                         "" => String::new(),
                         language => attribute("className", &format!("language-{language}"), pieces),
                     };
-                    if self.wishes.highlight && highlight::html("", language).is_some() {
+                    if self.wishes.highlight && highlight::pieces("", language).is_some() {
                         coloured = Some((language, String::new()));
                     } else {
                         self.open("code", &class);
@@ -358,8 +411,27 @@ impl Out<'_> {
                 }
                 Event::End(TagEnd::CodeBlock) => {
                     if let Some((language, code)) = coloured.take() {
-                        let html = highlight::html(&code, language).unwrap_or_default();
-                        self.open("code", &format!(" className={{\"language-{language}\"}} dangerouslySetInnerHTML={{{html:?}}}"));
+                        let parts = highlight::pieces(&code, language).unwrap_or_default();
+                        let class = format!(" className={{\"language-{language}\"}}");
+                        if self.tag("code") == "code" {
+                            let html = highlight::html(&parts);
+                            self.open(
+                                "code",
+                                &format!("{class} dangerouslySetInnerHTML={{{html:?}}}"),
+                            );
+                        } else {
+                            // A component of the app's own has `children`, with colours or without.
+                            self.open("code", &class);
+                            for (class, text) in parts {
+                                if class.is_empty() {
+                                    self.literal(text);
+                                } else {
+                                    self.put(&format!(
+                                        "<span className=\"hl-{class}\">{{{text:?}}}</span>"
+                                    ));
+                                }
+                            }
+                        }
                     }
                     self.close("code");
                     self.close("pre");
@@ -554,8 +626,28 @@ fn is_bare(events: &[Event], pieces: &[Piece]) -> bool {
     true
 }
 
+/// The Markdown without what it must not look into.
+struct Taken {
+    markdown: String,
+    pieces: Vec<Piece>,
+    /// Where in `markdown` it goes on differently from the source, and where that is in the source.
+    places: Vec<(usize, usize)>,
+}
+
+impl Taken {
+    /// Where in the source this place in the Markdown is.
+    fn place(&self, at: usize) -> usize {
+        let next = self.places.partition_point(|&(own, _)| own <= at);
+        match self.places[..next].last() {
+            Some((own, source)) => source + at - own,
+            None => at,
+        }
+    }
+}
+
 /// Replaces tags and `{...}` by a number, except in code.
-fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Error> {
+fn take_out(source: &str, first_line: usize) -> Result<Taken, Error> {
+    let mut places: Vec<(usize, usize)> = Vec::new();
     let mut out = String::with_capacity(source.len());
     let mut pieces: Vec<Piece> = Vec::new();
     let mut fence: Option<String> = None;
@@ -564,6 +656,7 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
     let mut at = 0;
     let mut line = first_line;
     while at < source.len() {
+        places.push((out.len(), at));
         let mut rest = &source[at..];
         if out.is_empty() || out.ends_with('\n') {
             // What is in a component is indented to be readable, and is no block of code.
@@ -660,6 +753,9 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
                         around.push((indent, None));
                     }
                     out.insert(start, '\n');
+                    for (own, _) in places.iter_mut().rev().take_while(|(own, _)| *own >= start) {
+                        *own += 1;
+                    }
                     out.push('\n');
                 }
                 line += code.matches('\n').count();
@@ -672,7 +768,12 @@ fn take_out(source: &str, first_line: usize) -> Result<(String, Vec<Piece>), Err
             }
         }
     }
-    Ok((out, pieces))
+    places.push((out.len(), source.len()));
+    Ok(Taken {
+        markdown: out,
+        pieces,
+        places,
+    })
 }
 
 /// The length of the code between backticks at the start of `text`, or that of the backticks
@@ -952,6 +1053,43 @@ mod tests {
         ] {
             assert!(rsx.contains(part), "{part} in {rsx}");
         }
+        let ids = |source| {
+            let found = headings(source).into_iter();
+            found.map(|heading| heading.id).collect::<Vec<_>>()
+        };
+        // As GitHub does it.
+        assert_eq!(
+            ids("# Set up\n# Set up\n# Set up 1\n# Set up\n"),
+            ["set-up", "set-up-1", "set-up-1-1", "set-up-2"]
+        );
+        assert_eq!(headings("Two\nlines\n===\n")[0].text, "Two lines");
+    }
+
+    /// A list that `build.rs` makes must name what is on the page.
+    #[test]
+    fn headings_of_a_file_are_those_of_its_page() {
+        let source = "---\ntitle: A\n---\nuse crate::Note;\n\n# A {x\n + 1} b\n\n<Note>\n  ## In <b>it</b>\n</Note>\n\n## Last `c`\nend\n";
+        for source in [source.to_owned(), source.replace('\n', "\r\n")] {
+            let rsx = to_rsx(&source, Wishes::default()).unwrap();
+            let found = headings_of(&source).unwrap();
+            let found: Vec<_> = found
+                .iter()
+                .map(|heading| {
+                    assert!(rsx.contains(&format!("id={{{:?}}}", heading.id)), "{rsx}");
+                    (&*heading.id, source[heading.range.clone()].trim())
+                })
+                .collect();
+            let first = source.find("# A").unwrap();
+            let first = &source[first..first + source[first..].find(" b").unwrap() + 2];
+            assert_eq!(
+                found,
+                [
+                    ("a--b", first),
+                    ("in-it", "## In <b>it</b>"),
+                    ("last-c", "## Last `c`")
+                ]
+            );
+        }
     }
 
     #[test]
@@ -967,6 +1105,15 @@ mod tests {
             rsx.contains(r#"<code className={"language-txt"}>{"let\n"}</code>"#),
             "{rsx}"
         );
+        // A component of the app's own gets them as its children.
+        let tags = ["code".to_owned()];
+        let own = Wishes {
+            components: Some(("crate::mdx", &tags)),
+            ..wishes
+        };
+        let rsx = to_rsx("```rust\nlet a;\n```\n", own).unwrap();
+        let code = r#"<crate.mdx.Code className={"language-rust"}><span className="hl-keyword">{"let"}</span>{" "}"#;
+        assert!(rsx.contains(code) && !rsx.contains("dangerously"), "{rsx}");
     }
 
     #[test]

@@ -209,3 +209,20 @@ test('a Node process that crashes is started again', async (t) => {
   await new Promise((resolve) => second.once('exit', resolve));
   assert.match(said, /a crash[\s\S]*has stopped .*started again/);
 });
+
+test('processes that end before they can answer are not started for ever', async (t) => {
+  const port = 13792;
+  const primary = spawn(process.execPath, [new URL('several.mjs', import.meta.url).pathname, String(port), 'broken'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => primary.kill());
+  let said = '';
+  primary.stderr.on('data', (text) => (said += text));
+  const ended = new Promise((resolve) => primary.once('exit', resolve));
+  const lines = createInterface({ input: primary.stdout })[Symbol.asyncIterator]();
+  for (let count = 2; count > 0; ) if ((await lines.next()).value.includes('server started')) count--;
+  const body = JSON.stringify(pageOf({ flight: '0:["$","p",null,{"children":"crash"}]\n' }));
+  const post = () => fetch(`http://127.0.0.1:${port}/render`, { method: 'POST', headers: { Connection: 'close' }, body });
+  await Promise.allSettled([post(), post()]);
+  assert.equal(await ended, 1);
+  assert.match(said, /No other one is started/);
+  assert.equal(said.match(/It is started again/g).length, 11, 'one line for each that is started');
+});

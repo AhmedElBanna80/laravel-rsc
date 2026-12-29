@@ -11,7 +11,7 @@
 #![forbid(unsafe_code)]
 
 mod flight;
-mod node;
+pub(crate) mod node;
 mod render;
 mod value;
 

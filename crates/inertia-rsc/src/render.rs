@@ -124,7 +124,11 @@ impl Rsc {
         if prepared.stored.is_some() {
             // It has no fallback to show in place of these, while those of `<Suspense>` may
             // wait for a visitor.
-            let settled = AssertUnwindSafe(settle_outside(&mut node)).catch_unwind();
+            let settled = async {
+                let settled = settle_outside(&mut node).await;
+                settled.map_err(|error| error.to_laravel())
+            };
+            let settled = AssertUnwindSafe(settled).catch_unwind();
             let settled = settled
                 .await
                 .unwrap_or_else(|panic| Err(RenderFailed::now(panic_message(&*panic)).into()));
@@ -162,8 +166,9 @@ impl Rsc {
                         return Some(format!("REDIRECT-{url}"));
                     }
                     let status = error.status();
-                    tell(prepared, error, ErrorKind::SlowPart, Some(&id));
-                    laravel::report(error.clone().context(failure));
+                    let error = error.clone().context(failure);
+                    tell(prepared, &error, ErrorKind::SlowPart, Some(&id));
+                    laravel::report(error);
                     // The page can then say so, as in Next.js.
                     Some(if status.is_client_error() {
                         format!("HTTP-{}-{id}", status.as_u16())
@@ -394,14 +399,9 @@ async fn complete(node: impl IntoNode, options: RenderOptions) -> laravel::Resul
     let failures = Arc::new(Mutex::new(Vec::new()));
     let seen = failures.clone();
     let options = options.on_error(move |error| {
-        let text = error.with_place(", ");
-        let error = match error.laravel.clone() {
-            // What is no mistake, such as a 404, stays as it is.
-            Some(error) if error.status().is_server_error() && !error.is::<RedirectTo>() => {
-                error.context(text)
-            }
-            Some(error) => error,
-            None => RenderFailed::now(text).into(),
+        let error = match &error.laravel {
+            Some(_) => error.to_laravel(),
+            None => RenderFailed::now(error.with_place(", ")).into(),
         };
         let mut failures = seen.lock().unwrap_or_else(PoisonError::into_inner);
         failures.push(error);

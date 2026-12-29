@@ -145,6 +145,11 @@ browser was wrong and the server slow. The review found that, and four smaller t
 - [x] Not in the plan: `on_request_error` had no route for errors in components. The test of the first item found it.
 - [x] Not in the plan: three checks that failed on a busy computer. They compared with a fixed time what is about an order.
 
+**What it taught:** what watches must not stand in the way: to see whether a page had HTML, the first version read every
+answer to its end, also one that an app streams for minutes. A function that says "the same as the page does" has to use the
+page's code, or it is only almost the same. Whatever starts something again needs an end. And a test that skips itself when a
+port is in use was skipped in every full run, without a word. The review found all four, and six smaller things.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

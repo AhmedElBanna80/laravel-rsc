@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use futures_util::stream::{self, Stream, StreamExt};
-use laravel::axum::body::{to_bytes, Body};
+use laravel::axum::body::{to_bytes, Body, HttpBody};
 use laravel::axum::http::{
     self,
     header::{CONTENT_ENCODING, CONTENT_TYPE},
@@ -135,18 +135,26 @@ fn address() -> String {
 /// back. Without it a page has no HTML until its scripts have run, which nobody sees who has fast ones.
 pub(crate) struct Watch {
     gone: AtomicBool,
-    /// When it was last asked, in seconds since `start`. Then not again for a while.
+    /// When it was last reported, in seconds since `start`.
+    told: AtomicU64,
+    /// So long after that, a page with HTML means that it works again.
+    back: u64,
+    /// When it was last asked. Then not again for a while.
     asked: AtomicU64,
     start: LazyLock<Instant>,
 }
 
 pub(crate) static WATCH: Watch = Watch::new();
 const PAUSE: u64 = 10;
+/// A process that is too busy answers now and then. That is one report, and not one for each time.
+const BACK: u64 = 60;
 
 impl Watch {
     const fn new() -> Self {
         Self {
             gone: AtomicBool::new(false),
+            told: AtomicU64::new(0),
+            back: BACK,
             asked: AtomicU64::new(u64::MAX),
             start: LazyLock::new(Instant::now),
         }
@@ -155,17 +163,23 @@ impl Watch {
     /// After a page that should have HTML: has Node just gone? `is_there` asks it, because a page may
     /// have none for another reason, such as an error in it, which Laravel reports, or `without_ssr()`.
     async fn has_gone(&self, has_html: bool, is_there: impl AsyncFnOnce() -> bool) -> bool {
+        let now = self.start.elapsed().as_secs();
         if has_html {
-            self.gone.store(false, Ordering::Relaxed);
+            if now >= self.told.load(Ordering::Relaxed) + self.back {
+                self.gone.store(false, Ordering::Relaxed);
+            }
             return false;
         }
-        let now = self.start.elapsed().as_secs();
         let last = self.asked.load(Ordering::Relaxed);
         if self.gone.load(Ordering::Relaxed) || (last != u64::MAX && now < last + PAUSE) {
             return false;
         }
         self.asked.store(now, Ordering::Relaxed);
-        !is_there().await && !self.gone.swap(true, Ordering::Relaxed)
+        let has_gone = !is_there().await && !self.gone.swap(true, Ordering::Relaxed);
+        if has_gone {
+            self.told.store(now, Ordering::Relaxed);
+        }
+        has_gone
     }
 }
 
@@ -181,7 +195,9 @@ pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel:
         .headers
         .get(CONTENT_TYPE)
         .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
-    if !is_html || parts.headers.contains_key(CONTENT_ENCODING) {
+    // Inertia's page is there as a whole. What a handler streams must not wait for its end here.
+    let is_whole = body.size_hint().exact().is_some();
+    if !is_html || !is_whole || parts.headers.contains_key(CONTENT_ENCODING) {
         return Ok(Response::from_http(http::Response::from_parts(parts, body)));
     }
     let body = to_bytes(body, usize::MAX).await?;
@@ -189,12 +205,17 @@ pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel:
     if html.contains("data-page=") {
         let has_html = html.contains("data-server-rendered=\"true\"");
         let is_there = async || {
+            // Without it Laravel does not even ask Node.
+            if !config.app.base_path.join("bootstrap/ssr/app.js").exists() {
+                return false;
+            }
+            // The visitor waits for this one.
             let answer = client::get(address().replace("/render", "/health"));
-            let answer = answer.timeout(2.seconds()).await;
+            let answer = answer.timeout(500.milliseconds()).await;
             answer.is_ok_and(|answer| answer.successful())
         };
         if WATCH.has_gone(has_html, is_there).await {
-            let error = laravel::Error::msg("Inertia's Node process does not answer, so pages have no HTML until their scripts have run. Build it with `npm run build:ssr` and start it with `npm run ssr`.");
+            let error = laravel::Error::msg("Inertia's Node process does not answer at 127.0.0.1:13714, or was not built, so pages have no HTML until their scripts have run. Build it with `npm run build:ssr` and start it with `npm run ssr`.");
             report::tell(&error, at);
             laravel::report(error);
         }
@@ -217,12 +238,23 @@ mod tests {
         assert!(!watch.has_gone(false, async || true).await);
         // Not asked for each such page.
         assert!(!watch.has_gone(false, async || panic!()).await);
-        for _ in 0..2 {
-            watch.asked.store(u64::MAX, Ordering::Relaxed);
-            assert!(watch.has_gone(false, async || false).await);
-            assert!(!watch.has_gone(false, async || panic!()).await);
-            assert!(!watch.has_gone(true, async || panic!()).await);
-        }
+        watch.asked.store(u64::MAX, Ordering::Relaxed);
+        assert!(watch.has_gone(false, async || false).await);
+        assert!(!watch.has_gone(false, async || panic!()).await);
+        // It is only busy: one page has HTML, and the next has none again.
+        assert!(!watch.has_gone(true, async || panic!()).await);
+        watch.asked.store(u64::MAX, Ordering::Relaxed);
+        assert!(!watch.has_gone(false, async || false).await);
+    }
+
+    #[tokio::test]
+    async fn node_is_reported_again_when_it_was_back() {
+        let mut watch = Watch::new();
+        assert!(watch.has_gone(false, async || false).await);
+        watch.back = 0;
+        watch.asked.store(u64::MAX, Ordering::Relaxed);
+        assert!(!watch.has_gone(true, async || panic!()).await);
+        assert!(watch.has_gone(false, async || false).await);
     }
 
     #[test]

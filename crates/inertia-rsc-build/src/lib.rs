@@ -70,10 +70,11 @@ pub struct Heading {
     pub range: Range<usize>,
 }
 
-/// The headings in a Markdown text, with the ids that the page gives them. For a list of all pages, or to
-/// check in [`Compiler::mdx_links`] that `#…` leads somewhere.
+/// The headings in the text of an `.mdx` file, with the ids that the page gives them. For a list of all pages, or to
+/// check in [`Compiler::mdx_links`] that `#…` leads somewhere. An `.md` file with a `{` or `<` that no `.mdx` file can have is
+/// read as plain Markdown.
 pub fn headings(markdown: &str) -> Vec<Heading> {
-    mdx::headings(markdown)
+    mdx::headings_of(markdown).unwrap_or_else(|_| mdx::headings(markdown))
 }
 
 impl Compiler {

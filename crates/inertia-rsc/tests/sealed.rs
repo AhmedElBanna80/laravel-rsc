@@ -1,7 +1,7 @@
 //! Arguments of actions that a visitor can neither read nor change.
-use inertia_rsc::rust_rsc::{el, render_to_string, Props};
+use inertia_rsc::rust_rsc::{el, lazy, render_to_string, suspense, Props};
 use inertia_rsc::{
-    action, on_request_error, ActionContext, CheckCalls, FindCalls, PreventRequestForgery,
+    action, on_request_error, ActionContext, CheckCalls, FindCalls, PreventRequestForgery, Rsc,
     RscMiddleware, Sealed, StoredPages,
 };
 use laravel::testing::prelude::*;
@@ -28,6 +28,12 @@ async fn page() -> &'static str {
     "page"
 }
 
+async fn slow(rsc: Rsc) -> laravel::Result<String> {
+    let photos = lazy(async { Err::<&str, _>(laravel::Error::msg("no photos")) });
+    let part = suspense("wait", async { photos });
+    Ok(serde_json::to_string(&rsc.render(part).await?)?)
+}
+
 fn app() -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -41,6 +47,7 @@ fn app() -> Application {
         .with_routing(|routing, _| {
             routing.web(|route: &mut laravel::routing::Router| {
                 route.get("/", page);
+                route.get("/slow", slow);
             });
         })
         .with_middleware(|middleware, _| {
@@ -110,6 +117,9 @@ async fn broken(_cx: ActionContext) -> laravel::Result<()> {
 async fn the_hook_hears_which_action_failed(app: Application) {
     static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
     on_request_error(|error, at| {
+        if at.url == "/slow" {
+            return;
+        }
         let text = format!(
             "{} {} {:?} {:?} {error}",
             at.kind, at.url, at.route, at.action
@@ -125,6 +135,24 @@ async fn the_hook_hears_which_action_failed(app: Application) {
     assert_eq!(
         *TOLD.lock().unwrap(),
         [format!("action / Some(\"/\") Some(\"{id}\") no database")]
+    );
+}
+
+#[laravel::test(app = app)]
+async fn the_hook_hears_where_a_slow_part_failed(app: Application) {
+    static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    on_request_error(|error, at| {
+        if at.url == "/slow" {
+            TOLD.lock().unwrap().push(error.to_string());
+        }
+    });
+    let page = app.get("/slow").header("User-Agent", "Googlebot").await;
+    page.assert_ok();
+    let told = TOLD.lock().unwrap();
+    let [error] = &**told else { panic!("{told:?}") };
+    assert!(
+        error.contains("no photos, in ") && error.contains("sealed.rs:"),
+        "{error}"
     );
 }
 

@@ -3,17 +3,21 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::panic::AssertUnwindSafe;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
 use futures_util::future::{try_join_all, BoxFuture};
+use futures_util::FutureExt;
 use laravel::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Action};
 use crate::cache::{find_or_make, only_make, CacheValue, Of, Place};
 use crate::key::key_of;
+use crate::rust_rsc::node::Origin;
 use crate::rust_rsc::{
-    ClientReference, Element, ElementType, LazyState, Node, Props, RenderError, SuspenseNode, Value,
+    panic_message, ClientReference, Element, ElementType, LazyState, Node, Props, RenderError,
+    SuspenseNode, Value,
 };
 
 /// An argument of a [`use_cache`](crate::use_cache) function: anything that implements
@@ -319,13 +323,16 @@ fn find_slow<'a>(node: &'a mut Node, slow: &mut Vec<&'a mut Node>) {
 }
 
 /// Waits for the parts that no `<Suspense>` has a fallback for, and leaves the others.
-pub(crate) fn settle_outside(node: &mut Node) -> BoxFuture<'_, Result<()>> {
+pub(crate) fn settle_outside(node: &mut Node) -> BoxFuture<'_, Result<(), RenderError>> {
     Box::pin(async move {
         let mut slow = Vec::new();
         find_outside(node, &mut slow);
         let settled = slow.into_iter().map(|node| async move {
-            wait_for(node).await?;
-            settle_outside(node).await
+            let around = wait_for(node).await?;
+            settle_outside(node).await.map_err(|mut error| {
+                error.within.extend(around.map(|origin| origin.to_string()));
+                error
+            })
         });
         try_join_all(settled).await?;
         Ok(())
@@ -386,24 +393,26 @@ fn find_outside_in<'a>(value: &'a mut Value, slow: &mut Vec<&'a mut Node>) {
 }
 
 async fn settle_one(node: &mut Node) -> Result<()> {
-    wait_for(node).await?;
+    wait_for(node).await.map_err(|error| error.to_laravel())?;
     // What it gave may have slow parts too.
     node.settle().await
 }
 
-async fn wait_for(node: &mut Node) -> Result<()> {
-    if let Node::Lazy(lazy) = std::mem::replace(node, Node::Empty) {
-        let LazyState::Future(future) = lazy.0 else {
-            return Err(laravel::Error::msg("content was cached after it was sent"));
-        };
-        *node = future.await.map_err(|error: RenderError| {
-            let message = error.message;
-            error
-                .laravel
-                .unwrap_or_else(|| laravel::Error::msg(message))
-        })?;
-    }
-    Ok(())
+/// The component that it was, for the errors of those in it.
+async fn wait_for(node: &mut Node) -> Result<Option<Origin>, RenderError> {
+    let Node::Lazy(lazy) = std::mem::replace(node, Node::Empty) else {
+        return Ok(None);
+    };
+    let LazyState::Future(future) = lazy.0 else {
+        return Err(RenderError::new("content was cached after it was sent"));
+    };
+    let made = AssertUnwindSafe(future).catch_unwind().await;
+    let made = made.unwrap_or_else(|panic| Err(RenderError::new(panic_message(&*panic))));
+    *node = made.map_err(|mut error| {
+        error.within.push(lazy.1.to_string());
+        error
+    })?;
+    Ok(Some(lazy.1))
 }
 
 /// A tree as a list of steps, each of which takes what earlier ones have made. Not as nested

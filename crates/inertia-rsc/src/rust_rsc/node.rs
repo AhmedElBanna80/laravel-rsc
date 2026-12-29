@@ -180,6 +180,21 @@ impl RenderError {
         self.message.clone() + &places.collect::<String>()
     }
 
+    /// For Laravel. What is no mistake, such as a 404, stays as it is.
+    pub(crate) fn to_laravel(&self) -> laravel::Error {
+        let text = self.with_place(", ");
+        match self.laravel.clone() {
+            Some(error)
+                if error.status().is_server_error()
+                    && !error.is::<crate::actions::RedirectTo>() =>
+            {
+                error.context(text)
+            }
+            Some(error) => error,
+            None => laravel::Error::msg(text),
+        }
+    }
+
     /// Set the digest the browser receives.
     pub fn with_digest(mut self, digest: impl Into<String>) -> Self {
         self.digest = Some(digest.into());

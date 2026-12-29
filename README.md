@@ -168,7 +168,8 @@ In production, build with `npm run build:ssr` and run Inertia's Node process wit
 Inertia can start one for each core, in `ssr.tsx`: `{ host: '127.0.0.1', cluster: true }`. In
 [a measurement](docs/measurements.md#several-node-processes) with 1000 rows, eight of them answered about four times as many visitors a second, with
 about six times the memory. A single visitor waits just as long.
-With `cluster: true`, one that crashes is started again. Without it, let the program that starts your server do that.
+With `cluster: true`, one that crashes is started again. When ten in a row end before they can answer, for example with a
+broken build, no more are started, and the command ends with an error after the last one. Without it, let the program that starts your server do that.
 
 ## While you develop
 
@@ -1008,11 +1009,11 @@ one with emoji, to `.font(…)`.
 "On this page". In `build.rs`, the `Compiler` has:
 
 - `mdx_components("crate::mdx", ["h2"])` gives tags to components of yours, here `H2`. With `mdx_heading_ids()` those for
-  headings get a prop `id`.
+  headings get a prop `id`. One for `code` gets the text as `children`, and `className` for a whole block.
 - `mdx_highlight()` gives code its colours while the app is built, with a class such as `hl-keyword` for each kind of
   word. The CSS is yours; [an example](examples/docs/resources/css/app.css).
 - `mdx_links(|file, address| …)` says where a link leads, such as `/guides/a` for `a.mdx`. An `Err` stops the build and
-  names the line, so no link is dead.
+  names the line. Links written as a tag, and addresses with a `{value}`, are not checked.
 
 [examples/docs](examples/docs) uses all of it.
 
@@ -1035,7 +1036,8 @@ one with emoji, to `.font(…)`.
 - **`Tainted<T>`** cannot be sent: a prop, a text or a struct with one does not compile. `reveal()` gives the value.
 - **`on_request_error(|error, at| …)`** hears of each failure in a component or an action, with the route, the action
   and the id that the browser has. Call it in `booted`. It also hears, as `ErrorKind::FirstHtml`, when Inertia's Node process
-  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too.
+  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too. It asks at `127.0.0.1:13714`, where slow parts are sent as well, so leave
+  Node at that address.
 
 ## Limits
 

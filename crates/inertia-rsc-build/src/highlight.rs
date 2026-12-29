@@ -63,8 +63,8 @@ const SCRIPT: &[&str] = &[
 ];
 const VALUES: &[&str] = &["false", "null", "true"];
 
-/// `None` for a language that it does not know.
-pub(crate) fn html(code: &str, language: &str) -> Option<String> {
+/// The pieces of the code, each with its class or `""`. `None` for a language that it does not know.
+pub(crate) fn pieces<'a>(code: &'a str, language: &str) -> Option<Vec<(&'static str, &'a str)>> {
     let language = match language {
         "rust" | "rs" | "rsx" => Language::Rust,
         "js" | "jsx" | "ts" | "tsx" | "javascript" | "typescript" => Language::Script,
@@ -73,21 +73,29 @@ pub(crate) fn html(code: &str, language: &str) -> Option<String> {
         "sh" | "bash" | "shell" => Language::Shell,
         _ => return None,
     };
-    let mut out = String::with_capacity(code.len() * 2);
+    let mut pieces = Vec::new();
     let mut at = 0;
     while at < code.len() {
         let (length, class) = next(code, at, language);
-        let text = code[at..at + length]
+        pieces.push((class, &code[at..at + length]));
+        at += length;
+    }
+    Some(pieces)
+}
+
+pub(crate) fn html(pieces: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    for (class, text) in pieces {
+        let text = text
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;");
-        match class {
+        match *class {
             "" => out.push_str(&text),
             class => out.push_str(&format!("<span class=\"hl-{class}\">{text}</span>")),
         }
-        at += length;
     }
-    Some(out)
+    out
 }
 
 fn is_word(c: char) -> bool {
@@ -243,6 +251,10 @@ fn attribute(rest: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn html(code: &str, language: &str) -> Option<String> {
+        pieces(code, language).map(|pieces| super::html(&pieces))
+    }
 
     /// `[keyword let]` for each word that has a colour.
     fn short(code: &str, language: &str) -> String {
