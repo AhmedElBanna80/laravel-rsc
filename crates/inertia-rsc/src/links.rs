@@ -1,0 +1,255 @@
+//! Do the links of the app lead to one of its routes?
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use laravel::foundation::Application;
+
+use crate::typescript::up_to_date;
+
+/// A `<Link>` in an `.rsx` file whose address is written there. The compiler writes these for tests only.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct LinkTo {
+    /// `/films/{}`: as in `format!`, with something else at each `{…}`.
+    pub address: &'static str,
+    pub module: &'static str,
+    pub line: u32,
+}
+inventory::collect!(LinkTo);
+
+/// See [`check_links!`](crate::check_links).
+#[doc(hidden)]
+#[track_caller]
+pub fn check_links(app: &Application, folder: &str) {
+    let patterns: BTreeSet<&str> = app
+        .routes()
+        .iter()
+        .filter(|route| {
+            route
+                .methods
+                .iter()
+                .any(|method| method == "GET" || method == "ANY")
+        })
+        .map(|route| route.uri.as_str())
+        .collect();
+    let folder = Path::new(folder);
+    let mut wrong = String::new();
+    for link in inventory::iter::<LinkTo>() {
+        let path = path_of(link.address);
+        let file = path
+            .strip_prefix('/')
+            .filter(|file| !file.is_empty() && !file.contains("..") && !file.contains(HOLE));
+        if patterns.iter().any(|pattern| leads_to(&path, pattern))
+            || file.is_some_and(|file| folder.join("public").join(file).is_file())
+        {
+            continue;
+        }
+        let LinkTo {
+            address,
+            module,
+            line,
+        } = link;
+        let _ = write!(
+            wrong,
+            "\n  {address} in {module}, line {line} of its .rsx file"
+        );
+    }
+    assert!(
+        wrong.is_empty(),
+        "these links lead to no route of the app:{wrong}"
+    );
+    let code = declaration(&patterns);
+    up_to_date(
+        folder,
+        [("routes.d.ts".to_owned(), code)].into(),
+        "the list of the app's addresses",
+    );
+}
+
+/// Stands for a `{…}`. No address can have it.
+const HOLE: char = '\u{0}';
+
+/// The path of an address, with [`HOLE`] for what is not known.
+fn path_of(address: &str) -> String {
+    let mut path = String::new();
+    let mut rest = address.trim().chars().peekable();
+    while let Some(c) = rest.next() {
+        match c {
+            '{' | '}' if rest.peek() == Some(&c) => {
+                rest.next();
+                path.push(c);
+            }
+            '{' => {
+                rest.by_ref().find(|&c| c == '}');
+                path.push(HOLE);
+            }
+            '?' | '#' => break,
+            c => path.push(c),
+        }
+    }
+    path
+}
+
+/// `/films/7` or `/films/{…}` and the pattern `/films/{film}`.
+fn leads_to(path: &str, pattern: &str) -> bool {
+    let segments = |text: &str| -> Vec<String> {
+        let text = text.trim_matches('/');
+        text.split('/')
+            .filter(|segment| !segment.is_empty())
+            .map(ToOwned::to_owned)
+            .collect()
+    };
+    let (path, pattern) = (segments(path), segments(pattern));
+    let mut path = path.iter();
+    for expected in &pattern {
+        if expected.starts_with("{*") {
+            return path.next().is_some();
+        }
+        let optional = expected.ends_with("?}");
+        match path.next() {
+            Some(segment) if segment_fits(segment, expected) => {}
+            None if optional => return true,
+            _ => return false,
+        }
+    }
+    path.next().is_none()
+}
+
+/// Can both stand for the same text? `film-{…}.html` and `{name}.html`, for example.
+fn segment_fits(segment: &str, pattern: &str) -> bool {
+    let mut holes = String::new();
+    let mut inside = false;
+    for c in pattern.chars() {
+        match c {
+            '{' => {
+                inside = true;
+                holes.push(HOLE);
+            }
+            '}' => inside = false,
+            c if !inside => holes.push(c),
+            _ => {}
+        }
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (segment.chars().collect(), holes.chars().collect());
+    // `fits[j]`: the rest of `a` from here and the rest of `b` from `j` can be the same.
+    let mut fits = vec![false; b.len() + 1];
+    for i in (0..=a.len()).rev() {
+        let after = fits.clone();
+        for j in (0..=b.len()).rev() {
+            let (hole_a, hole_b) = (a.get(i) == Some(&HOLE), b.get(j) == Some(&HOLE));
+            fits[j] = if i == a.len() && j == b.len() {
+                true
+            } else if hole_a {
+                after[j] || (j < b.len() && fits[j + 1])
+            } else if hole_b {
+                fits[j + 1] || (i < a.len() && after[j])
+            } else {
+                i < a.len() && j < b.len() && a[i] == b[j] && after[j + 1]
+            };
+        }
+    }
+    fits[0]
+}
+
+/// For TypeScript, which can say "starts with" but not "one segment".
+fn declaration(patterns: &BTreeSet<&str>) -> String {
+    let mut paths = BTreeSet::new();
+    for pattern in patterns {
+        let mut path = String::new();
+        let segments = pattern
+            .trim_matches('/')
+            .split('/')
+            .filter(|segment| !segment.is_empty());
+        for segment in segments {
+            if segment.starts_with('{') && segment.ends_with("?}") {
+                paths.insert(if path.is_empty() {
+                    "/".to_owned()
+                } else {
+                    path.clone()
+                });
+            }
+            path.push('/');
+            let mut inside = false;
+            for c in segment.chars() {
+                match c {
+                    '{' => {
+                        inside = true;
+                        path.push_str("${string}");
+                    }
+                    '}' => inside = false,
+                    _ if inside => {}
+                    '`' | '\\' | '$' => path.extend(['\\', c]),
+                    c => path.push(c),
+                }
+            }
+        }
+        paths.insert(if path.is_empty() {
+            "/".to_owned()
+        } else {
+            path
+        });
+    }
+    let mut out = "\
+// The addresses of the app's pages, for `<Link>` and `useRouter`. Written by inertia-rsc from the
+// routes, in the test with `check_links!`. Do not edit or format this file.
+export {};
+
+declare module 'inertia-rsc/navigation' {
+  interface Addresses {
+    path:
+"
+    .to_owned();
+    for path in paths {
+        let _ = writeln!(out, "      | `{path}`");
+    }
+    out.truncate(out.trim_end().len());
+    out + ";\n  }\n}\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_and_a_route() {
+        let fits = |address: &str, pattern: &str| leads_to(&path_of(address), pattern);
+        assert!(fits("/", "/"));
+        assert!(fits("/films/7?from=a/b#top", "/films/{film}"));
+        assert!(fits("/films/{}", "/films/{film}"));
+        assert!(fits(" /films/{id}/ ", "films/{film}"));
+        assert!(fits("/films/{}/edit", "/films/{film}/edit"));
+        assert!(fits("/{}/{}", "/films/{film}"));
+        assert!(fits("/films", "/films/{genre?}"));
+        assert!(fits("/docs/a/b/c", "/docs/{*path}"));
+        assert!(fits("/feed-{}.xml", "/feed-{name}.xml"));
+        assert!(fits("/a{{b}}", "/a{b}"));
+        assert!(!fits("/film/{}", "/films/{film}"));
+        assert!(!fits("/films", "/films/{film}"));
+        assert!(!fits("/films/{}/edit", "/films/{film}"));
+        assert!(!fits("/films/{}.html", "/films/index.json"));
+        assert!(!fits("/docs", "/docs/{*path}"));
+    }
+
+    #[test]
+    fn the_addresses_for_typescript() {
+        let patterns = ["/", "/films/{film}", "/list/{genre?}", "/docs/{*path}"].into();
+        let code = declaration(&patterns);
+        let lines: Vec<_> = code
+            .lines()
+            .filter(|line| line.contains("| `"))
+            .map(str::trim)
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "| `/`",
+                "| `/docs/${string}`",
+                "| `/films/${string}`",
+                "| `/list`",
+                "| `/list/${string}`;"
+            ]
+        );
+    }
+}

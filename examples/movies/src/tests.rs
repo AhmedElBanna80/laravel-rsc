@@ -124,6 +124,11 @@ fn the_typescript_interface_is_up_to_date() {
     inertia_rsc::check_typescript!();
 }
 
+#[laravel::test(app = app)]
+async fn links_lead_to_a_page(app: Application) {
+    inertia_rsc::check_links!(app);
+}
+
 /// The markup itself, without a request or a browser.
 #[laravel::test(app = app)]
 async fn a_movie_shows_its_reviews(_app: Application) {

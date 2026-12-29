@@ -13,6 +13,7 @@ reach it.
 - `#[action]`, `Action` as the type of a prop and its `bind`, `#[typescript]`,
   `ActionContext`, `FormData`, `FieldErrors`, `redirect`
 - since 1.5: `Rsc::slot`
+- since 1.14: `testing::show` and `Shown`; since 1.15 `testing::action`, `submit` and `answer`, `Consent`, and `check_links!`
 - since 1.6: `Sitemap`, `SitemapUrl`, `SitemapIndex`, `RobotsTxt`, `WebManifest`, `style`; with the feature `images` also
   `Images`, `picture` and `Picture`; with the feature `og` also `ImageResponse`. How a picture looks to the last pixel is not covered
 - since 1.7: `#[stored_page]` with `paths`, `store_pages`, `connection` and `Connection`, `revalidate_path`, `draft_mode` and

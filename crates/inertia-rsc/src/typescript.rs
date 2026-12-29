@@ -88,7 +88,7 @@ fn files(actions: impl Iterator<Item = &'static Registered>) -> Result<Files, St
         .collect()
 }
 
-type Files = BTreeMap<String, String>;
+pub(crate) type Files = BTreeMap<String, String>;
 
 fn file(path: &str, actions: Vec<&Registered>) -> Result<String, String> {
     let mut types = Types::new();
@@ -214,7 +214,20 @@ pub fn check_typescript(app: &str) {
     );
     let files = files(registered()).unwrap_or_else(|clash| panic!("{clash}"));
     let changes = changes(&Path::new(app).join(FOLDER), files).expect("the folder can be read");
-    if changes == Changes::default() {
+    apply_or_tell(&changes, "the TypeScript interface of the actions");
+}
+
+/// The same for other files in the folder. Those that are not in `files` stay.
+#[track_caller]
+pub(crate) fn up_to_date(app: &Path, files: Files, what: &str) {
+    let mut changes = changes(&app.join(FOLDER), files).expect("the folder can be read");
+    changes.remove.clear();
+    apply_or_tell(&changes, what);
+}
+
+#[track_caller]
+fn apply_or_tell(changes: &Changes, what: &str) {
+    if *changes == Changes::default() {
         return;
     }
     let paths = changes.write.iter().map(|(path, _)| path);
@@ -224,10 +237,10 @@ pub fn check_typescript(app: &str) {
         .collect();
     let paths = paths.join("\n  ");
     if std::env::var_os("CI").is_some() {
-        panic!("the TypeScript interface of the actions is out of date. Run this test on your own machine and commit what it writes:\n  {paths}");
+        panic!("{what} is out of date. Run this test on your own machine and commit what it writes:\n  {paths}");
     }
-    apply(&changes).expect("the files can be written");
-    panic!("the TypeScript interface of the actions was out of date. These files are now up to date, commit them:\n  {paths}");
+    apply(changes).expect("the files can be written");
+    panic!("{what} was out of date. These files are now up to date, commit them:\n  {paths}");
 }
 
 fn comment(docs: &str) -> String {

@@ -29,6 +29,8 @@ pub struct Emitter<'a> {
     svg: usize,
     /// In the built-in `<Head>`.
     head: bool,
+    /// The addresses of the built-in `<Link>` that are written in the file, and their lines.
+    links: Vec<(String, usize)>,
 }
 
 impl<'a> Emitter<'a> {
@@ -40,12 +42,19 @@ impl<'a> Emitter<'a> {
             line: 1,
             svg: 0,
             head: false,
+            links: Vec::new(),
         }
     }
 
     pub fn file(mut self) -> Result<String> {
         self.pieces(self.file)?;
         self.out.push_str(&self.clients.objects());
+        for (address, line) in &self.links {
+            // For `check_links!`.
+            self.out.push_str(&format!(
+                "\n#[cfg(test)] {RT}::inventory::submit! {{ {RT}::LinkTo {{ address: {address:?}, module: ::core::module_path!(), line: {line} }} }}"
+            ));
+        }
         Ok(self.out)
     }
 
@@ -192,6 +201,10 @@ impl<'a> Emitter<'a> {
                     column: e.column,
                 });
             }
+        }
+        if name == "Link" && !self.clients.components.contains_key("Link") {
+            let address = attr(e, "href").and_then(|href| address(&href.value));
+            self.links.extend(address.map(|address| (address, e.line)));
         }
         self.put(&format!(
             "{RSC}::known::client_with_children({name:?}, {RSC}::Props::new()"
@@ -565,6 +578,48 @@ fn check(e: &Element, component: &Component) -> std::result::Result<(), String> 
         }
     }
     Ok(())
+}
+
+/// `/films` in `href="/films"`, and `/films/{}` in `href={format!("/films/{}", id)}`.
+fn address(value: &AttrValue) -> Option<String> {
+    let (text, formatted) = match value {
+        AttrValue::True => return None,
+        AttrValue::Text(text) => (text.as_str(), false),
+        AttrValue::Expr(pieces) => {
+            let [Piece::Rust { code, .. }] = pieces.as_slice() else {
+                return None;
+            };
+            let code = code.trim();
+            let (code, formatted) = match code.strip_prefix("format!(") {
+                Some(rest) => (rest.trim_start(), true),
+                None => (code, false),
+            };
+            let (text, rest) = code.strip_prefix('"')?.split_once('"')?;
+            // Not the first part of something longer, such as `"/a".repeat(2)`.
+            let ends = if formatted {
+                [",", ")"]
+                    .iter()
+                    .any(|end| rest.trim_start().starts_with(end))
+            } else {
+                rest.is_empty()
+            };
+            if !ends || text.contains('\\') {
+                return None;
+            }
+            (text, formatted)
+        }
+    };
+    let text = text.trim();
+    // Of this app, and with a path. Not `//other.example`.
+    if !text.starts_with('/') || text.starts_with("//") {
+        return None;
+    }
+    // As `format!` would have it.
+    Some(if formatted {
+        text.to_owned()
+    } else {
+        text.replace('{', "{{").replace('}', "}}")
+    })
 }
 
 fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {

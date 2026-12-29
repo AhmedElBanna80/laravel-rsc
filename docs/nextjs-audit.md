@@ -11,7 +11,7 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 | Vite | 22 | Vite or one of its plugins does it |
 | Guide | 27 | A page without a feature of its own |
 | Not for us | 87 | It is about Next.js itself, its bundlers, or hosting |
-| Missing | 1 | It would be useful here, and is not there |
+| Missing | 0 | It would be useful here, and is not there |
 
 "Here" does not mean that it is equal in everything. The differences are in the tables below and in
 [from-nextjs.md](from-nextjs.md). The largest three: `connection()` is written by hand, the visitor's
@@ -372,7 +372,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackRustReactCompiler` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackSeedCacheFromWorktree` | Not for us | Vite is the bundler |
-| `app/api-reference/config/next-config-js/typedRoutes` | Missing | TypeScript does not check the address of a link. Wayfinder is for Laravel in PHP |
+| `app/api-reference/config/next-config-js/typedRoutes` | Yes | `check_links!` in a test, for `.rsx` files, and `routes.d.ts` for TypeScript |
 | `app/api-reference/config/next-config-js/typescript` | Vite | `tsc` in your build |
 | `app/api-reference/config/next-config-js/urlImports` | Vite | Dependencies and `ssr.external` |
 | `app/api-reference/config/next-config-js/useLightningcss` | Vite | `build.cssCodeSplit`, `css.transformer`, plugins |

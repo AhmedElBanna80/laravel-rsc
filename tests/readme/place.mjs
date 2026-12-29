@@ -23,6 +23,12 @@ const PLACES = {
   "import { useState } from 'react';": { file: `${COMPONENTS}/FavoriteButton.tsx` },
   "import { Rsc, type ServerContent } from 'inertia-rsc';": { file: 'resources/js/pages/Venue.tsx' },
   'use inertia_rsc::Rsc;': { file: 'src/http/handlers/venue.rs' },
+  'use inertia_rsc::check_links;': {
+    file: 'src/readme/links.rs',
+    before: 'use laravel::testing::prelude::*;\n',
+    // The README has links to pages that this app does not have.
+    put: { '#[laravel::test]\n': '#[laravel::test]\n#[should_panic(expected = "/photos/{} in ")]\n' },
+  },
   'use inertia_rsc::testing;': {
     file: 'src/readme/actions.rs',
     before: 'use crate::notes::remove_note;\nuse laravel::testing::prelude::*;\n',
@@ -165,6 +171,8 @@ const KNOWN = {
 #![allow(dead_code, unused, non_upper_case_globals)]
 #[cfg(test)]
 mod actions;
+#[cfg(test)]
+mod links;
 pub mod data;
 mod request;
 mod start;

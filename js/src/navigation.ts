@@ -9,6 +9,24 @@ import { transition } from './transition.js';
 export { useLinkStatus } from './link-status.js';
 export { useServerInsertedHTML } from './server-inserted.js';
 
+/** Filled by `check_links!` in Rust, in `resources/js/server/routes.d.ts`. */
+export interface Addresses {}
+
+type Path = Addresses extends { path: infer P extends string } ? P : string;
+
+/**
+ * Where a link may lead: a page of this app, with a query or a place on it, or another site. Any text, as long as the
+ * app has no `routes.d.ts`. For one that you compute: `address as Address`.
+ */
+export type Address =
+  | Path
+  | `${Path}?${string}`
+  | `${Path}#${string}`
+  | `?${string}`
+  | `#${string}`
+  | `${'http' | 'https'}://${string}`
+  | `${'mailto' | 'tel'}:${string}`;
+
 const address = (url: string) => new URL(url, 'http://localhost');
 /** Any address will do: only the path and the query are read. */
 const useUrl = (): string => usePage().url;
@@ -85,12 +103,12 @@ export type NavigateOptions = {
   transitionTypes?: string[];
 };
 export type AppRouter = {
-  push: (href: string, options?: NavigateOptions) => void;
-  replace: (href: string, options?: NavigateOptions) => void;
+  push: (href: Address, options?: NavigateOptions) => void;
+  replace: (href: Address, options?: NavigateOptions) => void;
   /** Ask the server for the page again. What is on it keeps its state. */
   refresh: () => void;
   /** Fetch a page before it is needed: all of it, or what is ready at once (`'shell'`). */
-  prefetch: (href: string, options?: { kind?: 'full' | 'shell' }) => void;
+  prefetch: (href: Address, options?: { kind?: 'full' | 'shell' }) => void;
   back: () => void;
   forward: () => void;
 };

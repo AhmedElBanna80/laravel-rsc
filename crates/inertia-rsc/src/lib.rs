@@ -27,6 +27,7 @@ mod head;
 #[cfg(feature = "images")]
 mod images;
 mod key;
+mod links;
 mod middleware;
 mod node;
 #[cfg(feature = "og")]
@@ -70,6 +71,8 @@ pub use inertia_rsc_macros::{
 };
 #[doc(hidden)]
 pub use inventory;
+#[doc(hidden)]
+pub use links::{check_links, LinkTo};
 #[doc(hidden)]
 pub use middleware::set_crawlers;
 #[doc(hidden)]
@@ -184,6 +187,25 @@ macro_rules! install {
 macro_rules! check_typescript {
     () => {
         $crate::check_typescript(env!("CARGO_MANIFEST_DIR"))
+    };
+}
+
+/// For a test: does each `<Link>` in an `.rsx` file lead to a route of the app? It sees the addresses that are written in
+/// the `href`, as a text or in a `format!`.
+///
+/// It also keeps `resources/js/server/routes.d.ts` up to date, as [`check_typescript!`] does with the actions. With that file,
+/// TypeScript refuses other addresses in `<Link>` and `useRouter`.
+///
+/// ```ignore
+/// #[laravel::test]
+/// async fn links_lead_somewhere(app: Application) {
+///     inertia_rsc::check_links!(app);
+/// }
+/// ```
+#[macro_export]
+macro_rules! check_links {
+    ($app:expr) => {
+        $crate::check_links(&$app, env!("CARGO_MANIFEST_DIR"))
     };
 }
 

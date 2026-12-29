@@ -4,6 +4,7 @@
 import { Link as InertiaLink, usePage } from '@inertiajs/react';
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
+import type { Address } from './navigation.js';
 import { LinkContext } from './link-status.js';
 import { fetchShell, isStored, onShells, OWN, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
 import { openIn } from './slots.js';
@@ -13,7 +14,7 @@ export { useLinkStatus } from './link-status.js';
 
 /** Inertia's own names. */
 export type LinkProps = Omit<ComponentProps<'a'>, 'href'> & {
-  href: string;
+  href: Address;
   /**
    * `true`: fetch the page when the pointer rests on the link. `'shell'`: fetch what is
    * ready at once when the link scrolls into view, and show that without waiting.

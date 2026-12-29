@@ -222,6 +222,25 @@ async fn a_guest_removes_nothing(app: Application) {
 - `testing::answer(&response).result` is what it returned, as JSON, and `.redirect` where it sent the visitor. It fails when
   the action did.
 
+### Links that lead somewhere
+
+As `typedRoutes` in Next.js, from the routes of your app. This test fails when a `<Link>` in an `.rsx` file leads to none of
+them, and says in which line:
+
+```rust
+use inertia_rsc::check_links;
+
+#[laravel::test]
+async fn links_lead_somewhere(app: Application) {
+    check_links!(app);
+}
+```
+
+- It sees addresses that are written in the `href`: `"/films"` and `format!("/films/{}", film.id)`. A file in `public` is fine too.
+- It also writes `resources/js/server/routes.d.ts`, which you commit. From then on TypeScript refuses other addresses in
+  `<Link>` and `useRouter`. One that you compute needs a word: `address as Address`, a type from `inertia-rsc/navigation`.
+- TypeScript cannot say "one part of a path", so it takes `/films/7/anything` for `/films/{film}`.
+
 ### Formatting
 
 `npx inertia-rsc fmt` formats the files in `resources/rsx`, or those that you name. `--check` only lists what is not formatted,
