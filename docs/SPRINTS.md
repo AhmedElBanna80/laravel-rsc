@@ -94,6 +94,12 @@ repository is on GitHub. The encoder, which an experiment in another language sh
 - [x] Ready-made components for outside scripts such as analytics and maps, which wait for consent.
 - [x] Less processor time to write the content of server components.
 
+**What it taught:** the review found fifteen defects, and the worst were about consent: a visitor who took it back on a page
+without the counter was still counted. A helper for tests can itself be wrong in silence: `find_all("ul li")` found
+nothing, so a test that expects nothing passed. What it does not know is an error now. And a new check for a dialog passed
+without the repair, because the page had fetched the photo before the check could change it. `Node::Text` and the names in
+`ElementType` and `ClientReference` hold a `Cow` since 1.14; code that builds these by hand needs `.into()`.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.
