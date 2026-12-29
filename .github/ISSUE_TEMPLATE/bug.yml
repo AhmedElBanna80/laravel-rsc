@@ -4,12 +4,21 @@ labels: [bug]
 body:
   - type: textarea
     id: steps
-    attributes: { label: Steps, description: The smallest `.rsx`, `.rs` or `.tsx` that shows it, and what you did. }
-    validations: { required: true }
+    attributes:
+      label: Steps
+      description: The smallest `.rsx`, `.rs` or `.tsx` that shows it, and what you did.
+    validations:
+      required: true
   - type: textarea
     id: happened
-    attributes: { label: What happened, and what should have, description: With the message, if there is one. }
-    validations: { required: true }
+    attributes:
+      label: What happened, and what should have
+      description: With the message, if there is one.
+    validations:
+      required: true
   - type: textarea
     id: doctor
-    attributes: { label: Versions, description: What `npx inertia-rsc doctor` prints., render: text }
+    attributes:
+      label: Versions
+      description: What `npx inertia-rsc doctor` prints.
+      render: text

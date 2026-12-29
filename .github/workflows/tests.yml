@@ -1,20 +1,21 @@
 # The same commands as in "Work on it" in the README. A pull request runs each app once, in Chromium. After a merge, or
-# with the label `full-tests`, everything runs: also development mode, WebKit and Firefox.
+# with the label `full-tests`, everything runs: also development mode, WebKit and Firefox. The label is read when a run
+# starts: push, or run it again.
 name: Tests
 
 on:
   push:
     branches: [main, master]
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push to a pull request stops the older run. Each merge has a run of its own.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,6 +25,8 @@ env:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
     outputs:
       modes: ${{ steps.plan.outputs.modes }}
       more: ${{ steps.plan.outputs.more }}
@@ -31,12 +34,16 @@ jobs:
     steps:
       - id: plan
         env:
-          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          FULL=true
+          if [ -n "$NUMBER" ]; then FULL=$(gh pr view "$NUMBER" --json labels --jq 'any(.labels[]; .name == "full-tests")'); fi
           if [ "$FULL" = true ]; then
             modes='["production","development"]'
             install='["fresh-app","starter","readme"]'
-            more=$(jq -nc '[("venues","movies","gallery","teams") as $app | ("webkit","firefox") as $browser | {app: $app, mode: "production", browser: $browser}]')
+            more=$(jq -nc '[("venues","movies","gallery","docs","teams") as $app | ("webkit","firefox") as $browser | {app: $app, mode: "production", browser: $browser}]')
           else
             modes='["production"]'
             install='["starter"]'
@@ -46,6 +53,7 @@ jobs:
 
   rust:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install # As rust-toolchain.toml says.
@@ -57,6 +65,7 @@ jobs:
 
   npm:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -72,6 +81,7 @@ jobs:
   # The extension in a real VS Code.
   editor:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -87,6 +97,7 @@ jobs:
   browser:
     needs: plan
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -118,6 +129,7 @@ jobs:
   install:
     needs: plan
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

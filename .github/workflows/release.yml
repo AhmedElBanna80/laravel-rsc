@@ -17,6 +17,10 @@ env:
 jobs:
   pack:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,6 +30,12 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
           grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - name: Everything has passed for this commit
+        run: |
+          passed=$(gh run list --workflow tests.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)
+          test "$passed" -gt 0 || { echo "::error::Wait until the tests on master have passed for $GITHUB_SHA, and run this again."; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -56,6 +66,10 @@ jobs:
         with:
           name: files
           path: files
+      - run: test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA" # The tag was not moved.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - run: gh release create "$GITHUB_REF_NAME" files/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
