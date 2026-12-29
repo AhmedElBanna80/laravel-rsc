@@ -641,6 +641,7 @@ export default function ReviewsError({ children }: { children: ReactNode }) {
 - Without one, the `errorFallback` of `<Rsc>` takes the place of that whole content. It is
   an element or the same kind of function.
 - Laravel's log has the failure with an id, and the browser gets that id as `error.digest`.
+  Both name the component, its line in the `.rsx` file, and the async components around it: `no database, in Reviews (pages.rsx:42)`.
   Details reach the browser only while Vite's dev server runs. Then an `<Rsc>` without
   `errorFallback` shows them too.
 - `retry` asks for the whole page again with `router.reload()`, so all its handlers run.

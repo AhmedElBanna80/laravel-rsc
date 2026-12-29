@@ -134,6 +134,17 @@ it noise. Using the library for its own texts found what no test had: `//!` in a
 had checked. A repair needs the opposite case too: the one for a lost connection made visits wait for ever when the
 browser was wrong and the server slow. The review found that, and four smaller things.
 
+## Sprint 9 (1.17): what the site and the review asked for
+
+[The plan's numbers](sprints/9-plan.txt).
+
+- [x] A Node process that crashes is started again, and the app reports when Node does not answer.
+- [x] Markdown: ids for headings, `HEADINGS`, and links that are checked while the app is built.
+- [x] Colours for code in Markdown, made while the app is built.
+- [x] An error names the component, its line and the async components around it.
+- [x] Not in the plan: `on_request_error` had no route for errors in components. The test of the first item found it.
+- [x] Not in the plan: three checks that failed on a busy computer. They compared with a fixed time what is about an order.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

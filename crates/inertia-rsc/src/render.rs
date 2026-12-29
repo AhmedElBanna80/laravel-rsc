@@ -285,7 +285,7 @@ enum Slow {
 /// around them. Nothing can be shown in their place, so the page waits, as in Next.js.
 fn find_slow(node: &Node, slow: &mut Vec<Slow>) {
     match node {
-        Node::Lazy(lazy) => slow.push(Slow::Component(lazy.1)),
+        Node::Lazy(lazy) => slow.push(Slow::Component(lazy.1.name)),
         Node::Element(element) => {
             for child in &element.children {
                 find_slow(child, slow);
@@ -394,10 +394,15 @@ async fn complete(node: impl IntoNode, options: RenderOptions) -> laravel::Resul
     let failures = Arc::new(Mutex::new(Vec::new()));
     let seen = failures.clone();
     let options = options.on_error(move |error| {
-        let error = error.clone();
-        let error = error
-            .laravel
-            .unwrap_or_else(|| RenderFailed::now(error.message).into());
+        let text = error.with_place(", ");
+        let error = match error.laravel.clone() {
+            // What is no mistake, such as a 404, stays as it is.
+            Some(error) if error.status().is_server_error() && !error.is::<RedirectTo>() => {
+                error.context(text)
+            }
+            Some(error) => error,
+            None => RenderFailed::now(text).into(),
+        };
         let mut failures = seen.lock().unwrap_or_else(PoisonError::into_inner);
         failures.push(error);
         None
@@ -439,7 +444,7 @@ impl RenderFailed {
             .clone()
             .unwrap_or_else(|| laravel::str::random(10));
         let failure = Self {
-            message: error.message.clone(),
+            message: error.with_place(", "),
             id: Some(id.clone()),
         };
         (failure, id)

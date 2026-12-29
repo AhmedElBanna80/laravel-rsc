@@ -17,10 +17,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::node::{
-    ClientReference, Element, ElementType, Lazy, LazyFuture, LazyState, Node, RenderError,
+    ClientReference, Element, ElementType, Lazy, LazyFuture, LazyState, Node, Origin, RenderError,
 };
 use super::render::{Encoder, RenderOptions};
 use super::value::Value;
@@ -41,6 +42,15 @@ pub(crate) struct FlightWriter {
     /// The rows still to come that have one.
     rows_inside: HashSet<u32>,
     times: Times,
+    /// What is being written, and what the rows still to come are.
+    within: Option<Arc<Place>>,
+    places: HashMap<u32, Arc<Place>>,
+}
+
+/// A component, and the one that it is in.
+struct Place {
+    origin: Origin,
+    around: Option<Arc<Place>>,
 }
 
 /// When async components ran, for React's development client.
@@ -113,6 +123,8 @@ impl FlightWriter {
             inside: false,
             rows_inside: HashSet::new(),
             times: Times::default(),
+            within: None,
+            places: HashMap::new(),
         }
     }
 
@@ -152,9 +164,9 @@ impl FlightWriter {
 
     pub(crate) fn error_row(&mut self, id: u32, error: &RenderError, digest: &str) -> String {
         let message = if self.options.dev {
-            error.message.as_str()
+            error.with_place("\n    ")
         } else {
-            ""
+            String::new()
         };
         // `name`, `message`, `stack` and `env` keep React's development client
         // happy; the production client only reads `digest`.
@@ -162,7 +174,7 @@ impl FlightWriter {
         let _ = write!(out, "{id:x}:E{{\"digest\":");
         write_json_string(&mut out, digest);
         out.push_str(",\"name\":\"Error\",\"message\":");
-        write_json_string(&mut out, message);
+        write_json_string(&mut out, &message);
         out.push_str(",\"stack\":[],\"env\":\"Server\"}\n");
         out
     }
@@ -217,11 +229,19 @@ impl FlightWriter {
         let id = match std::mem::replace(&mut lazy.0, LazyState::Scheduled(0)) {
             LazyState::Future(future) => {
                 let id = self.alloc();
-                self.pending.push((id, lazy.1, future));
+                self.pending.push((id, lazy.1.name, future));
                 // A promise for a client component has no name.
-                if self.options.timed && !lazy.1.is_empty() {
-                    self.head.push_str(&self.times.start(id, lazy.1));
+                if self.options.timed && !lazy.1.name.is_empty() {
+                    self.head.push_str(&self.times.start(id, lazy.1.name));
                 }
+                let around = self.within.clone();
+                let place = if lazy.1.name.is_empty() {
+                    around
+                } else {
+                    let origin = lazy.1;
+                    Some(Arc::new(Place { origin, around }))
+                };
+                self.places.extend(place.map(|place| (id, place)));
                 id
             }
             LazyState::Scheduled(id) => id,
@@ -332,7 +352,7 @@ impl FlightWriter {
                     // From the cache: it is there already.
                     let ready = std::mem::replace(&mut **node, Node::Empty);
                     let ready = Box::pin(std::future::ready(Ok(ready)));
-                    **node = Node::Lazy(Lazy(LazyState::Future(ready), ""));
+                    **node = Node::Lazy(Lazy(LazyState::Future(ready), Origin::default()));
                 }
                 if let Node::Lazy(lazy) = &mut **node {
                     let id = self.schedule(lazy);
@@ -379,9 +399,15 @@ impl Encoder for FlightEncoder {
 
     fn resolve(&mut self, id: u32, result: Result<Node, RenderError>) -> String {
         let times = self.0.times.end(id);
+        self.0.within = self.0.places.remove(&id);
         let row = match result {
             Ok(mut node) => self.0.row(id, &mut node),
-            Err(error) => {
+            Err(mut error) => {
+                let mut next = self.0.within.as_deref();
+                while let Some(Place { origin, around }) = next {
+                    error.within.push(origin.to_string());
+                    next = around.as_deref();
+                }
                 let digest = self.0.digest(&error);
                 self.0.error_row(id, &error, &digest)
             }

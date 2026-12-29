@@ -82,3 +82,26 @@ pub fn promise_without_suspense() -> Node {
 pub fn promise_with_a_fallback() -> Node {
     <Suspense fallback="outer"><Forecast venues={places(false)} best={async { None::<Place> }} ssrFallback="own" /></Suspense>
 }
+
+/// A failure three deep: the one in the middle is not async.
+pub fn fails() -> Node {
+    <main>
+        <Suspense fallback="Wait"><Outer /></Suspense>
+    </main>
+}
+async fn Outer() -> Node {
+    <section>
+        <Middle />
+    </section>
+}
+fn Middle() -> Node {
+    <p>
+        <Inner id={7} />
+    </p>
+}
+struct InnerProps {
+    id: u32,
+}
+async fn Inner(props: InnerProps) -> laravel::Result<Node> {
+    Err(laravel::Error::msg(format!("no row {}", props.id)))
+}

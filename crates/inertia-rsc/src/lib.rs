@@ -336,6 +336,7 @@ where
     T: Future + Send + 'static,
     T::Output: IntoRenderResult,
 {
+    #[track_caller]
     fn rsx_node(&mut self) -> Node {
         rust_rsc::lazy(self.0.take().expect("used once"))
     }

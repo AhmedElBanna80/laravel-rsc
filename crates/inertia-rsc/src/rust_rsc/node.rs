@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::future::Future;
+use std::panic::Location;
 use std::pin::Pin;
 
 use super::value::{IntoProps, Props, Value};
@@ -101,9 +102,40 @@ pub struct SuspenseNode {
     pub content: Node,
 }
 
-/// Content that will be ready later, and the name that Rust has for the type of its future:
-/// `app::photos::Exif::{{closure}}` for the component `Exif`.
-pub struct Lazy(pub(crate) LazyState, pub(crate) &'static str);
+/// Content that will be ready later, and where it comes from.
+pub struct Lazy(pub(crate) LazyState, pub(crate) Origin);
+
+/// Which component it is, and where it is used.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Origin {
+    /// What Rust calls the type of its future: `app::photos::Exif::{{closure}}` for the component
+    /// `Exif`. Empty for a promise.
+    pub(crate) name: &'static str,
+    pub(crate) at: Option<&'static Location<'static>>,
+}
+
+impl fmt::Display for Origin {
+    /// `Exif (photos.rsx:12)`. The compiler of `.rsx` files keeps everything on its line.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = crate::use_cache::function_of(self.name);
+        // `List` for `app::List<app::Item>`: the file says the rest.
+        let name = name.split_once('<').map_or(name, |(name, _)| name);
+        let name = name.trim_end_matches("::").rsplit("::").next();
+        let name = name.unwrap_or_default();
+        f.write_str(if name.is_empty() { "a component" } else { name })?;
+        let Some(at) = self.at else {
+            return Ok(());
+        };
+        let file = at.file().replace('\\', "/");
+        match file.rsplit_once("/out/rsx/") {
+            Some((_, module)) => {
+                let module = module.strip_suffix(".rs").unwrap_or(module);
+                write!(f, " ({module}.rsx:{})", at.line())
+            }
+            None => write!(f, " ({file}:{})", at.line()),
+        }
+    }
+}
 
 /// A lazy node starts out as a future. When it is serialized, the future is
 /// handed to the renderer and the node keeps only the row id it streams as.
@@ -124,6 +156,8 @@ pub struct RenderError {
     pub digest: Option<String>,
     /// What went wrong, when it was one of Laravel's errors: that knows its status.
     pub(crate) laravel: Option<laravel::Error>,
+    /// The component that failed, and the async ones that it is in.
+    pub(crate) within: Vec<String>,
 }
 
 impl RenderError {
@@ -133,7 +167,17 @@ impl RenderError {
             message: message.into(),
             digest: None,
             laravel: None,
+            within: Vec::new(),
         }
+    }
+
+    /// The message, and where it was.
+    pub(crate) fn with_place(&self, between: &str) -> String {
+        let places = self
+            .within
+            .iter()
+            .map(|place| format!("{between}in {place}"));
+        self.message.clone() + &places.collect::<String>()
     }
 
     /// Set the digest the browser receives.
@@ -417,6 +461,7 @@ fn build_element(kind: ElementType, mut props: Props, children: Vec<Node>) -> El
 ///
 /// The async block may also return a `Result`; an `Err` is passed to the
 /// nearest React error boundary in the browser.
+#[track_caller]
 pub fn suspense<F>(fallback: impl IntoNode, content: F) -> Node
 where
     F: Future + Send + 'static,
@@ -431,13 +476,18 @@ where
 
 /// Async content without its own Suspense boundary. It suspends the nearest
 /// boundary above it (or the whole page if there is none) until it is ready.
+#[track_caller]
 pub fn lazy<F>(content: F) -> Node
 where
     F: Future + Send + 'static,
     F::Output: IntoRenderResult,
 {
     let content = Box::pin(async move { content.await.into_render_result() });
-    Node::Lazy(Lazy(LazyState::Future(content), std::any::type_name::<F>()))
+    let origin = Origin {
+        name: std::any::type_name::<F>(),
+        at: Some(Location::caller()),
+    };
+    Node::Lazy(Lazy(LazyState::Future(content), origin))
 }
 
 /// A list of nodes, for example from an iterator. Give each item a `key`.

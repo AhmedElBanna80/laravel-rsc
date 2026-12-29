@@ -13,7 +13,7 @@ It is not in the Marketplace yet. To install it:
 
 ```sh
 cd editors/vscode && npm install && npm run package
-code --install-extension inertia-rsc-1.16.0.vsix
+code --install-extension inertia-rsc-1.17.0.vsix
 ```
 
 `npm test` checks the colours, and then the rest in a VS Code that it downloads (1 GB, in `.vscode-test`).

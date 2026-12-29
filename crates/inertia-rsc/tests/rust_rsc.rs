@@ -206,6 +206,7 @@ async fn errors_become_digests_without_message() {
 
 #[tokio::test]
 async fn dev_mode_includes_message_and_hook_sets_digest() {
+    let line = line!() + 1;
     let node = lazy(async { Err::<Node, String>("db down".into()) });
     let out = render_to_string_with(
         node,
@@ -216,7 +217,7 @@ async fn dev_mode_includes_message_and_hook_sets_digest() {
     .await;
     assert_eq!(
         out,
-        "0:\"$L1\"\n1:E{\"digest\":\"logged:7\",\"name\":\"Error\",\"message\":\"db down\",\"stack\":[],\"env\":\"Server\"}\n"
+        format!("0:\"$L1\"\n1:E{{\"digest\":\"logged:7\",\"name\":\"Error\",\"message\":\"db down\\n    in dev_mode_includes_message_and_hook_sets_digest ({}:{line})\",\"stack\":[],\"env\":\"Server\"}}\n", file!())
     );
 }
 
@@ -229,7 +230,10 @@ async fn panics_are_contained() {
         Node::Empty
     });
     let out = render_to_string_with(node, RenderOptions::new().dev(true)).await;
-    assert!(out.ends_with("2:E{\"digest\":\"4a3ba0c4\",\"name\":\"Error\",\"message\":\"boom\",\"stack\":[],\"env\":\"Server\"}\n") || out.contains("\"message\":\"boom\""), "{out}");
+    assert!(
+        out.contains(r#""message":"boom\n    in panics_are_contained ("#),
+        "{out}"
+    );
 }
 
 #[tokio::test]

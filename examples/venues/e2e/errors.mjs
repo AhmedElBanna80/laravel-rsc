@@ -35,7 +35,7 @@ try {
     check(`${how}: without a boundary of its own, errorFallback replaces the content`, (await page.locator('#fallback .error').count()) === 1 && (await page.locator('#fallback .card').count()) === 0);
     const bare = await text(page, '#bare');
     if (DEVELOPMENT) {
-      check(`${how}: details are shown while you develop`, bare.includes(SECRET) && (await text(page, '#contained .details')).includes(SECRET), bare);
+      check(`${how}: details are shown while you develop`, bare.includes(SECRET) && /in \w+ \([\w\/]+\.rsx:\d+\)/.test(bare) && (await text(page, '#contained .details')).includes(SECRET), bare);
     } else {
       check(`${how}: without errorFallback there is nothing`, bare.trim() === '', bare);
       const answer = await (await page.request.get(request.url(), { headers: await request.allHeaders() })).text();

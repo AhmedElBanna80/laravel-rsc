@@ -29,7 +29,7 @@ const groups = {
     const total = performance.now() - started;
     const first = pieces[0];
     const moments = new Set(pieces.map((piece) => Math.round(piece.at / 100))).size;
-    check('first bytes do not wait for the slow parts', first.at < 300, `${Math.round(first.at)} ms`);
+    check('first bytes do not wait for the slow parts', total - first.at > 1000, `${Math.round(first.at)} of ${Math.round(total)} ms`); // The slowest takes 1500 ms.
     check('the first piece holds the fast parts, client components and fallbacks',
       ['Kasteel Ter Hooie</h2>', 'Add Kasteel Ter Hooie to favorites', 'Loading reviews…</p>', 'Checking availability'].every((part) => first.text.includes(part)));
     check('the first piece does not hold the slow parts', !first.text.includes('★') && !first.text.includes('Free this weekend'));

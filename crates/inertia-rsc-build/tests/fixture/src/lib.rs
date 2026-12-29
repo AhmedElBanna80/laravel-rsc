@@ -416,4 +416,19 @@ mod tests {
         flight(pages::number_page(9_007_199_254_740_991));
         pages::number_page(9_007_199_254_740_993);
     }
+
+    #[tokio::test]
+    async fn an_error_names_the_component_its_line_and_what_is_around_it() {
+        let source = include_str!("../resources/rsx/pages.rsx");
+        let line = |tag: &str| 1 + source.lines().position(|line| line.contains(tag)).unwrap();
+        let options = inertia_rsc::rust_rsc::RenderOptions::new().dev(true);
+        let flight = inertia_rsc::rust_rsc::render_to_string_with(pages::fails(), options).await;
+        let message = format!(
+            r#""message":"no row 7\n    in Inner (pages.rsx:{})\n    in Outer (pages.rsx:{})\n    in fails (pages.rsx:{})""#,
+            line("<Inner id"),
+            line("<Outer />"),
+            line("<Outer />")
+        );
+        assert!(flight.contains(&message), "{message} in {flight}");
+    }
 }
