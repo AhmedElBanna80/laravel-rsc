@@ -22,13 +22,16 @@ reach it.
 - since 1.8: `cdn` of `#[stored_page]`, `crawlers` of `install!` and `CRAWLERS`, whose words can change, and `Rsc::instant`
 - since 1.9: the commands `npx inertia-rsc init` and `npx inertia-rsc doctor`, and since 1.10 `npx inertia-rsc make page`, but not the words they print
 - since 1.11: `static` of `#[stored_page]`, `on_expire`, and `limit` of `ActionContext`
+- since 1.18: `LongList`, `FieldErrors::catch`, `flash` and `clear_history` of `ActionContext`, and a Laravel `Redirect` in `redirect`.
+  Not the words of the messages
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
 
 **`inertia-rsc-build`**
 
-- `mdx_components`, since 1.6
+- `mdx_components`, since 1.6. `mdx_heading_ids`, `mdx_highlight`, `mdx_links` and `HEADINGS`, since 1.17, but not which words get
+  which colour
 - `Compiler::new`, `client_dir`, `run`, `run_or_exit`, and the default folder
 
 **The npm package**
@@ -49,7 +52,7 @@ reach it.
 
 - JSX as in React, `<Suspense>`, `<Link>`, `key`, `ssrFallback`, `{...values}`
 - `<Head>`, `<Form>`, `<Link prefetch="shell">` and `dangerouslySetInnerHTML`, since 1.4
-- `<Slot>`, `<Script>`, and `into`, `onNavigate` and `transitionTypes` of `<Link>`, since 1.5. `<Image>`, `style` as a text
+- `<Slot>`, `<Script>`, and `into`, `onNavigate` and `transitionTypes` of `<Link>`, since 1.5. `whenVisible` of `<Link>`, since 1.18. `<Image>`, `style` as a text
   on elements, and `.mdx` files, since 1.6
 - a `Promise` prop of a client component takes a future of the value or of a `Result`, since 1.3
 - `<Card />` calls `Card` with a `CardProps`, and what is inside it is the field `children`

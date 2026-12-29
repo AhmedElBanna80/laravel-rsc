@@ -1,5 +1,6 @@
 // `npx inertia-rsc init`. `starter` holds files of Laravel's own starter app (0.7.0, MIT).
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,6 +88,18 @@ test('a second run changes nothing', (t) => {
   const { root } = app(t);
   init(root, '1.9.0');
   assert.deepEqual(init(root, '1.9.0'), { changed: [], left: [] });
+});
+
+test('help is not an error, and a wrong option is explained without a stack', () => {
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../dist/props/cli.js', import.meta.url)), ...args], { encoding: 'utf8' });
+  for (const help of [run('--help'), run('help')]) {
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /make page Venue \[--path \/venue\]/);
+  }
+  const wrong = run('init', '--nonsense');
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /--nonsense[^]*Usage/);
+  assert.doesNotMatch(wrong.stderr, /\n\s+at /);
 });
 
 test('a folder without a Laravel Rust app is not touched', (t) => {

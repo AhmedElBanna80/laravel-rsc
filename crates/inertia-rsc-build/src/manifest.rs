@@ -112,6 +112,7 @@ const BUILT_IN: &str = r#"{"Head": {"props": [
     {"name": "viewTransition", "optional": true, "type": {"kind": "boolean"}},
     {"name": "transitionTypes", "optional": true, "type": {"kind": "array", "item": {"kind": "string"}}},
     {"name": "into", "optional": true, "type": {"kind": "string"}},
+    {"name": "whenVisible", "optional": true, "type": {"kind": "boolean"}},
     {"name": "className", "optional": true, "type": {"kind": "string"}},
     {"name": "id", "optional": true, "type": {"kind": "string"}},
     {"name": "title", "optional": true, "type": {"kind": "string"}},

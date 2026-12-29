@@ -94,8 +94,8 @@ install it from this repository.
    ```
 3. **Start it** with `laravel dev`. Vite builds and starts the Rust app from now on.
 
-[examples/venues](examples/venues) is a complete app, and [examples/movies](examples/movies) a small one
-with a database.
+[examples/venues](examples/venues) is a complete app, [examples/movies](examples/movies) a small one
+with a database, and [examples/teams](examples/teams) one with accounts, teams and permissions.
 
 ### What `init` changes
 
@@ -134,6 +134,8 @@ To do it by hand, or to check it:
 - **`ssr.tsx`:** a new file, which gives `renderPages` from `inertia-rsc/server` to Inertia's
   `createServer`. `{ host: '127.0.0.1' }` keeps other machines from asking Node for pages: Inertia's own default is
   every network. The Rust app asks for them at `127.0.0.1:13714`. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
+- **`AGENTS.md` and `.agents/skills`**, if your app has them, as Laravel's starter app does: a skill that sends coding agents to the
+  [guide](js/agents/guide.md) of the version that is installed.
 - **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the
   scripts have run.
 
@@ -400,6 +402,34 @@ not `name={&venue.name}`.
 Inertia's `<Deferred>` works around an `<Rsc>` too. The content then comes at once, when all
 of it is ready. Return the `Result` of `rsc.render` from `inertia::defer`; with `.rescue()`
 a failure shows the `rescue` of `<Deferred>`.
+
+### A list that grows
+
+The next rows come while the visitor scrolls, with Laravel's pagination. The handler reads as many as the visitor has
+by now, and gives the address for more:
+
+```rust
+async fn feed(rsc: Rsc, list: LongList<20>) -> laravel::Result<Page> {
+    let posts = Post::query().latest(Post::created_at).simple_paginate(list.rows()).await?;
+    let more = list.more(posts.has_more_pages());
+    let content = rsc.render(posts::feed(posts.items(), more)).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+```
+
+```rust
+{more.map(|more| <Link href={more} whenVisible>Show more</Link>)}
+```
+
+- `whenVisible` follows the link when it is less than 400 pixels below the screen. What is on the page stays, and slow parts do not go
+  back to their fallbacks. Without JavaScript, or when a request has failed, it is a link to click.
+- **All rows are asked for again each time**, so they are as they are now, also after an action. A row that others add at the top
+  does not make another one appear twice. In the team app 200 rows took 1.5 ms and 91 KB, and 1000 rows 7 ms and 440 KB,
+  before compression.
+- There are at most 1000 rows, or 200 with `LongList<20, 200>`. After those, `more` gives `None`.
+- The number is in the address, as `?rows=40`, so a page that is loaded again or gone back to has the same rows. One list on each page.
+- Slow parts of the page run again too. With `#[use_cache]` the new rows need not wait for them.
+- In a box that scrolls by itself, the rows are asked for when the link is in view, and not before.
 
 ### A promise for a client component
 
@@ -739,7 +769,7 @@ let auth = cx.extract::<Auth<User>>().await?;
 if let Err(errors) = FieldErrors::catch(auth.attempt(&form.email, &form.password).await)? {
     return Ok(FormState { errors: Some(errors) });
 }
-redirect(Redirect::intended(home, ())) // The page that the visitor had asked for, or `home`.
+redirect(Redirect::intended(home, ())) // The page that the visitor had asked for, or that of the handler `home`.
 ```
 
 To sign out: `auth.logout().await?`, then `cx.clear_history()?`, and `config.encrypt_history(true)` in the `configure` of your
@@ -748,7 +778,8 @@ Inertia middleware. Without those two, the back button still shows the pages of 
 
 **A limit for each caller:** `cx.limit(Limit::per_minute(5)).await?` as the first line of an action, with Laravel's `Limit`. It
 counts each user, and guests by their address, for this action. One more call fails with `error.status` 429. A
-`Throttle` on a route does not do this, because the caller chooses the page.
+`Throttle` on a route does not do this, because the caller chooses the page. `FieldErrors::catch(cx.limit(…).await)?` makes it a
+message for the field `limit` of a form instead.
 
 There is no route to add. One request brings what the function returned, the page as it now
 is, and the slow parts of that page.
@@ -782,6 +813,9 @@ is, and the slow parts of that page.
       …
   }
   ```
+
+  After its action React empties a form, also when there are messages. A controlled input keeps what was typed, as in
+  [fields.tsx](examples/teams/resources/js/components/fields.tsx).
 
   `form.validate::<NewNote>().await?` fails instead, with an `ActionError` that has `status`
   and `errors`. `form.get("text")` is the text as it was typed, not trimmed by Laravel.
@@ -864,7 +898,7 @@ pub async fn add_review(_cx: ActionContext, film: i64, body: String) -> laravel:
 - **`children` are passed through**: they are not cached, and not part of the key. Derive
   `CacheProps` instead of `Serialize` for props with a field of type `Node`.
 - **The first visitor waits for the whole component**, with the slow parts in it. Put a
-  `<Suspense>` around it. A failure is not kept.
+  `<Suspense>` around it. Later visitors get it with the page, without the fallback. A failure is not kept.
 - It gets the tags of everything cached that it uses. Without a `cache_life` it also gets the
   shortest time of those, and at most `CacheLife::DEFAULT`.
 
@@ -1100,6 +1134,7 @@ tests/fresh-app/run.sh                          # a new app from the packages
 tests/starter/run.sh                            # Laravel's own starter app, set up with `init`
 tests/readme/run.sh                             # every command and block of code above, in a new app
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
+examples/teams/run.sh                           # accounts, teams, permissions, forms and a long list
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/docs/run.sh                            # these texts as a site with a search; `serve` to read it
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md

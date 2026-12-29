@@ -49,7 +49,8 @@ function formFields(id: string, bound: unknown[]) {
     action += `&_rsc_args=${forms}`;
     data.append(`${ARGS}:${forms}`, JSON.stringify(args));
   }
-  return { action, method: 'POST', encType: 'multipart/form-data', data };
+  // With `null` React leaves out `data` too. A field without a name is not sent.
+  return { name: '', action, method: 'POST', encType: 'multipart/form-data', data };
 }
 
 /** Why a call to a server action failed. */

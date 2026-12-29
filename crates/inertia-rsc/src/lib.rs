@@ -28,6 +28,7 @@ mod head;
 mod images;
 mod key;
 mod links;
+mod long_list;
 mod middleware;
 mod node;
 #[cfg(feature = "og")]
@@ -73,6 +74,7 @@ pub use inertia_rsc_macros::{
 pub use inventory;
 #[doc(hidden)]
 pub use links::{check_links, LinkTo};
+pub use long_list::LongList;
 #[doc(hidden)]
 pub use middleware::set_crawlers;
 #[doc(hidden)]

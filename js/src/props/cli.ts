@@ -23,10 +23,14 @@ import { describe, isWritten, write } from './reader.js';
 
 const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc lsp\n       inertia-rsc fmt [--check] [files or folders]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
 
-const { values, positionals } = parseArgs({
+const { values, positionals } = read(() => parseArgs({
   allowPositionals: true,
-  options: { check: { type: 'boolean' }, 'no-install': { type: 'boolean' }, url: { type: 'string' }, path: { type: 'string' }, 'client-dir': { type: 'string', default: 'resources/js/components' } },
-});
+  options: { help: { type: 'boolean', short: 'h' }, check: { type: 'boolean' }, 'no-install': { type: 'boolean' }, url: { type: 'string' }, path: { type: 'string' }, 'client-dir': { type: 'string', default: 'resources/js/components' } },
+}));
+if (values.help || positionals.join() === 'help') {
+  console.log(USAGE);
+  process.exit();
+}
 if (positionals.join() === 'init') {
   setUp();
   process.exit();
@@ -39,6 +43,14 @@ if (positionals[0] === 'fmt') process.exit(formatFiles(positionals.slice(1)));
 if (positionals.join() === 'doctor') process.exit(await examineApp());
 if (positionals.join() === 'lsp') serve();
 else writeProps();
+
+function read<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    return fail(`${(error as Error).message}\n${USAGE}`);
+  }
+}
 
 function writeProps(): void {
   if (positionals.join() !== 'props') fail(USAGE);

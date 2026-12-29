@@ -154,10 +154,12 @@ port is in use was skipped in every full run, without a word. The review found a
 
 [The plan's numbers](sprints/10-plan.txt).
 
-- [ ] No test skips itself without a word.
-- [ ] An app with accounts, teams, permissions and forms: [examples/teams](../examples/teams).
-- [ ] A guide for AI coding agents that `init` puts in a new app.
-- [ ] Long lists: the next rows come while the visitor scrolls, with Laravel's pagination.
+- [x] No test skips itself without a word.
+- [x] An app with accounts, teams, permissions and forms: [examples/teams](../examples/teams).
+- [x] A guide for AI coding agents that `init` puts in a new app.
+- [x] Long lists: the next rows come while the visitor scrolls, with Laravel's pagination.
+- [x] Not in the plan: what an agent met that made a guest book with only the guide. A reached limit can be a message in the form,
+      Node says when it runs React's development build, `--help` helps, and forms have no field called `undefined`.
 
 ## Not in the list
 

@@ -160,3 +160,12 @@ test('an action of someone who is signed out leads to where the page sends guest
   globalThis.location = new URL('http://app.test/about');
   await assert.rejects(callServer('a', []), { status: 401, message: 'Unauthenticated.' });
 });
+
+test('the HTML of a form has the arguments, and no field that the action does not know', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { inNode } = await import('../dist/action.js');
+  const html = renderToStaticMarkup(createElement('form', { action: inNode('app::save', []).bind(null, 7) }));
+  assert.match(html, /<input type="hidden" name="[^"]+:\d+" value="\[7\]"\/>/);
+  assert.doesNotMatch(html, /undefined/);
+});

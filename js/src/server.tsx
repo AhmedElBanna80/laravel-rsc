@@ -16,6 +16,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType, ReactElement, ReactNode } from 'react';
 import { renderToPipeableStream, renderToStaticMarkup } from 'react-dom/server';
 
+import * as scripts from './clients.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { keeping } from './pages.js';
 import type { LabelledRow, Rows } from './rows.js';
@@ -44,6 +45,7 @@ const PLACE = `<!--${randomUUID()}-->`;
  */
 export function renderPages({ setup = ({ App, props }) => <App {...props} />, ...options }: RenderPagesOptions) {
   startAgain();
+  sayWhichReact();
   return leavingWarnings(async (page: Page): Promise<Rendered | undefined> => {
     const message = (page as unknown as { $rsc?: Message }).$rsc;
     if (message !== undefined) return answer(message);
@@ -126,8 +128,15 @@ function startAgain(): void {
  * Pages whose slow parts are still to come, by the id of their content. For the
  * whole process: Vite's dev server can load this file again for each request.
  */
-const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number; __rscStartsAgain?: boolean };
+const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number; __rscStartsAgain?: boolean; __rscSaid?: boolean };
 const renderings = (shared.__rscRenderings ??= new Map());
+
+/** React's development build in Node is several times slower, and warns about keys that Rust has checked. */
+function sayWhichReact(): void {
+  if (scripts.dev || process.env.NODE_ENV === 'production' || shared.__rscSaid) return;
+  shared.__rscSaid = true;
+  warn('inertia-rsc: these are scripts for production, but React runs as for development, which is slow. Start this process with NODE_ENV=production.');
+}
 
 /**
  * Inertia's server mutes `console.warn` during each request, and then puts back what

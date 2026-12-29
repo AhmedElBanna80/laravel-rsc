@@ -226,3 +226,15 @@ test('processes that end before they can answer are not started for ever', async
   assert.match(said, /No other one is started/);
   assert.equal(said.match(/It is started again/g).length, 11, 'one line for each that is started');
 });
+
+test('without NODE_ENV=production, built scripts say so once', async () => {
+  const run = (env) =>
+    new Promise((resolve) => {
+      const script = "await import('./js/test/plugin.mjs'); const { renderPages } = await import('./js/dist/server.js'); renderPages({ resolve: () => null }); renderPages({ resolve: () => null }); process.exit();";
+      const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: new URL('../..', import.meta.url), env: { ...process.env, ...env } });
+      let said = '';
+      child.stderr.on('data', (data) => (said += data));
+      child.on('close', () => resolve(said.match(/NODE_ENV=production/g)?.length ?? 0));
+    });
+  assert.deepEqual(await Promise.all([run({ NODE_ENV: '' }), run({ NODE_ENV: 'production' })]), [1, 0]);
+});

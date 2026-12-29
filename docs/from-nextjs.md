@@ -21,6 +21,7 @@ details.
 | `<Link onNavigate>`, `transitionTypes` | The same |
 | `usePathname`, `useSearchParams`, `useParams`, `useSelectedLayoutSegment(s)` | The same, from `inertia-rsc/navigation` |
 | `@modal/(.)photos/[id]`: parallel and intercepting routes | `<Link into="modal">`, `<Slot name="modal">`, and `rsc.slot()` in the handler |
+| Infinite scrolling, with an action that returns rows | `LongList<20>` in the handler and `<Link href={more} whenVisible>`. All rows come again, so an action changes any of them |
 | `next/dynamic` | `inertia-rsc/dynamic` |
 | `next/script` | `<Script strategy>`, without an import. `worker` is not there: it is experimental in Next.js |
 | `@next/third-parties/google` | `inertia-rsc/third-parties`, with the same names. Nothing is loaded before the visitor agrees, unless `consent={false}` |
@@ -63,7 +64,9 @@ details.
 | `<Chart stats={getStats()} />` and `use(stats)` | The same: pass the call without `.await`. It starts when the page is sent, because Rust's futures do nothing before |
 | `updateTag('films')` | `update_tag("films").await?` |
 | `revalidateTag('films', 'max')` | `revalidate_tag("films").await?` |
-| `redirect('/x')` in an action | `return redirect("/x")` |
+| `redirect('/x')` in an action | `return redirect("/x")`. Also `redirect(Redirect::intended(home, ()))`, for after a sign-in |
+| A message after a redirect, by a cookie | `cx.flash("message", "Saved.")?`, in `usePage().flash` |
+| `AGENTS.md` of `create-next-app` | `npx inertia-rsc init` adds a skill to `.agents/skills` |
 | `cookies()`, `headers()` | Laravel's helpers and extractors |
 | `useRouter()` | The same, from `inertia-rsc/navigation`. Or Inertia's `router` |
 | `{...props}` | The same on HTML elements. On a server component it comes first |

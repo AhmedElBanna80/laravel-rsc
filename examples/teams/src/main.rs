@@ -9,7 +9,7 @@ inertia_rsc::rsx_mod!(pages);
 
 use std::process::ExitCode;
 
-use inertia_rsc::Rsc;
+use inertia_rsc::{LongList, Rsc};
 use laravel::auth::{Authenticate, Authenticated, RedirectIfAuthenticated};
 use laravel::foundation::ApplicationBuilder;
 use laravel::inertia::{self, props, Page};
@@ -51,15 +51,17 @@ async fn team(
     rsc: Rsc,
     Authenticated(user): Authenticated<User>,
     Params(id): Params<i64>,
+    list: LongList<20>,
 ) -> laravel::Result<Page> {
     let member = Member::of(&user, id).await?;
     let team = models::team(id).await?;
     let tasks = Task::query()
         .filter(Task::team_id.eq(id))
         .order_by(Task::id.desc())
-        .paginate(20)
+        .simple_paginate(list.rows())
         .await?;
-    let page = pages::team(&user, &member, &team, &tasks).await?;
+    let more = list.more(tasks.has_more_pages());
+    let page = pages::team(&user, &member, &team, tasks.items(), more).await?;
     let content = rsc.render(page).await?;
     Ok(inertia::render("Show", props! { content => content }))
 }

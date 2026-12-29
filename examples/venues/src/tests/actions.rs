@@ -1,6 +1,6 @@
 //! Calling a Rust function from the browser.
 use inertia_rsc::rust_rsc::{el, suspense, Props};
-use inertia_rsc::{action, ActionContext, FormData, Rsc};
+use inertia_rsc::{action, testing, ActionContext, FieldErrors, FormData, Rsc};
 use laravel::auth::{Authenticated, UserProvider};
 use laravel::hash::PasswordHash;
 use laravel::http::{Request, Response, UploadedFile};
@@ -177,6 +177,17 @@ async fn seldom(cx: ActionContext) -> laravel::Result<u32> {
     cx.limit(Limit::per_minute(2)).await?;
     cx.skip_refresh();
     Ok(8)
+}
+
+/// Once a minute, with a message for the form.
+#[action]
+async fn once(
+    cx: ActionContext,
+    _: Option<FieldErrors>,
+    _: FormData,
+) -> laravel::Result<Option<FieldErrors>> {
+    let limited = cx.limit(Limit::per_minute(1)).await;
+    Ok(FieldErrors::catch(limited)?.err())
 }
 
 #[derive(Deserialize, Validate)]
@@ -435,6 +446,18 @@ async fn an_action_can_be_limited_for_each_visitor(app: Application) {
         let response = call(ip, "/calls").acting_as(&sam).await;
         response.assert_status(status);
     }
+}
+
+#[laravel::test(app = debug_app)]
+async fn a_limit_can_be_a_message_in_the_form(app: Application) {
+    let send = || testing::submit(&app, "/calls", once.bind(None), [("text", "a")]);
+    assert_eq!(testing::answer(&send().await).result, json!(null));
+    let errors = testing::answer(&send().await).result;
+    let message = errors["limit"][0].as_str().unwrap();
+    assert!(
+        message.starts_with("Too many attempts. Try again in "),
+        "{message}"
+    );
 }
 
 /// `web` middleware from before `install!` guards actions too. It sees a `GET`.

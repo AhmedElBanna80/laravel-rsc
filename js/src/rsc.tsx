@@ -5,6 +5,7 @@ import { seen } from './cdn.js';
 import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
+import { pageOf } from './long-list.js';
 import { askForOwnPage, isVisiting, onShells } from './shells.js';
 
 /** An Inertia prop made by `rsc.render(...)` in Rust. What is in it may change. */
@@ -75,8 +76,9 @@ function Shown({ content, stays }: { content: ServerContent; stays: boolean }): 
   const { props, version } = usePage();
   const [shown, setShown] = useState<Version>(() => ({ content, tree: decode(content) }));
   // The same page again: a reload, or a refresh after a change. As in Next.js,
-  // what is on screen stays until the new version is there.
-  const again = content !== shown.content && content.url === shown.content.url && !shown.content.shell;
+  // what is on screen stays until the new version is there. So it does while a long list grows.
+  const same = pageOf(content.url) === pageOf(shown.content.url);
+  const again = content !== shown.content && same && !shown.content.shell;
   const refreshing = again && needsRequest(content);
   // A stored page is on screen, and this is the visitor's own one, which has more.
   const fills = content !== shown.content && shown.content.stored === true && content.url === shown.content.url;

@@ -1,11 +1,12 @@
 // `<Link>` for `.rsx` files, unless the app has a component of that name. What it takes
 // is also listed in crates/inertia-rsc-build/src/manifest.rs.
 
-import { Link as InertiaLink, usePage } from '@inertiajs/react';
+import { Link as InertiaLink, router, usePage } from '@inertiajs/react';
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Address } from './navigation.js';
 import { LinkContext } from './link-status.js';
+import { isActing, onActions } from './long-list.js';
 import { fetchShell, isStored, onShells, OWN, renewShell, shellOf, visitEnds, visitStarts } from './shells.js';
 import { openIn } from './slots.js';
 import { transition } from './transition.js';
@@ -33,6 +34,11 @@ export type LinkProps = Omit<ComponentProps<'a'>, 'href'> & {
    * and this page stays. The address changes all the same.
    */
   into?: string;
+  /**
+   * For the next rows of a long list: the link is followed when it is nearly in view, and the page stays where it is.
+   * The address comes from Rust's `LongList`. A click does the same.
+   */
+  whenVisible?: boolean;
   /** In a client component: called before the visit, which `preventDefault()` stops. */
   onNavigate?: (event: { preventDefault: () => void }) => void;
 };
@@ -51,9 +57,10 @@ export default function Link(props: LinkProps) {
   const relative = !/^([a-z][a-z\d+.-]*:|[\\/]{2})/i.test(href);
   const inside = useSyncExternalStore(never, () => relative || (URL.canParse(href, location.href) && new URL(href, location.href).origin === location.origin), () => relative);
   if (inside && props.into !== undefined) return <SlotLink {...props} into={props.into} href={href} />;
+  if (inside && props.whenVisible) return <MoreLink {...props} href={href} />;
   if (inside && props.prefetch === 'shell') return <ShellLink {...props} href={href} />;
   if (inside) return <PageLink {...props} href={href} />;
-  const { prefetch, cacheFor, replace, preserveScroll, preserveState, viewTransition, transitionTypes, into, onNavigate, ...anchor } = props;
+  const { prefetch, cacheFor, replace, preserveScroll, preserveState, viewTransition, transitionTypes, into, whenVisible, onNavigate, ...anchor } = props;
   return <a {...anchor} href={href} />;
 }
 
@@ -65,7 +72,7 @@ function allowed(onNavigate: LinkProps['onNavigate']): boolean {
 }
 
 /** Inertia's link, with what `useLinkStatus` and Next.js's own options need. */
-function PageLink({ onNavigate, transitionTypes, into: _, children, events = {}, ...props }: LinkProps & { events?: Events & object; ref?: unknown }) {
+function PageLink({ onNavigate, transitionTypes, into: _, whenVisible: _when, children, events = {}, ...props }: LinkProps & { events?: Events & object; ref?: unknown }) {
   // Another click starts another visit, and the first one ends after that.
   const [running, setRunning] = useState<unknown>();
   const status = useMemo(() => ({ pending: running !== undefined }), [running !== undefined]);
@@ -89,7 +96,7 @@ function PageLink({ onNavigate, transitionTypes, into: _, children, events = {},
 }
 
 /** See slots.tsx. A click that opens a new tab is left to the browser. */
-function SlotLink({ prefetch, cacheFor, replace = false, preserveScroll, preserveState, viewTransition, transitionTypes, into, onNavigate, onClick, children, ...anchor }: LinkProps & { into: string }) {
+function SlotLink({ prefetch, cacheFor, replace = false, preserveScroll, preserveState, viewTransition, transitionTypes, into, whenVisible, onNavigate, onClick, children, ...anchor }: LinkProps & { into: string }) {
   const [pending, setPending] = useState(false);
   const status = useMemo(() => ({ pending }), [pending]);
   const { version } = usePage();
@@ -112,6 +119,48 @@ function SlotLink({ prefetch, cacheFor, replace = false, preserveScroll, preserv
       </a>
     </LinkContext>
   );
+}
+
+/** How far below the screen the next rows are asked for, so that they are there in time. */
+const AHEAD = '400px';
+
+function MoreLink({ prefetch: _, ...props }: LinkProps) {
+  const anchor = useRef<HTMLAnchorElement>(null);
+  const { url } = usePage();
+  const acting = useSyncExternalStore(onActions, isActing, () => false);
+  const { href } = props;
+  useEffect(() => {
+    // Another page is open in a `<Slot>` of this one, and has the address now. Or an action is running.
+    if (acting || new URL(href, location.href).pathname !== new URL(url, location.href).pathname) return;
+    const link = anchor.current!;
+    let cancel: (() => void) | undefined;
+    const observer = new IntersectionObserver(
+      (seen) => {
+        if (cancel || !seen.at(-1)!.isIntersecting) return;
+        // Next to whatever the visitor does, which it must not stop.
+        router.visit(href, {
+          async: true,
+          replace: true,
+          preserveScroll: true,
+          preserveState: true,
+          onCancelToken: (token: { cancel: () => void }) => void (cancel = token.cancel),
+          // Inertia's link sets this for its own visits only.
+          onStart: () => link.setAttribute('data-loading', ''),
+          onFinish: () => {
+            link.removeAttribute('data-loading');
+            cancel = undefined; // When it failed: again once the link comes back into view, or with a click.
+          },
+        });
+      },
+      { rootMargin: `0px 0px ${AHEAD}` },
+    );
+    observer.observe(link);
+    return () => {
+      observer.disconnect();
+      cancel?.();
+    };
+  }, [href, url, acting]);
+  return <PageLink replace preserveScroll preserveState {...props} ref={anchor} />;
 }
 
 /**

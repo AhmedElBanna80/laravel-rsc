@@ -7,6 +7,7 @@ import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { whenOnline } from './offline.js';
+import { acting } from './long-list.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
 import { readLines } from './rows.js';
@@ -21,7 +22,7 @@ export async function callServer(text: string, args: unknown[]): Promise<unknown
   // Now, not when its turn comes: the form may have changed by then.
   const { id, bound } = parseId(text);
   const body = bodyOf([...bound, ...args]);
-  const call = last.then(() => run(id, body));
+  const call = acting(last.then(() => run(id, body)));
   last = call.catch(() => {});
   const { result, slowParts } = await call;
   // The next call need not wait for these.

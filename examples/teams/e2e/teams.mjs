@@ -8,18 +8,19 @@ const signIn = async (page, name, password = 'password') => {
   await page.getByRole('button', { name: 'Sign in' }).click();
 };
 try {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ viewport: { width: 900, height: 400 } });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const problems = watch(page);
   const main = page.locator('main:visible');
   const sees = (text) => happens(main.getByText(text, { exact: true }).first().waitFor());
-  const button = (name) => main.getByRole('button', { name });
+  const button = (name) => main.getByRole('button', { name, exact: typeof name === 'string' && /\d$/.test(name) });
 
   await page.goto(`${BASE_URL}/teams/1`);
   check('a guest is asked to sign in', new URL(page.url()).pathname === '/sign-in', page.url());
   await signIn(page, 'robin', 'wrong');
   check('a wrong password is a message in the form', await sees('These credentials do not match our records.'));
+  check('and the email is still there', (await page.getByLabel('Email').inputValue()) === 'robin@example.com');
   await signIn(page, 'robin');
   check('signing in leads to the page that was asked for', await happens(page.waitForURL('**/teams/1')));
   check('slow parts come later', await sees('Editor'));
@@ -34,8 +35,35 @@ try {
   check('it can be finished', await happens(button('Open Buy seeds').waitFor()));
   await button('Remove Buy seeds').click();
   check('and removed', await happens(main.locator('.task', { hasText: 'Buy seeds' }).waitFor({ state: 'detached' })));
-  await main.getByRole('link', { name: 'Older' }).click();
-  check('older tasks are on the next page', await sees('2 of 3'));
+
+  // The next rows come while scrolling. This one asks slowly, and an action comes in between.
+  const rows = main.locator('.task');
+  const more = main.getByRole('link', { name: 'Show more tasks' });
+  const steps = await page.evaluate(() => history.length);
+  check('a long list starts short', (await rows.count()) === 20 && !page.url().includes('?'), `${await rows.count()} ${page.url()}`);
+  await main.evaluate(() => (document.querySelector('.people').here = true));
+  const slowly = async (route) => (await new Promise((resolve) => setTimeout(resolve, 600)), route.continue().catch(() => {}));
+  await page.route('**/teams/1?rows=40', slowly);
+  await more.scrollIntoViewIfNeeded();
+  check('it says that more is on its way', await happens(main.locator('.more[data-loading]').waitFor()));
+  const twentieth = (await rows.nth(19).locator('span').first().textContent()).trim();
+  await button(`Open ${twentieth}`).click();
+  check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
+  await page.unroute('**/teams/1?rows=40', slowly);
+  await rows.last().scrollIntoViewIfNeeded();
+  check('and the rest while scrolling on, until there is no more', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length === 45)) && await happens(more.waitFor({ state: 'detached' })), String(await rows.count()));
+  check('the rest of the page stayed as it was', await main.evaluate(() => document.querySelector('.people')?.here === true));
+  check('the address has it, and the back button leaves the list', page.url().endsWith('?rows=60') && (await page.evaluate(() => history.length)) === steps, page.url());
+  const lastOne = (await rows.last().locator('span').first().textContent()).trim();
+  await rows.last().scrollIntoViewIfNeeded();
+  const at = await page.evaluate(() => scrollY);
+  await button(`Open ${lastOne}`).click();
+  check('an action on the last row leaves the visitor there', await happens(button(`Finish ${lastOne}`).waitFor()) && (await rows.count()) === 45 && Math.abs((await page.evaluate(() => scrollY)) - at) < 5);
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.bar:visible a').first().click();
+  await page.getByRole('heading', { name: 'Your teams' }).waitFor();
+  await page.goBack();
+  check('and going back to it has all rows', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length === 45)));
 
   // Another tab signs out, and this one does not know.
   const other = await context.newPage();
@@ -59,9 +87,7 @@ try {
   check('an action of someone who is signed out leads to signing in', await happens(page.waitForURL('**/sign-in')), page.url());
   problems.length = before;
   await signIn(page, 'sam');
-  check('and then back to the page', await happens(page.waitForURL('**/teams/1?page=2')), page.url());
-  await main.getByRole('link', { name: 'Newer' }).click();
-  await sees('1 of 3');
+  check('and then back to the page', await happens(page.waitForURL('**/teams/1?rows=60')), page.url());
   check('an editor changes only their own tasks', (await button(/^Remove /).count()) === 1 && (await button('Add person').count()) === 0);
   check('no errors in the console', problems.length === 0, problems.join(' | '));
   await context.close();
@@ -88,6 +114,8 @@ try {
   check('without JavaScript: a wrong password is a message too', await happens(plain.getByText('These credentials do not match our records.').waitFor()));
   await signIn(plain, 'robin');
   check('without JavaScript: signing in leads back', await happens(plain.waitForURL('**/teams/1')), plain.url());
+  await plain.getByRole('link', { name: 'Show more tasks' }).click();
+  check('without JavaScript: a click shows more rows', await happens(plain.waitForURL('**/teams/1?rows=40')) && (await plain.locator('.task').count()) === 40, plain.url());
   await plain.getByLabel('Add someone by email').fill('nobody@example.com');
   await plain.getByRole('button', { name: 'Add person' }).click();
   check("without JavaScript: the action's own message is there", await happens(plain.getByText('Nobody has an account with this address.').waitFor()));

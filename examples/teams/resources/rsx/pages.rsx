@@ -1,6 +1,5 @@
 use inertia_rsc::{Node, Sealed};
 use laravel::auth::Authorizable;
-use laravel::pagination::Paginator;
 
 use crate::actions;
 use crate::models::{self, Member, Person, Task, Team, TeamOfUser, TeamPolicy, User};
@@ -71,12 +70,13 @@ pub async fn team(
     user: &User,
     member: &Member,
     team: &Team,
-    tasks: &Paginator<Task>,
+    tasks: &[Task],
+    more: Option<String>,
 ) -> laravel::Result<Node> {
     let may_add = user.can(TeamPolicy::add_task, member).await?;
     let may_manage = user.can(TeamPolicy::manage, member).await?;
     let mut rows = Vec::new();
-    for task in tasks.items() {
+    for task in tasks {
         let may_change = user.can(TeamPolicy::change_task, (member, task)).await?;
         rows.push(<Row key={task.id} task={task} may_change={may_change} />);
     }
@@ -96,7 +96,7 @@ pub async fn team(
                 <p className="muted">You can look, but not change anything.</p>
             }}
             <ul className="tasks">{rows}</ul>
-            <Pages tasks={tasks} />
+            {more.map(|more| <Link href={more} whenVisible className="more">Show more tasks</Link>)}
             <h2>People</h2>
             <Suspense fallback={<p className="muted">Loading…</p>}>
                 <People team={team.id} />
@@ -132,20 +132,6 @@ fn Row(RowProps { task, may_change }: RowProps) -> Node {
             <></>
         }}
     </li>
-}
-
-struct PagesProps<'a> {
-    tasks: &'a Paginator<Task>,
-}
-
-fn Pages(PagesProps { tasks }: PagesProps) -> Node {
-    <nav className="pages" aria-label="Pages">
-        {tasks.previous_page_url().map(|url| <Link href={url}>Newer</Link>)}
-        <span className="muted">
-            {format!("{} of {}", tasks.current_page(), tasks.last_page())}
-        </span>
-        {tasks.next_page_url().map(|url| <Link href={url}>Older</Link>)}
-    </nav>
 }
 
 struct PeopleProps {

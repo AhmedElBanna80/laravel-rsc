@@ -61,6 +61,19 @@ fn middleware() -> ApplicationBuilder { Application::configure()
     before: "import { use } from 'react';\n\ntype Stats = { revenue: number };\n",
     after: '  return <p>{revenue}</p>;\n}',
   },
+  'async fn feed(rsc: Rsc, list: LongList<20>) -> laravel::Result<Page> {': {
+    file: 'src/readme/list.rs',
+    before: `use inertia_rsc::{LongList, Rsc};
+use laravel::inertia::{self, props, Page};
+use crate::models::{User as Post};
+use crate::readme::list_rows as posts;
+`,
+  },
+  '{more.map(|more| <Link href={more} whenVisible>Show more</Link>)}': {
+    file: rsx('list_rows'),
+    before: 'use inertia_rsc::Node;\nuse crate::models::User;\n\npub fn feed(rows: &[User], more: Option<String>) -> Node {\n<main>{rows.len()}',
+    after: '</main>\n}',
+  },
   '#[once_per_request]': {
     file: 'src/readme/request.rs',
     before: 'use inertia_rsc::once_per_request;\nuse crate::readme::data::{self as stats, Team};\n',
@@ -104,6 +117,33 @@ fn middleware() -> ApplicationBuilder { Application::configure()
   '#[inertia_rsc::typescript]': {
     file: 'src/notes.rs',
     put: { '    …\n': '    Ok(NoteState { errors: note.text.is_empty().then(FieldErrors::default) })\n' },
+  },
+
+  'let auth = cx.extract::<Auth<User>>().await?;': {
+    file: 'src/readme/accounts.rs',
+    before: `use inertia_rsc::{action, redirect, ActionContext, FieldErrors, FormData};
+use laravel::auth::Auth;
+use laravel::hash::Password;
+use laravel::http::Redirect;
+use laravel::validation::Validate;
+use serde::{Deserialize, Serialize};
+use crate::models::User;
+
+#[inertia_rsc::typescript]
+#[derive(Serialize, Deserialize)]
+pub struct FormState { errors: Option<FieldErrors> }
+
+#[derive(Deserialize, Validate)]
+#[validate(anyone)]
+struct SignIn { #[validate(required)] email: String, #[validate(required)] password: Password }
+
+async fn home() -> &'static str { "" }
+
+#[action]
+pub async fn sign_in(cx: ActionContext, form: FormData) -> laravel::Result<FormState> {
+    let form = form.validate::<SignIn>().await?;
+`,
+    after: '}',
   },
 
   // What stays on the server.
@@ -171,14 +211,16 @@ const KNOWN = {
 #![allow(dead_code, unused, non_upper_case_globals)]
 #[cfg(test)]
 mod actions;
+mod accounts;
 #[cfg(test)]
 mod links;
 pub mod data;
+mod list;
 mod request;
 mod start;
 mod stored;
 inertia_rsc::rsx_mod!(pages);
-${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'picture', 'consent'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
+${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
 `,
   'src/readme/data.rs': `pub struct Movie { pub title: String, pub summary: String }
 #[derive(Clone)]

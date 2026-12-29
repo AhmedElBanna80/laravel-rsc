@@ -112,13 +112,10 @@ async fn the_page_only_offers_what_is_allowed(_app: Application) {
         let user = user(name).await;
         let member = Member::of(&user, garden.id).await.unwrap();
         // The two newest.
-        let tasks = Task::query().order_by(Task::id.desc());
-        let tasks = tasks
-            .filter(Task::team_id.eq(garden.id))
-            .paginate(2)
-            .await
-            .unwrap();
-        let page = crate::pages::team(&user, &member, &garden, &tasks);
+        let tasks = Task::query().filter(Task::team_id.eq(garden.id));
+        let tasks = tasks.order_by(Task::id.desc()).limit(2).get();
+        let tasks = tasks.await.unwrap();
+        let page = crate::pages::team(&user, &member, &garden, &tasks, None);
         let page = testing::show(page.await.unwrap()).await.unwrap();
         assert_eq!(page.find_all("TextForm, MemberForm").len(), forms, "{name}");
         assert_eq!(page.find_all("TaskButtons").len(), buttons, "{name}");

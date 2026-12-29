@@ -12,7 +12,7 @@ use laravel::axum::body::Body;
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::{self, request::Parts};
 use laravel::http::Request;
-use laravel::rate_limit::{self, Limit};
+use laravel::rate_limit::{self, Limit, TooManyAttempts};
 use laravel::session::Session;
 use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
 use laravel_http::http::identity::Identify;
@@ -428,6 +428,8 @@ impl FieldErrors {
     /// }
     /// ```
     ///
+    /// So it does for `cx.limit(…).await`: over the limit, there is a message for the field `limit`.
+    ///
     /// # Errors
     ///
     /// Every error without messages for fields, as it was.
@@ -436,7 +438,14 @@ impl FieldErrors {
             Ok(value) => return Ok(Ok(value)),
             Err(error) => error,
         };
-        let Some(invalid) = error.downcast_ref::<InvalidInput>().cloned() else {
+        let invalid = if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
+            invalid.clone()
+        } else if let Some(over) = error.downcast_ref::<TooManyAttempts>() {
+            let seconds = over.retry_after().as_secs().max(1);
+            let unit = if seconds == 1 { "second" } else { "seconds" };
+            let message = format!("Too many attempts. Try again in {seconds} {unit}.");
+            InvalidInput::new().with("limit", &message)
+        } else {
             return Err(error);
         };
         if let Ok(Some(form)) = FORM.try_with(Clone::clone) {

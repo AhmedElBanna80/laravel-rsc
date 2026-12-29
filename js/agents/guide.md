@@ -2,6 +2,7 @@
 
 React server components written in Rust, inside Inertia pages of a Laravel Rust app. Inertia itself is unchanged:
 pages without server components stay as they are. More about everything here: `node_modules/inertia-rsc/README.md`.
+Its links to `docs` and `examples` are to files in the library's repository, which are not in the package.
 
 ## Where things go
 
@@ -15,6 +16,7 @@ pages without server components stay as they are. More about everything here: `n
 | **Never edit:** | `resources/js/client-props.json` and `resources/js/server/**`. They are written for you. Commit them. |
 
 `npx inertia-rsc make page Profile` makes the markup, handler, Inertia page and route of a new page. Start with it.
+`--path /users/{id}` gives it another address.
 
 ## A whole page
 
@@ -137,7 +139,7 @@ The client component:
 ```tsx
 // resources/js/components/RenameForm.tsx
 import { usePage } from '@inertiajs/react';
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 
 import type { rename } from '../server/actions';
 
@@ -145,9 +147,10 @@ export default function RenameForm({ save, name }: { save: typeof rename; name: 
     const [state, submit, pending] = useActionState(save, { errors: null });
     const { errors } = usePage().props; // The same messages, for a form sent before the scripts have loaded.
     const message = state.errors?.name?.[0] ?? errors.name;
+    const [text, setText] = useState(name); // React empties a form after its action. This keeps what was typed.
     return (
         <form action={submit}>
-            <input name="name" aria-label="Your name" defaultValue={name} />
+            <input name="name" aria-label="Your name" value={text} onChange={(event) => setText(event.target.value)} />
             <button disabled={pending}>Save</button>
             {message && <p role="alert">{message}</p>}
         </form>
@@ -208,6 +211,14 @@ Then check it all: `npx inertia-rsc props --check`, `npx inertia-rsc fmt`, `carg
 - Pass a struct whole: only the fields that the `.tsx` file declares are sent. `postal_code` is `postalCode` there.
 - They can take server markup as `children`.
 
+## Long lists
+
+The next rows come while the visitor scrolls. In the handler, with Laravel's pagination:
+
+- An argument `list: LongList<20>`, from `inertia_rsc`. Read `.simple_paginate(list.rows())`.
+- Give the markup `list.more(tasks.has_more_pages())`, an `Option<String>`, and write after the rows:
+  `{more.map(|more| <Link href={more} whenVisible>Show more</Link>)}`
+
 ## Actions
 
 - **Anyone can call an action with any arguments**, also when no page shows it. Check in each action who asks and what they
@@ -217,18 +228,33 @@ Then check it all: `npx inertia-rsc props --check`, `npx inertia-rsc fmt`, `carg
 - Go elsewhere with `return inertia_rsc::redirect("/films")`.
 - A message for the next page is `cx.flash(…)`. `laravel::inertia::flash` does not work in an action.
 - For a wrong password: `FieldErrors::catch(auth.attempt(&email, &password).await)?`.
-- Limit what can be tried again and again: `cx.limit(Limit::per_minute(5)).await?`.
+- Limit what can be tried again and again: `cx.limit(Limit::per_minute(5)).await`. With `?` the call fails with status 429,
+  and an `ErrorBoundary` or `errorFallback` takes the place of the form. With `FieldErrors::catch(…)?` around it there is a
+  message for the field `limit`, for your form to show. After the validation it counts only what was valid.
+- After an action React empties the form, also when there are messages: see `RenameForm` above. In a form that is to be
+  empty after it was sent, return what was typed together with the messages, for `defaultValue`.
 - An action is a constant in Rust, so no variable in that module can have its name.
 
 ## Caching
 
 - `#[use_cache]` on an async component or function. **Its arguments are the key**, so pass in whatever the result depends
   on, above all who is signed in. Name it with `cache_tag(format!("film:{id}"))`, and after a change call
-  `update_tag("film:1").await?` in the action.
+  `update_tag("film:1").await?` in the action. How long: `cache_life(CacheLife::HOURS)`, or 15 minutes without it.
+  `CacheLife::MAX` is the longest, 30 days.
+- A cached component in a `<Suspense>` comes with the page once it is in the cache, without its fallback. A test that looks
+  for the fallback needs a cache of its own.
 - `#[stored_page]` on a handler keeps a whole page, made as for a guest. A part that depends on the visitor is in a
   `<Suspense>` and starts with `connection().await`. Without that everyone sees a guest's.
 - `#[once_per_request]` reads once for all components of one request. Prefer it to `#[laravel::once]`.
 - Do not cache before it is slow.
+
+## Tests
+
+- A page or component, without a browser: `let page = inertia_rsc::testing::show(profile::page(&user)).await?;`, then
+  `page.assert_see("…")` and `page.find("RenameForm").prop("name")`. `page.at_first()` is the page with its fallbacks.
+- An action: `testing::submit` for one with `FormData`, as above, and `testing::action(&app, "/profile", remove.bind(7))` for
+  others. `testing::answer(&response).result` is what it returned, as JSON.
+- Start Inertia's Node process with `NODE_ENV=production`, except for development with Vite.
 
 ## Not as in Next.js
 
