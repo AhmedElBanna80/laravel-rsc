@@ -1,7 +1,7 @@
 // A language server for `.rsx` files: `inertia-rsc lsp`. It speaks the Language Server Protocol
 // over its input and output, so any editor that knows the protocol can start it.
 
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { Analyzer } from './analyzer.js';
 import { components, find, problems, signature, tagAt, unexplained, type Component } from './editor.js';
 import { format, FormatError, optionsFor } from './format.js';
 import { listen, write, type Message } from './messages.js';
+import { startGroup, stopGroup } from './process-group.js';
 import { rustView } from './rust-view.js';
 
 type Position = { line: number; character: number };
@@ -32,6 +33,8 @@ const FIELD = 5;
 const UNUSED = 5 * 60_000;
 /** Files are often saved together. */
 const TOGETHER = 200;
+/** How often rust-analyzer is started again for an app after it has stopped by itself. */
+const RESTARTS = 3;
 
 export function serve(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): void {
   const texts = new Map<string, string>();
@@ -42,6 +45,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
   let capabilities: Params['capabilities'];
   /** One for each app, from the first letter that is typed or the first question. It takes gigabytes. */
   const analyzers = new Map<string, Analyzer>();
+  const restarts = new Map<string, number>();
   const unused = new Map<string, ReturnType<typeof setTimeout>>();
 
   const send = (message: object) => write(output, message as Message);
@@ -50,7 +54,15 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
     if (root === undefined || rustAnalyzer === false) return undefined;
     if (!analyzers.has(root)) {
       // Not a window in the way: all else works without it.
-      const onEnd = (reason: string) => send({ method: 'window/logMessage', params: { type: 2, message: `inertia-rsc: no suggestions for Rust, because rust-analyzer does not run. \`rustup component add rust-analyzer rust-src\` installs it. ${reason}` } });
+      const onEnd = (reason: string, worked: boolean) => {
+        const before = restarts.get(root) ?? 0;
+        if (worked && before < RESTARTS) {
+          restarts.set(root, before + 1);
+          analyzers.delete(root); // The next letter or question starts another one.
+          return send({ method: 'window/logMessage', params: { type: 2, message: `inertia-rsc: rust-analyzer stopped, and starts again when it is needed. ${reason}` } });
+        }
+        send({ method: 'window/logMessage', params: { type: 2, message: `inertia-rsc: no suggestions for Rust, because rust-analyzer does not run. \`rustup component add rust-analyzer rust-src\` installs it. ${reason}` } });
+      };
       const analyzer = new Analyzer(root, rustAnalyzer, command, capabilities, onEnd);
       analyzers.set(root, analyzer);
       for (const [other, text] of texts) if (appOf(other) === root) analyzer.show(fileURLToPath(other), text);
@@ -177,7 +189,8 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
       if (first) check(uri);
     },
     'textDocument/didChange': ({ textDocument: { uri }, contentChanges }) => {
-      const { text } = contentChanges.at(-1)!;
+      const text = contentChanges.at(-1)?.text;
+      if (text === undefined) return;
       texts.set(uri, text);
       analyzerOf(uri)?.show(fileURLToPath(uri), text);
     },
@@ -188,7 +201,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
       if (root === undefined || !analyzer) return;
       analyzer.show(fileURLToPath(uri)); // What was not saved is gone.
       if ([...texts.keys()].some((other) => appOf(other) === root)) return;
-      const stop = () => (analyzer.stop(), analyzers.delete(root));
+      const stop = () => (analyzers.get(root)?.stop(), analyzers.delete(root));
       unused.set(root, setTimeout(stop, UNUSED).unref());
     },
     'textDocument/didSave': ({ textDocument: { uri } }) => check(uri),
@@ -214,7 +227,14 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
 
   async function hear({ id, method = '', params: any }: Message): Promise<void> {
     const params = any as Params;
-    if (id === undefined) return notices[method]?.(params);
+    if (id === undefined) {
+      try {
+        notices[method]?.(params);
+      } catch (error) {
+        send({ method: 'window/logMessage', params: { type: 1, message: `inertia-rsc: ${method}: ${(error as Error).message}` } });
+      }
+      return;
+    }
     const answer = answers[method];
     if (!answer) return send({ id, error: { code: -32601, message: `${method} is not known` } });
     try {
@@ -255,17 +275,6 @@ function offsetOf(text: string, { line, character }: Position): number {
   return Math.min(start + character, text.length);
 }
 
-/** Cargo and what it has started: compilers and build scripts would go on without it. */
-function stopAll({ pid, exitCode, signalCode }: ChildProcess): void {
-  if (pid === undefined || exitCode !== null || signalCode !== null) return;
-  if (process.platform === 'win32') return void spawnSync('taskkill', ['/pid', String(pid), '/t', '/f']);
-  try {
-    process.kill(-pid); // Its process group.
-  } catch {
-    // It has just ended.
-  }
-}
-
 /** Builds one app, and tells the editor what is wrong in its markup. */
 class Check {
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -287,17 +296,17 @@ class Check {
 
   stop(): void {
     clearTimeout(this.#timer);
-    if (this.#building) stopAll(this.#building);
+    if (this.#building) stopGroup(this.#building);
   }
 
   #run(): void {
-    if (this.#building) stopAll(this.#building); // Its files are out of date.
+    if (this.#building) stopGroup(this.#building); // Its files are out of date.
     const [name, ...args] = this.command;
-    const building = (this.#building = spawn(name!, [...args, '--message-format=json', '--color', 'never'], { cwd: this.root, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' }));
+    const building = (this.#building = startGroup(name!, [...args, '--message-format=json', '--color', 'never'], this.root));
     let stdout = '';
     let stderr = '';
-    building.stdout.setEncoding('utf8').on('data', (text: string) => void (stdout += text));
-    building.stderr.setEncoding('utf8').on('data', (text: string) => void (stderr += text));
+    building.stdout!.setEncoding('utf8').on('data', (text: string) => void (stdout += text));
+    building.stderr!.setEncoding('utf8').on('data', (text: string) => void (stderr += text));
     building.once('error', (error) => {
       if (this.#building === building) this.#building = undefined;
       this.#tell(`${this.command.join(' ')} did not start: ${error.message}`);

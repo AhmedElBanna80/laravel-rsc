@@ -1,20 +1,22 @@
 // Notices what a visitor would see flicker. A fallback may go, and what is under it may move down. But a text that
-// is gone for a moment and then back at the same address, or that moves away and back, is a defect. It says so in the browser's console, where
-// every check that uses `watch` finds it.
+// is gone for a moment and then back at the same address, or that moves away and back, is a defect. It says so in
+// the browser's console, where every check that uses `watch` finds it.
 
 /** Runs in the page. `moment`: what takes longer was on purpose, such as a dialog that someone opens again. */
 export function noticeFlicker(moment) {
   if (window.top !== window) return;
-  /** By text: where it was before, since when it is gone or elsewhere, and where it is now. */
+  /** By text: where it is now, since when it is gone, and the `trail` of places that it has just left. */
   const known = new Map();
   let address = location.href;
+  /** The title now, and those that it has just had. */
   let title = '';
-  let titleGone = 0;
+  let titles = [];
   // Another page has other texts in other places. One that is quickly left again brings them back.
   const forget = () => {
     address = location.href;
     known.clear();
-    titleGone = 0;
+    title = '';
+    titles = [];
   };
   addEventListener('popstate', forget);
   const say = (what) => console.warn(`flicker: ${what}`);
@@ -22,14 +24,12 @@ export function noticeFlicker(moment) {
   // The title changes between two frames too, and the tab shows it.
   new MutationObserver(() => {
     if (location.href !== address) forget();
-    if (document.title === title) {
-      if (titleGone && performance.now() - titleGone < moment) say(`the title "${title}" was gone for ${Math.round(performance.now() - titleGone)} ms`);
-      titleGone = 0;
-    } else if (document.title === '') titleGone ||= performance.now();
-    else {
-      title = document.title;
-      titleGone = 0;
-    }
+    if (document.title === title) return;
+    const now = performance.now();
+    titles = [...titles.filter(({ left }) => now - left < moment), { text: title, left: now }];
+    title = document.title;
+    const before = title && titles.find(({ text }) => text === title);
+    if (before) say(`the title "${title}" was gone for ${Math.round(now - before.left)} ms`);
   }).observe(document, { childList: true, subtree: true, characterData: true });
 
   const look = () => {
@@ -53,10 +53,11 @@ export function noticeFlicker(moment) {
       const was = known.get(text);
       const at = parent && [parent.getBoundingClientRect()].map(({ left, top }) => `${Math.round(left + scrollX)},${Math.round(top + scrollY)}`)[0];
       if (was?.gone && now - was.gone < moment) say(`"${text.slice(0, 40)}" was gone for ${Math.round(now - was.gone)} ms`);
-      if (!was || was.gone || !at || !was.at) known.set(text, { at, all });
+      if (!was || was.gone || !at || !was.at) known.set(text, { at, all, trail: [] });
       else if (at !== was.at) {
-        if (at === was.before && all === was.allBefore && now - was.moved < moment) say(`"${text.slice(0, 40)}" jumped from ${at} to ${was.at} and back`);
-        known.set(text, { at, all, before: was.at, allBefore: was.all, moved: now });
+        const trail = [...was.trail.filter(({ left }) => now - left < moment), { at: was.at, all: was.all, left: now }];
+        if (trail.some((before) => before.at === at && before.all === all)) say(`"${text.slice(0, 40)}" jumped from ${at} to ${was.at} and back`);
+        known.set(text, { at, all, trail });
       } else was.all = all;
     }
     for (const [text, was] of known) if (!seen.has(text)) was.gone ||= now;

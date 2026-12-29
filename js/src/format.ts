@@ -217,8 +217,12 @@ export function optionsFor(folder: string): Options {
   }
 }
 
-function rustfmt(source: string, { cwd, edition }: Options): string {
-  const { status, stdout, stderr, error } = spawnSync('rustfmt', ['--edition', edition ?? '2024', '--emit', 'stdout', '--config', 'newline_style=Unix'], { input: source, cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+/** What rustfmt writes in another way, with the same meaning. */
+const REWRITES = ['merge_derives', 'use_field_init_shorthand', 'use_try_shorthand', 'force_explicit_abi'];
+
+function rustfmt(source: string, { cwd, edition }: Options, rewrites: boolean): string {
+  const config = ['newline_style=Unix', ...(rewrites ? [] : REWRITES.map((name) => `${name}=false`))].join();
+  const { status, stdout, stderr, error } = spawnSync('rustfmt', ['--edition', edition ?? '2024', '--emit', 'stdout', '--config', config], { input: source, cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
   if (error) throw new FormatError(`rustfmt did not start: ${error.message}. \`rustup component add rustfmt\` installs it`);
   if (status !== 0) throw new FormatError(/^error[^:]*: (.+)$/m.exec(stderr)?.[1] ?? 'rustfmt cannot read the Rust in it');
   return stdout;
@@ -226,17 +230,21 @@ function rustfmt(source: string, { cwd, edition }: Options): string {
 
 /** The text of a file, formatted. */
 export function format(text: string, options: Options): string {
-  let now = text;
+  // The line ends stay as they are in the file.
+  const windows = /^[^\n]*\r\n/.test(text);
+  let now = text.replaceAll('\r\n', '\n');
   // A line that is broken can let another one fit.
   for (let tries = 0; tries < 4; tries++) {
-    const next = once(now, options);
+    const next = once(now, options, true) ?? once(now, options, false);
+    if (next === undefined) throw new FormatError('formatting would change more than spaces and line breaks, so this file was left as it is');
     if (next === now) break;
     now = next;
   }
-  return now;
+  return windows ? now.replaceAll('\n', '\r\n') : now;
 }
 
-function once(text: string, options: Options): string {
+/** Nothing when the result would not be the same words. Then `rewrites` can be the reason. */
+function once(text: string, options: Options, rewrites: boolean): string | undefined {
   const width = options.width ?? 100;
   const file = parse(text);
   /** Each piece of Rust by how deep it is in the markup. */
@@ -258,13 +266,15 @@ function once(text: string, options: Options): string {
   /** Stays as it is. */
   const asItIs = new Set<Rust>();
   let count = 0;
+  let mark = '__rsx';
+  while (text.includes(mark)) mark += 'x';
   const names = new Map<string, Element>();
   /** The Rust with names for its elements. */
   const named = (rust: Rust) =>
     rust.parts
       .map((part, index) => {
         if (typeof part === 'string') return part;
-        const name = `__rsx${count++}_`;
+        const name = `${mark}${count++}_`;
         const before = rust.parts[index - 1] as string;
         // On a line of its own in a block. Behind `|film| ` a long name would get braces around it.
         const long = /[{;]\s*$/.test(before) && (part.opened || flat(part).length > 40);
@@ -285,7 +295,7 @@ function once(text: string, options: Options): string {
     }
     if (pieces.length === 0) continue;
     const marks = pieces.map((rust, index) => `fn __piece${index}() {\n${'if __deep {\n'.repeat(depth)}${named(rust)}\n${'}\n'.repeat(depth)}}\n`);
-    const lines = rustfmt(marks.join('\n'), options).split('\n');
+    const lines = rustfmt(marks.join('\n'), options, rewrites).split('\n');
     for (const [index, rust] of pieces.entries()) {
       const start = lines.indexOf(`fn __piece${index}() {`) + 1 + depth;
       const end = lines.indexOf('}', start) - depth;
@@ -294,10 +304,10 @@ function once(text: string, options: Options): string {
       // rustfmt keeps a short one on one line where it is a value, and to rustfmt this is none.
       const choice = /^if ([^{}\n]+) \{\n *([^{}\n;]+)\n\} else \{\n *([^{}\n;]+)\n\}$/.exec(found);
       const short = choice && `if ${choice[1]} { ${choice[2]} } else { ${choice[3]} }`;
-      done.set(rust, short && short.length <= 50 && !/__rsx\d|\/\//.test(short) ? short : found);
+      done.set(rust, short && short.length <= 50 && !short.includes(mark) && !short.includes('//') ? short : found);
     }
   }
-  const whole = fill(rustfmt(named(file), options));
+  const whole = fill(rustfmt(named(file), options, rewrites));
 
   const before = JSON.stringify(meaning(file));
   let after: string | undefined;
@@ -306,8 +316,7 @@ function once(text: string, options: Options): string {
   } catch {
     // Said below.
   }
-  if (before !== after) throw new FormatError('this file could not be formatted without changing what it means, so it was left as it is');
-  return whole;
+  return before === after ? whole : undefined;
 
   /** Rust with its elements in the place of their names. */
   function fill(rust: string, indent = '', column = 0): string {
@@ -316,7 +325,7 @@ function once(text: string, options: Options): string {
       .map((line, number) => {
         const own = (number > 0 && line ? indent : '') + /^\s*/.exec(line)![0];
         let out = number > 0 && line ? indent : '';
-        const pieces = line.split(/(__rsx\d+_+)/);
+        const pieces = line.split(new RegExp(`(${mark}\\d+_+)`));
         pieces.forEach((piece, index) => {
           const element = index % 2 === 1 ? names.get(piece) : undefined;
           if (!element) return void (out += piece);

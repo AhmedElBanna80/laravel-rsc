@@ -2,13 +2,14 @@
 // (rust-view.ts) under the name `page.rsx.rs`, a file that is only in its memory, and `rsx_mod!(page);` as a
 // module with that file.
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { filesIn } from './editor.js';
 import { listen, write, type Message } from './messages.js';
+import { startGroup, stopGroup } from './process-group.js';
 import { rustView } from './rust-view.js';
 
 type Position = { line: number; character: number };
@@ -16,6 +17,8 @@ type Change = { uri: string; type?: number };
 
 /** Its files changed while it was thinking, or it was asked something newer: ask again. */
 const AGAIN = new Set([-32801, -32802]);
+/** A file that was there before. The others are created and removed. */
+const CHANGED = 2;
 const VIEW = /\.rsx\.rs$/;
 
 const readIfThere = (file: string) => {
@@ -55,10 +58,10 @@ export class Analyzer {
     program: string,
     build: string[],
     capabilities: { textDocument?: object } | undefined,
-    /** Called once when it cannot be used, with the reason. */
-    onEnd: (reason: string) => void,
+    /** Called once when it has ended by itself, with the reason and whether it had worked before. */
+    onEnd: (reason: string, worked: boolean) => void,
   ) {
-    const child = (this.#process = spawn(program, [], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] }));
+    const child = (this.#process = startGroup(program, [], root, 'pipe'));
     let said = '';
     child.stderr!.setEncoding('utf8').on('data', (text: string) => void (said = (said + text).slice(-2000)));
     child.stdin!.on('error', () => {}); // It has ended, and that is told below.
@@ -67,7 +70,7 @@ export class Analyzer {
       this.#gone = true;
       this.#waiting.forEach((answer) => answer({}));
       this.#waiting.clear();
-      onEnd(reason);
+      onEnd(reason, this.#ready);
     };
     child.once('error', (error) => end(error.message));
     child.once('close', () => end(said.trim().split('\n').at(-1) ?? ''));
@@ -97,7 +100,7 @@ export class Analyzer {
       for (const { method, params } of early) this.#tell(method, params);
     });
     for (const file of filesIn(join(root, 'resources/rsx'), /\.rsx$/)) this.show(file);
-    for (const file of filesIn(join(root, 'src'), /\.rs$/)) this.#showRust(file);
+    this.#showAllRust();
   }
 
   /** An `.rsx` file, with the text that is in the editor now. */
@@ -108,13 +111,17 @@ export class Analyzer {
   /** Files on disk. `typed`: those that the editor has open. */
   changed(changes: Change[], typed: (uri: string) => boolean): void {
     const others: Change[] = [];
+    let modules = false;
     for (const change of changes) {
       const file = fileURLToPath(change.uri);
       if (relative(this.root, file).startsWith('..')) continue;
       if (!file.endsWith('.rsx')) others.push(change);
       else if (!typed(change.uri)) this.show(file);
       if (file.endsWith('.rs')) this.#showRust(file);
+      // `rsx_mod!` can be there before its file is.
+      if (file.endsWith('.rsx') && change.type !== CHANGED) modules = true;
     }
+    if (modules) this.#showAllRust();
     if (others.length > 0) this.#tell('workspace/didChangeWatchedFiles', { changes: others });
   }
 
@@ -136,7 +143,7 @@ export class Analyzer {
 
   stop(): void {
     this.#gone = true;
-    this.#process.kill();
+    stopGroup(this.#process);
   }
 
   async #again(method: string, params: object): Promise<unknown> {
@@ -147,6 +154,10 @@ export class Analyzer {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     return undefined;
+  }
+
+  #showAllRust(): void {
+    for (const file of filesIn(join(this.root, 'src'), /\.rs$/)) this.#showRust(file);
   }
 
   #showRust(file: string): void {

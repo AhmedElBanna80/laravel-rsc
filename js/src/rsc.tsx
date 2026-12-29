@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { startTransition, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { startTransition, use, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { seen } from './cdn.js';
 import * as scripts from './clients.js';
@@ -20,15 +20,20 @@ export type RscProps = {
 };
 
 /** Shows server content that a Rust handler rendered. */
-export function Rsc({ content, errorFallback }: RscProps): ReactNode {
+export function Rsc(props: RscProps): ReactNode {
+  return <Safely {...props} />;
+}
+
+/** `stays`: until other content can be shown, what is on screen stays. Without it React decides, and a page as a whole waits. */
+export function Safely({ content, errorFallback, stays = false }: RscProps & { stays?: boolean }): ReactNode {
   return (
     <Contain tried={content} fallback={errorFallback === undefined && scripts.dev ? details : errorFallback}>
-      <Content content={content} />
+      <Content content={content} stays={stays} />
     </Contain>
   );
 }
 
-function Content({ content }: { content: PublicContent }): ReactNode {
+function Content({ content, stays }: { content: PublicContent; stays: boolean }): ReactNode {
   if (!isServerContent(content)) {
     throw new Error('<Rsc> needs a prop made by `rsc.render(...)` in Rust.');
   }
@@ -38,7 +43,7 @@ function Content({ content }: { content: PublicContent }): ReactNode {
       'This server content was not decoded before Node rendered the page. Use `renderPages` from `inertia-rsc/server` in ssr.tsx, and pass the content as a top-level page prop.',
     );
   }
-  return <Shown content={content} />;
+  return <Shown content={content} stays={stays} />;
 }
 
 /** What the console has said about this already. */
@@ -58,7 +63,15 @@ function warnOfWait({ url, waited }: ServerContent): void {
 
 type Version = { content: ServerContent; tree: Tree; hold?: () => () => void };
 
-function Shown({ content }: { content: ServerContent }): ReactNode {
+/** Can React show it now, without waiting? */
+function isReady(tree: Tree): boolean {
+  tree.then(nothing, nothing); // The decoder reads it when someone asks.
+  const { status } = tree as { status?: string };
+  return status === 'fulfilled' || status === 'rejected';
+}
+const nothing = () => {};
+
+function Shown({ content, stays }: { content: ServerContent; stays: boolean }): ReactNode {
   const { props, version } = usePage();
   const [shown, setShown] = useState<Version>(() => ({ content, tree: decode(content) }));
   // The same page again: a reload, or a refresh after a change. As in Next.js,
@@ -67,6 +80,9 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   const refreshing = again && needsRequest(content);
   // A stored page is on screen, and this is the visitor's own one, which has more.
   const fills = content !== shown.content && shown.content.stored === true && content.url === shown.content.url;
+  // React would hide what is on screen for 300 ms, though decoding takes a moment.
+  const [, drawAgain] = useReducer((times: number) => times + 1, 0);
+  const decoding = stays && content !== shown.content && !isReady(decode(content));
   // The page itself is on its way. If it does not come, the slow parts are asked for here.
   const visiting = useSyncExternalStore(onShells, isVisiting, () => false);
   const waits = content.shell === true && visiting;
@@ -77,7 +93,16 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
   }, [content]);
 
   useEffect(() => {
-    if (waits) return;
+    if (!decoding) return;
+    let current = true;
+    // No transition: that would wait for the slow parts, which are asked for once this is shown.
+    const show = () => current && drawAgain();
+    decode(content).then(show, show);
+    return () => void (current = false);
+  }, [content, decoding]);
+
+  useEffect(() => {
+    if (waits || decoding) return;
     if (!needsRequest(content)) {
       const show = () => setShown((now) => (now.content === content ? now : { content, tree: decode(content) }));
       if (fills) startTransition(show);
@@ -97,13 +122,13 @@ function Shown({ content }: { content: ServerContent }): ReactNode {
       current = false;
       leave();
     };
-  }, [content, waits]);
+  }, [content, waits, decoding]);
 
   // While a newer version is on its way, this one is still on screen and may
   // still be receiving slow parts of its own.
   useEffect(() => shown.hold?.(), [shown]);
 
-  return use(content === shown.content || refreshing || fills ? shown.tree : decode(content));
+  return use(content === shown.content || refreshing || fills || decoding ? shown.tree : decode(content));
 }
 
 /** While you develop, a failure is also visible on the page. */

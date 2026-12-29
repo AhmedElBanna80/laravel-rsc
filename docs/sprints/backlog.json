@@ -3,10 +3,13 @@
   "lessons": [
     "On every first visit the title of the page was gone for some milliseconds. A check that failed now and then had seen it, and was taken for noise at first.",
     "The first HTML of a large page takes as long as in Next.js, because React makes it in one process.",
-    "Instructions for users were wrong because nobody had followed them as they are written.",
+    "Several examples in the README did not compile. A test now follows them word by word.",
     "The workflow files for automatic tests have never run on the service they are written for.",
     "Only small example apps use the library. A stranger has not tried it.",
-    "In the editor, Rust code inside markup has errors but no completion."
+    "A check for flicker found a part of a page that was gone for 300 milliseconds, though every other test passed.",
+    "Nothing has ever been run on Windows, and the review found a mistake there with line ends.",
+    "To test a page, a developer has to start the whole app and a browser, or nothing.",
+    "An experiment sent the same page with half the processor time, through an encoder that does only what the page needs."
   ],
   "items": {
     "make-page": { "text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done" },
@@ -16,7 +19,7 @@
     "editor-colours": { "text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "done" },
     "editor-errors": { "text": "Compiler errors of markup files shown in the editor at the right line.", "state": "done", "needs": ["editor-colours"] },
     "editor-jump": { "text": "Jump from a component in the markup to its file, and see its props while typing.", "state": "done", "needs": ["editor-colours"] },
-    "fmt": { "text": "A formatter for the markup files, also usable as a check in CI.", "state": "open" },
+    "fmt": { "text": "A formatter for the markup files, also usable as a check in CI.", "state": "done" },
     "static-check": { "text": "A page can be declared static; a test fails and names the part when something in it depends on the visitor.", "state": "done" },
     "insights": { "text": "A panel in development with each part of a page, how long it took, and what came from a cache.", "state": "done" },
     "cdn-purge": { "text": "When an action expires cached data, the app can also tell the CDN to drop the page. Today the CDN keeps showing the old page.", "state": "done" },
@@ -32,9 +35,14 @@
     "large-first-visit": { "text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "open" },
     "actions-in-editor": { "text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "done" },
     "early-text": { "text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "done" },
-    "follow-the-docs": { "text": "A test that follows the instructions of the README word by word, in a new app, and fails when one of them does not work.", "state": "open" },
-    "what-moves": { "text": "The browser tests notice when something on a page disappears or jumps for a moment while it loads.", "state": "open" },
-    "rust-in-editor": { "text": "Completion for the Rust code inside markup files, through rust-analyzer.", "state": "open" },
-    "docs-site": { "text": "A documentation site made with the library.", "state": "open" }
+    "follow-the-docs": { "text": "A test that follows the instructions of the README word by word, in a new app, and fails when one of them does not work.", "state": "done" },
+    "what-moves": { "text": "The browser tests notice when something on a page disappears or jumps for a moment while it loads.", "state": "done" },
+    "rust-in-editor": { "text": "Completion for the Rust code inside markup files, through rust-analyzer.", "state": "done" },
+    "docs-site": { "text": "A documentation site made with the library.", "state": "open" },
+    "page-tests": { "text": "A helper to test a page or a component in a normal Rust test: render it with given data, wait for its slow parts, and look for texts and links in it.", "state": "open" },
+    "windows": { "text": "All tests also run on Windows, and what fails there is repaired.", "state": "open" },
+    "next-guide": { "text": "A guide for people who come from Next.js: each feature they know, with the same thing here side by side.", "state": "done" },
+    "other-editors": { "text": "Settings for Neovim, Zed and JetBrains editors that start the same language server, each tried out.", "state": "open" },
+    "faster-encoder": { "text": "Write the content of server components with less processor time: measure where it goes, and remove what is spent for nothing.", "state": "open" }
   }
 }

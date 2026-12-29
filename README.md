@@ -203,7 +203,7 @@ stdin and stdout. It builds the app when a file is saved, with `cargo build`, or
   `.rsx` files itself: fields, functions, what they are and where. `rustup component add rust-analyzer rust-src`
   installs it. The first answer takes a while, 17 seconds in the movie app, and later ones a few hundredths of a second.
 - That rust-analyzer is one of its own, next to that of your `.rs` files, and took 2 GB of memory there. It starts when you
-  first type in an `.rsx` file and stops five minutes after you close the last one. `rustAnalyzer: false` in
+  first type in an `.rsx` file, or ask what something in it is, and stops five minutes after you close the last one. `rustAnalyzer: false` in
   `initializationOptions`, or `rsx.rustAnalyzer.enable` in VS Code, leaves it out.
 
 ## Props of client components
@@ -456,7 +456,7 @@ import { usePathname, useSearchParams, useParams, useRouter, useLinkStatus } fro
   parts of the path after `/films`.
 - `<Link onNavigate={…}>` can stop a visit, and `transitionTypes={['slide']}` names a view transition.
 - `import dynamic from 'inertia-rsc/dynamic'` loads a component when it is first shown, also with
-  `ssr: false`.
+  `ssr: false`. Until its code is there, the server's HTML stays as it is, also when the props change meanwhile.
 - `<Script src="…" strategy="afterInteractive" />` needs no import in `.rsx` files. Code between the tags of a
   `beforeInteractive` script runs when the page is interactive; a script with a `src` runs before.
 - `useReportWebVitals` is in `inertia-rsc/web-vitals`.

@@ -32,6 +32,7 @@ the design.
 | **1.10** (new) | `npx inertia-rsc make page`; the times of async components in the browser's Performance panel; measured against Next.js on Node and on Bun; Node uses a third of the memory under load | `create-next-app` and its page, request insights | **Built** |
 | **1.11** (new) | Tested in the engines of Safari and Firefox; `on_expire` tells a CDN what has changed; `#[stored_page(static)]`; `cx.limit(…)` in an action; objects of an action compared field by field with the component's type | `dynamic = 'error'`, and checks that TypeScript does in Next.js | **Built** |
 | **1.12** (new) | A VS Code extension and a language server for `.rsx` files: colours, closing tags, errors at their place, props while typing, a jump to a component; in development a note when Safari would show a page late | The TypeScript plugin of Next.js | **Built** |
+| **1.13** (new) | `inertia-rsc fmt`; suggestions, types and jumps for the Rust in `.rsx` files, through rust-analyzer; a test that follows the README in a new app; the browser checks notice what flickers | Prettier and the editor support that JSX has | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.

@@ -72,6 +72,28 @@ test('all files here: the same meaning, and a second time changes nothing', () =
   }
 });
 
+test('what rustfmt writes in another way does not stop it', () => {
+  const app = mkdtempSync(join(tmpdir(), 'fmt-'));
+  after(() => rmSync(app, { recursive: true, force: true }));
+  writeFileSync(join(app, 'rustfmt.toml'), 'use_field_init_shorthand = true\n');
+  const derives = '#[derive(Clone)]\n#[derive(Debug)]\nstruct A {\n    b: u8,\n}\n';
+  assert.equal(format(derives.replace('b: u8', 'b:u8'), optionsFor(app)), derives);
+  const short = page('<p a={A { b: b }} />');
+  assert.equal(format(short.replace('a={', ' a={'), optionsFor(app)), short);
+});
+
+test('line ends of Windows stay', () => {
+  const windows = (text) => text.replaceAll('\n', '\r\n');
+  const text = page('<p a="1" />');
+  assert.equal(format(windows(text), optionsFor(root)), windows(text));
+  assert.equal(format(windows(text.replace('<p ', '<p  ')), optionsFor(root)), windows(text));
+});
+
+test('a name that the formatter uses itself', () => {
+  const text = page('<p a={__rsx0_}>{__rsx0_}</p>');
+  assert.equal(format(text, optionsFor(root)), text);
+});
+
 test('the command', () => {
   const app = mkdtempSync(join(tmpdir(), 'fmt-'));
   after(() => rmSync(app, { recursive: true, force: true }));

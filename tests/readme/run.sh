@@ -7,10 +7,10 @@ cd "$(dirname "$0")"
 node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
 WORK=$(mktemp -d)
-trap 'pkill -P $SSR 2>/dev/null; kill $SSR $APP 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'for P in $SSR $TEST; do pkill -P $P 2>/dev/null; done; kill $SSR $APP $TEST 2>/dev/null; rm -rf "$WORK"' EXIT
 export CARGO_TARGET_DIR="$HERE/../../target/starter" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
 BIN="$CARGO_TARGET_DIR/debug/laravel-rust-skeleton"
-if nc -z localhost 8000 2>/dev/null; then echo 'Port 8000 is in use.'; exit 1; fi
+for PORT in 8000 13714; do if nc -z localhost $PORT 2>/dev/null; then echo "Port $PORT is in use."; exit 1; fi; done
 quiet() { "$@" > "$WORK/step.log" 2>&1 || { echo "FAIL  $*"; grep -A12 -E '^error|panicked' "$WORK/step.log" | head -80 || true; tail -20 "$WORK/step.log"; exit 1; }; }
 
 ../pack.sh "$WORK/packed" &
@@ -39,6 +39,7 @@ TEST=$!
 quiet npm run --silent types:check
 quiet npm run --silent build:ssr
 wait $TEST
+TEST=
 quiet cargo build --quiet
 quiet "$BIN" key:generate
 echo 'PASS  every block of code compiles'

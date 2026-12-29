@@ -2,13 +2,15 @@
 import { check, finish, launch, watch } from './support.mjs';
 
 const CASES = {
-  'a text that blinks is noticed': ['text.hidden = true; setTimeout(() => (text.hidden = false), 60)', /"Hello there" was gone/],
-  'a text that jumps away and back is noticed': ["text.style.marginTop = '50px'; setTimeout(() => (text.style.marginTop = ''), 60)", /"Hello there" jumped/],
+  'a text that blinks is noticed': ['text.hidden = true; soon(() => (text.hidden = false))', /"Hello there" was gone/],
+  'a text that jumps away and back is noticed': ["text.style.marginTop = '50px'; soon(() => (text.style.marginTop = ''))", /"Hello there" jumped/],
+  'also when it comes back in two steps': ["text.style.marginTop = '50px'; soon(() => ((text.style.marginTop = '90px'), soon(() => (text.style.marginTop = ''))))", /"Hello there" jumped/],
+  'a title that is another one for a moment is noticed': ["document.title = 'Loading'; setTimeout(() => (document.title = 'Films'), 20)", /title "Films" was gone/],
   'a title that blinks is noticed': ["document.title = ''; setTimeout(() => (document.title = 'Films'), 5)", /title "Films" was gone/],
   'a fallback may go, and what is under it may move': ["fallback.remove(); text.style.marginTop = '50px'"],
-  'two things that change may bring it back to its place': ["fallback.remove(); setTimeout(() => (text.insertAdjacentHTML('beforebegin', '<p>A map of it</p>')), 60)"],
+  'two things that change may bring it back to its place': ["fallback.remove(); soon(() => (text.insertAdjacentHTML('beforebegin', '<p>A map of it</p>')))"],
   'what is hidden for longer was on purpose': ['text.hidden = true; setTimeout(() => (text.hidden = false), 600)'],
-  'a button may say something else meanwhile': ["button.textContent = 'Saving…'; setTimeout(() => (button.textContent = 'Save it'), 60)"],
+  'a button may say something else meanwhile': ["button.textContent = 'Saving…'; soon(() => (button.textContent = 'Save it'))"],
 };
 const browser = await launch();
 try {
@@ -17,10 +19,13 @@ try {
       const page = await browser.newPage();
       const problems = watch(page);
       const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Films</title></head><body><p id="fallback">Loading it</p><p id="text">Hello there</p><button id="button">Save it</button>
-        <script>const [fallback, text, button] = ['fallback', 'text', 'button'].map((id) => document.getElementById(id)); setTimeout(() => { ${change} }, 200)</script></body></html>`;
+        <script>const [fallback, text, button] = ['fallback', 'text', 'button'].map((id) => document.getElementById(id));
+        // Not before the watcher has seen the page as it is now.
+        const soon = (change) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(change)), 60);
+        setTimeout(() => { ${change}; setTimeout(() => soon(() => (window.done = true)), 700) }, 200)</script></body></html>`;
       await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body }));
       await page.goto('http://flicker.test/');
-      await page.waitForTimeout(1000);
+      await page.waitForFunction('window.done');
       check(name, expected ? problems.length === 1 && expected.test(problems[0]) : problems.length === 0, problems.join(' | '));
     }),
   );

@@ -13,9 +13,21 @@ try {
   await page.getByLabel('Note').fill('typed');
   const typed = async () => (await page.getByLabel('Note').inputValue()) === 'typed';
 
+  // How long the address is there before the photo is.
+  await page.evaluate(() => {
+    let since;
+    const look = (now) => {
+      if (location.pathname === '/photos/1') since ??= now;
+      if (document.querySelector('dialog')?.checkVisibility()) window.behind = now - (since ?? now);
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await page.getByRole('link', { name: 'Dunes' }).click();
   check('a photo opens over the page', (await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 }))) && (await caption('Fjord').count()) === 1);
   check('with an address of its own', path() === '/photos/1', path());
+  const behind = Math.round(await page.evaluate(() => window.behind));
+  check('and together with it', behind < 200, `${behind} ms later`);
   check('its slow part follows', await happens(dialog.locator('.exif').waitFor({ timeout: 3000 })));
   check('the page behind it stays as it was', await typed());
 

@@ -72,10 +72,27 @@ as they are written: the extension could not be packaged that way. The review fo
 
 [The plan's numbers](sprints/5-plan.txt).
 
-- [ ] A test that follows the README word by word in a new app.
-- [ ] Completion for the Rust inside `.rsx` files, through rust-analyzer.
-- [ ] The browser checks notice what disappears or jumps while a page loads.
-- [ ] A formatter for `.rsx` files.
+- [x] A test that follows the README word by word in a new app.
+- [x] Completion for the Rust inside `.rsx` files, through rust-analyzer.
+- [x] The browser checks notice what disappears or jumps while a page loads.
+- [x] A formatter for `.rsx` files.
+
+**What it taught:** examples in the README did not compile, though it had been read many times; only a test that follows
+it found them. The check for flicker found a `dynamic` part that React threw away for 300 ms, and also reported things
+that were its own mistakes, so it needed tests of its own. It also found that a page
+in a dialog opened 300 ms after its address, and vanished as long on the way back while you develop. Suggestions for Rust
+cost 2 GB of memory while they are used. The review found eleven defects, and no input for which the
+formatter loses text: the worst was a build that went on after the editor had closed.
+
+## Sprint 6 (1.14): tested and quicker
+
+[The plan's numbers](sprints/6-plan.txt). Two of the first four are not here. The guide for people who come from Next.js
+turned out to exist: [from-nextjs.md](from-nextjs.md). And there is no Windows computer here, so Windows waits until the
+repository is on GitHub. The encoder, which an experiment in another language showed to be slow, takes their place.
+
+- [ ] A helper to test a page or a component in a normal Rust test, with its slow parts.
+- [ ] Ready-made components for outside scripts such as analytics and maps, which wait for consent.
+- [ ] Less processor time to write the content of server components.
 
 ## Not in the list
 

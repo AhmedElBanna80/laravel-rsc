@@ -7,9 +7,9 @@
 import { http, router, usePage } from '@inertiajs/react';
 import { useEffect, type ReactNode } from 'react';
 
-import { isServerContent, type ServerContent } from './decoder.js';
+import { decode, isServerContent, type ServerContent } from './decoder.js';
 import { extendClient } from './http.js';
-import { Rsc } from './rsc.js';
+import { Safely } from './rsc.js';
 import { open, slotOf, type Opened, type PageData } from './slot-state.js';
 
 export type SlotProps = {
@@ -25,10 +25,11 @@ export default function Slot({ name, children }: SlotProps): ReactNode {
   // Also when the browser's history brought it.
   useEffect(() => open.show(page), [page]);
   const prop = Object.keys(page.props).find((key) => slotOf(key) === name);
-  return prop === undefined ? children : <Rsc content={page.props[prop] as ServerContent} />;
+  return prop === undefined ? children : <Safely content={page.props[prop] as ServerContent} stays />;
 }
 
 let last = 0;
+const nothing = () => {};
 
 export async function openIn(name: string, href: string, version: string | null, { replace, ...options }: { replace: boolean } & object): Promise<void> {
   // Without a place for it, and for whatever is not a page with content, it is a visit.
@@ -56,6 +57,9 @@ export async function openIn(name: string, href: string, version: string | null,
   // Another address: a redirect, for example to the login page.
   if (!page || prop === undefined || new URL(page.url, from).pathname !== url.pathname) return visit();
   const { url: answered, props } = page;
+  // Shown at once with its new address. Otherwise React would wait, and then keep it back for 300 ms.
+  await decode(props[prop] as ServerContent).then(nothing, nothing);
+  if (turn !== last || location.href !== from) return;
   await new Promise<void>((resolve) => {
     (replace ? router.replace : router.push).call(router, {
       url: answered + url.hash,
