@@ -33,7 +33,7 @@ const file = join(app, 'resources/rsx/pages.rsx');
 const good = readFileSync(file, 'utf8');
 for (const [from, to, about] of MISTAKES) {
   writeFileSync(file, good.replace(from, to));
-  const { stderr } = spawnSync('cargo', ['check', '--quiet', '--lib'], { cwd: app, encoding: 'utf8' });
+  const { stderr } = spawnSync('cargo', ['check', '--quiet', '--lib'], { cwd: app, encoding: 'utf8', env: { ...process.env, CARGO_TERM_COLOR: 'never' } });
   const said = messages.filter((message) => message.includes(about));
   const line = stderr.split('\n').find((one) => one.includes(about));
   check(`the message for a mistake: ${about}`, said.length === 1 && stderr.includes(said[0]), line ?? stderr.slice(0, 400));

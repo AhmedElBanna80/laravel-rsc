@@ -7,7 +7,7 @@ node ../../scripts/example-packages.mjs # The checks use the browser tools of ex
 HERE=$PWD
 ROOT=$(cd ../.. && pwd)
 WORK=$(mktemp -d)
-trap 'kill $SSR $APP 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'kill $SSR $APP 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 ../pack.sh "$WORK"
 export CARGO_TARGET_DIR="$ROOT/target/fresh-app"

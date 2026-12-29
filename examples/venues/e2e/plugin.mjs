@@ -61,7 +61,7 @@ try {
     }
     {
       const { page, errors, documents } = await visit(9);
-      const told = await happens(page.waitForEvent('console', { predicate: (message) => message.text().includes('ffffffffffffffff'), timeout: 5000 }));
+      const told = await happens(page.waitForEvent('console', { predicate: (message) => message.text().includes('ffffffffffffffff'), timeout: 20_000 })); // `route.fetch` waits for all slow parts, two times.
       await page.waitForTimeout(500);
       check('if that does not help, an error names both builds', told || errors.some((error) => error.includes('ffffffffffffffff')), errors.join(' | ').slice(0, 200));
       check('and the page is not loaded over and over', documents() === 2, `${documents()} documents`);

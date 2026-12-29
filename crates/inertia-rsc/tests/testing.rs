@@ -252,6 +252,17 @@ async fn a_client_component_that_waits_for_its_promise() {
     assert_eq!(page.text(), "Heat films");
 }
 
+/// A fast database may answer before it is asked. Whether that happens differs from one run to the next.
+#[tokio::test]
+async fn a_part_with_an_early_answer_is_still_slow() {
+    let (database, answer) = tokio::sync::oneshot::channel();
+    database.send("Heat").unwrap();
+    let part = suspense("Looking…", async { el("p", (), answer.await.unwrap()) });
+    let page = show(part).await.unwrap();
+    assert_eq!(page.at_first().text(), "Looking…");
+    assert_eq!(page.text(), "Heat");
+}
+
 #[tokio::test]
 async fn a_part_that_does_not_wait_is_there_at_first() {
     let quick = suspense("Loading", async { el("p", (), "Ready") });

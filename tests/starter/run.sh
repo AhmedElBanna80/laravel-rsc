@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
 WORK=$(mktemp -d)
-trap 'kill $SSR $APP $DEV 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'kill $SSR $APP $DEV 2>/dev/null || true; rm -rf "$WORK"' EXIT
 export CARGO_TARGET_DIR="$HERE/../../target/starter" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
 BIN="$CARGO_TARGET_DIR/debug/laravel-rust-skeleton"
 if nc -z localhost 8000 2>/dev/null; then echo 'Port 8000 is in use.'; exit 1; fi

@@ -11,7 +11,8 @@
 //! }
 //! ```
 
-use std::future::poll_fn;
+use std::future::{poll_fn, Future as _};
+use std::pin::pin;
 use std::task::Poll;
 
 use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
@@ -19,6 +20,7 @@ use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
 use futures_util::future::{try_join_all, BoxFuture};
 use futures_util::FutureExt;
 use serde_json::{Map, Value as Json};
+use tokio::task::coop::{consume_budget, has_budget_remaining};
 
 use crate::actions::{Action, Form, FormData};
 use crate::call::{ACTION, ARGS_FIELD};
@@ -639,8 +641,20 @@ fn parts(node: Node, inside: bool) -> BoxFuture<'static, Parts> {
 }
 
 /// What is ready when it is asked for the first time comes with the page. `true` when it was not.
+///
+/// A database on this computer sometimes answers that fast, and a test must not depend on it. Without tokio's budget,
+/// what waits for another thread or for the network has to be asked twice. A value in the memory cache does not.
 async fn come(later: &mut LazyFuture) -> Result<(Node, bool), RenderError> {
-    match poll_fn(|cx| Poll::Ready(later.as_mut().poll(cx))).await {
+    let first = poll_fn(|cx| {
+        // The budget is 128. It never ends in `unconstrained`, so this does not wait for that.
+        for _ in 0..1024 {
+            if !has_budget_remaining() || pin!(consume_budget()).poll(cx).is_pending() {
+                break;
+            }
+        }
+        Poll::Ready(later.as_mut().poll(cx))
+    });
+    match first.await {
         Poll::Ready(node) => Ok((node?, false)),
         Poll::Pending => Ok((later.await?, true)),
     }

@@ -37,7 +37,7 @@ else
   npx vite build --ssr --logLevel warn
   NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
 fi
-trap 'kill $SSR $APP 2>/dev/null' EXIT
+trap 'kill $SSR $APP 2>/dev/null || true' EXIT
 $BIN serve & APP=$!
 # shellcheck disable=SC1091
 . ../wait.sh
@@ -54,6 +54,8 @@ elif [ "$1" = compare ]; then
 else
   LOGS=$(mktemp -d)
   STATUS=0
+  # Vite compiles each file at its first visit, which takes seconds. The checks are about the pages, not about that.
+  [ "$MODE" != development ] || node e2e/warm.mjs
   # At the same time, except that in production `hydration` stops the Node process.
   node e2e/content.mjs > "$LOGS/content" 2>&1 & CONTENT=$!
   node e2e/actions.mjs > "$LOGS/actions" 2>&1 & ACTIONS=$!

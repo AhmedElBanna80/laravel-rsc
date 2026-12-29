@@ -31,7 +31,7 @@ if [ "$1" != serve ]; then
   WORK=$(mktemp -d)
   export DATABASE_URL="sqlite://$WORK/movies.sqlite?mode=rwc&journal_mode=wal"
 fi
-trap 'kill $SSR $APP 2>/dev/null; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
+trap 'kill $SSR $APP 2>/dev/null || true; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
 $BIN migrate --force
 $BIN db:seed --force
 
