@@ -18,6 +18,7 @@ mod actions;
 mod after;
 mod cache;
 mod call;
+mod cdn;
 mod content;
 mod draft;
 mod files;
@@ -53,6 +54,7 @@ pub use cache::{cache_life, cache_tag, cached, revalidate_tag, update_tag, Cache
 pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
+pub use cdn::on_expire;
 pub use content::ServerContent;
 use content::Waited;
 pub use draft::{draft_mode, DraftMode};

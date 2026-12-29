@@ -20,6 +20,7 @@ reach it.
   `CacheLife::profile`
 - since 1.8: `cdn` of `#[stored_page]`, `crawlers` of `install!` and `CRAWLERS`, whose words can change, and `Rsc::instant`
 - since 1.9: the commands `npx inertia-rsc init` and `npx inertia-rsc doctor`, and since 1.10 `npx inertia-rsc make page`, but not the words they print
+- since 1.11: `static` of `#[stored_page]`, `on_expire`, and `limit` of `ActionContext`
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again

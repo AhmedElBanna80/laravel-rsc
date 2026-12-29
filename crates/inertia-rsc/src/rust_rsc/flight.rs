@@ -35,7 +35,7 @@ pub(crate) struct FlightWriter {
     suspense_symbol: Option<u32>,
     /// Rows that must be written before the row currently being serialized.
     head: String,
-    pending: Vec<(u32, LazyFuture)>,
+    pending: Vec<(u32, &'static str, LazyFuture)>,
     /// Is there a `<Suspense>` of the app around what is being written?
     inside: bool,
     /// The rows still to come that have one.
@@ -116,7 +116,7 @@ impl FlightWriter {
         }
     }
 
-    pub(crate) fn take_pending(&mut self) -> Vec<(u32, LazyFuture)> {
+    pub(crate) fn take_pending(&mut self) -> Vec<(u32, &'static str, LazyFuture)> {
         std::mem::take(&mut self.pending)
     }
 
@@ -217,7 +217,7 @@ impl FlightWriter {
         let id = match std::mem::replace(&mut lazy.0, LazyState::Scheduled(0)) {
             LazyState::Future(future) => {
                 let id = self.alloc();
-                self.pending.push((id, future));
+                self.pending.push((id, lazy.1, future));
                 // A promise for a client component has no name.
                 if self.options.timed && !lazy.1.is_empty() {
                     self.head.push_str(&self.times.start(id, lazy.1));
@@ -393,7 +393,7 @@ impl Encoder for FlightEncoder {
         String::new()
     }
 
-    fn take_pending(&mut self) -> Vec<(u32, LazyFuture)> {
+    fn take_pending(&mut self) -> Vec<(u32, &'static str, LazyFuture)> {
         self.0.take_pending()
     }
 }

@@ -24,10 +24,19 @@ impl inertia::Middleware for Shared {
 }
 
 fn app() -> Application {
+    app_with("true")
+}
+
+fn in_production() -> Application {
+    app_with("false")
+}
+
+fn app_with(debug: &str) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),
+            ("APP_DEBUG", debug),
             ("CACHE_STORE", "memory"),
             (
                 "APP_KEY",
@@ -50,6 +59,7 @@ fn app() -> Application {
                 route.get("/draft/{what}", draft);
                 route.get("/ordinary", ordinary);
                 route.get("/cdn/{what}", for_a_cdn);
+                route.get("/static/{what}", must_be_static);
             });
         })
         .with_middleware(|middleware, _| {
@@ -262,6 +272,22 @@ async fn short(rsc: Rsc) -> Result<Page> {
     cache_life(CacheLife::new(Duration::ZERO, Duration::from_secs(60)));
     let made = next(&SHORT);
     Ok(show(rsc.render(format!("made {made}")).await?))
+}
+
+#[allow(non_snake_case)]
+async fn Greeting() -> inertia_rsc::Node {
+    connection().await;
+    "hello, you".into()
+}
+
+/// It says that nothing in it depends on the visitor.
+#[stored_page(static)]
+async fn must_be_static(rsc: Rsc, Params(what): Params<String>) -> Result<Page> {
+    let part = match &*what {
+        "visitor" => suspense("who?", Greeting()),
+        _ => suspense("...", async { "the same for all" }),
+    };
+    Ok(show(rsc.render(el("main", (), part)).await?))
 }
 
 /// A CDN may keep this one, if it is the same for everyone.
@@ -742,6 +768,30 @@ async fn a_page_never_has_the_place_of_another_route(app: Application) {
         .await
         .assert_header("x-rsc-stored", "made")
         .assert_dont_see(" for ");
+}
+
+/// Next.js's `ensureStatic`.
+#[laravel::test(app = app)]
+async fn a_static_page_says_what_waits_for_a_visitor(app: Application) {
+    app.get("/static/fine")
+        .await
+        .assert_ok()
+        .assert_header("x-rsc-stored", "made")
+        .assert_see("the same for all");
+    app.get("/static/visitor")
+        .await
+        .assert_internal_server_error()
+        .assert_see("/static/visitor")
+        .assert_see("Greeting");
+}
+
+/// Visitors are not to suffer from it.
+#[laravel::test(app = in_production)]
+async fn in_production_it_is_only_logged(app: Application) {
+    app.get("/static/visitor")
+        .await
+        .assert_ok()
+        .assert_see("who?");
 }
 
 /// `/names/ab` can be written in many ways, and each would take room.

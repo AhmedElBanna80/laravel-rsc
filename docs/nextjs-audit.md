@@ -5,13 +5,13 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 118 | This library has it, or it needs nothing but this library |
+| Here | 120 | This library has it, or it needs nothing but this library |
 | Laravel | 49 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
 | Guide | 27 | A page without a feature of its own |
 | Not for us | 87 | It is about Next.js itself, its bundlers, or hosting |
-| Missing | 4 | It would be useful here, and is not there |
+| Missing | 2 | It would be useful here, and is not there |
 
 "Here" does not mean that it is equal in everything. The differences are in the tables below and in
 [from-nextjs.md](from-nextjs.md). The largest three: `connection()` is written by hand, the visitor's
@@ -127,7 +127,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/interactive-apps` | Here | Streaming, `useOptimistic`, `useActionState` |
 | `app/guides/internationalization` | Laravel | Translations and `lang::locale` |
 | `app/guides/json-ld` | Here | `<script type="application/ld+json" dangerouslySetInnerHTML={json}>` |
-| `app/guides/keeping-pages-static` | Missing | There is no check that a page has no part for a visitor. The header `x-rsc-stored` and `s-maxage` show it |
+| `app/guides/keeping-pages-static` | Here | `#[stored_page(static)]`, since 1.11 |
 | `app/guides/lazy-loading` | Here | `dynamic`, and `lazy` in `vite.config.ts` |
 | `app/guides/local-development` | Guide | README, "While you develop" |
 | `app/guides/mcp` | Not for us | A server for AI agents |
@@ -231,7 +231,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/file-conventions/route-groups` | Laravel | Routes |
 | `app/api-reference/file-conventions/route-segment-config` | Guide | The overview of this group |
 | `app/api-reference/file-conventions/route-segment-config/dynamicParams` | Laravel | A condition on the route, or `abort(404)` in the handler |
-| `app/api-reference/file-conventions/route-segment-config/ensureStatic` | Missing | See `keeping-pages-static` |
+| `app/api-reference/file-conventions/route-segment-config/ensureStatic` | Here | See `keeping-pages-static` |
 | `app/api-reference/file-conventions/route-segment-config/instant` | Here | `rsc.instant(false)`. There are no levels |
 | `app/api-reference/file-conventions/route-segment-config/maxDuration` | Laravel | The middleware `Timeout` |
 | `app/api-reference/file-conventions/route-segment-config/preferredRegion` | Not for us | For hosting on Vercel and the edge runtime |

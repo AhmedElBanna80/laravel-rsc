@@ -8,10 +8,13 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use crate::rust_rsc::Value;
 use futures_util::future::{BoxFuture, FutureExt};
+use laravel::axum::body::Body;
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::{self, request::Parts};
 use laravel::http::Request;
+use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
+use laravel_http::http::identity::Identify;
 use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value as Json};
@@ -204,6 +207,34 @@ impl ActionContext {
         T::from_request_parts(&mut parts, &())
             .await
             .map_err(Into::into)
+    }
+
+    /// Only so many calls of this action, for each user, and for each address of guests. One more
+    /// is answered with status 429, which the browser has as `error.status`:
+    ///
+    /// ```ignore
+    /// #[action]
+    /// async fn send_link(cx: ActionContext, email: String) -> laravel::Result<()> {
+    ///     cx.limit(Limit::per_minute(5)).await?;
+    /// ```
+    ///
+    /// Put it first. It counts as Laravel's `Throttle` does, which is for routes: a caller of an
+    /// action chooses the page, and so the route. The counts are in the default cache store.
+    ///
+    /// # Errors
+    ///
+    /// Fails over the limit. Pass the error on with `?`.
+    pub async fn limit(&self, limit: Limit) -> laravel::Result<()> {
+        let request =
+            Request::from_http(http::Request::from_parts(self.parts.clone(), Body::empty()));
+        let users = laravel::container::resolve::<dyn Identify>().await?;
+        let who = match users.user_key(&request).await? {
+            Some(user) => format!("user:{user}"),
+            None => format!("ip:{}", request.ip_network()),
+        };
+        let key = format!("inertia-rsc:action:{}|{who}|{limit:?}", self.action);
+        rate_limit::attempt(&key, limit).await??;
+        Ok(())
     }
 
     /// The page stays as it is: it is not made again after this action. Use it when

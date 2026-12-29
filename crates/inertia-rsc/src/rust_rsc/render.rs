@@ -103,7 +103,8 @@ pub(crate) trait Encoder: Send + 'static {
     /// The last chunk, after every row has finished.
     fn finish(&mut self) -> String;
     /// Futures for the lazy rows serialized since the last call.
-    fn take_pending(&mut self) -> Vec<(u32, LazyFuture)>;
+    /// Each with the type of its future, which has its name.
+    fn take_pending(&mut self) -> Vec<(u32, &'static str, LazyFuture)>;
 }
 
 /// A stream of Flight chunks from [`render_with`].
@@ -173,8 +174,8 @@ async fn next_chunk<E: Encoder>(mut state: DriverState<E>) -> Option<(Bytes, Dri
         } else {
             return None;
         };
-        for (id, future) in state.encoder.take_pending() {
-            state.pending.push(contain_panics(id, future));
+        for (id, name, future) in state.encoder.take_pending() {
+            state.pending.push(contain_panics(id, name, future));
         }
         // An encoder may hold output back (HTML waits for its shell).
         if !chunk.is_empty() {
@@ -191,11 +192,11 @@ pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
 
 /// A panic in a server component becomes a render error for its row instead
 /// of taking down the whole response.
-fn contain_panics(id: u32, future: LazyFuture) -> PendingRow {
+fn contain_panics(id: u32, name: &'static str, future: LazyFuture) -> PendingRow {
     let result = AssertUnwindSafe(future)
         .catch_unwind()
         .map(|result| result.unwrap_or_else(|panic| Err(RenderError::new(panic_message(&*panic)))));
-    crate::stored::part(result, crate::render::left_out)
+    crate::stored::part(name, result, crate::render::left_out)
         .map(move |result| (id, result))
         .boxed()
 }

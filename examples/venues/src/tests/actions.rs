@@ -5,6 +5,7 @@ use laravel::auth::{Authenticated, UserProvider};
 use laravel::hash::PasswordHash;
 use laravel::http::{Request, Response, UploadedFile};
 use laravel::inertia::{self, props, Page};
+use laravel::rate_limit::Limit;
 use laravel::session::Session;
 use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
@@ -170,6 +171,14 @@ async fn quiet(cx: ActionContext) -> laravel::Result<u32> {
     Ok(7)
 }
 
+/// Twice a minute for each visitor.
+#[action]
+async fn seldom(cx: ActionContext) -> laravel::Result<u32> {
+    cx.limit(Limit::per_minute(2)).await?;
+    cx.skip_refresh();
+    Ok(8)
+}
+
 #[derive(Deserialize, Validate)]
 #[validate(anyone)]
 struct Album {
@@ -192,7 +201,7 @@ const CALL: &str = "application/x-rsc-action";
 
 /// Where an action is called: a page, with the action in the query.
 fn address(page: &str, action: &str) -> String {
-    let own = "who_am_i count panics optional boxes strict large quiet upload add_book";
+    let own = "who_am_i count panics optional boxes strict large quiet seldom upload add_book";
     let module = if own.split(' ').any(|name| name == action) {
         "venues::tests::actions"
     } else {
@@ -400,6 +409,32 @@ async fn messages_are_not_lost_without_a_script(app: Application) {
     response
         .assert_redirect_to("/guest-book")
         .assert_invalid(&["text"]);
+}
+
+#[laravel::test(app = debug_app)]
+async fn an_action_can_be_limited_for_each_visitor(app: Application) {
+    let call = |ip: &'static str, page: &'static str| {
+        from_script(app.post(address(page, "seldom")))
+            .header("Content-Type", CALL)
+            .with_ip(ip.parse::<std::net::IpAddr>().unwrap())
+            .body("[]")
+    };
+    call("203.0.113.5", "/calls").await.assert_ok();
+    call("203.0.113.5", "/calls").await.assert_ok();
+    // The caller chooses the page, which makes no difference.
+    call("203.0.113.5", "/guest-book").await.assert_status(429);
+    call("203.0.113.6", "/calls").await.assert_ok();
+    request(&app, "quiet", json!([])).await.assert_ok();
+    // A user is the same one everywhere.
+    let sam = User { name: "Sam" };
+    for (ip, status) in [
+        ("203.0.113.5", 200),
+        ("203.0.113.6", 200),
+        ("203.0.113.7", 429),
+    ] {
+        let response = call(ip, "/calls").acting_as(&sam).await;
+        response.assert_status(status);
+    }
 }
 
 /// `web` middleware from before `install!` guards actions too. It sees a `GET`.

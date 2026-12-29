@@ -574,6 +574,10 @@ them apart, for example to refuse changes. If you changed Laravel's check for fo
 requests, give it to `install!` too: `forgery = ...`. Give it one without `except`: an exception for a path such as
 `hooks/*` would hold for a call of any action that is sent to a page there.
 
+**A limit for each caller:** `cx.limit(Limit::per_minute(5)).await?` as the first line of an action, with Laravel's `Limit`. It
+counts each user, and guests by their address, for this action. One more call fails with `error.status` 429. A
+`Throttle` on a route does not do this, because the caller chooses the page.
+
 There is no route to add. One request brings what the function returned, the page as it now
 is, and the slow parts of that page.
 
@@ -777,11 +781,26 @@ that part and the visitor's shared props. What was on screen stays.
 and `store_pages(&app)` in a command makes them. The cache must be one that the server shares: `database` or `redis`.
 It asks for them at `APP_URL`, so that must be the address that visitors use, and in the app's own language.
 
+**A page that must stay the same for everyone:** with `#[stored_page(static)]` it is an error when a part of it calls
+`connection()`, and the error names the part. That is Next.js's `ensureStatic`. You see it in development and in tests of the
+page (`APP_DEBUG=true`), and `store_pages` fails. In production it is only reported, and visitors get the page as usual.
+
 **A CDN** may keep the page too with `#[stored_page(cdn)]`. It gets `s-maxage` and `stale-while-revalidate` from
 `cache_life`. A page with a part for the visitor or with a CSP nonce still comes from the app.
 
-- **`update_tag` and `revalidate_path` do not reach the CDN.** It may show the old page for
-  both times of `cache_life`: up to an hour with `CacheLife::MINUTES`. Have your action ask the CDN to drop it as well.
+- **Tell the CDN what has changed,** or it may show the old page for both times of `cache_life`: up to an hour with
+  `CacheLife::MINUTES`. Once, where the app starts:
+
+  ```rust
+  .booted(async |_| {
+      inertia_rsc::on_expire("Cache-Tag", |tags| async move { cloudflare::purge(tags).await }); // yours
+      Ok(())
+  })
+  ```
+
+  Pages for the CDN then name their tags in the header `Cache-Tag`, or in `Surrogate-Key` if you give that.
+  `update_tag`, `revalidate_tag` and `revalidate_path` call your function with the same tags, and wait for it. When it fails,
+  the error is reported and the action goes on. It was tested with a stand-in, not with a real CDN.
 - The app must see the host and scheme of `APP_URL`. A page asked for with another is not for the CDN: anyone can send
   an `X-Forwarded-Host`, and the links in the page would follow it.
 - The page may depend only on its address. Do not use this when a cookie or a header chooses the language.

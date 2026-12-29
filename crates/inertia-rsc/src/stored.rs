@@ -7,13 +7,13 @@
 //!
 //! What comes after [`connection`] is left out. The browser shows the page with fallbacks there,
 //! and at once asks for the visitor's own page, which has those parts.
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::Poll;
 
 use futures_util::future::BoxFuture;
@@ -43,6 +43,8 @@ pub struct StoredHandler {
     pub paths: Option<fn() -> Paths>,
     /// A CDN may keep it too.
     pub cdn: bool,
+    /// Nothing in it may depend on the visitor.
+    pub is_static: bool,
 }
 type Paths = BoxFuture<'static, Result<Vec<String>>>;
 inventory::collect!(StoredHandler);
@@ -80,8 +82,9 @@ pub async fn stored_page<F: Future>(handler: F) -> F::Output {
 pub(crate) struct StoredPage {
     pub(crate) url: String,
     pub(crate) route: Option<String>,
-    /// Something waits for a visitor.
-    waits: AtomicBool,
+    /// Which parts wait for a visitor.
+    waits: Mutex<BTreeSet<&'static str>>,
+    is_static: bool,
     /// Something failed. The visitor's own page tells them.
     failed: AtomicBool,
 }
@@ -91,7 +94,8 @@ impl StoredPage {
         Self {
             url: request.uri().path().to_owned(),
             route: request.current_route().map(|route| route.uri().to_owned()),
-            waits: AtomicBool::new(false),
+            waits: Mutex::default(),
+            is_static: handler_of(request).is_some_and(|handler| handler.is_static),
             failed: AtomicBool::new(false),
         }
     }
@@ -102,7 +106,33 @@ impl StoredPage {
 
     /// Is there a part that is not in it?
     pub(crate) fn has_gaps(&self) -> bool {
-        self.waits.load(Ordering::Relaxed) || self.failed.load(Ordering::Relaxed)
+        !self.waits().is_empty() || self.failed.load(Ordering::Relaxed)
+    }
+
+    fn waits(&self) -> MutexGuard<'_, BTreeSet<&'static str>> {
+        self.waits.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What `#[stored_page(static)]` says is not so.
+    fn check(&self) -> Result<()> {
+        let parts: Vec<_> = self
+            .waits()
+            .iter()
+            .map(|part| format!("`{part}`"))
+            .collect();
+        if !self.is_static || parts.is_empty() {
+            return Ok(());
+        }
+        let error = laravel::Error::msg(format!(
+            "the page {} is `#[stored_page(static)]`, but {} in it waits for the visitor: `connection()`, or a `#[use_cache(private)]` function, was called",
+            self.url,
+            parts.join(" and ")
+        ));
+        if laravel::config().app.debug || STRICT.try_with(|()| ()).is_ok() {
+            return Err(error);
+        }
+        laravel::report(error);
+        Ok(())
     }
 
     /// `work` renders this page.
@@ -113,12 +143,15 @@ impl StoredPage {
 
 tokio::task_local! {
     static STORED: Arc<StoredPage>;
+    /// Pages are being made before anyone asks.
+    static STRICT: ();
     /// Set when this part turns out to wait for a visitor.
     static WAITS: Arc<AtomicBool>;
 }
 
-/// Runs a part of a page. `None`: it is not for a page that is being stored.
+/// Runs a part of a page, which has this name. `None`: it is not for a page that is being stored.
 pub(crate) async fn part<T, E>(
+    name: &'static str,
     part: impl Future<Output = std::result::Result<T, E>>,
     report: impl FnOnce(&E, &StoredPage),
 ) -> Option<std::result::Result<T, E>> {
@@ -133,7 +166,7 @@ pub(crate) async fn part<T, E>(
     });
     match result.await {
         None => {
-            page.waits.store(true, Ordering::Relaxed);
+            page.waits().insert(crate::render::name_of(name));
             None
         }
         Some(Err(error)) => {
@@ -326,9 +359,17 @@ fn is_for_the_site() -> bool {
 /// As Next.js does for a static page, and for one that is not.
 fn tell_the_cdn(headers: &mut HeaderMap, left: Option<Left>) {
     let left = left.filter(|_| !headers.contains_key(header::SET_COOKIE));
+    let tags = left
+        .as_ref()
+        .and_then(|left| crate::cdn::header(&left.tags));
+    if let Some((name, tags)) = tags {
+        if let (Ok(name), Ok(tags)) = (HeaderName::try_from(name), tags.parse()) {
+            headers.insert(name, tags);
+        }
+    }
     let control = match left {
         // `max-age` is for browsers, which nobody can tell that the page has changed.
-        Some(Left { fresh, stale }) => format!(
+        Some(Left { fresh, stale, .. }) => format!(
             "public, max-age=0, s-maxage={}, stale-while-revalidate={}",
             fresh.as_secs().max(1),
             stale.as_secs()
@@ -464,6 +505,7 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
     request.extensions_mut().insert(page.clone());
     let response = next.run(Request::from_http(request)).await;
 
+    page.check()?;
     let (parts, body) = response.into_http().into_parts();
     let body = String::from_utf8(to_bytes(body, usize::MAX).await?.into())?;
     let html = parts
@@ -636,7 +678,8 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
             }
             let router = router.clone();
             async move {
-                let response = call_router(router, request.body(Body::empty())?).await;
+                let request = request.body(Body::empty())?;
+                let response = STRICT.scope((), call_router(router, request)).await;
                 let (parts, body) = response.into_parts();
                 to_bytes(body, usize::MAX).await?;
                 Ok::<_, laravel::Error>(parts)

@@ -205,6 +205,7 @@ pub fn cache_life(life: impl Into<CacheLife>) {
 pub async fn update_tag(tag: &str) -> Result<()> {
     cache::put(&stamp_key(tag, "updated"), stamp(), STAMP_LIFE).await?;
     crate::once::forget().await;
+    crate::cdn::expired(tag).await;
     Ok(())
 }
 
@@ -218,7 +219,9 @@ pub async fn update_tag(tag: &str) -> Result<()> {
 ///
 /// Fails when the cache cannot be written.
 pub async fn revalidate_tag(tag: &str) -> Result<()> {
-    cache::put(&stamp_key(tag, "revalidated"), stamp(), STAMP_LIFE).await
+    cache::put(&stamp_key(tag, "revalidated"), stamp(), STAMP_LIFE).await?;
+    crate::cdn::expired(tag).await;
+    Ok(())
 }
 
 tokio::task_local! {
@@ -581,14 +584,16 @@ where
 
 /// How long something can be kept elsewhere: until it is made again, and how long after that
 /// it may still be shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Left {
     pub(crate) fresh: Duration,
     pub(crate) stale: Duration,
+    /// Of all that is in it.
+    pub(crate) tags: Vec<String>,
 }
 
 impl Left {
-    fn new(life: CacheLife, age: Duration, fresh: bool) -> Self {
+    fn new(life: CacheLife, age: Duration, fresh: bool, tags: &Stamps) -> Self {
         let expire = life.expire.saturating_sub(age);
         let until = life.revalidate.unwrap_or(life.expire).min(life.expire);
         let left = if fresh {
@@ -599,6 +604,7 @@ impl Left {
         Self {
             fresh: left,
             stale: expire.saturating_sub(left),
+            tags: tags.keys().cloned().collect(),
         }
     }
 }
@@ -628,7 +634,7 @@ where
     let made = match found {
         // Old data inside something that is made now would make that old at once.
         Some(found) if found.fresh || around.is_none() => {
-            left = Some(Left::new(found.life, found.age, found.fresh));
+            left = Some(Left::new(found.life, found.age, found.fresh, &found.tags));
             if !found.fresh {
                 // This only fails while the server stops. The next visitor tries again.
                 let _ = laravel::task::background(make_again(place, make));
@@ -642,7 +648,7 @@ where
         }
         _ => {
             let made = make_and_keep(&place, Some(stamps), make).await?;
-            left = (!made.personal).then(|| Left::new(made.life, Duration::ZERO, true));
+            left = (!made.personal).then(|| Left::new(made.life, Duration::ZERO, true, &made.tags));
             made
         }
     };

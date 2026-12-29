@@ -348,7 +348,7 @@ fn waited(slow: &[Slow], time: Duration) -> Option<Waited> {
 }
 
 /// `parts::Part` for `app::parts::Part::{{closure}}`.
-fn name_of(future: &str) -> &str {
+pub(crate) fn name_of(future: &str) -> &str {
     let name = function_of(future);
     name.split_once("::").map_or(name, |(_, name)| name)
 }
