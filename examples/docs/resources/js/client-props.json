@@ -1,0 +1,14 @@
+{
+  "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
+  "format": 1,
+  "build": "f027c537b9b72570",
+  "inputs": {
+    "../../tsconfig.json": "3dfeebd8c2606721",
+    "components/Copy.tsx": "c2f9bc65d941430f"
+  },
+  "components": {
+    "Copy": {
+      "props": []
+    }
+  }
+}

@@ -4,9 +4,9 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
-inertia-rsc = "=1.15.0"
+inertia-rsc = "=1.16.0"
 laravel-rust = "0.7"
 tokio = { version = "1", features = ["time"] }
 
 [build-dependencies]
-inertia-rsc-build = "=1.15.0"
+inertia-rsc-build = "=1.16.0"

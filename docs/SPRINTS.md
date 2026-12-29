@@ -116,6 +116,19 @@ because every fresh app has a fallback route. Trying out is what makes settings 
 started the server in the wrong folder. The review found fifteen defects; one was none, because it had looked only at
 the first document of a visit and not at a click.
 
+## Sprint 8 (1.16): large pages, and the library used for its own texts
+
+[The plan's numbers](sprints/8-plan.txt).
+
+- [x] A stored page refuses `Consent` as an argument. The rest of this guard was there since 1.7.
+- [ ] An action that redirects, answered in one request: waits for Laravel. The new page has its own route and middleware,
+  and Laravel Rust 0.7 fixes the route and the address once for each request. Asking itself over HTTP, as Next.js does,
+  would lose the visitor's address and needs a port that a test does not have.
+- [x] A documentation site: [examples/docs](../examples/docs).
+- [x] Several Node processes for large first visits: about four times as many answers a second.
+- [x] Not in the plan: a page noticed no lost connection when it went before the scripts ran. A check that failed one time in
+  three had shown it.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

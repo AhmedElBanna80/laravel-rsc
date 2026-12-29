@@ -33,6 +33,26 @@ pub struct Emitter<'a> {
     links: Vec<(String, usize)>,
 }
 
+/// Rust has `//!` at the top of a file, but not in a file that `include!` brings in.
+fn without_inner_docs(source: &str) -> String {
+    let mut top = true;
+    let mut out = String::with_capacity(source.len());
+    for line in source.split_inclusive('\n') {
+        let start = line.trim_start();
+        match start.strip_prefix("//!") {
+            Some(rest) if top => {
+                out.push_str("//");
+                out.push_str(rest);
+            }
+            _ => {
+                top &= start.is_empty() || start.starts_with("//");
+                out.push_str(line);
+            }
+        }
+    }
+    out
+}
+
 impl<'a> Emitter<'a> {
     pub fn new(clients: &'a Manifest, file: &'a [Piece]) -> Self {
         Emitter {
@@ -48,6 +68,7 @@ impl<'a> Emitter<'a> {
 
     pub fn file(mut self) -> Result<String> {
         self.pieces(self.file)?;
+        self.out = without_inner_docs(&self.out);
         self.out.push_str(&self.clients.objects());
         for (address, line) in &self.links {
             // For `check_links!`.

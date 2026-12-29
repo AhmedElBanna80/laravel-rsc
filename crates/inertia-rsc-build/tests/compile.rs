@@ -324,3 +324,14 @@ fn the_links_that_are_written_in_the_file_are_for_a_test() {
         ]
     );
 }
+
+#[test]
+fn a_description_at_the_top_of_a_file_becomes_a_comment() {
+    let out = compile(
+        "//! About it.\n//! More.\n\nfn a() -> Node { <p /> }\n//! no\n",
+        &Default::default(),
+    );
+    let out = out.unwrap();
+    assert!(out.starts_with("// About it.\n// More.\n\nfn a()"), "{out}");
+    assert!(out.contains("//! no"), "Rust explains that one");
+}

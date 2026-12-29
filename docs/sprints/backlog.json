@@ -41,7 +41,7 @@
     "follow-the-docs": {"text": "A test that follows the instructions of the README word by word, in a new app, and fails when one of them does not work.", "state": "done"},
     "what-moves": {"text": "The browser tests notice when something on a page disappears or jumps for a moment while it loads.", "state": "done"},
     "rust-in-editor": {"text": "Completion for the Rust code inside markup files, through rust-analyzer.", "state": "done"},
-    "docs-site": {"text": "A documentation site made with the library.", "state": "open"},
+    "docs-site": {"text": "A documentation site made with the library.", "state": "done"},
     "page-tests": {"text": "A helper to test a page or a component in a normal Rust test: render it with given data, wait for its slow parts, and look for texts and links in it.", "state": "done"},
     "windows": {"text": "All tests also run on Windows, and what fails there is repaired.", "state": "waiting"},
     "next-guide": {"text": "A guide for people who come from Next.js: each feature they know, with the same thing here side by side.", "state": "done"},

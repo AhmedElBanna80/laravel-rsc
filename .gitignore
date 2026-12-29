@@ -28,3 +28,6 @@ examples/*/storage/framework/
 # The VS Code that the extension is tested in
 editors/vscode/.vscode-test/
 *.vsix
+
+# Made from the README and docs/ by build.rs
+examples/docs/resources/rsx/chapters/

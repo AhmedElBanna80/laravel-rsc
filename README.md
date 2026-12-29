@@ -8,6 +8,8 @@ Not published yet: [docs/publishing.md](docs/publishing.md). How it got here:
 [Measured against Inertia and Next.js](docs/measurements.md) ·
 [The interface](docs/interface.md)
 
+To read all this as a site, made with the library itself: `examples/docs/run.sh serve`.
+
 ```rust
 // resources/rsx/pages.rsx
 use inertia_rsc::Node;
@@ -1063,6 +1065,7 @@ tests/starter/run.sh                            # Laravel's own starter app, set
 tests/readme/run.sh                             # every command and block of code above, in a new app
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
 examples/gallery/run.sh                         # navigation, pictures and stored pages
+examples/docs/run.sh                            # these texts as a site with a search; `serve` to read it
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```

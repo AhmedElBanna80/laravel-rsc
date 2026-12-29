@@ -2,7 +2,7 @@
   "name": "inertia-rsc",
   "displayName": "RSX for Laravel Rust",
   "description": "Colours, errors, completion and closing tags for the .rsx files of inertia-rsc.",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "publisher": "inertia-rsc",
   "private": true,
   "license": "MIT",
