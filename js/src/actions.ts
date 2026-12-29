@@ -98,6 +98,7 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   );
   if (!response.ok) {
     const { message, errors } = (await response.json().catch(() => null)) ?? {};
+    if (response.status === 401 && (await asksToSignIn(page))) return {};
     throw new ActionError(message || `The server action failed (status ${response.status}).`, response.status, errors);
   }
   if (!response.headers.has('X-Rsc-Action') || !response.body) {
@@ -128,6 +129,21 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   // Inertia ignores the answer to a reload when the app has a new version.
   if (ignored) location.reload();
   return { result: head.result, slowParts };
+}
+
+/**
+ * The session has ended, or was ended in another tab. The page itself knows where to sign in, and Laravel then leads
+ * back to it. One that is for everyone just stays, and the action has failed.
+ */
+async function asksToSignIn(page: string): Promise<boolean> {
+  if (here() !== page) return false;
+  router.flushAll();
+  forgetShells();
+  const stays = (next: { url: string }) => next.url === page;
+  await visited((options) => router.visit(page, { ...options, replace: true, preserveScroll: true, preserveState: stays }), false);
+  if (here() === page) return false;
+  forgetPages();
+  return true;
 }
 
 async function follow(url: URL): Promise<Answer> {

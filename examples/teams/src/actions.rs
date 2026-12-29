@@ -89,6 +89,7 @@ pub async fn sign_up(
 #[action]
 pub async fn sign_out(cx: ActionContext) -> laravel::Result<()> {
     cx.extract::<Auth<User>>().await?.logout().await?;
+    cx.clear_history()?; // Else the back button still shows the pages of before.
     redirect("/sign-in")
 }
 
@@ -208,5 +209,6 @@ pub async fn add_member(
         role: new.role,
     })
     .await?;
+    cx.flash("message", format!("{} is in the team now.", person.name))?;
     Ok(SAVED)
 }

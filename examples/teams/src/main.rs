@@ -22,7 +22,12 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 
 struct HandleInertiaRequests;
 
-impl inertia::Middleware for HandleInertiaRequests {}
+impl inertia::Middleware for HandleInertiaRequests {
+    /// So that the back button shows nothing after signing out: see `actions::sign_out`.
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        config.encrypt_history(true)
+    }
+}
 
 #[laravel::auth::page(login)]
 async fn sign_in(rsc: Rsc) -> laravel::Result<Page> {
@@ -67,6 +72,7 @@ fn configure() -> ApplicationBuilder {
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+            auth.discover(env!("CARGO_CRATE_NAME")); // The pages for signing in and for home.
         })
         .with_routing(|routing, _| {
             routing.web(|route: &mut Router| {

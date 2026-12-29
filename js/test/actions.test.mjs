@@ -139,3 +139,24 @@ test('a redirect to a script is refused', async () => {
   answers({ redirect: 'javascript:alert(1)' });
   await assert.rejects(callServer('a', []), /cannot redirect/);
 });
+
+test('an action of someone who is signed out leads to where the page sends guests', async (t) => {
+  t.mock.method(router, 'flushAll', () => {});
+  globalThis.fetch = async () => Response.json({ message: 'Unauthenticated.' }, { status: 401 });
+  const visits = [];
+  let to = '/sign-in';
+  t.mock.method(router, 'visit', (url, options) => {
+    visits.push(url);
+    options.onCancelToken({});
+    globalThis.location = new URL(to, 'http://app.test');
+    options.onSuccess({ url: to, props: {}, version: null });
+    options.onFinish({});
+  });
+  globalThis.location = new URL('http://app.test/teams/1?page=2');
+  assert.equal(await callServer('a', []), undefined);
+  assert.deepEqual(visits, ['/teams/1?page=2']);
+  // A page for everyone stays, and its component hears that the action has failed.
+  to = '/about';
+  globalThis.location = new URL('http://app.test/about');
+  await assert.rejects(callServer('a', []), { status: 401, message: 'Unauthenticated.' });
+});

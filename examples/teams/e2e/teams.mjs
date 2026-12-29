@@ -1,0 +1,100 @@
+// The team app in a real browser: signing in, roles, forms, and all of it without JavaScript.
+import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2e/support.mjs';
+
+const browser = await launch();
+const signIn = async (page, name, password = 'password') => {
+  await page.getByLabel('Email').fill(`${name}@example.com`);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+};
+try {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const problems = watch(page);
+  const main = page.locator('main:visible');
+  const sees = (text) => happens(main.getByText(text, { exact: true }).first().waitFor());
+  const button = (name) => main.getByRole('button', { name });
+
+  await page.goto(`${BASE_URL}/teams/1`);
+  check('a guest is asked to sign in', new URL(page.url()).pathname === '/sign-in', page.url());
+  await signIn(page, 'robin', 'wrong');
+  check('a wrong password is a message in the form', await sees('These credentials do not match our records.'));
+  await signIn(page, 'robin');
+  check('signing in leads to the page that was asked for', await happens(page.waitForURL('**/teams/1')));
+  check('slow parts come later', await sees('Editor'));
+
+  await main.getByLabel('New task').fill('Buy seeds');
+  await button('Add').first().click();
+  check('a new task is on the page', await happens(main.locator('.task', { hasText: 'Buy seeds' }).waitFor()));
+  check('and the form is empty again', (await main.getByLabel('New task').inputValue()) === '');
+  await button('Add').first().click();
+  check('a task needs a title', await happens(main.locator('.line .error').waitFor()));
+  await button('Finish Buy seeds').click();
+  check('it can be finished', await happens(button('Open Buy seeds').waitFor()));
+  await button('Remove Buy seeds').click();
+  check('and removed', await happens(main.locator('.task', { hasText: 'Buy seeds' }).waitFor({ state: 'detached' })));
+  await main.getByRole('link', { name: 'Older' }).click();
+  check('older tasks are on the next page', await sees('2 of 3'));
+
+  // Another tab signs out, and this one does not know.
+  const other = await context.newPage();
+  await other.goto(BASE_URL);
+  await other.getByRole('button', { name: 'Sign out' }).click();
+  await other.getByRole('heading', { name: 'Sign in' }).waitFor();
+  check('a page about the visitor is gone after signing out', (await other.locator('.who').count()) === 0);
+  await other.evaluate(() => {
+    const look = () => ((window.seen ??= []).push(document.querySelector('.who')?.checkVisibility() ?? false), requestAnimationFrame(look));
+    look();
+  });
+  await other.goBack();
+  await other.waitForTimeout(1000);
+  check('and does not come back with the back button', new URL(other.url()).pathname === '/sign-in' && !(await other.evaluate(() => window.seen?.includes(true))), other.url());
+  await other.close();
+  // The new task moved the last one to the next page, and it came back when that was removed.
+  const real = problems.filter((problem) => !/flicker: "Weed bed 26"/.test(problem));
+  problems.splice(0, problems.length, ...real);
+  const before = problems.length;
+  await button(/^Remove /).first().click();
+  check('an action of someone who is signed out leads to signing in', await happens(page.waitForURL('**/sign-in')), page.url());
+  problems.length = before;
+  await signIn(page, 'sam');
+  check('and then back to the page', await happens(page.waitForURL('**/teams/1?page=2')), page.url());
+  await main.getByRole('link', { name: 'Newer' }).click();
+  await sees('1 of 3');
+  check('an editor changes only their own tasks', (await button(/^Remove /).count()) === 1 && (await button('Add person').count()) === 0);
+  check('no errors in the console', problems.length === 0, problems.join(' | '));
+  await context.close();
+
+  // A new account, with a team of its own.
+  const owner = await (await browser.newContext()).newPage();
+  owner.setDefaultTimeout(8000);
+  await owner.goto(`${BASE_URL}/sign-up`);
+  for (const [label, value] of [['Name', 'Ada'], ['Email', 'ada@example.com'], ['Password', 'long enough'], ['Password again', 'long enough']]) await owner.getByLabel(label, { exact: true }).fill(value);
+  await owner.getByRole('button', { name: 'Sign up' }).click();
+  await owner.getByLabel('Name of the team').fill('Library');
+  await owner.getByRole('button', { name: 'Start' }).click();
+  await owner.getByRole('heading', { name: 'Library' }).waitFor();
+  await owner.getByLabel('Add someone by email').fill('kim@example.com');
+  await owner.getByRole('button', { name: 'Add person' }).click();
+  check('a message says what an action has done', await happens(owner.getByRole('status').getByText('Kim is in the team now.').waitFor()));
+  check('and the person is on the list', await happens(owner.locator('.people:visible', { hasText: 'Kim' }).waitFor()));
+  await owner.context().close();
+
+  const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  plain.setDefaultTimeout(8000);
+  await plain.goto(`${BASE_URL}/teams/1`);
+  await signIn(plain, 'robin', 'wrong');
+  check('without JavaScript: a wrong password is a message too', await happens(plain.getByText('These credentials do not match our records.').waitFor()));
+  await signIn(plain, 'robin');
+  check('without JavaScript: signing in leads back', await happens(plain.waitForURL('**/teams/1')), plain.url());
+  await plain.getByLabel('Add someone by email').fill('nobody@example.com');
+  await plain.getByRole('button', { name: 'Add person' }).click();
+  check("without JavaScript: the action's own message is there", await happens(plain.getByText('Nobody has an account with this address.').waitFor()));
+  await plain.getByLabel('Add someone by email').fill('ada@example.com');
+  await plain.getByRole('button', { name: 'Add person' }).click();
+  check('without JavaScript: a message says what was done', await happens(plain.getByText('Ada is in the team now.').waitFor()));
+} finally {
+  await browser.close();
+}
+finish();

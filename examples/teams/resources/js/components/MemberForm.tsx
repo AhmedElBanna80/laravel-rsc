@@ -1,11 +1,8 @@
 import { useActionState } from 'react';
 
-import type { Role } from '../server/actions';
 import { Field, type Save, START } from './fields';
 
-const ROLES: Role[] = ['viewer', 'editor', 'owner'];
-
-export default function MemberForm({ save }: { save: Save }) {
+export default function MemberForm({ save, roles }: { save: Save; roles: string[] }) {
   const [state, submit, pending] = useActionState(save, START);
   return (
     <form action={submit} className="line">
@@ -13,7 +10,7 @@ export default function MemberForm({ save }: { save: Save }) {
       <label>
         Role
         <select name="role">
-          {ROLES.map((role) => <option key={role}>{role}</option>)}
+          {roles.map((role) => <option key={role}>{role}</option>)}
         </select>
       </label>
       <button disabled={pending}>Add person</button>

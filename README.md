@@ -731,6 +731,21 @@ them apart, for example to refuse changes. If you changed Laravel's check for fo
 requests, give it to `install!` too: `forgery = ...`. Give it one without `except`: an exception for a path such as
 `hooks/*` would hold for a call of any action that is sent to a page there.
 
+**Signing in and out** with Laravel's own accounts ([a whole app](examples/teams)):
+
+```rust
+let auth = cx.extract::<Auth<User>>().await?;
+// A wrong password is a message for the form, and no error.
+if let Err(errors) = FieldErrors::catch(auth.attempt(&form.email, &form.password).await)? {
+    return Ok(FormState { errors: Some(errors) });
+}
+redirect(Redirect::intended(home, ())) // The page that the visitor had asked for, or `home`.
+```
+
+To sign out: `auth.logout().await?`, then `cx.clear_history()?`, and `config.encrypt_history(true)` in the `configure` of your
+Inertia middleware. Without those two, the back button still shows the pages of before for a moment. With two-factor sign-in,
+`attempt` fails with Laravel's `TwoFactorRequired`: redirect to your page for the code yourself.
+
 **A limit for each caller:** `cx.limit(Limit::per_minute(5)).await?` as the first line of an action, with Laravel's `Limit`. It
 counts each user, and guests by their address, for this action. One more call fails with `error.status` 429. A
 `Throttle` on a route does not do this, because the caller chooses the page.
@@ -779,12 +794,16 @@ is, and the slow parts of that page.
 - **Files:** a field of type `laravel::http::UploadedFile` in the struct that you give to
   `validate`, with rules such as `max_kilobytes(500)`. Laravel's limits for uploads apply.
 - **Without JavaScript**, or before it has loaded, a form still works: the browser sends it,
-  and then goes back to the page. What the function returned is not shown then. Laravel's
-  validation messages are in the page's `errors` prop, so show those too, as
+  and then goes back to the page. What the function returned is not shown then. The messages of a
+  `FieldErrors`, Laravel's and your own, are in the page's `errors` prop, so show those too, as
   [NoteForm.tsx](examples/venues/resources/js/components/guest-book/NoteForm.tsx) does. This needs
   Inertia's Node process. Buttons with `onClick` need JavaScript.
 - `return inertia_rsc::redirect("/")` goes to another page. It starts that page anew,
-  also when it is the same one. Return a value to keep what the visitor typed.
+  also when it is the same one. Return a value to keep what the visitor typed. It also takes a `Redirect` of Laravel.
+- `cx.flash("message", "Saved.")?` is for the next page: it is in Inertia's `usePage().flash`. Laravel's own `inertia::flash`
+  does not work in an action.
+- When the visitor is signed out by now, an action that needs a user makes the page load again. One for users sends them to
+  your sign-in page, and from there back. On one for everyone, the action fails with `error.status` 401.
 - An action that fails is logged by Laravel. For a form, or a call inside a transition,
   `errorFallback` takes the place of the content, unless your component catches the
   error. A call straight from `onClick` must catch it itself, as in React.

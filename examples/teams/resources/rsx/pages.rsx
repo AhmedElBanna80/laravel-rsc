@@ -44,16 +44,25 @@ pub fn home(user: &User, teams: &[TeamOfUser]) -> Node {
             <ul className="teams">
                 {teams.iter().map(|team| <li key={team.id}>
                     <Link href={format!("/teams/{}", team.id)}>{&team.name}</Link>
-                    <span className="muted">{format!("{} · {} open", team.role.name(), team.open)}</span>
+                    <span className="muted">
+                        {format!("{} · {} open", team.role.name(), team.open)}
+                    </span>
                 </li>)}
             </ul>
             {if teams.is_empty() {
-                <p className="muted">You are in no team yet. Start one, or ask to be added to one.</p>
+                <p className="muted">
+                    You are in no team yet. Start one, or ask to be added to one.
+                </p>
             } else {
                 <></>
             }}
             <h2>A new team</h2>
-            <TextForm save={actions::add_team} name="name" label="Name of the team" button="Start" />
+            <TextForm
+                save={actions::add_team}
+                name="name"
+                label="Name of the team"
+                button="Start"
+            />
         </main>
     </>
 }
@@ -77,7 +86,12 @@ pub async fn team(
             <Head><title>{&team.name}</title></Head>
             <h1>{&team.name}</h1>
             {if may_add {
-                <TextForm save={actions::add_task.bind(Sealed(team.id))} name="title" label="New task" button="Add" />
+                <TextForm
+                    save={actions::add_task.bind(Sealed(team.id))}
+                    name="title"
+                    label="New task"
+                    button="Add"
+                />
             } else {
                 <p className="muted">You can look, but not change anything.</p>
             }}
@@ -88,7 +102,10 @@ pub async fn team(
                 <People team={team.id} />
             </Suspense>
             {if may_manage {
-                <MemberForm save={actions::add_member.bind(Sealed(team.id))} />
+                <MemberForm
+                    save={actions::add_member.bind(Sealed(team.id))}
+                    roles={["viewer", "editor", "owner"]}
+                />
             } else {
                 <></>
             }}
@@ -124,7 +141,9 @@ struct PagesProps<'a> {
 fn Pages(PagesProps { tasks }: PagesProps) -> Node {
     <nav className="pages" aria-label="Pages">
         {tasks.previous_page_url().map(|url| <Link href={url}>Newer</Link>)}
-        <span className="muted">{format!("{} of {}", tasks.current_page(), tasks.last_page())}</span>
+        <span className="muted">
+            {format!("{} of {}", tasks.current_page(), tasks.last_page())}
+        </span>
         {tasks.next_page_url().map(|url| <Link href={url}>Older</Link>)}
     </nav>
 }

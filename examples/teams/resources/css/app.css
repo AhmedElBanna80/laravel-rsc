@@ -16,3 +16,4 @@ button:disabled { opacity: 0.6; }
 .teams li, .task { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
 .done > span:first-child { color: #666; text-decoration: line-through; }
 .buttons, .pages { display: flex; gap: 0.5rem; }
+.message { margin: 0; padding: 0.5rem 1rem; background: #e7f5e9; }

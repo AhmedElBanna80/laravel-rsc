@@ -13,6 +13,7 @@ use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::{self, request::Parts};
 use laravel::http::Request;
 use laravel::rate_limit::{self, Limit};
+use laravel::session::Session;
 use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
 use laravel_http::http::identity::Identify;
 use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
@@ -182,6 +183,10 @@ pub(crate) fn link(rows: String, next: &mut u32) -> String {
     functions + &out + rest
 }
 
+/// Where Inertia looks for what an earlier request has left. An action runs before its middleware.
+const FLASH: &str = "inertia.flash_data";
+const CLEAR_HISTORY: &str = "inertia.clear_history";
+
 /// The request in which an action was called.
 #[derive(Debug, Clone)]
 pub struct ActionContext {
@@ -240,6 +245,37 @@ impl ActionContext {
         let key = format!("inertia-rsc:action:{}|{who}|{limit:?}", self.action);
         rate_limit::attempt(&key, limit).await??;
         Ok(())
+    }
+
+    /// A message for the next page, in `usePage().flash`: the page that comes with the answer, or the one that the action
+    /// redirects to. As `laravel::inertia::flash`, which does not work in an action.
+    ///
+    /// # Errors
+    ///
+    /// Fails without a session, and when `value` cannot be JSON.
+    pub fn flash(&self, key: impl Into<String>, value: impl Serialize) -> laravel::Result<()> {
+        let session = self.session()?;
+        let all = session.get::<serde_json::Map<String, Json>>(FLASH);
+        let mut all = all.unwrap_or_default();
+        all.insert(key.into(), serde_json::to_value(value)?);
+        session.put(FLASH, all);
+        Ok(())
+    }
+
+    /// For signing out: the back button cannot show the pages of before any more, when Inertia encrypts its history.
+    /// As `laravel::inertia::clear_history`, which does not work in an action.
+    ///
+    /// # Errors
+    ///
+    /// Fails without a session.
+    pub fn clear_history(&self) -> laravel::Result<()> {
+        self.session()?.put(CLEAR_HISTORY, true);
+        Ok(())
+    }
+
+    fn session(&self) -> laravel::Result<&Session> {
+        let session = self.parts.extensions.get();
+        session.ok_or_else(|| laravel::Error::msg("this action has no session"))
     }
 
     /// The page stays as it is: it is not made again after this action. Use it when
