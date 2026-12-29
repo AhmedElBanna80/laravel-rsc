@@ -92,8 +92,8 @@ fn with_photos_only_and(more: fn(&mut Router)) -> Application {
                 "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             ),
         ])
-        .with_routing(|routing, _| {
-            routing.web(|route: &mut Router| {
+        .with_routing(move |routing, _| {
+            routing.web(move |route: &mut Router| {
                 route.get("/photos/{photo}", photo);
                 route.get("/titles/{title}", title);
                 route.get("/ordinary", ordinary);
@@ -813,7 +813,17 @@ async fn making_static_pages_fails_after_a_visit_too(app: Application) {
     let app = with_photos_only_and(|route| {
         route.get("/always-static", always_static);
     });
-    visit!(app, "/always-static").assert_header("x-rsc-stored", "made");
+    let error = store_pages(&app).await.unwrap_err().to_string();
+    assert!(error.contains("Greeting"), "{error}");
+    let page = app
+        .get("/always-static")
+        .header("Host", "shop.test")
+        .header("X-Forwarded-Proto", "https")
+        .await;
+    page.assert_header("x-rsc-stored", "made");
+    // It is stored in two forms, and `store_pages` asks for both.
+    let page = visit!(app, "/always-static", "Host" => "shop.test", "X-Forwarded-Proto" => "https");
+    page.assert_header("x-rsc-stored", "made");
     let error = store_pages(&app).await.unwrap_err().to_string();
     assert!(error.contains("Greeting"), "{error}");
 }

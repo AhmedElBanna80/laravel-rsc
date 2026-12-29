@@ -131,7 +131,7 @@ impl StoredPage {
             self.url,
             parts.join(" and ")
         );
-        if laravel::config().app.debug || STRICT.try_with(|()| ()).is_ok() {
+        if refuses(&reason) || laravel::config().app.debug {
             return Err(laravel::Error::msg(reason));
         }
         laravel::report(laravel::Error::msg(reason.clone()));
@@ -146,10 +146,18 @@ impl StoredPage {
 
 tokio::task_local! {
     static STORED: Arc<StoredPage>;
-    /// Pages are being made before anyone asks.
-    static STRICT: ();
+    /// Pages are being made before anyone asks. It hears why one of them is not static.
+    static STRICT: Arc<Mutex<Option<String>>>;
     /// Set when this part turns out to wait for a visitor.
     static WAITS: Arc<AtomicBool>;
+}
+
+/// Does `store_pages` ask? Then it is told that the page is not static.
+fn refuses(reason: &str) -> bool {
+    let tell = |told: &Arc<Mutex<_>>| {
+        *told.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason.to_owned());
+    };
+    STRICT.try_with(tell).is_ok()
 }
 
 /// Runs a part of a page, which has this name. `None`: it is not for a page that is being stored.
@@ -478,7 +486,7 @@ async fn serve(place: Place, request: Request, next: Next) -> Result<(Response, 
     } else {
         (only_make(&place, make).await?, None)
     };
-    if let (Some(reason), Ok(())) = (&kept.not_static, STRICT.try_with(|()| ())) {
+    if let Some(reason) = kept.not_static.as_ref().filter(|reason| refuses(reason)) {
         return Err(laravel::Error::msg(reason.clone()));
     }
     let how = if made.load(Ordering::Relaxed) {
@@ -689,7 +697,14 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
             let router = router.clone();
             async move {
                 let request = request.body(Body::empty())?;
-                let response = STRICT.scope((), call_router(router, request)).await;
+                let told = Arc::new(Mutex::new(None));
+                let response = STRICT
+                    .scope(told.clone(), call_router(router, request))
+                    .await;
+                let told = told.lock().unwrap_or_else(PoisonError::into_inner).take();
+                if let Some(reason) = told {
+                    return Err(laravel::Error::msg(reason));
+                }
                 let (parts, body) = response.into_parts();
                 to_bytes(body, usize::MAX).await?;
                 Ok::<_, laravel::Error>(parts)
