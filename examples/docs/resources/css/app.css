@@ -30,6 +30,12 @@ code { font: .875em/1.55 ui-monospace, Menlo, monospace; }
 td code { overflow-wrap: anywhere; }
 .code { position: relative; }
 pre { margin: 1rem 0; padding: 1rem; overflow-x: auto; background: var(--soft); border: 1px solid var(--line); border-radius: .6rem; }
+.hl-comment { color: var(--muted); }
+.hl-keyword, .hl-meta { color: light-dark(#8a3ab9, #d2a6ff); }
+.hl-string { color: light-dark(#1f7a3d, #9bd6a3); }
+.hl-number, .hl-type { color: light-dark(#0b6bcb, #8fc7ff); }
+.hl-function { color: light-dark(#7a4b00, #f0c674); }
+.hl-tag { color: var(--accent); }
 .copy { position: absolute; top: .5rem; right: .5rem; padding: .15rem .6rem; font: inherit; font-size: .8rem; color: var(--muted); background: var(--soft); border: 1px solid var(--line); border-radius: .4rem; cursor: pointer; opacity: 0; }
 .code:hover .copy, .copy:focus-visible { opacity: 1; }
 @media (hover: none) { .copy { opacity: 1; } }

@@ -1,13 +1,12 @@
 //! What `build.rs` made of the texts.
-use inertia_rsc::Node;
+use inertia_rsc::{Heading, Node};
 
 pub struct Chapter {
     pub slug: &'static str,
     pub title: &'static str,
     /// A guide from `docs`, and not a chapter of the README.
     pub guide: bool,
-    /// Is it a large one, its id, and its text.
-    pub headings: &'static [(bool, &'static str, &'static str)],
+    pub headings: &'static [Heading],
     /// The id of a heading, its text, and the words under it.
     pub sections: &'static [(&'static str, &'static str, &'static str)],
     pub content: fn() -> Node,

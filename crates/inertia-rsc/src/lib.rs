@@ -211,6 +211,16 @@ macro_rules! check_links {
     };
 }
 
+/// A heading of an `.mdx` file: its module has them in `HEADINGS`, for a list of what is on the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Heading {
+    /// 1 for `#`, 2 for `##`.
+    pub level: u8,
+    /// For a link: `#set-up`.
+    pub id: &'static str,
+    pub text: &'static str,
+}
+
 /// Include a compiled `.rsx` file from the folder given to the compiler in
 /// `build.rs`: `rsx_mod!(pub pages);` loads `pages.rsx`. In a folder it works like
 /// `use`: `rsx_mod!(venues::card);` makes `venues/card.rsx` the module `card`.

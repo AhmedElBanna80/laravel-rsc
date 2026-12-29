@@ -124,16 +124,12 @@ fn Contents(props: ContentsProps) -> Node {
     <nav className="contents" aria-label="On this page">
         <h2>On this page</h2>
         <ul>
-            {props
-                .chapter
-                .headings
-                .iter()
-                .map(|(large, id, text)| <li
-                    key={*id}
-                    className={if *large { "large" } else { "small" }}
-                >
-                    <a href={format!("#{id}")}>{*text}</a>
-                </li>)}
+            {props.chapter.headings.iter().map(|heading| <li
+                key={heading.id}
+                className={if heading.level == 2 { "large" } else { "small" }}
+            >
+                <a href={format!("#{}", heading.id)}>{heading.text}</a>
+            </li>)}
         </ul>
     </nav>
 }

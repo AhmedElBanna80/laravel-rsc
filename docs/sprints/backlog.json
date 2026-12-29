@@ -56,9 +56,9 @@
     "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"},
     "stored-guard": {"text": "While you develop, a page that is stored for everyone fails with a clear message when its code reads something of one visitor, such as the session, a cookie or the user.", "state": "done"},
     "zed-extension": {"text": "An extension for the Zed editor with colours and the language server, tried out in Zed.", "state": "open"},
-    "markdown-headings": {"text": "Headings in Markdown pages get an id, a page can list its headings, and a link to another Markdown file leads to its page or stops the build.", "state": "open"},
-    "code-colours": {"text": "Code in Markdown pages gets its colours when the app is built, without a script in the browser.", "state": "open"},
-    "node-watch": {"text": "A process for the first HTML that crashes is started again, and the app reports it when the first HTML is missing.", "state": "open"},
+    "markdown-headings": {"text": "Headings in Markdown pages get an id, a page can list its headings, and a link to another Markdown file leads to its page or stops the build.", "state": "done"},
+    "code-colours": {"text": "Code in Markdown pages gets its colours when the app is built, without a script in the browser.", "state": "done"},
+    "node-watch": {"text": "A process for the first HTML that crashes is started again, and the app reports it when the first HTML is missing.", "state": "done"},
     "static-export": {"text": "A command writes pages that are the same for everyone as plain files, for a host without a server.", "state": "open"},
     "errors-with-source": {"text": "An error of a component while you develop shows the line of the markup file on the page, with the components around it.", "state": "open"},
     "agent-guide": {"text": "A short guide for AI coding agents that `init` puts in a new app, so that they write its pages and actions as the library wants them.", "state": "open"}

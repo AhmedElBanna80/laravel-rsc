@@ -8,6 +8,7 @@
 //! ```
 
 mod emit;
+mod highlight;
 mod manifest;
 mod mdx;
 mod parse;
@@ -16,6 +17,7 @@ mod suggest;
 #[doc(hidden)]
 pub use manifest::Manifest;
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs, io};
 
@@ -48,6 +50,30 @@ pub struct Compiler {
     source_dir: PathBuf,
     client_dir: Option<PathBuf>,
     mdx: Option<(String, Vec<String>)>,
+    heading_ids: bool,
+    highlight: bool,
+    link: Option<Box<FindPage>>,
+}
+
+type FindPage = dyn Fn(&Path, &str) -> Result<String, String>;
+
+/// A heading in Markdown. For [`headings`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Heading {
+    /// 1 for `#`, 2 for `##`.
+    pub level: u8,
+    /// As GitHub makes it: `set-up` for `## Set up`.
+    pub id: String,
+    pub text: String,
+    /// Where it is in the source.
+    pub range: Range<usize>,
+}
+
+/// The headings in a Markdown text, with the ids that the page gives them. For a list of all pages, or to
+/// check in [`Compiler::mdx_links`] that `#…` leads somewhere.
+pub fn headings(markdown: &str) -> Vec<Heading> {
+    mdx::headings(markdown)
 }
 
 impl Compiler {
@@ -58,6 +84,9 @@ impl Compiler {
             source_dir: source_dir.into(),
             client_dir: None,
             mdx: None,
+            heading_ids: false,
+            highlight: false,
+            link: None,
         }
     }
 
@@ -91,6 +120,40 @@ impl Compiler {
     ) -> Self {
         let tags = tags.into_iter().map(Into::into).collect();
         self.mdx = Some((module.into(), tags));
+        self
+    }
+
+    /// The components of [`mdx_components`](Self::mdx_components) for `h1` to `h6` have a prop `id`. Headings
+    /// without a component of their own always have one.
+    pub fn mdx_heading_ids(mut self) -> Self {
+        self.heading_ids = true;
+        self
+    }
+
+    /// Code in `.mdx` files gets its colours now, and not by a script in the browser. For Rust, `rsx`, JavaScript, TypeScript, JSON,
+    /// TOML and shell commands. Each word that has one is a `<span>` with the class `hl-comment`, `hl-function`, `hl-keyword`,
+    /// `hl-meta`, `hl-number`, `hl-string`, `hl-tag` or `hl-type`: the colours are yours.
+    pub fn mdx_highlight(mut self) -> Self {
+        self.highlight = true;
+        self
+    }
+
+    /// Where a link in an `.mdx` file leads. The function gets the file and the address in it, and returns the address for the
+    /// page. An `Err` stops the build, and names the line. An empty address leaves only the text. An address
+    /// with a `{value}` in it is not asked about.
+    ///
+    /// ```ignore
+    /// .mdx_links(|_file, address| match address.strip_suffix(".mdx") {
+    ///     None => Ok(address.to_owned()),
+    ///     Some(page) if Path::new("resources/rsx/guides").join(address).exists() => Ok(format!("/guides/{page}")),
+    ///     Some(_) => Err(format!("there is no guide {address}")),
+    /// })
+    /// ```
+    pub fn mdx_links(
+        mut self,
+        find: impl Fn(&Path, &str) -> Result<String, String> + 'static,
+    ) -> Self {
+        self.link = Some(Box::new(find));
         self
     }
 
@@ -146,8 +209,15 @@ impl Compiler {
             let mut source = fs::read_to_string(&path)?;
             if path.extension().is_some_and(|extension| extension == "mdx") {
                 let mdx = self.mdx.as_ref();
-                let mdx = mdx.map(|(module, tags)| (module.as_str(), tags.as_slice()));
-                source = mdx::to_rsx(&source, mdx).map_err(failed)?;
+                let find = self.link.as_ref();
+                let find = find.map(|find| |address: &str| find(&path, address));
+                let wishes = mdx::Wishes {
+                    components: mdx.map(|(module, tags)| (module.as_str(), tags.as_slice())),
+                    heading_ids: self.heading_ids,
+                    highlight: self.highlight,
+                    link: find.as_ref().map(|find| find as &mdx::FindPage<'_>),
+                };
+                source = mdx::to_rsx(&source, wishes).map_err(failed)?;
             }
             let code = compile(&source, &clients).map_err(failed)?;
             let compiled = out_dir.join(module).with_extension("rs");

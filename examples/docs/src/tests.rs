@@ -1,6 +1,6 @@
 use laravel::testing::prelude::*;
 
-use inertia_rsc::testing;
+use inertia_rsc::{testing, Heading};
 
 use crate::chapters::CHAPTERS;
 use crate::search::find;
@@ -24,7 +24,7 @@ async fn every_chapter_has_a_page(app: Application) {
         app.get(chapter.address()).await.assert_ok();
         let page = testing::show(site::chapter(at)).await.unwrap();
         assert_eq!(page.find("h1").text(), chapter.title);
-        for (_, id, text) in chapter.headings {
+        for Heading { id, text, .. } in chapter.headings {
             assert_eq!(page.find("article").find(&format!("#{id}")).text(), *text);
         }
     }

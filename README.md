@@ -1003,7 +1003,17 @@ picture for a link that is shared, without a browser. `style` is a text. It has 
 one with emoji, to `.font(…)`.
 
 **Markdown.** `resources/rsx/guide.mdx` is the module `guide` with the component `Content`. Client components and
-`{expressions}` work in it, and `Compiler::mdx_components` gives tags such as `h2` to a component of yours.
+`{expressions}` work in it. Headings have the ids that GitHub gives them, and `guide::HEADINGS` is a list of them for
+"On this page". In `build.rs`, the `Compiler` has:
+
+- `mdx_components("crate::mdx", ["h2"])` gives tags to components of yours, here `H2`. With `mdx_heading_ids()` those for
+  headings get a prop `id`.
+- `mdx_highlight()` gives code its colours while the app is built, with a class such as `hl-keyword` for each kind of
+  word. The CSS is yours; [an example](examples/docs/resources/css/app.css).
+- `mdx_links(|file, address| …)` says where a link leads, such as `/guides/a` for `a.mdx`. An `Err` stops the build and
+  names the line, so no link is dead.
+
+[examples/docs](examples/docs) uses all of it.
 
 **For search engines,** a handler returns a `Sitemap`, a `SitemapIndex`, a `RobotsTxt` or a `WebManifest`.
 
