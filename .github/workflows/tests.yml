@@ -1,10 +1,13 @@
-# Every test, for each change. The same commands as in "Work on it" in the README.
+# The same commands as in "Work on it" in the README. A pull request runs each app once, in Chromium. After a merge, or
+# with the label `full-tests`, everything runs: also development mode, WebKit and Firefox.
 name: Tests
 
 on:
   push:
     branches: [main, master]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +22,28 @@ env:
   CHROME_PATH: /usr/bin/google-chrome
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      modes: ${{ steps.plan.outputs.modes }}
+      more: ${{ steps.plan.outputs.more }}
+      install: ${{ steps.plan.outputs.install }}
+    steps:
+      - id: plan
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
+        run: |
+          if [ "$FULL" = true ]; then
+            modes='["production","development"]'
+            install='["fresh-app","starter","readme"]'
+            more=$(jq -nc '[("venues","movies","gallery","teams") as $app | ("webkit","firefox") as $browser | {app: $app, mode: "production", browser: $browser}]')
+          else
+            modes='["production"]'
+            install='["starter"]'
+            more='[]'
+          fi
+          { echo "modes=$modes"; echo "install=$install"; echo "more=$more"; } >> "$GITHUB_OUTPUT"
+
   rust:
     runs-on: ubuntu-latest
     steps:
@@ -60,21 +85,16 @@ jobs:
         working-directory: editors/vscode
 
   browser:
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         app: [venues, movies, gallery, docs, teams]
-        mode: [production, development]
+        mode: ${{ fromJSON(needs.plan.outputs.modes) }}
         browser: [chromium]
         # The engines of Safari and Firefox.
-        include:
-          - { app: venues, mode: production, browser: webkit }
-          - { app: movies, mode: production, browser: webkit }
-          - { app: gallery, mode: production, browser: webkit }
-          - { app: venues, mode: production, browser: firefox }
-          - { app: movies, mode: production, browser: firefox }
-          - { app: gallery, mode: production, browser: firefox }
+        include: ${{ fromJSON(needs.plan.outputs.more) }}
     env:
       MODE: ${{ matrix.mode }}
       BROWSER: ${{ matrix.browser }}
@@ -96,11 +116,12 @@ jobs:
 
   # As a stranger would install it: a small app, and Laravel's own.
   install:
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [fresh-app, starter, readme]
+        app: ${{ fromJSON(needs.plan.outputs.install) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -115,3 +136,11 @@ jobs:
       - run: npm ci
       - run: cargo fetch # tests/pack.sh works without the network.
       - run: tests/${{ matrix.app }}/run.sh
+
+  # The one check that says whether a pull request may be merged.
+  passed:
+    if: always()
+    needs: [plan, rust, npm, editor, browser, install]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false

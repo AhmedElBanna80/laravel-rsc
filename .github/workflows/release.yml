@@ -1,0 +1,62 @@
+# A tag such as v1.18.0 makes a release on GitHub with the crates, the npm package and the VS Code extension, as files.
+# It publishes nothing to crates.io, npm or the Marketplace: docs/publishing.md has those steps.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CHROME_PATH: /usr/bin/google-chrome
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag is the version, and is on master
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: npm ci
+      - run: cargo fetch # tests/pack.sh works without the network.
+      - run: tests/fresh-app/run.sh # Installs the packages in a new app, and opens it in a browser.
+      - run: |
+          tests/pack.sh "$RUNNER_TEMP/packed"
+          mkdir files
+          cp "$RUNNER_TEMP"/packed/*.tgz target/fresh-app/package/*.crate files/
+      - run: npm ci && npm run package -- --out ../../files/
+        working-directory: editors/vscode
+      - run: ls -l files && cd files && sha256sum -- * > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files
+          path: files
+
+  release:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: files
+          path: files
+      - run: gh release create "$GITHUB_REF_NAME" files/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

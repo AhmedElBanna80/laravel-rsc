@@ -1142,6 +1142,9 @@ examples/venues/run.sh measure                  # the numbers in docs/measuremen
 tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```
 
+Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
+pull requests. One runs each example in Chromium; with the label `full-tests`, and after a merge, everything runs.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). It contains parts of
