@@ -71,6 +71,11 @@ async fn outside(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("Show", props! { content => content }))
 }
 
+async fn outside_more(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(parts::outside_more()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
 /// No script runs here without this request's nonce.
 async fn scripts(rsc: Rsc) -> laravel::Result<Page> {
     let nonce = laravel::str::random(24);
@@ -168,6 +173,7 @@ fn configure() -> ApplicationBuilder {
                 route.get("/at-once/{what}", at_once);
                 route.get("/scripts", scripts);
                 route.get("/outside", outside);
+                route.get("/outside/more", outside_more);
                 route.get("/waits/{how}", waits);
                 route.get("/styled", styled);
                 route.get("/pictures", pictures);

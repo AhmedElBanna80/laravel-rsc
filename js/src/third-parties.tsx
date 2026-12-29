@@ -14,13 +14,16 @@ const NONE: Consent = {};
 const listeners = new Set<() => void>();
 /** As it is stored, and read: the same object until it changes. */
 let known: { text: string | null; consent: Consent } = { text: null, consent: NONE };
+/** Answers that could not be stored. They hold until the document goes, or another tab stores newer ones. */
+let unsaved: Consent | undefined;
 
 function now(): Consent {
+  if (unsaved) return unsaved;
   let text: string | null;
   try {
     text = localStorage.getItem(KEY);
   } catch {
-    return known.consent; // No storage: it is remembered until the document goes.
+    return known.consent; // No storage.
   }
   if (text !== known.text) known = { text, consent: parse(text) };
   return known.consent;
@@ -36,11 +39,15 @@ function parse(text: string | null): Consent {
 }
 
 function subscribe(listener: () => void): () => void {
+  const elsewhere = ({ key }: StorageEvent) => {
+    if (key === KEY || key === null) unsaved = undefined;
+    listener();
+  };
   listeners.add(listener);
-  addEventListener('storage', listener); // Another tab.
+  addEventListener('storage', elsewhere); // Another tab.
   return () => {
     listeners.delete(listener);
-    removeEventListener('storage', listener);
+    removeEventListener('storage', elsewhere);
   };
 }
 
@@ -53,12 +60,20 @@ export function useConsent(): Consent {
 export function setConsent(answers: Consent): void {
   const consent = { ...now(), ...answers };
   const text = JSON.stringify(consent);
-  known = { text, consent };
   try {
     localStorage.setItem(KEY, text);
+    known = { text, consent };
+    unsaved = undefined;
   } catch {
-    // No storage.
+    unsaved = consent;
+    try {
+      localStorage.removeItem(KEY); // The next document asks again, and does not find an old "yes".
+    } catch {
+      // No storage at all.
+    }
   }
+  events.forget();
+  tags.forget();
   listeners.forEach((listener) => listener());
 }
 
@@ -74,11 +89,68 @@ function useMay(consent: Purpose | false): boolean {
 
 type Layer = unknown[];
 const layers = globalThis as unknown as Record<string, Layer | undefined>;
-/** Where events go. Without it nobody listens, or the visitor has not agreed. */
-let analytics: string | undefined;
-let tags: string | undefined;
+
+function agreed(consent: Purpose | false): boolean {
+  return consent === false || now()[consent] === true;
+}
+
+type Place = { layer: string; consent: Purpose | false };
+
+/** Where events go: to the component that was mounted last and may pass them on. */
+class Outlet {
+  #open: Place[] = [];
+  /** From effects that ran before the first component was there, with what the visitor had answered then. */
+  #early: { push: (layer: string) => void; answers: Consent }[] | undefined = [];
+
+  open(place: Place): () => void {
+    this.#open.push(place);
+    const early = this.#early ?? [];
+    this.#early = undefined;
+    for (const { push, answers } of early) if (place.consent === false || answers[place.consent] === true) push(place.layer);
+    return () => void (this.#open = this.#open.filter((other) => other !== place));
+  }
+
+  send(push: (layer: string) => void): void {
+    if (typeof document === 'undefined') return;
+    const place = this.#open.filter(({ consent }) => agreed(consent)).pop();
+    if (place) push(place.layer);
+    else if (this.#early && this.#early.length < 100) this.#early.push({ push, answers: now() });
+  }
+
+  /** The visitor has answered anew. */
+  forget(): void {
+    if (this.#early) this.#early = [];
+  }
+}
+
+const events = new Outlet();
+const tags = new Outlet();
+
 /** By id: Google has been told of it, once for as long as the document lives. */
 const told = new Set<string>();
+/** What runs cannot be taken away. These hear of the visitor's answers, also when no component is there. */
+const counters = new Map<string, Purpose | false>();
+const containers = new Map<string, { consent: Purpose | false; denied: boolean }>();
+let following = false;
+
+function follow(): void {
+  if (!following) subscribe(tell);
+  following = true;
+  tell();
+}
+
+function tell(): void {
+  // This is how Google Analytics lets itself be silenced.
+  counters.forEach((consent, id) => ((globalThis as unknown as Record<string, boolean>)[`ga-disable-${id}`] = !agreed(consent)));
+  // Tag Manager has no such switch. Its tags of Google hear it, and its other tags when they ask for consent.
+  containers.forEach((container, layer) => {
+    const denied = !agreed(container.consent);
+    if (denied === container.denied) return;
+    container.denied = denied;
+    const state = denied ? 'denied' : 'granted';
+    gtag(layer, 'consent', 'update', { ad_storage: state, ad_user_data: state, ad_personalization: state, analytics_storage: state });
+  });
+}
 
 /** Google wants the `arguments` of a function here, not an array. */
 function gtag(layer: string, ..._command: unknown[]): void {
@@ -94,24 +166,23 @@ export type GoogleAnalyticsProps = Asks & { gaId: string; dataLayerName?: string
 export function GoogleAnalytics({ gaId, dataLayerName = 'dataLayer', debugMode = false, consent = 'analytics' }: GoogleAnalyticsProps): ReactNode {
   const may = useMay(consent);
   useEffect(() => {
-    // A script that runs cannot be taken away. This is how Google lets it be silenced.
-    (globalThis as unknown as Record<string, boolean>)[`ga-disable-${gaId}`] = !may;
+    counters.set(gaId, consent);
+    follow();
     if (!may) return;
     if (!told.has(gaId)) {
       told.add(gaId);
       gtag(dataLayerName, 'js', new Date());
       gtag(dataLayerName, 'config', gaId, ...(debugMode ? [{ debug_mode: true }] : []));
     }
-    analytics = dataLayerName;
-    return () => void (analytics = undefined);
-  }, [may, gaId, dataLayerName, debugMode]);
+    return events.open({ layer: dataLayerName, consent });
+  }, [may, consent, gaId, dataLayerName, debugMode]);
   const layer = dataLayerName === 'dataLayer' ? '' : `&l=${encodeURIComponent(dataLayerName)}`;
   return may && <Script src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}${layer}`} />;
 }
 
 /** `sendGAEvent('event', 'buttonClicked', { value: 'xyz' })`. Does nothing for a visitor who has not agreed. */
 export function sendGAEvent(...command: unknown[]): void {
-  if (analytics !== undefined) gtag(analytics, ...command);
+  events.send((layer) => gtag(layer, ...command));
 }
 
 export type GoogleTagManagerProps = Asks & {
@@ -129,28 +200,33 @@ export function GoogleTagManager({ gtmId, gtmScriptUrl = 'https://www.googletagm
   const may = useMay(consent);
   useEffect(() => {
     if (!may) return;
-    const layer = (layers[dataLayerName] ??= []);
-    if (!layer.some((entry) => (entry as { event?: string })?.event === 'gtm.js')) {
+    const container = `${dataLayerName} ${gtmId} ${gtmScriptUrl}`;
+    if (!told.has(container)) {
+      told.add(container);
+      const layer = (layers[dataLayerName] ??= []);
       layer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
       if (dataLayer) layer.push(dataLayer);
     }
-    tags = dataLayerName;
-    return () => void (tags = undefined);
-  }, [may, dataLayerName]);
+    containers.set(dataLayerName, { consent, denied: containers.get(dataLayerName)?.denied ?? false });
+    follow();
+    return tags.open({ layer: dataLayerName, consent });
+  }, [may, consent, gtmId, gtmScriptUrl, dataLayerName]);
   if (!may) return null;
-  const url = new URL(gtmScriptUrl);
-  const add = (name: string, value: string | undefined) => value && url.searchParams.set(name, value);
+  // Not `new URL`: it can be a path on this site, and Node has no address to complete it with.
+  const [path, query] = gtmScriptUrl.split('?');
+  const params = new URLSearchParams(query);
+  const add = (name: string, value: string | undefined) => value && params.set(name, value);
   add('id', gtmId);
   add('l', dataLayerName === 'dataLayer' ? undefined : dataLayerName);
   add('gtm_auth', auth);
   add('gtm_preview', preview);
   add('gtm_cookies_win', preview && 'x');
-  return <Script src={url.href} />;
+  return <Script src={`${params}` ? `${path}?${params}` : path!} />;
 }
 
 /** `sendGTMEvent({ event: 'buttonClicked', value: 'xyz' })`. Does nothing for a visitor who has not agreed. */
 export function sendGTMEvent(data: object): void {
-  if (tags !== undefined) (layers[tags] ??= []).push(data);
+  tags.send((layer) => (layers[layer] ??= []).push(data));
 }
 
 type FrameProps = Asks & {
@@ -168,7 +244,7 @@ function Frame({ src, consent = 'media', width = '100%', height, style, title, p
   const [asked, setAsked] = useState(false);
   const size: CSSProperties = { display: 'block', width, height, border: 0, ...style };
   if (may || asked) {
-    return <iframe src={src} title={title} loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" allow={allow} style={size} />;
+    return <iframe src={src} title={title} loading="lazy" allowFullScreen={allow === undefined} referrerPolicy="strict-origin-when-cross-origin" allow={allow} style={size} />;
   }
   const show = () => setAsked(true);
   if (placeholder) return placeholder(show);
@@ -210,5 +286,6 @@ export type YouTubeEmbedProps = FrameProps & {
 
 export function YouTubeEmbed({ videoid, params = '', ...frame }: YouTubeEmbedProps): ReactNode {
   const src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoid)}${params && `?${params}`}`;
-  return <Frame title="YouTube video" height={315} words="Show the video from YouTube" {...frame} src={src} allow="autoplay; encrypted-media; fullscreen" />;
+  // By its key: asking for one video is not asking for the next.
+  return <Frame key={videoid} title="YouTube video" height={315} words="Show the video from YouTube" {...frame} src={src} allow="autoplay; encrypted-media; fullscreen" />;
 }

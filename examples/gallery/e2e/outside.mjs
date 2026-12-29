@@ -47,7 +47,7 @@ try {
   await press('Refuse');
   await page.locator('iframe').nth(1).waitFor({ state: 'detached' });
   await press('Count this');
-  check('taken back: no more events, and Google is silenced', (await layer('dataLayer')).length === 3 && (await layer('tags')).length === 3 && (await page.evaluate(() => window['ga-disable-G-TEST'])) === true);
+  check('taken back: no more events, and Google is silenced', (await layer('dataLayer')).length === 3 && (await layer('tags')).filter((entry) => entry.event === 'pressed').length === 1 && (await page.evaluate(() => window['ga-disable-G-TEST'])) === true);
   await press('Agree');
   await answers('analytics true');
   check('agreed again: told only once', (await layer('dataLayer')).length === 3 && (await page.evaluate(() => window['ga-disable-G-TEST'])) === false && (await page.evaluate(() => window.__ran)) === 2);
@@ -58,6 +58,58 @@ try {
   check('the answer is remembered', await happens(other.locator('.answers', { hasText: 'analytics true, media true' }).waitFor({ timeout: 3000 })));
   await other.getByRole('button', { name: 'Refuse' }).click();
   check('and holds in other tabs at once', await answers('analytics false'));
+
+  // Several of the same, which come and go.
+  const more = await browser.newPage();
+  const wrong = watch(more);
+  const theirs = [];
+  const fake = (route) => (theirs.push(route.request().url()), route.fulfill({ contentType: route.request().resourceType() === 'script' ? 'text/javascript' : 'text/html', body: '' }));
+  await more.route(/^https:/, fake);
+  await more.route('**/their/**', fake);
+  const click = (name) => more.getByRole('button', { name }).click();
+  const off = (id) => more.evaluate((id) => window[`ga-disable-${id}`], id);
+  const pushed = () => more.evaluate(() => (window.dataLayer ?? []).map((entry) => (Object.prototype.toString.call(entry) === '[object Arguments]' ? [entry[0], entry[0] === 'js' ? '' : entry[1], entry[2]?.analytics_storage].filter(Boolean).join(' ') : (entry.event ?? entry.page))));
+  const count = async (what) => (await pushed()).filter((entry) => entry === what).length;
+  await more.goto(`${BASE_URL}/outside/more`);
+  await more.waitForFunction(hydrated('button'));
+  await more.waitForTimeout(200);
+  check('an event from before the answer is not kept', (await pushed()).length === 0 && theirs.length === 0);
+  await click('Agree');
+  await more.waitForTimeout(200);
+  const start = await pushed();
+  check('two containers on one layer both start', start.filter((entry) => entry === 'gtm.js').length === 2 && start.includes('one') && start.includes('two') && !start.includes('event early'), start.join(', '));
+  check("tags from a path on one's own site", theirs.includes(`${new URL(BASE_URL).origin}/their/gtm.js?id=GTM-1`), theirs.join(' '));
+
+  await more.reload();
+  await more.waitForFunction(hydrated('button'));
+  await more.waitForTimeout(200);
+  const again = await pushed();
+  check('agreed earlier: an event of an effect that runs first is counted', again.filter((entry) => entry === 'event early').length === 1 && again.indexOf('config G-1') < again.indexOf('event early'), again.join(', '));
+  await click('One counter less');
+  await click('Count this');
+  check('one of two counters is gone: events still go to the other', (await count('event pressed')) === 1 && (await count('pressed')) === 1);
+  await click('One counter less');
+  await click('Refuse');
+  check('taken back where no counter is: all of them are silenced', (await off('G-1')) === true && (await off('G-2')) === true);
+  check('and Tag Manager is told', (await count('consent update denied')) === 1, (await pushed()).join(', '));
+  await click('Agree');
+  check('and told again when the visitor agrees again', (await count('consent update granted')) === 1 && (await off('G-1')) === false);
+
+  await more.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  const events = await count('pressed');
+  await click('Refuse');
+  await click('Count this');
+  check('taken back with full storage: it holds', (await off('G-1')) === true && (await count('pressed')) === events && (await more.evaluate(() => localStorage.getItem('inertia-rsc:consent'))) === null);
+
+  await click('Show the video from YouTube');
+  await more.locator('iframe').waitFor();
+  await click('Next video');
+  check('one video is shown, the next one asks again', (await happens(more.getByRole('button', { name: 'Show the video from YouTube' }).waitFor({ timeout: 2000 }))) && !theirs.some((url) => url.includes('/two')), theirs.join(' '));
+  check('no errors or warnings in these', wrong.length === 0, wrong.join(' | ').slice(0, 600));
   check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 600));
 } finally {
   await browser.close();

@@ -236,7 +236,9 @@ function refusal({ $rsc, flight, build, dev }: ServerContent): Promise<never> | 
   } else {
     return undefined;
   }
-  const failed = Promise.reject<never>(new Error(reason));
+  const error = new Error(reason);
+  // As React marks a promise that it has read: `isReady` in rsc.tsx looks at this.
+  const failed = Object.assign(Promise.reject<never>(error), { status: 'rejected', reason: error });
   failed.catch(() => {}); // Reported by <Rsc>, when it is shown.
   return failed;
 }

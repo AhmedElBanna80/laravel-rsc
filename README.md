@@ -194,9 +194,11 @@ async fn a_venue_can_be_a_favorite() {
 ```
 
 - `page.at_first()` is the page as it is before the slow parts have come, with their fallbacks.
-- `find` takes a tag, `.class`, `li.class`, `#id` or the name of a client component, and `find_all` gives all of them. What
+- `find` takes a tag, `.class`, `li.class`, `#id` or the name of a client component, `main li` for one inside another, and
+  `h1, h2` for one of both. The rest of CSS is an error. `find_all` gives all of them. What
   is found has the same functions, so `page.find(".reviews").assert_see("Loud")` looks only there.
-- `prop` gives a prop as JSON. A promise is awaited.
+- `prop` gives a prop as JSON. A promise is awaited, and of markup you get the text.
+- Of `dangerouslySetInnerHTML` you see the text, but `find` does not look in it.
 - Client components do not run: of those you see the props, and what is between their tags.
 - A component that fails is the error of `show`.
 - With an `Application` as its argument, as in Laravel's own tests, the test can use the database and the cache.
@@ -522,11 +524,14 @@ export default function Analytics() {
 
 - Put it in a layout, or as `<Analytics />` in an `.rsx` file.
 - **Analytics and tags** ask for the purpose `analytics`. Events before that are dropped, and not sent later.
+  `gtmScriptUrl` can be a path on your own site.
 - **Maps and videos** ask for `media`. Until then there is a button of the same size, which shows that one alone, or your own
   `placeholder={(show) => …}`.
 - `consent="marketing"` asks for a purpose of your own, and `consent={false}` for none.
-- The answers are in the browser's `localStorage`, for all tabs. When one is taken back, no more events are sent and Google
-  Analytics is told to be silent, but its script and its cookies stay: load the document again and remove those yourself.
+- The answers are in the browser's `localStorage`, for all tabs. When one is taken back, no more events are sent, Google
+  Analytics is told to be silent, and Tag Manager gets Google's `consent` update with `denied`. **Tags of others in your
+  container do not stop by themselves:** let them ask for consent there. Scripts that run and cookies stay: load the
+  document again, and remove the cookies yourself.
 - Whether this is enough for the law where you are is for you to find out. It was tested with stand-ins for Google.
 
 ### A page that opens over another

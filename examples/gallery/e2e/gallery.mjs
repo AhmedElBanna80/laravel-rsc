@@ -18,7 +18,7 @@ try {
     let since;
     const look = (now) => {
       if (location.pathname === '/photos/1') since ??= now;
-      if (document.querySelector('dialog')?.checkVisibility()) window.behind = now - (since ?? now);
+      if (document.querySelector('dialog')?.checkVisibility()) window.behind = [now - (since ?? now)];
       else requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
@@ -26,7 +26,7 @@ try {
   await page.getByRole('link', { name: 'Dunes' }).click();
   check('a photo opens over the page', (await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 }))) && (await caption('Fjord').count()) === 1);
   check('with an address of its own', path() === '/photos/1', path());
-  const behind = Math.round(await page.evaluate(() => window.behind));
+  const [behind] = await (await page.waitForFunction(() => window.behind?.map(Math.round))).jsonValue();
   check('and together with it', behind < 200, `${behind} ms later`);
   check('its slow part follows', await happens(dialog.locator('.exif').waitFor({ timeout: 3000 })));
   check('the page behind it stays as it was', await typed());
@@ -58,6 +58,20 @@ try {
 
   const others = problems.filter((problem) => !/status of 404/.test(problem));
   check('no errors or warnings', others.length === 0, others.join(' | ').slice(0, 600));
+
+  // What cannot be read, such as the answer of an older server. Photos are fetched before they are clicked.
+  const late = await browser.newPage();
+  await late.route(/\/photos\/2\?_rsc=/, async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replaceAll(/"\$rsc":\d+/g, '"$rsc":999') });
+  });
+  await late.goto(BASE_URL);
+  await late.waitForFunction(hydrated('[aria-label=Note]'));
+  await late.getByRole('link', { name: 'Dunes' }).click();
+  await late.getByRole('dialog').getByRole('link', { name: 'Next photo' }).click();
+  await late.waitForURL('**/photos/2');
+  check('content that cannot be read does not leave the photo before it there', (await happens(late.getByRole('heading', { name: 'Dunes' }).waitFor({ state: 'detached', timeout: 3000 }))) && (await late.getByRole('heading', { name: 'Fjord' }).count()) === 0);
+  await late.close();
 
   await page.keyboard.down('Meta');
   const [tab] = await Promise.all([page.context().waitForEvent('page', { timeout: 3000 }).catch(() => null), page.getByRole('link', { name: 'Dunes' }).click()]);

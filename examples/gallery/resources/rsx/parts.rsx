@@ -81,6 +81,10 @@ pub fn outside() -> Node {
     <main className="page"><h1>From others</h1><Outside /></main>
 }
 
+pub fn outside_more() -> Node {
+    <main className="page"><h1>More from others</h1><OutsideMore /></main>
+}
+
 pub fn scripts() -> Node {
     <main className="page">
         <h1>Scripts</h1>

@@ -11,12 +11,15 @@
 //! }
 //! ```
 
+use std::future::poll_fn;
+use std::task::Poll;
+
 use futures_util::future::{try_join_all, BoxFuture};
 use futures_util::FutureExt;
-use serde_json::{json, Map, Value as Json};
+use serde_json::{Map, Value as Json};
 
 use crate::render::FRAGMENT;
-use crate::rust_rsc::{ElementType, IntoNode, Lazy, LazyState, Node, Props, RenderError, Value};
+use crate::rust_rsc::{ElementType, IntoNode, Lazy, LazyState, Node, RenderError, Value};
 
 /// What a component shows, or a part of that.
 #[derive(Clone, Debug)]
@@ -29,9 +32,33 @@ pub struct Shown {
 #[derive(Clone, Debug)]
 enum Part {
     Text(String),
-    Tag(String, Map<String, Json>, Vec<Part>),
+    Tag(Tag),
     /// The fallback, and what comes in its place.
     Slow(Vec<Part>, Vec<Part>),
+}
+
+#[derive(Clone, Debug)]
+struct Tag {
+    name: String,
+    /// A client component, by its name.
+    client: bool,
+    props: Map<String, Json>,
+    children: Vec<Part>,
+}
+
+impl Tag {
+    fn is_hidden(&self) -> bool {
+        let name = self.name.as_str();
+        if self.client {
+            return HIDDEN_CLIENTS.contains(&name);
+        }
+        let hidden = match self.props.get("hidden") {
+            Some(Json::Bool(hidden)) => *hidden,
+            Some(Json::String(how)) => !how.is_empty(), // `until-found`; React leaves an empty one out.
+            _ => false,
+        };
+        hidden || HIDDEN.contains(&name)
+    }
 }
 
 /// Runs a component and waits for its slow parts. A part that fails is the error of all.
@@ -60,8 +87,10 @@ impl Shown {
         fn first(parts: &[Part]) -> Vec<Part> {
             let part = |part: &Part| match part {
                 Part::Slow(fallback, _) => first(fallback),
-                Part::Tag(name, props, children) => {
-                    vec![Part::Tag(name.clone(), props.clone(), first(children))]
+                Part::Tag(tag) => {
+                    let mut tag = tag.clone();
+                    tag.children = first(&tag.children);
+                    vec![Part::Tag(tag)]
                 }
                 Part::Text(_) => vec![part.clone()],
             };
@@ -78,14 +107,15 @@ impl Shown {
     pub fn text(&self) -> String {
         let mut out = String::new();
         write_text(&self.parts, &mut out);
-        out.split_whitespace().collect::<Vec<_>>().join(" ")
+        words(&out)
     }
 
     /// The first element that fits: `h1`, `.price`, `li.sold`, `#total`, or a client component by its name.
+    /// `main li` is one inside another, and `h1, h2` one of both. In `dangerouslySetInnerHTML` nothing is found.
     ///
     /// # Panics
     ///
-    /// When there is none.
+    /// When there is none, or when `what` has something else of CSS.
     #[must_use]
     #[track_caller]
     pub fn find(&self, what: &str) -> Self {
@@ -95,14 +125,24 @@ impl Shown {
     }
 
     /// All elements that fit, in their order. See [`find`](Self::find).
+    ///
+    /// # Panics
+    ///
+    /// When `what` has something else of CSS.
     #[must_use]
+    #[track_caller]
     pub fn find_all(&self, what: &str) -> Vec<Self> {
         let mut found = Vec::new();
-        find(&self.parts, what, &mut found);
+        find(
+            &self.parts,
+            &Selector::new(what),
+            &mut Vec::new(),
+            &mut found,
+        );
         found
     }
 
-    /// A prop of the element that was found, as JSON. `null` when it does not have it.
+    /// A prop of the element that was found, as JSON. `null` when it does not have it. Of markup it is the text.
     #[must_use]
     pub fn prop(&self, name: &str) -> &Json {
         let (_, props) = self
@@ -118,7 +158,7 @@ impl Shown {
     #[track_caller]
     pub fn assert_see(&self, text: &str) -> &Self {
         let all = self.text();
-        assert!(all.contains(text), "`{text}` is not in: {all}");
+        assert!(all.contains(&words(text)), "`{text}` is not in: {all}");
         self
     }
 
@@ -128,31 +168,43 @@ impl Shown {
     #[track_caller]
     pub fn assert_dont_see(&self, text: &str) -> &Self {
         let all = self.text();
-        assert!(!all.contains(text), "`{text}` is in: {all}");
+        assert!(!all.contains(&words(text)), "`{text}` is in: {all}");
         self
     }
 }
 
 /// These do not start a new line.
-const INLINE: [&str; 16] = [
-    "a", "abbr", "b", "bdi", "cite", "code", "em", "i", "kbd", "mark", "s", "small", "span",
-    "strong", "sub", "sup",
+const INLINE: [&str; 35] = [
+    "a", "abbr", "acronym", "b", "bdi", "bdo", "big", "cite", "code", "data", "del", "dfn", "em",
+    "font", "i", "ins", "kbd", "label", "mark", "output", "q", "rp", "rt", "ruby", "s", "samp",
+    "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr",
 ];
 /// These are not read.
-const HIDDEN: [&str; 6] = ["Head", "Script", "script", "style", "template", "title"];
+const HIDDEN: [&str; 5] = ["noscript", "script", "style", "template", "title"];
+/// The same, of this library.
+const HIDDEN_CLIENTS: [&str; 2] = ["Head", "Script"];
+
+fn is_block(tag: &str) -> bool {
+    !INLINE.contains(&tag) && !tag.contains('-')
+}
+
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
 
 fn write_text(parts: &[Part], out: &mut String) {
     for part in parts {
         match part {
             Part::Text(text) => out.push_str(text),
             Part::Slow(_, content) => write_text(content, out),
-            Part::Tag(name, ..) if HIDDEN.contains(&name.as_str()) => {}
-            Part::Tag(name, _, children) => {
-                let block = !INLINE.contains(&name.as_str()) && name != "Link";
+            Part::Tag(tag) if tag.is_hidden() => {}
+            Part::Tag(tag) => {
+                // What a client component puts around its children is not known here.
+                let block = !tag.client && is_block(&tag.name);
                 if block {
                     out.push(' ');
                 }
-                write_text(children, out);
+                write_text(&tag.children, out);
                 if block {
                     out.push(' ');
                 }
@@ -161,48 +213,263 @@ fn write_text(parts: &[Part], out: &mut String) {
     }
 }
 
-fn find(parts: &[Part], what: &str, found: &mut Vec<Shown>) {
+/// What a visitor reads of the HTML in `dangerouslySetInnerHTML`.
+fn text_of_html(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        write_unescaped(&rest[..at], &mut out);
+        rest = &rest[at..];
+        if let Some(comment) = rest.strip_prefix("<!--") {
+            rest = comment.split_once("-->").map_or("", |(_, after)| after);
+            continue;
+        }
+        let name = rest[1..].trim_start_matches('/');
+        let name = name
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if name.is_empty() && !rest.starts_with("<!") {
+            out.push('<');
+            rest = &rest[1..];
+            continue;
+        }
+        let closes = rest.starts_with("</");
+        rest = after_tag(rest);
+        if !closes && HIDDEN.contains(&name.as_str()) {
+            let end = format!("</{name}");
+            // ASCII only, so that every place in it is the same one in `rest`.
+            let lower = rest.to_ascii_lowercase();
+            rest = lower.find(&end).map_or("", |at| after_tag(&rest[at..]));
+        }
+        if is_block(&name) {
+            out.push(' ');
+        }
+    }
+    write_unescaped(rest, &mut out);
+    out
+}
+
+/// Behind the `>` that ends this tag. One in a quoted attribute does not.
+fn after_tag(html: &str) -> &str {
+    let mut quote = None;
+    for (at, c) in html.char_indices() {
+        match (quote, c) {
+            (None, '>') => return &html[at + 1..],
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(open), _) if open == c => quote = None,
+            _ => {}
+        }
+    }
+    ""
+}
+
+/// With the characters that `&…;` stand for. Of the names only the usual ones are known.
+fn write_unescaped(text: &str, out: &mut String) {
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        let known = rest.split_once(';').and_then(|(name, after)| {
+            let number = |digits: &str, base| {
+                u32::from_str_radix(digits, base)
+                    .ok()
+                    .and_then(char::from_u32)
+            };
+            let c = match name {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "nbsp" => '\u{a0}',
+                "euro" => '€',
+                "copy" => '©',
+                "hellip" => '…',
+                "ndash" => '–',
+                "mdash" => '—',
+                _ => {
+                    let digits = name.strip_prefix('#')?;
+                    match digits.strip_prefix(['x', 'X']) {
+                        Some(hex) => number(hex, 16)?,
+                        None => number(digits, 10)?,
+                    }
+                }
+            };
+            Some((c, after))
+        });
+        match known {
+            Some((c, after)) => {
+                out.push(c);
+                rest = after;
+            }
+            None => out.push('&'),
+        }
+    }
+    out.push_str(rest);
+}
+
+/// `main li.sold, #total`: one of several, each a way down to the element.
+struct Selector(Vec<Vec<Simple>>);
+
+#[derive(Default)]
+struct Simple {
+    tag: Option<String>,
+    id: Option<String>,
+    classes: Vec<String>,
+}
+
+/// Ends of a selector that would otherwise be taken for the name of a class such as `md:flex`.
+const PSEUDO: [&str; 14] = [
+    "active",
+    "checked",
+    "disabled",
+    "empty",
+    "enabled",
+    "first-child",
+    "first-of-type",
+    "focus",
+    "hover",
+    "last-child",
+    "last-of-type",
+    "only-child",
+    "root",
+    "visited",
+];
+
+impl Selector {
+    /// # Panics
+    ///
+    /// When it has something that is not known here. It would find nothing, and a test that expects nothing would pass.
+    #[track_caller]
+    fn new(what: &str) -> Self {
+        let mut any = Vec::new();
+        for one in what.split(',') {
+            let mut way = Vec::new();
+            for simple in one.split_whitespace() {
+                match Simple::new(simple) {
+                    Some(simple) => way.push(simple),
+                    None => panic!("`{simple}` in `{what}` is not known here: use tags, names of client components, `.class`, `#id`, spaces and commas"),
+                }
+            }
+            assert!(!way.is_empty(), "`{what}` does not say what to look for");
+            any.push(way);
+        }
+        Self(any)
+    }
+
+    fn fits(&self, tag: &Tag, above: &[&Tag]) -> bool {
+        self.0.iter().any(|way| {
+            let Some((last, before)) = way.split_last() else {
+                return false;
+            };
+            let mut above = above.iter().rev();
+            last.fits(tag)
+                && before
+                    .iter()
+                    .rev()
+                    .all(|simple| above.any(|tag| simple.fits(tag)))
+        })
+    }
+}
+
+impl Simple {
+    fn new(text: &str) -> Option<Self> {
+        let mut simple = Self::default();
+        let start = text.find(['.', '#']).unwrap_or(text.len());
+        let (tag, mut rest) = text.split_at(start);
+        // `/` is in the name of a client component in a folder.
+        let is_name = |name: &str, others: &[char]| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '-' || c == '_' || others.contains(&c))
+        };
+        if !tag.is_empty() {
+            simple.tag = Some(tag.to_owned())
+                .filter(|tag| is_name(tag, &['/']))?
+                .into();
+        }
+        while let Some(kind) = rest.chars().next() {
+            rest = &rest[1..];
+            let end = rest.find(['.', '#']).unwrap_or(rest.len());
+            let name = &rest[..end];
+            rest = &rest[end..];
+            if kind == '#' {
+                if !is_name(name, &[':']) || simple.id.replace(name.to_owned()).is_some() {
+                    return None;
+                }
+            } else {
+                let pseudo = name
+                    .rsplit_once(':')
+                    .is_some_and(|(_, end)| PSEUDO.contains(&end));
+                if pseudo || !is_name(name, &[':', '/']) {
+                    return None;
+                }
+                simple.classes.push(name.to_owned());
+            }
+        }
+        Some(simple)
+    }
+
+    fn fits(&self, tag: &Tag) -> bool {
+        let has = |prop: &str| {
+            tag.props
+                .get(prop)
+                .and_then(Json::as_str)
+                .unwrap_or_default()
+        };
+        let class = |class: &String| {
+            let mut own = has("className")
+                .split_whitespace()
+                .chain(has("class").split_whitespace());
+            own.any(|own| own == class)
+        };
+        self.tag.as_ref().is_none_or(|name| *name == tag.name)
+            && self.id.as_ref().is_none_or(|id| has("id") == id)
+            && self.classes.iter().all(class)
+    }
+}
+
+fn find<'a>(parts: &'a [Part], what: &Selector, above: &mut Vec<&'a Tag>, found: &mut Vec<Shown>) {
     for part in parts {
         match part {
             Part::Text(_) => {}
-            Part::Slow(_, content) => find(content, what, found),
-            Part::Tag(name, props, children) => {
-                if fits(name, props, what) {
+            Part::Slow(_, content) => find(content, what, above, found),
+            Part::Tag(tag) => {
+                if what.fits(tag, above) {
                     found.push(Shown {
-                        parts: children.clone(),
-                        found: Some((name.clone(), props.clone())),
+                        parts: tag.children.clone(),
+                        found: Some((tag.name.clone(), tag.props.clone())),
                     });
                 }
-                find(children, what, found);
+                above.push(tag);
+                find(&tag.children, what, above, found);
+                above.pop();
             }
         }
     }
 }
 
-fn fits(name: &str, props: &Map<String, Json>, what: &str) -> bool {
-    let has = |prop: &str| props.get(prop).and_then(Json::as_str).unwrap_or_default();
-    if let Some(id) = what.strip_prefix('#') {
-        return has("id") == id;
-    }
-    let mut wanted = what.split('.');
-    let tag = wanted.next().unwrap_or_default();
-    (tag.is_empty() || tag == name)
-        && wanted.all(|class| has("className").split_whitespace().any(|own| own == class))
-}
-
+/// With `true` when something in it was waited for, outside a `<Suspense>` of its own.
 type Parts = Result<(Vec<Part>, bool), RenderError>;
 
-/// With `true` when something in it was waited for, outside a `<Suspense>` of its own.
 fn parts(node: Node) -> BoxFuture<'static, Parts> {
     async move {
         Ok(match node {
-            Node::Empty | Node::Passed(_) => (Vec::new(), false),
+            Node::Empty | Node::Passed(_) | Node::Data(_) => (Vec::new(), false),
             Node::Text(text) => (vec![Part::Text(text.into_owned())], false),
-            Node::Number(number) => (vec![Part::Text(number.to_string())], false),
+            Node::Number(number) => (vec![Part::Text(as_in_javascript(number))], false),
             Node::Fragment(nodes) | Node::List(nodes) => all(nodes).await?,
-            Node::Lazy(Lazy(LazyState::Future(later), _)) => (parts(later.await?).await?.0, true),
+            Node::Lazy(Lazy(LazyState::Future(mut later), _)) => {
+                // What is ready when it is asked for the first time comes with the page.
+                match poll_fn(|cx| Poll::Ready(later.as_mut().poll(cx))).await {
+                    Poll::Ready(node) => parts(node?).await?,
+                    Poll::Pending => (parts(later.await?).await?.0, true),
+                }
+            }
             Node::Lazy(_) => (Vec::new(), true),
-            Node::Data(_) => (Vec::new(), false),
             Node::Suspense(boundary) => {
                 let (content, slow) = parts(boundary.content).await?;
                 if slow {
@@ -213,29 +480,34 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
                 }
             }
             Node::Element(element) => {
-                let name = match element.kind {
+                let (name, client) = match element.kind {
                     ElementType::Host(tag) if tag == FRAGMENT => {
                         return all(element.children).await
                     }
-                    ElementType::Host(tag) => tag,
-                    ElementType::Client(client) => client.id,
+                    ElementType::Host(tag) => (tag, false),
+                    ElementType::Client(client) => (client.id, true),
                 };
                 let (mut children, mut slow) = all(element.children).await?;
                 let mut props = Map::new();
                 for (key, value) in element.props.into_entries() {
-                    match value {
-                        // What it shows somewhere, such as `children` or a `fallback` of its own.
-                        Value::Node(node) => {
-                            let (more, waited) = parts(node).await?;
-                            slow |= waited;
-                            children.extend(more);
-                        }
-                        value => {
-                            props.insert(key.into_owned(), json(value).await?);
-                        }
+                    let given = given(value).await?;
+                    if !client && key == "dangerouslySetInnerHTML" {
+                        let html = given.json.get("__html").and_then(Json::as_str);
+                        children.push(Part::Text(text_of_html(html.unwrap_or_default())));
                     }
+                    // Markup in a prop is shown somewhere, such as a `fallback` or the panels of tabs.
+                    children.extend(given.parts);
+                    slow |= given.slow;
+                    props.insert(key.into_owned(), given.json);
                 }
-                (vec![Part::Tag(name.into_owned(), props, children)], slow)
+                let name = name.into_owned();
+                let tag = Tag {
+                    name,
+                    client,
+                    props,
+                    children,
+                };
+                (vec![Part::Tag(tag)], slow)
             }
         })
     }
@@ -249,39 +521,117 @@ async fn all(nodes: Vec<Node>) -> Parts {
     Ok((all.into_iter().flat_map(|(parts, _)| parts).collect(), slow))
 }
 
-fn json(value: Value) -> BoxFuture<'static, Result<Json, RenderError>> {
+/// A prop: as JSON, and the markup in it.
+#[derive(Default)]
+struct Given {
+    json: Json,
+    parts: Vec<Part>,
+    slow: bool,
+}
+
+impl From<Json> for Given {
+    fn from(json: Json) -> Self {
+        Self {
+            json,
+            ..Self::default()
+        }
+    }
+}
+
+fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
     async move {
         Ok(match value {
-            Value::Null | Value::Undefined => Json::Null,
-            Value::Bool(yes) => yes.into(),
-            Value::Int(number) => number.into(),
-            Value::Float(number) => json!(number),
-            Value::String(text) => text.into(),
-            Value::Array(items) => Json::Array(try_join_all(items.into_iter().map(json)).await?),
-            Value::Object(props) => object(props).await?,
-            Value::Node(node) => text_of(node).await?,
-            Value::Promise(node) => match *node {
-                Node::Lazy(Lazy(LazyState::Future(later), _)) => match later.await? {
-                    Node::Data(value) => json(*value).await?,
-                    node => text_of(node).await?,
-                },
-                Node::Data(value) => json(*value).await?,
-                node => text_of(node).await?,
-            },
+            Value::Null | Value::Undefined => Json::Null.into(),
+            Value::Bool(yes) => Json::from(yes).into(),
+            Value::Int(number) => Json::from(number).into(),
+            Value::Float(number) => as_json(number).into(),
+            Value::String(text) => Json::from(text).into(),
+            Value::Array(items) => {
+                let mut whole = Given::default();
+                let mut array = Vec::new();
+                for item in try_join_all(items.into_iter().map(given)).await? {
+                    array.push(item.json);
+                    whole.parts.extend(item.parts);
+                    whole.slow |= item.slow;
+                }
+                whole.json = Json::Array(array);
+                whole
+            }
+            Value::Object(props) => {
+                let (keys, values): (Vec<_>, Vec<_>) = props.into_entries().into_iter().unzip();
+                let mut whole = Given::default();
+                let mut object = Map::new();
+                let values = try_join_all(values.into_iter().map(given)).await?;
+                for (key, value) in keys.into_iter().zip(values) {
+                    object.insert(key.into_owned(), value.json);
+                    whole.parts.extend(value.parts);
+                    whole.slow |= value.slow;
+                }
+                whole.json = Json::Object(object);
+                whole
+            }
+            Value::Node(node) => given_node(node).await?,
+            Value::Promise(node) => {
+                let node = match *node {
+                    Node::Lazy(Lazy(LazyState::Future(later), _)) => later.await?,
+                    node => node,
+                };
+                let mut later = match node {
+                    Node::Data(value) => given(*value).await?,
+                    node => given_node(node).await?,
+                };
+                // Its component decides what is there until then.
+                if !later.parts.is_empty() {
+                    later.parts = vec![Part::Slow(Vec::new(), later.parts)];
+                }
+                later.slow = false;
+                later
+            }
         })
     }
     .boxed()
 }
 
-async fn text_of(node: Node) -> Result<Json, RenderError> {
-    let (parts, _) = parts(node).await?;
-    Ok(Shown { parts, found: None }.text().into())
+async fn given_node(node: Node) -> Result<Given, RenderError> {
+    let (parts, slow) = parts(node).await?;
+    let json = Shown {
+        parts: parts.clone(),
+        found: None,
+    };
+    let json = json.text().into();
+    Ok(Given { json, parts, slow })
 }
 
-async fn object(props: Props) -> Result<Json, RenderError> {
-    let mut object = Map::new();
-    for (key, value) in props.into_entries() {
-        object.insert(key.into_owned(), json(value).await?);
+/// JavaScript has one kind of number: `12.0` is 12 there.
+fn as_json(number: f64) -> Json {
+    if number.fract() == 0.0 && number.abs() < 1e15 {
+        #[allow(clippy::cast_possible_truncation)] // It is whole, and small enough.
+        return (number as i64).into();
     }
-    Ok(Json::Object(object))
+    if number.is_finite() {
+        number.into()
+    } else {
+        as_in_javascript(number).into()
+    }
+}
+
+/// `String(number)`, which is what React shows.
+fn as_in_javascript(number: f64) -> String {
+    let size = number.abs();
+    if number.is_nan() {
+        "NaN".into()
+    } else if number.is_infinite() {
+        format!("{}Infinity", if number < 0.0 { "-" } else { "" })
+    } else if number == 0.0 {
+        "0".into()
+    } else if (1e-6..1e21).contains(&size) {
+        number.to_string()
+    } else {
+        let text = format!("{number:e}");
+        if size >= 1.0 {
+            text.replace('e', "e+")
+        } else {
+            text
+        }
+    }
 }

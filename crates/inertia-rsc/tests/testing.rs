@@ -114,3 +114,148 @@ async fn a_part_that_is_not_there() {
 async fn a_text_that_is_not_there() {
     show(page()).await.unwrap().assert_see("Alien");
 }
+
+#[tokio::test]
+async fn spaces_are_the_same_in_the_page_and_in_what_is_looked_for() {
+    let page = show(el("p", (), "Kasteel\u{a0}12")).await.unwrap();
+    page.assert_see("Kasteel\u{a0}12").assert_see("Kasteel 12");
+    let wrong = std::panic::catch_unwind(|| {
+        page.assert_dont_see("Kasteel\u{a0}12");
+    });
+    assert!(wrong.is_err());
+}
+
+#[tokio::test]
+async fn html_that_the_app_writes_itself() {
+    let html = |html: &str| {
+        let inner = Props::new().with("__html", html);
+        show(el(
+            "div",
+            Props::new().with("dangerouslySetInnerHTML", inner),
+            (),
+        ))
+    };
+    let page = html("<!-- no --><p title=\"a > b\">Fish &amp; <b>chi</b>ps</p><p>3 &lt; 4 &#8364;&#x20AC; R&D</p><script>if (a < b) no()</script>end");
+    assert_eq!(page.await.unwrap().text(), "Fish & chips 3 < 4 €€ R&D end");
+    for odd in [
+        "<",
+        "a <",
+        "<p",
+        "<!--",
+        "<script>é",
+        "&",
+        "&#xD800;",
+        "1 < 2",
+        "<p title='",
+    ] {
+        let _ = html(odd).await.unwrap().text();
+    }
+    assert_eq!(html("1 < 2").await.unwrap().text(), "1 < 2");
+}
+
+#[tokio::test]
+async fn markup_deep_in_props() {
+    let tab = Props::new()
+        .with("name", "Seats")
+        .with("body", el("em", (), "120 left"));
+    let later = lazy(async { Node::Data(Box::new(Value::Node(el("i", (), "Later")))) });
+    let props = Props::new()
+        .with("tabs", vec![Value::Object(tab)])
+        .with("label", el("b", (), "Venue"))
+        .with("more", Value::Promise(Box::new(later)));
+    let page = show(client_with_children("Tabs", props, ())).await.unwrap();
+    page.assert_see("120 left")
+        .assert_see("Venue")
+        .assert_see("Later");
+    page.at_first().assert_dont_see("Later");
+    let tabs = page.find("Tabs");
+    assert_eq!(tabs.prop("label"), "Venue");
+    assert_eq!(
+        tabs.prop("tabs"),
+        &json!([{ "name": "Seats", "body": "120 left" }])
+    );
+    assert_eq!(page.find("Tabs em").text(), "120 left");
+}
+
+#[tokio::test]
+async fn elements_inside_others_and_one_of_several() {
+    let item = |id: &str| {
+        el(
+            "li",
+            Props::new()
+                .with("id", id)
+                .with("className", "md:flex w-1/2"),
+            id,
+        )
+    };
+    let page = show(el(
+        "main",
+        (),
+        (el("ul", (), item("a")), el("ol", (), item("b"))),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(page.find("main ol li").text(), "b");
+    assert_eq!(page.find("li#b.md:flex").text(), "b");
+    assert_eq!(page.find_all("ul li, ol li, li").len(), 2);
+    assert!(page.find_all("ul ol, #c, li.w-1").is_empty());
+    for other in [
+        "ul > li",
+        "li:first-child",
+        ".flex:hover",
+        "a[href]",
+        "*",
+        "",
+        "li,",
+        "#a#b",
+        ".",
+    ] {
+        let found = std::panic::catch_unwind(|| page.find_all(other).len());
+        assert!(found.is_err(), "`{other}` finds nothing, without a word");
+    }
+}
+
+#[tokio::test]
+async fn a_part_that_does_not_wait_is_there_at_first() {
+    let quick = suspense("Loading", async { el("p", (), "Ready") });
+    let page = show(quick).await.unwrap();
+    assert_eq!(page.at_first().text(), "Ready");
+}
+
+#[tokio::test]
+async fn the_text_is_that_of_the_browser() {
+    let hidden = Props::new().with("hidden", true);
+    let shown = Props::new().with("hidden", false);
+    let page = el(
+        "main",
+        (),
+        (
+            el(
+                "p",
+                (),
+                (
+                    el("time", (), "18:00"),
+                    ". ",
+                    client_with_children("Price", (), "12"),
+                    "!",
+                ),
+            ),
+            el("p", hidden, "Secret"),
+            el("noscript", (), "No scripts"),
+            el("p", shown, "Open"),
+            el(
+                "p",
+                (),
+                list([1e21, 1.5e-7, f64::NEG_INFINITY, -0.0, 0.1].map(|n| el("i", (), (n, " ")))),
+            ),
+        ),
+    );
+    let page = show(page).await.unwrap();
+    assert_eq!(page.text(), "18:00. 12! Open 1e+21 1.5e-7 -Infinity 0 0.1");
+    let props = Props::new().with("price", 12.0).with("half", 0.5);
+    let price = show(client_with_children("Price", props, ()))
+        .await
+        .unwrap();
+    assert_eq!(price.find("Price").prop("price"), &json!(12));
+    assert_eq!(price.find("Price").prop("half"), &json!(0.5));
+}
