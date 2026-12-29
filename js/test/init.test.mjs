@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { LARAVEL, appTsx, buildRs, cargoToml, devScript, env, init, middleware, ssrTsx, viteConfig } from '../dist/init.js';
+import { LARAVEL, agentsMd, appTsx, buildRs, cargoToml, devScript, env, init, middleware, ssrTsx, viteConfig } from '../dist/init.js';
 
 const COMPONENTS = 'resources/js/components';
 
@@ -21,7 +21,7 @@ test("Laravel's starter app is set up without anything left to do", (t) => {
   const { root, read } = app(t);
   const { changed, left } = init(root, '1.9.0');
   assert.deepEqual(left, []);
-  assert.deepEqual(changed.sort(), ['.env.example', 'Cargo.toml', 'build.rs', 'package.json', 'resources/js/app.tsx', 'resources/js/ssr.tsx', 'src/app.rs', 'vite.config.ts']);
+  assert.deepEqual(changed.sort(), ['.agents/skills/server-components/SKILL.md', '.env.example', 'AGENTS.md', 'Cargo.toml', 'build.rs', 'package.json', 'resources/js/app.tsx', 'resources/js/ssr.tsx', 'src/app.rs', 'vite.config.ts']);
 
   assert.match(read('Cargo.toml'), /\[dependencies\]\ninertia-rsc = "=1\.9\.0"\n/);
   assert.match(read('Cargo.toml'), /tracing = "0\.1"\n\n\[build-dependencies\]\ninertia-rsc-build = "=1\.9\.0"\n\n# Line tables/);
@@ -46,6 +46,41 @@ test("Laravel's starter app is set up without anything left to do", (t) => {
     JSON.parse(read('package.json')).scripts.dev,
     'concurrently --kill-others --names queue,vite --prefix-colors green,magenta "npm run dev:queue" "npm run dev:vite"',
   );
+});
+
+test('coding agents get a guide, where the app has such guides', (t) => {
+  const { root, read } = app(t);
+  init(root, '1.9.0');
+  assert.match(read('AGENTS.md'), /^- `upgrading-laravel-rust` .*\n- `server-components` .*\n$/m);
+  const skill = read('.agents/skills/server-components/SKILL.md');
+  assert.match(skill, /^---\nname: server-components\ndescription: .+\n---\n/);
+  // What it names is in the package.
+  const own = new URL('../../', import.meta.url);
+  const { files } = JSON.parse(readFileSync(new URL('package.json', own), 'utf8'));
+  const named = [...skill.matchAll(/`node_modules\/inertia-rsc\/([^`]+)`/g)].map(([, file]) => file);
+  assert.equal(named.length, 2);
+  for (const file of named) {
+    readFileSync(new URL(file, own));
+    assert.ok(file === 'README.md' || files.some((folder) => file.startsWith(`${folder}/`)), file);
+  }
+});
+
+test('an app without guides for agents gets none, and a changed one stays', (t) => {
+  const without = app(t);
+  rmSync(join(without.root, '.agents'), { recursive: true });
+  const { changed, left } = init(without.root, '1.9.0');
+  assert.deepEqual([changed.filter((file) => /agents/i.test(file)), left], [[], []]);
+
+  const changedOne = app(t);
+  mkdirSync(join(changedOne.root, '.agents/skills/server-components'), { recursive: true });
+  writeFileSync(join(changedOne.root, '.agents/skills/server-components/SKILL.md'), 'Mine.');
+  init(changedOne.root, '1.9.0');
+  assert.equal(changedOne.read('.agents/skills/server-components/SKILL.md'), 'Mine.');
+});
+
+test('AGENTS.md: a list of another kind is not touched', () => {
+  assert.equal(agentsMd('# App\n\n- `cargo` builds it\n'), undefined);
+  assert.match(agentsMd('## Skills\n\n- `a` — A.\n\n## More\n\n- `b` is not one\n'), /- `a` — A\.\n- `server-components` .*\n\n## More/);
 });
 
 test('a second run changes nothing', (t) => {

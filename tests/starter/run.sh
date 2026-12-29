@@ -29,8 +29,16 @@ npx inertia-rsc make page Venue > make.log 2>&1 || { cat make.log; exit 1; }
 if grep -A9 'Left to you' make.log; then exit 1; fi
 npx vp check
 cp -R "$HERE/page/." .
+
+# The guide for coding agents: its files, in its order. The first run of the test writes the TypeScript and fails.
+npx inertia-rsc make page Profile > make.log 2>&1 || { cat make.log; exit 1; }
+node "$HERE/guide.mjs" "$PWD"
+npx inertia-rsc props > props.log 2>&1 || true
 sed -e 's/^SESSION_DRIVER=.*/SESSION_DRIVER=cookie/' -e 's/^CACHE_STORE=.*/CACHE_STORE=memory/' .env.example > .env
-(cargo fmt --check && cargo clippy --quiet --all-targets -- -D warnings && cargo build --quiet) &
+if cargo test --quiet --lib typescript > first.log 2>&1; then echo 'FAIL  the first test should write the interface'; exit 1; fi
+grep -q 'server/actions.ts' first.log || { grep -A12 '^error' first.log | head -60; exit 1; }
+npx inertia-rsc fmt --check
+(cargo fmt --check && cargo test --quiet --lib typescript > /dev/null && cargo clippy --quiet --all-targets -- -D warnings && cargo build --quiet) &
 RUST=$!
 npx inertia-rsc props
 npm run --silent types:check

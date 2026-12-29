@@ -223,6 +223,20 @@ export const devScript: Edit = (command) => {
   return without(/(--prefix-colors |-c )(\S+)/, without(/(--names |-n )(\S+)/, command.replace(/\s*"npm run dev:server"/, '')));
 };
 
+const SKILLS = '.agents/skills';
+const SKILL = `${SKILLS}/server-components/SKILL.md`;
+const SKILL_LINE = '- `server-components` — Pages with React server components in Rust (`.rsx` files), server actions, client components, and caching with `inertia-rsc`.';
+
+/** A line in the list of skills of Laravel's `AGENTS.md`. */
+export const agentsMd: Edit = (text) => {
+  if (text.includes('`server-components`')) return text;
+  const listed = [...text.matchAll(/^- `[\w-]+`.*$/gm)].filter(({ index }) => /^#+ Skills[ \t]*$/m.exec(text.slice(text.lastIndexOf('\n#', index) + 1, index)));
+  const last = listed.at(-1);
+  if (!last) return undefined;
+  const end = last.index + last[0].length;
+  return `${text.slice(0, end)}\n${SKILL_LINE}${text.slice(end)}`;
+};
+
 export function rustFiles(folder: string): string[] {
   if (!existsSync(folder)) return [];
   return readdirSync(folder, { recursive: true, withFileTypes: true }).filter((file) => file.isFile() && file.name.endsWith('.rs')).map((file) => join(file.parentPath, file.name));
@@ -290,6 +304,12 @@ export function init(root: string, version: string): Outcome {
   const ignore = '.prettierignore';
   if (existsSync(path(ignore))) {
     edit(ignore, (text) => generated(clientDir).reduce((all, line) => (all.includes(line) ? all : `${all.trimEnd()}\n${line}\n`), text), '');
+  }
+
+  // A guide for coding agents, where an app has such guides.
+  if (existsSync(path(SKILLS))) {
+    if (!existsSync(path(SKILL))) writes.set(SKILL, readFileSync(new URL('../agents/SKILL.md', import.meta.url), 'utf8'));
+    if (existsSync(path('AGENTS.md'))) edit('AGENTS.md', agentsMd, `tell coding agents about ${SKILL}: ${SKILL_LINE.slice(2)}`);
   }
 
   for (const [file, text] of writes) {
