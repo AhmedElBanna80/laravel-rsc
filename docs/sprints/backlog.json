@@ -13,9 +13,9 @@
     "typed-links": { "text": "TypeScript checks that the address of a link belongs to a route of the app, from the app's own list of routes.", "state": "open" },
     "ci": { "text": "All tests run automatically on Linux for every change, on GitHub Actions.", "state": "done" },
     "doctor": { "text": "A command that checks an installed app and names what is wrong: mismatched versions, server rendering off, a missing build, unregistered middleware.", "state": "done" },
-    "editor-colours": { "text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "open" },
-    "editor-errors": { "text": "Compiler errors of markup files shown in the editor at the right line.", "state": "open", "needs": ["editor-colours"] },
-    "editor-jump": { "text": "Jump from a component in the markup to its file, and see its props while typing.", "state": "open", "needs": ["editor-colours"] },
+    "editor-colours": { "text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "done" },
+    "editor-errors": { "text": "Compiler errors of markup files shown in the editor at the right line.", "state": "done", "needs": ["editor-colours"] },
+    "editor-jump": { "text": "Jump from a component in the markup to its file, and see its props while typing.", "state": "done", "needs": ["editor-colours"] },
     "fmt": { "text": "A formatter for the markup files, also usable as a check in CI.", "state": "open" },
     "static-check": { "text": "A page can be declared static; a test fails and names the part when something in it depends on the visitor.", "state": "done" },
     "insights": { "text": "A panel in development with each part of a page, how long it took, and what came from a cache.", "state": "done" },
@@ -30,8 +30,8 @@
     "other-browsers": { "text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "done" },
     "version-watch": { "text": "A weekly automatic test against new versions of the framework, React and Vite.", "state": "done", "needs": ["ci"] },
     "large-first-visit": { "text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "open" },
-    "actions-in-editor": { "text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "open" },
-    "early-text": { "text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "open" },
+    "actions-in-editor": { "text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "done" },
+    "early-text": { "text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "done" },
     "docs-site": { "text": "A documentation site made with the library.", "state": "open" }
   }
 }

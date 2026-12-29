@@ -59,10 +59,10 @@ so each such test is now also run without it.
 
 [The plan's numbers](sprints/4-plan.txt). Errors and jumps need the same thing, a language server for `.rsx` files.
 
-- [ ] A warning in development when Safari would show nothing of a page until its scripts have loaded.
-- [ ] Syntax colours and closing tags in VS Code.
-- [ ] The compiler's errors in the `.rsx` file, at the right line.
-- [ ] From a component in the markup to its file, and its props while typing.
+- [x] A warning in development when Safari would show nothing of a page until its scripts have loaded.
+- [x] Syntax colours and closing tags in VS Code.
+- [x] The compiler's errors in the `.rsx` file, at the right line, and mistakes in the objects of an action too.
+- [x] From a component in the markup to its file, and its props while typing.
 
 ## Not in the list
 

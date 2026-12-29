@@ -1,0 +1,37 @@
+{
+  "name": "inertia-rsc",
+  "displayName": "RSX for Laravel Rust",
+  "description": "Colours, errors, completion and closing tags for the .rsx files of inertia-rsc.",
+  "version": "1.12.0",
+  "publisher": "inertia-rsc",
+  "private": true,
+  "license": "MIT",
+  "categories": ["Programming Languages"],
+  "engines": { "vscode": "^1.91.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:rsx"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "It builds your app, and that runs its build scripts." }
+  },
+  "contributes": {
+    "languages": [
+      { "id": "rsx", "aliases": ["RSX"], "extensions": [".rsx"], "configuration": "./language-configuration.json" }
+    ],
+    "grammars": [
+      { "language": "rsx", "scopeName": "source.rsx", "path": "./syntaxes/rsx.tmLanguage.json", "embeddedLanguages": { "source.rust": "rust" } }
+    ],
+    "configuration": {
+      "title": "RSX",
+      "properties": {
+        "rsx.build": {
+          "type": "string",
+          "default": "cargo build",
+          "description": "The command that compiles the app, to find its errors. Such as `cargo build -p shop`. With the options of your dev server nothing is built twice."
+        }
+      }
+    }
+  },
+  "scripts": { "package": "vsce package", "test": "node test/grammar.mjs && node test/run.mjs" },
+  "dependencies": { "vscode-languageclient": "12.0.0" },
+  "devDependencies": { "@vscode/test-electron": "4.0.0", "vscode-oniguruma": "2.0.1", "vscode-textmate": "9.4.1" }
+}

@@ -179,6 +179,19 @@ line in your `.rsx` file, until it is repaired.
 The track "Server Components" has each async component, when it started and how long it took, as in Next.js. Cached ones
 are marked `[Cache]`. A page from `#[stored_page]` has no times. Queries are in Laravel's own log.
 
+### In your editor
+
+For VS Code, [install the extension](editors/vscode/README.md): colours, closing tags, the compiler's errors at their
+place in the `.rsx` file, props while you type, and a jump from `<Card` to its file.
+
+Other editors can start the same language server, for files that end in `.rsx`: `npx inertia-rsc lsp`, over
+stdin and stdout. It builds the app when a file is saved, with `cargo build`, or with the command in
+`initializationOptions.build`. With the command that your dev server uses nothing is built twice.
+
+- What you type is checked when you save it.
+- Completion knows the components and their props. In the Rust between braces it does nothing: rust-analyzer does not
+  read `.rsx` files.
+
 ## Props of client components
 
 The `.tsx` file says what a component accepts, and the Rust build checks each use of it:
@@ -205,7 +218,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   cannot have, such as `aria-label`. Declare those as `unknown` to send any value.
 - **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked, objects field by field:
   "`body` of `Draft`: the component can leave it out, and the action needs it". Such a mistake in an object stops
-  `cargo build` and `cargo test`. `cargo check`, and so an editor, does not see it. The struct needs `#[inertia_rsc::typescript]`.
+  `cargo build` and `cargo test`. `cargo check` does not see it. The struct needs `#[inertia_rsc::typescript]`.
 - **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
   types from packages accept every value that can be written as JSON. A struct is then
   sent whole. A text for

@@ -2,6 +2,7 @@
 // inertia-rsc init            add the library to the app in this folder
 // inertia-rsc make page Venue   markup, handler, client page and route
 // inertia-rsc doctor          is everything in this app as the library needs it?
+// inertia-rsc lsp             a language server for .rsx files, which an editor starts
 // inertia-rsc props           write client-props.json
 // inertia-rsc props --check   only fail when it is out of date, for CI
 
@@ -12,10 +13,11 @@ import { parseArgs } from 'node:util';
 
 import { examine, examinePage, type Own } from '../doctor.js';
 import { init, type Outcome } from '../init.js';
+import { serve } from '../lsp.js';
 import { makePage } from '../make.js';
 import { describe, isWritten, write } from './reader.js';
 
-const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
+const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc lsp\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -30,19 +32,24 @@ if (positionals[0] === 'make' && positionals[1] === 'page' && positionals.length
   process.exit();
 }
 if (positionals.join() === 'doctor') process.exit(await examineApp());
-if (positionals.join() !== 'props') fail(USAGE);
-const folder = resolve(values['client-dir']);
-if (!existsSync(folder)) fail(`${folder} does not exist.\n${USAGE}`);
+if (positionals.join() === 'lsp') serve();
+else writeProps();
 
-const description = describe(process.cwd(), folder);
-const file = relative(process.cwd(), description.file);
-if (values.check) {
-  if (!isWritten(description)) fail(`${file} is out of date. Run \`npx inertia-rsc props\` and commit it.`);
-} else {
-  write(description);
+function writeProps(): void {
+  if (positionals.join() !== 'props') fail(USAGE);
+  const folder = resolve(values['client-dir']);
+  if (!existsSync(folder)) fail(`${folder} does not exist.\n${USAGE}`);
+
+  const description = describe(process.cwd(), folder);
+  const file = relative(process.cwd(), description.file);
+  if (values.check) {
+    if (!isWritten(description)) fail(`${file} is out of date. Run \`npx inertia-rsc props\` and commit it.`);
+  } else {
+    write(description);
+  }
+  if (description.errors.length > 0) fail(`${description.errors.join('\n')}\nThe props of these client components are not checked until this is fixed.`);
+  console.log(`${file} is up to date.`);
 }
-if (description.errors.length > 0) fail(`${description.errors.join('\n')}\nThe props of these client components are not checked until this is fixed.`);
-console.log(`${file} is up to date.`);
 
 /** This package. */
 function ownPackage(): Own {

@@ -24,3 +24,7 @@ examples/*/bootstrap/ssr/
 
 # Pictures that the server made smaller
 examples/*/storage/framework/
+
+# The VS Code that the extension is tested in
+editors/vscode/.vscode-test/
+*.vsix

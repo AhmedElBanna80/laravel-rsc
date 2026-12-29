@@ -1,0 +1,93 @@
+{
+  "name": "RSX",
+  "scopeName": "source.rsx",
+  "patterns": [{ "include": "source.rust" }],
+  "injections": {
+    "L:source.rsx -string -comment": {
+      "patterns": [{ "include": "#element" }]
+    }
+  },
+  "repository": {
+    "element": {
+      "patterns": [
+        {
+          "comment": "A fragment.",
+          "begin": "(?<![\\w:>)\\]])(<)(>)",
+          "beginCaptures": { "1": { "name": "punctuation.definition.tag.begin.rsx" }, "2": { "name": "punctuation.definition.tag.end.rsx" } },
+          "end": "(</)(>)",
+          "endCaptures": { "1": { "name": "punctuation.definition.tag.begin.rsx" }, "2": { "name": "punctuation.definition.tag.end.rsx" } },
+          "contentName": "meta.children.rsx",
+          "patterns": [{ "include": "#children" }]
+        },
+        {
+          "comment": "Not `Vec<Place>` or `<T as Trait>`: a tag has no word in front of it.",
+          "begin": "(?<![\\w:)\\]])(<)([A-Za-z][\\w.]*(?:-[\\w]+)*)(?=\\s*/?>|\\s+[A-Za-z_{][\\w-]*\\s*[=/>{A-Za-z]|\\s+\\{|\\s*$)(?!\\s+as\\b)",
+          "beginCaptures": { "1": { "name": "punctuation.definition.tag.begin.rsx" }, "2": { "patterns": [{ "include": "#name" }] } },
+          "end": "(/>)|(</)\\s*(\\2)\\s*(>)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.tag.end.rsx" },
+            "2": { "name": "punctuation.definition.tag.begin.rsx" },
+            "3": { "patterns": [{ "include": "#name" }] },
+            "4": { "name": "punctuation.definition.tag.end.rsx" }
+          },
+          "name": "meta.tag.rsx",
+          "patterns": [
+            {
+              "begin": ">",
+              "beginCaptures": { "0": { "name": "punctuation.definition.tag.end.rsx" } },
+              "end": "(?=</)",
+              "contentName": "meta.children.rsx",
+              "patterns": [{ "include": "#children" }]
+            },
+            { "include": "#attributes" }
+          ]
+        }
+      ]
+    },
+    "name": {
+      "patterns": [
+        { "match": "[A-Z][\\w.]*", "name": "support.class.component.rsx" },
+        { "match": "[a-z][\\w.-]*", "name": "entity.name.tag.rsx" }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        { "include": "#comments" },
+        { "match": "[A-Za-z_][\\w:-]*", "name": "entity.other.attribute-name.rsx" },
+        { "match": "=", "name": "keyword.operator.assignment.rsx" },
+        { "begin": "\"", "end": "\"", "name": "string.quoted.double.rsx", "patterns": [{ "match": "&\\w+;|&#\\w+;", "name": "constant.character.entity.rsx" }] },
+        { "include": "#expression" }
+      ]
+    },
+    "children": {
+      "patterns": [
+        { "include": "#expression" },
+        { "include": "#element" },
+        { "match": "&\\w+;|&#\\w+;", "name": "constant.character.entity.rsx" },
+        { "match": "[^<{&]+", "name": "string.unquoted.text.rsx" }
+      ]
+    },
+    "expression": {
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.rsx" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.rsx" } },
+      "contentName": "meta.embedded.rsx source.rust",
+      "patterns": [{ "include": "#rust" }]
+    },
+    "rust": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#element" },
+        { "begin": "\\{", "end": "\\}", "beginCaptures": { "0": { "name": "punctuation.brackets.curly.rust" } }, "endCaptures": { "0": { "name": "punctuation.brackets.curly.rust" } }, "patterns": [{ "include": "#rust" }] },
+        { "include": "source.rust" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "match": "//.*$", "name": "comment.line.double-slash.rust" },
+        { "begin": "/\\*", "end": "\\*/", "name": "comment.block.rust" }
+      ]
+    }
+  }
+}
