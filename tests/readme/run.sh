@@ -3,6 +3,7 @@
 # compiles and checks them, opens the page, and makes the mistakes whose messages it shows.
 # Needs the network, and free ports 8000 and 13714.
 set -e
+unset CI # This is a developer's own computer: there the library writes the TypeScript of the actions.
 cd "$(dirname "$0")"
 node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD

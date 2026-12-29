@@ -3,6 +3,7 @@
 # `npx inertia-rsc init`, with the packed library. Then the app's own checks, and a page in a
 # browser, in production and in development. Needs the network, and free ports 8000, 5173 and 13714.
 set -e
+unset CI # This is a developer's own computer: there the library writes the TypeScript of the actions.
 cd "$(dirname "$0")"
 node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
