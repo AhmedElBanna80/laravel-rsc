@@ -2,13 +2,18 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 
 export const BASE_URL = process.env.BASE_URL ?? 'http://localhost:8000';
 /** The app's entry script: a built file, or the source file on Vite's dev server. */
 export const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\/js\/app\.tsx$/.test(url.pathname);
 
+/** The engine: `chromium`, `firefox`, or `webkit`, which is Safari's. */
+export const BROWSER = process.env.BROWSER ?? 'chromium';
+
 export function launch() {
+  // Installed with `npx playwright-core install webkit firefox`.
+  if (BROWSER !== 'chromium') return { firefox, webkit }[BROWSER].launch();
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
   const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;
   const executablePath =

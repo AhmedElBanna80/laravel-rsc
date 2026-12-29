@@ -256,17 +256,38 @@ impl<'a> Emitter<'a> {
             self.put(&format!("{CHECK}::one_of("));
         }
         let marker = ty.marker();
+        // The objects of an action are compared in a constant. Its error names the line of the
+        // function that computes it, so that function is here.
+        let declarations = ty.declarations();
+        let close = if declarations.is_empty() { "" } else { ")" };
+        if !declarations.is_empty() {
+            let (generics, fits) = match none {
+                Some(_) => ("K, ", format!("MaybeAccepts<{marker}, K>")),
+                None => ("", format!("Accepts<{marker}>")),
+            };
+            self.put(&format!(
+                "{{ {declarations}fn __fits<{generics}T: {CHECK}::{fits}>(value: T) -> T {{ const {{ <T as {CHECK}::{fits}>::FITS }}; value }} "
+            ));
+        }
+        let open = if declarations.is_empty() {
+            ""
+        } else {
+            "__fits("
+        };
         match none {
             Some(none) => {
-                self.put(&format!("{CHECK}::maybe::<{marker}, _, _>("));
+                self.put(&format!("{CHECK}::maybe::<{marker}, _, _>({open}"));
                 self.value(a)?;
-                self.put(&format!(", {RSC}::Value::{none})"));
+                self.put(&format!("{close}, {RSC}::Value::{none})"));
             }
             None => {
-                self.put(&format!("{CHECK}::required::<{marker}, _>("));
+                self.put(&format!("{CHECK}::required::<{marker}, _>({open}"));
                 self.value(a)?;
-                self.put(")");
+                self.put(&format!("{close})"));
             }
+        }
+        if !declarations.is_empty() {
+            self.put(" }");
         }
         if let Some(values) = allowed {
             self.put(&format!(", &{values:?})"));

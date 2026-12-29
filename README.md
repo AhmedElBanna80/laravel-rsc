@@ -203,7 +203,9 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   [see below](#a-promise-for-a-client-component).
 - **Refused:** objects that contain themselves, and objects with a field that a Rust struct
   cannot have, such as `aria-label`. Declare those as `unknown` to send any value.
-- **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked.
+- **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked, objects field by field:
+  "`body` of `Draft`: the component can leave it out, and the action needs it". Such a mistake in an object stops
+  `cargo build` and `cargo test`, but `cargo check` does not see it. The struct needs `#[inertia_rsc::typescript]`.
 - **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
   types from packages accept every value that can be written as JSON. A struct is then
   sent whole. A text for
@@ -864,8 +866,8 @@ one with emoji, to `.font(…)`.
 - An action can receive one `FormData`. A file must be in it.
 - Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
   send it since 2023, and only over HTTPS or to `localhost`.
-- Objects that an action takes or returns are not compared field by field with a type you
-  write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
+- Objects of an action with `#[serde(flatten)]`, a `tag` or another conversion of serde's are not compared with a type
+  you write in the `.tsx` file. Declare the prop as `typeof addNote` to use Rust's.
 - Without JavaScript, a visitor sees the fallbacks, as in Next.js: a small script moves
   each part to its place. Crawlers are the exception.
 - With several Node processes behind one address, as with Inertia's `cluster: true`, slow

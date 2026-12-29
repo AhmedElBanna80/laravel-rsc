@@ -71,10 +71,21 @@ fn names_and_missing_props() {
 /// One build finds them all, each on its own line.
 #[test]
 fn types() {
-    let source = fs::read_to_string(fixture().join("resources/wrong/pages.rsx")).unwrap();
+    all_reported("check", "wrong", 22);
+}
+
+/// The objects of actions are compared in constants, which `cargo check` does not compute.
+#[test]
+fn objects_of_actions() {
+    all_reported("build", "wrong_actions", 7);
+}
+
+fn all_reported(command: &str, folder: &str, expected_cases: usize) {
+    let file = format!("resources/{folder}/pages.rsx");
+    let source = fs::read_to_string(fixture().join(file)).unwrap();
     let build = Command::new(env!("CARGO"))
-        .args(["check", "--quiet", "-p", "prop-cases", "--color", "never"])
-        .env("PROP_CASES", "wrong")
+        .args([command, "--quiet", "-p", "prop-cases", "--color", "never"])
+        .env("PROP_CASES", folder)
         .output()
         .unwrap();
     let output = String::from_utf8(build.stderr).unwrap();
@@ -96,7 +107,7 @@ fn types() {
             problems.push(format!("line {}: {expected}", at + 2));
         }
     }
-    assert_eq!(cases, 22);
+    assert_eq!(cases, expected_cases);
     assert!(
         problems.is_empty(),
         "not reported:\n{}\n\n{output}",

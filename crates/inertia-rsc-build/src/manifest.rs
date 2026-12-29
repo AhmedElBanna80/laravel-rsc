@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 
 const CHECK: &str = "::inertia_rsc::props";
+const SHAPES: &str = "::inertia_rsc::shapes";
 const VALUE: &str = "::inertia_rsc::rust_rsc::Value";
 const PROPS: &str = "::inertia_rsc::rust_rsc::Props";
 const FORMAT: u32 = 1;
@@ -294,13 +295,73 @@ impl Ty {
             Ty::Nullable { inner } => format!("{CHECK}::ts::Nullable<{}>", inner.marker()),
             Ty::Function { params, result } => {
                 // An action takes no more than six.
-                let params: String = params.iter().take(6).map(|ty| ty.marker() + ", ").collect();
-                let result = result
-                    .as_ref()
-                    .map_or(format!("{CHECK}::ts::any"), |ty| ty.marker());
+                let shaped = |ty: &Ty, name: String| match ty.has_shape() {
+                    true => format!("{CHECK}::ts::Shaped<{name}>"),
+                    false => ty.marker(),
+                };
+                let params: String = params
+                    .iter()
+                    .take(6)
+                    .enumerate()
+                    .map(|(at, ty)| shaped(ty, format!("__Argument{at}")) + ", ")
+                    .collect();
+                let result = result.as_ref().map_or(format!("{CHECK}::ts::any"), |ty| {
+                    shaped(ty, "__Answer".into())
+                });
                 format!("{CHECK}::ts::Function<({params}), {result}>")
             }
         }
+    }
+
+    /// An object or fixed texts, which an action's own type is compared with.
+    fn has_shape(&self) -> bool {
+        match self {
+            Ty::Object { .. } | Ty::Strings { .. } => true,
+            Ty::Array { item: inner } | Ty::Nullable { inner } => inner.has_shape(),
+            _ => false,
+        }
+    }
+
+    /// The types that [`Ty::marker`] of a function names.
+    pub(crate) fn declarations(&self) -> String {
+        let Ty::Function { params, result } = self else {
+            return String::new();
+        };
+        let params = params.iter().take(6).enumerate();
+        params
+            .map(|(at, ty)| (format!("__Argument{at}"), ty))
+            .chain(result.iter().map(|ty| ("__Answer".into(), &**ty)))
+            .filter(|(_, ty)| ty.has_shape())
+            .map(|(name, ty)| {
+                let shape = ty.shape();
+                format!("struct {name}; impl {SHAPES}::Declared for {name} {{ const SHAPE: {SHAPES}::Shape = {shape}; }} ")
+            })
+            .collect()
+    }
+
+    /// The value of `crates/inertia-rsc/src/shapes.rs` for this type.
+    fn shape(&self) -> String {
+        let shape = match self {
+            Ty::String => "String".into(),
+            Ty::Number => "Number".into(),
+            Ty::Boolean => "Boolean".into(),
+            Ty::Form => "Form".into(),
+            Ty::Strings { values } => format!("Strings(&{values:?})"),
+            Ty::Array { item } => format!("Array(&{})", item.shape()),
+            Ty::Nullable { inner } => format!("Nullable(&{})", inner.shape()),
+            Ty::Object { name, fields } => {
+                let fields: String = fields
+                    .iter()
+                    .map(|Prop { name, optional, ty }| {
+                        let (always, shape) = (!optional, ty.shape());
+                        format!("{SHAPES}::Field {{ name: {name:?}, shape: {shape}, needed: {always}, always: {always} }}, ")
+                    })
+                    .collect();
+                format!("Object({name:?}, &[{fields}])")
+            }
+            _ => "Any".into(),
+        };
+        format!("{SHAPES}::Shape::{shape}")
     }
 
     pub(crate) fn describe(&self) -> String {

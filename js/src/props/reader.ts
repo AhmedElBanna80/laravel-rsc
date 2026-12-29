@@ -334,15 +334,15 @@ class Reader {
     return { kind: 'function', params, ...(result && { result }) };
   }
 
-  /** Objects that an action takes or returns are not compared field by field. */
+  /** What cannot be compared with a type of Rust's is anything. */
   #argument(shape: Shape): Shape {
     if (shape.kind === 'array') return { kind: 'array', item: this.#argument(shape.item) };
     if (shape.kind === 'nullable') {
       const inner = this.#argument(shape.inner);
       return inner.kind === 'json' ? inner : { kind: 'nullable', inner };
     }
-    if (shape.kind === 'strings') return { kind: 'string' };
-    return shape.kind === 'string' || shape.kind === 'number' || shape.kind === 'boolean' ? shape : { kind: 'json' };
+    if (shape.kind === 'object') return { ...shape, fields: shape.fields.map((field) => ({ ...field, type: this.#argument(field.type) })) };
+    return ['string', 'strings', 'number', 'boolean'].includes(shape.kind) ? shape : { kind: 'json' };
   }
 }
 

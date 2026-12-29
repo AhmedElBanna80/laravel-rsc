@@ -15,6 +15,7 @@ use futures_util::FutureExt;
 use serde::Serialize;
 
 use crate::actions::{Action, FormData, LARGEST};
+use crate::shapes::{self, Declared, Described};
 
 /// Stand-ins for TypeScript types.
 #[allow(non_camel_case_types, missing_debug_implementations)]
@@ -30,6 +31,8 @@ pub mod ts {
     pub struct FormData;
     /// `any`, mixed types and the like: not checked, except that it can be sent.
     pub struct any;
+    /// An argument or answer of an action with an object or fixed texts in it.
+    pub struct Shaped<T>(PhantomData<T>);
     pub struct Array<T>(PhantomData<T>);
     pub struct Nullable<T>(PhantomData<T>);
     pub struct Function<Arguments, Result>(PhantomData<(Arguments, Result)>);
@@ -41,6 +44,9 @@ pub mod ts {
     label = "the component's .tsx file declares this as `{Ts}`"
 )]
 pub trait Accepts<Ts> {
+    /// Computing it stops the build when the objects of an action do not fit. Generated code does
+    /// that, so that the error names a line of its own.
+    const FITS: () = ();
     fn into_value(self) -> Value;
 }
 
@@ -134,6 +140,7 @@ impl<Ts, T: Accepts<Ts>> Accepts<ts::Nullable<Ts>> for Option<T> {
     label = "the component's .tsx file declares this as `{Ts}`: pass that, or an `Option` of it"
 )]
 pub trait MaybeAccepts<Ts, Kind> {
+    const FITS: () = ();
     fn into_value_or(self, none: Value) -> Value;
 }
 #[derive(Debug)]
@@ -142,11 +149,13 @@ pub struct Plain;
 pub struct Opt;
 
 impl<Ts, T: Accepts<Ts>> MaybeAccepts<Ts, Plain> for T {
+    const FITS: () = T::FITS;
     fn into_value_or(self, _: Value) -> Value {
         self.into_value()
     }
 }
 impl<Ts, T: Accepts<Ts>> MaybeAccepts<Ts, Opt> for Option<T> {
+    const FITS: () = T::FITS;
     fn into_value_or(self, none: Value) -> Value {
         self.map_or(none, Accepts::into_value)
     }
@@ -273,13 +282,18 @@ impl<T: Absent> Absent for &T {
     message = "this action takes a `{Self}` where the client component passes a `{Ts}`",
     label = "the component's .tsx file calls this function with other arguments"
 )]
-pub trait Takes<Ts> {}
+pub trait Takes<Ts> {
+    /// Reading it stops the build when the fields do not fit.
+    const FITS: () = ();
+}
 /// The answer of an action that the component uses as a `Ts`.
 #[diagnostic::on_unimplemented(
     message = "this action returns a `{Self}`, but the client component expects a `{Ts}`",
     label = "the component's .tsx file expects another answer from this function"
 )]
-pub trait Gives<Ts> {}
+pub trait Gives<Ts> {
+    const FITS: () = ();
+}
 
 macro_rules! arguments {
     ($ts:ty: $($rust:ty),*) => {$(
@@ -295,6 +309,12 @@ arguments!(ts::string: String);
 arguments!(ts::boolean: bool);
 arguments!(ts::number: i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64);
 impl Takes<ts::FormData> for FormData {}
+impl<D: Declared, T: Described> Takes<ts::Shaped<D>> for T {
+    const FITS: () = shapes::takes::<T, D>();
+}
+impl<D: Declared, T: Described> Gives<ts::Shaped<D>> for T {
+    const FITS: () = shapes::gives::<T, D>();
+}
 impl<T> Takes<ts::any> for T {}
 impl<T> Gives<ts::any> for T {}
 impl<Ts, T: Takes<Ts>> Takes<ts::Array<Ts>> for Vec<T> {}
@@ -312,6 +332,11 @@ macro_rules! functions {
             $($arg: Takes<$ts>,)*
             Output: Gives<Result>,
         {
+            #[allow(path_statements, clippy::no_effect)] // Reading a constant is what computes it.
+            const FITS: () = {
+                $(<$arg as Takes<$ts>>::FITS;)*
+                <Output as Gives<Result>>::FITS
+            };
             fn into_value(self) -> Value { Value::from(self) }
         }
     )*};

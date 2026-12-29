@@ -104,7 +104,10 @@ test('functions with any number of arguments', () => {
 });
 
 test('an object that an action answers may be null', () => {
-  assert.deepEqual(shape('() => Promise<{ id: number } | null>').result, { kind: 'json' });
+  assert.deepEqual(shape('() => Promise<{ id: number } | null>').result, {
+    kind: 'nullable',
+    inner: { kind: 'object', name: 'AValueResult', fields: [{ name: 'id', optional: false, type: { kind: 'number' } }] },
+  });
 });
 
 test('a component that is there twice, and settings that leave out .jsx', () => {
@@ -140,8 +143,15 @@ test('functions that a Rust action can stand for', () => {
   assert.deepEqual(shape('(by: number, form: FormData, note?: string) => Promise<{ id: number }>'), {
     kind: 'function',
     params: [{ kind: 'number' }, { kind: 'form' }, { kind: 'nullable', inner: { kind: 'string' } }],
-    result: { kind: 'json' },
+    result: { kind: 'object', name: 'AValueResult', fields: [{ name: 'id', optional: false, type: { kind: 'number' } }] },
   });
+  // What Rust cannot be compared with stays unchecked, also inside an object.
+  assert.deepEqual(shape("(note: { tone: 'a' | 'b'; at?: string | number; by: string | null }) => void").params[0].fields, [
+    { name: 'tone', optional: false, type: { kind: 'strings', values: ['a', 'b'] } },
+    { name: 'at', optional: true, type: { kind: 'json' } },
+    { name: 'by', optional: false, type: { kind: 'nullable', inner: { kind: 'string' } } },
+  ]);
+  assert.deepEqual(shape('(note: { at: Date }) => void').params, [{ kind: 'json' }]);
   for (const answer of ['void', 'Promise<void>', 'void | Promise<void>']) {
     assert.deepEqual(shape(`() => ${answer}`), { kind: 'function', params: [] }, answer);
   }

@@ -74,6 +74,109 @@ pub async fn clear(_cx: ActionContext, _form: FormData) -> laravel::Result<()> {
 #[derive(serde::Serialize)]
 pub struct Found {
     pub tone: String,
+    pub size: Size,
+}
+#[inertia_rsc::typescript]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Size {
+    Small,
+    Large,
+}
+
+/// What `NoteForm` sends and gets, with other names in Rust, more fields, and fewer.
+pub mod notes {
+    use super::{action, ActionContext};
+    use serde::{Deserialize, Serialize};
+
+    #[inertia_rsc::typescript]
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    pub enum Tone {
+        Info,
+        Warning,
+    }
+    #[inertia_rsc::typescript]
+    #[derive(Deserialize)]
+    pub struct Author {
+        pub name: String,
+        pub email: Option<String>,
+        #[serde(default)]
+        pub replies: Vec<Author>,
+    }
+    #[inertia_rsc::typescript]
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Draft {
+        #[serde(rename = "title")]
+        pub heading: String,
+        pub max_length: u32,
+        pub authors: Vec<Author>,
+        pub body: Option<String>,
+        #[serde(default)]
+        pub pages: u8,
+        #[serde(skip)]
+        pub secret: String,
+    }
+    #[inertia_rsc::typescript]
+    #[derive(Serialize)]
+    pub struct Saved {
+        pub id: i64,
+        pub tone: Tone,
+        pub note: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub pinned: Option<bool>,
+        pub more: u8,
+    }
+    #[action]
+    pub async fn save(_cx: ActionContext, draft: Draft) -> laravel::Result<Saved> {
+        Ok(Saved {
+            id: 1,
+            tone: Tone::Info,
+            note: draft.body,
+            pinned: None,
+            more: 0,
+        })
+    }
+
+    // Each of these differs from what `NoteForm` declares in one way.
+    macro_rules! wrong {
+        ($name:ident takes { $($taken:tt)* } gives { $($given:tt)* }) => {
+            pub mod $name {
+                #[allow(unused_imports)]
+                use super::{action, ActionContext, Shade, Tone, Writer};
+                #[inertia_rsc::typescript]
+                #[derive(serde::Deserialize)]
+                pub struct Draft { pub title: String, $($taken)* }
+                #[inertia_rsc::typescript]
+                #[derive(serde::Serialize)]
+                pub struct Saved { pub id: i64, pub note: Option<String>, $($given)* }
+                #[action]
+                pub async fn save(_cx: ActionContext, _draft: Draft) -> laravel::Result<Saved> {
+                    unreachable!()
+                }
+            }
+        };
+    }
+    wrong!(unsent takes { pub place: String } gives { pub tone: Tone });
+    wrong!(left_out takes { pub body: String } gives { pub tone: Tone });
+    wrong!(other_type takes { #[serde(rename = "maxLength")] pub max_length: String } gives { pub tone: Tone });
+    wrong!(deeper takes { pub authors: Vec<Writer> } gives { pub tone: Tone });
+    wrong!(unanswered takes {} gives {});
+    wrong!(null_answer takes {} gives { pub tone: Tone, pub pinned: Option<bool> });
+    wrong!(other_text takes {} gives { pub tone: Shade });
+
+    #[inertia_rsc::typescript]
+    #[derive(Deserialize)]
+    pub struct Writer {
+        pub name: String,
+        pub email: String,
+    }
+    #[inertia_rsc::typescript]
+    #[derive(Serialize)]
+    pub enum Shade {
+        Dark,
+    }
 }
 #[action]
 pub async fn find(_cx: ActionContext, _id: u32) -> laravel::Result<Option<Found>> {

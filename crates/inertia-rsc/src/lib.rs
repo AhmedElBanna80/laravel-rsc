@@ -38,6 +38,8 @@ mod report;
 #[doc(hidden)]
 pub mod rust_rsc;
 mod sealed;
+#[doc(hidden)]
+pub mod shapes;
 mod site;
 mod stored;
 mod stream;

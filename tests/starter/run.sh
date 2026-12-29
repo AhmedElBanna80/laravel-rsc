@@ -48,6 +48,9 @@ npx inertia-rsc doctor --url http://localhost:8000/venue
 kill $APP; pkill -P $SSR 2>/dev/null || true; kill $SSR 2>/dev/null || true
 wait $APP $SSR 2>/dev/null || true
 
+# macOS also reports files that were written before Vite started, such as `.env`. Vite then starts
+# again in the middle of a check. Comparing the files does not have that.
+if [ "$(uname)" = Darwin ]; then export CHOKIDAR_USEPOLLING=1; fi
 node_modules/.bin/vp dev > dev.log 2>&1 & DEV=$! # Not with npx: stopping that leaves Vite running.
 ready 5173
-node "$HERE/check.mjs" "$WORK/app" || { tail -40 dev.log; exit 1; }
+node "$HERE/check.mjs" "$WORK/app" || { tail -80 dev.log; exit 1; }

@@ -1,5 +1,7 @@
 //! The `#[action]`, `#[typescript]`, `#[use_cache]` and `#[once_per_request]` attributes. Use it through the `inertia-rsc` crate.
 
+mod shape;
+
 use proc_macro::TokenStream;
 use proc_macro2::{Delimiter, TokenTree};
 use quote::{quote, quote_spanned};
@@ -35,6 +37,9 @@ pub fn action(options: TokenStream, item: TokenStream) -> TokenStream {
 /// For a struct or enum that an action takes or returns: its TypeScript type is written
 /// next to the action. Put it above `#[derive(...)]`.
 ///
+/// The object that a client component declares for it is compared with it field by field, when the
+/// action is passed to the component and the app is built. `cargo check` does not do that yet.
+///
 /// The type follows serde's attributes. Those of the crate ts-rs, such as
 /// `#[ts(optional)]`, work as well.
 #[proc_macro_attribute]
@@ -44,11 +49,13 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
         let error = Error::new(options.span(), "#[typescript] takes no options");
         return error.into_compile_error().into();
     }
-    let item = proc_macro2::TokenStream::from(item);
+    let item = parse_macro_input!(item as syn::DeriveInput);
+    let shape = shape::of(&item);
     quote! {
         #[derive(::inertia_rsc::ts_rs::TS)]
         #[ts(crate = "::inertia_rsc::ts_rs")]
         #item
+        #shape
     }
     .into()
 }

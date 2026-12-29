@@ -1,7 +1,7 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "fbca58a4f8f97f54",
+  "build": "d7b2684fac8457d0",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/FavoriteButton.tsx": "6e910133655260a9",
@@ -147,14 +147,34 @@
             "kind": "function",
             "params": [
               {
-                "kind": "json"
+                "kind": "object",
+                "name": "NoteState",
+                "fields": [
+                  {
+                    "name": "errors",
+                    "optional": false,
+                    "type": {
+                      "kind": "json"
+                    }
+                  }
+                ]
               },
               {
                 "kind": "form"
               }
             ],
             "result": {
-              "kind": "json"
+              "kind": "object",
+              "name": "NoteState",
+              "fields": [
+                {
+                  "name": "errors",
+                  "optional": false,
+                  "type": {
+                    "kind": "json"
+                  }
+                }
+              ]
             }
           }
         }

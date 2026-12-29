@@ -2,7 +2,7 @@
   "product": "A library that adds React server components, written in Rust, to web apps of a Laravel-like framework. Its users are developers who know Next.js.",
   "lessons": [
     "Measuring under load found that the process for HTML kept every page in memory for ten seconds. No test and no review had seen it.",
-    "The first HTML of a large page takes as long as in Next.js, because React makes it in one process. Navigation is 4 to 5 times faster.",
+    "The first HTML of a large page takes as long as in Next.js, because React makes it in one process. Navigation is about 2.5 times as fast.",
     "After an action expires data, a page kept by a CDN still shows the old data. There is no way to tell the CDN.",
     "A shorter form for repeated markup was measured first and left out: compression does it already.",
     "A security fix brought a new defect: a page could be kept in the place of another page. The next review found it.",
