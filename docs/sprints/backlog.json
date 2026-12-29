@@ -22,7 +22,7 @@
     "insights": { "text": "A panel in development with each part of a page, how long it took, and what came from a cache.", "state": "open" },
     "cdn-purge": { "text": "When an action expires cached data, the app can also tell the CDN to drop the page. Today the CDN keeps showing the old page.", "state": "open" },
     "benchmark": { "text": "Measure the same page in this library and in Next.js on Node and on Bun: response time, requests per second, memory.", "state": "open" },
-    "smaller-content": { "text": "Send repeated markup, such as table rows, in a smaller form.", "state": "open", "needs": ["benchmark"] },
+    "smaller-content": { "text": "Send repeated markup, such as table rows, in a smaller form.", "state": "rejected", "needs": ["benchmark"] },
     "redirect-one-request": { "text": "An action that redirects answers with the new page in one request instead of two.", "state": "open" },
     "action-objects": { "text": "Objects that an action takes or returns are compared field by field with the types that the client component declares.", "state": "open" },
     "security-review": { "text": "A security review of actions, encrypted arguments, stored pages, pictures and uploads, and fixes for what it finds.", "state": "done" },

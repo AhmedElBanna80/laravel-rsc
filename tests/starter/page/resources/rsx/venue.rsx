@@ -1,9 +1,9 @@
 use inertia_rsc::Node;
 
-pub fn venue_page(name: &str) -> Node {
+pub fn page() -> Node {
     <main>
-        <h1>{name}</h1>
-        <FavoriteButton name={name} />
+        <h1>Kasteel</h1>
+        <FavoriteButton name="Kasteel" />
         <Suspense fallback={<p>Loading reviews…</p>}>
             {reviews().await}
         </Suspense>

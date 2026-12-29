@@ -251,7 +251,10 @@ fn tell(prepared: &Prepared, error: &laravel::Error, kind: ErrorKind, digest: Op
 /// Titles are for the first HTML only. In the browser Inertia puts them in the document, and
 /// one of Laravel's would stay there after a visit that replaces the address.
 fn options_for(prepared: &Arc<Prepared>, dev: bool) -> RenderOptions {
-    let options = RenderOptions::new().dev(dev);
+    // The times of a stored page are of an earlier request.
+    let options = RenderOptions::new()
+        .dev(dev)
+        .timed(dev && prepared.stored.is_none());
     if matches!(
         prepared.kind,
         Kind::FirstVisit | Kind::Crawler | Kind::Stored
@@ -512,6 +515,34 @@ mod tests {
         assert_eq!(chart, "a promise given to `<Chart>`");
         assert_eq!(waited(&slow, Duration::from_millis(20)), None);
         assert_eq!(waited(&[], Duration::from_millis(70)), None);
+    }
+
+    /// React's development client reads these rows: see `flushComponentPerformance` in it.
+    #[tokio::test]
+    async fn in_development_the_browser_hears_when_a_component_ran() {
+        #[allow(non_snake_case)]
+        async fn Exif() -> Node {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Node::Empty
+        }
+        let page = || el("main", (), crate::rust_rsc::lazy(Exif()));
+        let flight = render_to_string_with(page(), RenderOptions::new().timed(true)).await;
+        let about: Vec<_> = flight.lines().filter(|row| row.contains(":D{")).collect();
+        let [start, name, end] = &*about else {
+            panic!("{flight}")
+        };
+        let ms = |row: &str| -> f64 {
+            let number = row.split("\"time\":").nth(1).unwrap();
+            number.trim_end_matches('}').parse().unwrap()
+        };
+        assert!(name.ends_with(r#":D{"name":"Exif","env":"Server","key":null}"#));
+        assert!((19.0..500.0).contains(&(ms(end) - ms(start))), "{flight}");
+        assert!(flight.contains("\n:N17") || flight.contains("\n:N18"));
+        // The rest is as it was.
+        let rest = flight
+            .lines()
+            .filter(|row| !row.contains(":D{") && !row.starts_with(":N"));
+        assert!(rest.eq(render_to_string(page()).await.lines()));
     }
 
     #[test]

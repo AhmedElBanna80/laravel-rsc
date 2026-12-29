@@ -25,10 +25,10 @@ if grep -A9 'Left to you' init.log; then exit 1; fi
 # Without a page yet, and then with one.
 npx vp check
 npm run --silent types:check
+npx inertia-rsc make page Venue > make.log 2>&1 || { cat make.log; exit 1; }
+if grep -A9 'Left to you' make.log; then exit 1; fi
+npx vp check
 cp -R "$HERE/page/." .
-sed -i.bak 's/^pub mod welcome;/pub mod venue;\npub mod welcome;/' src/http/handlers/mod.rs
-sed -i.bak -e 's/handlers::welcome;/handlers::{venue, welcome};/' -e 's/^    route.get("\/", welcome::show);/&\n    route.get("\/venue", venue::show);/' src/routes/web.rs
-find src -name '*.bak' -delete
 sed -e 's/^SESSION_DRIVER=.*/SESSION_DRIVER=cookie/' -e 's/^CACHE_STORE=.*/CACHE_STORE=memory/' .env.example > .env
 (cargo fmt --check && cargo clippy --quiet --all-targets -- -D warnings && cargo build --quiet) &
 RUST=$!

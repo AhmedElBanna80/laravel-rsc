@@ -70,6 +70,17 @@ try {
     const { page, said } = await open('/waits/by-mistake');
     await page.locator('.slowly').waitFor();
     await page.waitForTimeout(200);
+    if (development) {
+      // React draws these in the Performance panel of the browser.
+      const timed = await browser.newPage();
+      await timed.addInitScript(() => {
+        window.__tracks = [];
+        console.timeStamp = (name, start, end, track, group) => group?.startsWith('Server Components') && window.__tracks.push([name, Math.round(start), Math.round(end)]);
+      });
+      await timed.goto(BASE_URL + '/photos/2');
+      check('the browser knows how long a slow part took', await happens(timed.waitForFunction(() => window.__tracks.some(([name, start, end]) => name.includes('Exif') && end - start > 450 && end - start < 2000 && start >= 0), undefined, { timeout: 8000 })), JSON.stringify(await timed.evaluate(() => window.__tracks)));
+      await timed.close();
+    }
     if (development) check('a page that waits: the console says for what', said.length === 1 && /\/waits\/by-mistake could show nothing for \d{3} ms, until this was ready: `parts::Slowly`/.test(said[0]), said.join(' | '));
     else check('no such warning for visitors', said.length === 0 && !(await page.content()).includes('Slowly'), said.join(' | '));
     const other = await open('/waits/on-purpose');

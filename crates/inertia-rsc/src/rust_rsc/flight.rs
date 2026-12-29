@@ -12,10 +12,12 @@
 //! * Content that is not ready yet is a lazy reference `"$L<row>"`; the row follows later.
 //! * A promise is a reference `"$@<row>"`; the row with its value follows later.
 //! * `E{...}` rows carry errors for lazy content.
+//! * `:N<ms>` and `D{...}` rows, in development only, say when an async component ran.
 //! * Strings starting with `$` are escaped as `$$`.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::node::{
     ClientReference, Element, ElementType, Lazy, LazyFuture, LazyState, Node, RenderError,
@@ -38,6 +40,52 @@ pub(crate) struct FlightWriter {
     inside: bool,
     /// The rows still to come that have one.
     rows_inside: HashSet<u32>,
+    times: Times,
+}
+
+/// When async components ran, for React's development client.
+#[derive(Default)]
+struct Times {
+    /// The clock of the rows, which the first one names.
+    origin: Option<Instant>,
+    /// By row: when the component was started, and the type of its future.
+    running: HashMap<u32, (Instant, &'static str)>,
+}
+
+impl Times {
+    /// The rows for a component that has ended. They come before its own row.
+    fn end(&mut self, id: u32) -> String {
+        let mut out = String::new();
+        let Some((start, future)) = self.running.remove(&id) else {
+            return out;
+        };
+        let origin = *self.origin.get_or_insert_with(|| {
+            // Now, on the clock that the browser has too, less the time since the start.
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            let since = now.unwrap_or_default().saturating_sub(start.elapsed());
+            let _ = writeln!(out, ":N{:.3}", since.as_secs_f64() * 1000.0);
+            start
+        });
+        let ms = |time: Instant| {
+            let after = time.saturating_duration_since(origin).as_secs_f64();
+            let before = origin.saturating_duration_since(time).as_secs_f64();
+            (after - before) * 1000.0
+        };
+        // As in Next.js: a cached component has a mark, and takes no time when it is found.
+        let env = if crate::use_cache::is_cached(future) {
+            "Cache"
+        } else {
+            "Server"
+        };
+        let path = crate::use_cache::function_of(future);
+        let name = path.rsplit("::").next().unwrap_or(path);
+        let _ = writeln!(out, "{id:x}:D{{\"time\":{:.3}}}", ms(start));
+        let _ = write!(out, "{id:x}:D{{\"name\":");
+        write_json_string(&mut out, name);
+        let _ = writeln!(out, ",\"env\":\"{env}\",\"key\":null}}");
+        let _ = writeln!(out, "{id:x}:D{{\"time\":{:.3}}}", ms(Instant::now()));
+        out
+    }
 }
 
 impl FlightWriter {
@@ -51,6 +99,7 @@ impl FlightWriter {
             pending: Vec::new(),
             inside: false,
             rows_inside: HashSet::new(),
+            times: Times::default(),
         }
     }
 
@@ -156,6 +205,10 @@ impl FlightWriter {
             LazyState::Future(future) => {
                 let id = self.alloc();
                 self.pending.push((id, future));
+                // A promise for a client component has no name.
+                if self.options.timed && !lazy.1.is_empty() {
+                    self.times.running.insert(id, (Instant::now(), lazy.1));
+                }
                 id
             }
             LazyState::Scheduled(id) => id,
@@ -312,13 +365,15 @@ impl Encoder for FlightEncoder {
     }
 
     fn resolve(&mut self, id: u32, result: Result<Node, RenderError>) -> String {
-        match result {
+        let times = self.0.times.end(id);
+        let row = match result {
             Ok(mut node) => self.0.row(id, &mut node),
             Err(error) => {
                 let digest = self.0.digest(&error);
                 self.0.error_row(id, &error, &digest)
             }
-        }
+        };
+        times + &row
     }
 
     fn finish(&mut self) -> String {

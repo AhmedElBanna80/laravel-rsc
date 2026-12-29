@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // inertia-rsc init            add the library to the app in this folder
+// inertia-rsc make page Venue   markup, handler, client page and route
 // inertia-rsc doctor          is everything in this app as the library needs it?
 // inertia-rsc props           write client-props.json
 // inertia-rsc props --check   only fail when it is out of date, for CI
@@ -10,17 +11,22 @@ import { relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { examine, examinePage, type Own } from '../doctor.js';
-import { init } from '../init.js';
+import { init, type Outcome } from '../init.js';
+import { makePage } from '../make.js';
 import { describe, isWritten, write } from './reader.js';
 
-const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
+const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { check: { type: 'boolean' }, 'no-install': { type: 'boolean' }, url: { type: 'string' }, 'client-dir': { type: 'string', default: 'resources/js/components' } },
+  options: { check: { type: 'boolean' }, 'no-install': { type: 'boolean' }, url: { type: 'string' }, path: { type: 'string' }, 'client-dir': { type: 'string', default: 'resources/js/components' } },
 });
 if (positionals.join() === 'init') {
   setUp();
+  process.exit();
+}
+if (positionals[0] === 'make' && positionals[1] === 'page' && positionals.length === 3) {
+  make(positionals[2]!);
   process.exit();
 }
 if (positionals.join() === 'doctor') process.exit(await examineApp());
@@ -81,9 +87,23 @@ function setUp(): void {
     outcome.left.unshift(`the packages could not be installed. Run: ${[name, ...args].join(' ')}`);
   }
 
-  console.log(outcome.changed.length > 0 ? `\nChanged:\n${outcome.changed.map((file) => `  ${file}`).join('\n')}` : '\nNothing had to be changed.');
-  if (outcome.left.length > 0) console.log(`\nLeft to you:\n${outcome.left.map((step) => `  - ${step}`).join('\n')}`);
-  console.log('\nNext: write a page, as in step 2 of "Set up" in the README. Then run your `dev` script.');
+  report(outcome);
+  console.log('\nNext: `npx inertia-rsc make page Venue`, and then your `dev` script.');
+}
+
+function make(name: string): void {
+  try {
+    const outcome = makePage(process.cwd(), name, values.path);
+    report(outcome);
+    console.log(`\nThe page is at ${outcome.address}. Its markup is in ${outcome.changed[0]}.`);
+  } catch (error) {
+    fail((error as Error).message);
+  }
+}
+
+function report({ changed, left }: Outcome): void {
+  console.log(changed.length > 0 ? `\nChanged:\n${changed.map((file) => `  ${file}`).join('\n')}` : '\nNothing had to be changed.');
+  if (left.length > 0) console.log(`\nLeft to you:\n${left.map((step) => `  - ${step}`).join('\n')}`);
 }
 
 function fail(message: string): never {

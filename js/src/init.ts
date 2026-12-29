@@ -19,7 +19,7 @@ export const LARAVEL = '0.7';
 type Edit = (text: string) => string | undefined;
 
 /** Where the bracket at `open` closes. Brackets in texts and comments do not count. */
-function closing(text: string, open: number): number {
+export function closing(text: string, open: number): number {
   let depth = 0;
   for (let at = open; at < text.length; at++) {
     const rest = text.slice(at, at + 4);

@@ -5,12 +5,13 @@
 #   MODE=development ./run.sh   Vite's dev server
 #   ./run.sh serve              only start the servers, on http://localhost:8000
 #   ./run.sh measure            compare with an ordinary Inertia page, optimized build
+#   tests/compare/run.sh        compare with Next.js: runs this with `compare`
 set -e
 cd "$(dirname "$0")"
 MODE=${MODE:-production}
 BIN=../../target/debug/venues
 PROFILE=
-[ "$1" = measure ] && BIN=../../target/release/venues PROFILE=--release
+case "$1" in measure | compare) BIN=../../target/release/venues PROFILE=--release ;; esac
 
 [ -d ../../node_modules ] || npm --prefix ../.. install --no-audit --no-fund
 npm --prefix ../.. run --silent build
@@ -44,6 +45,8 @@ if [ "$1" = serve ]; then
   wait
 elif [ "$1" = measure ]; then
   node e2e/measure.mjs
+elif [ "$1" = compare ]; then
+  node ../../tests/compare/measure.mjs "$APP,$SSR" "$NEXT" "$BUN"
 else
   LOGS=$(mktemp -d)
   STATUS=0

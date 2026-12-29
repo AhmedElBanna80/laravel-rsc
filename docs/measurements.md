@@ -47,6 +47,22 @@ network. Sizes are compressed with gzip. Measure again with `examples/venues/run
   that a visitor could notice.
 - **The library adds about 13 kB of compressed scripts** to an app, once.
 
+## A shorter form for repeated markup, tried and left out
+
+A sketch in Node for 1.10, with 1000 made-up rows of the same shape. "Short codes" replaces what each element repeats,
+such as `",null,{"children":"`, by two characters, and the browser puts it back. "Template" sends the markup of a row
+once, and then only the values. It is the smallest that this can get, and was only measured in size.
+
+| | Size | gzip | brotli | Extra work in the browser |
+|---|---|---|---|---|
+| Now | 363 kB | 21.7 kB | 10.9 kB | |
+| Short codes | 166 kB | 17.1 kB | 9.8 kB | 2.6 ms |
+| Template | 99 kB | 16.2 kB | 9.3 kB | not measured |
+| Only the values, as Inertia does | 83 kB | 13.2 kB | 6.6 kB | |
+
+Compression already removes most of the repetition. What is left to win is 1 to 5 kB on a page of 1000 rows, for a
+second format that both sides must understand. **Serve pages compressed**; it does more.
+
 ## Cached components
 
 Version 1.2 on the same computer, with the `memory` store: the middle of 101 runs, from asking

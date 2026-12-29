@@ -22,6 +22,7 @@ type ClientHook = Arc<dyn Fn(&str, &Element) + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct RenderOptions {
     pub(crate) dev: bool,
+    pub(crate) timed: bool,
     pub(crate) on_error: Option<ErrorHook>,
     pub(crate) on_client: Option<ClientHook>,
 }
@@ -36,6 +37,13 @@ impl RenderOptions {
     /// overlay can show them. Never enable this in production.
     pub fn dev(mut self, dev: bool) -> Self {
         self.dev = dev;
+        self
+    }
+
+    /// Tell React's development client when each async component started and ended. It shows them
+    /// in the browser's Performance panel.
+    pub(crate) fn timed(mut self, timed: bool) -> Self {
+        self.timed = timed;
         self
     }
 
