@@ -2,7 +2,7 @@
 // first visit, from one extra request after a navigation.
 
 import { addressed } from './cdn.js';
-import { whenOnline } from './offline.js';
+import { unlessLeaving, whenOnline } from './offline.js';
 
 /**
  * On a first visit, the number the content has in that response. After a
@@ -120,7 +120,9 @@ export async function requestRows(rows: Rows, { url, build }: { url: string; bui
 /** Every row in `lines`. Content that has not ended by then has failed. */
 export async function addLines(rows: Rows, lines: AsyncIterable<string>, signal: AbortSignal): Promise<void> {
   try {
-    for await (const line of lines) rows.add(JSON.parse(line) as LabelledRow);
+    await unlessLeaving(async () => {
+      for await (const line of lines) rows.add(JSON.parse(line) as LabelledRow);
+    });
     rows.stop(new Error('The response ended before all of its server content had arrived.'));
   } catch (error) {
     if (!signal.aborted) rows.stop(error instanceof Error ? error : new Error(String(error)));

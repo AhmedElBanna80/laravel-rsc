@@ -80,6 +80,26 @@ async function isReachable(): Promise<boolean> {
 }
 
 /**
+ * Safari and Firefox stop the requests of a page that is left, and report that as a failure of the
+ * network. Such a page must not show an error in its last moment. If it is still there after
+ * `patience` milliseconds, because the visitor stayed, the failure was real.
+ */
+export async function unlessLeaving<T>(work: () => Promise<T>, patience = 5000): Promise<T> {
+  let leaving = false;
+  const leave = () => void (leaving = true);
+  globalThis.addEventListener?.('beforeunload', leave);
+  try {
+    return await work();
+  } catch (error) {
+    if (leaving) await new Promise((resolve) => setTimeout(resolve, patience));
+    throw error;
+  } finally {
+    // Not for longer than the request: it can keep a page out of the cache for going back.
+    globalThis.removeEventListener?.('beforeunload', leave);
+  }
+}
+
+/**
  * Sends a request, and again when it failed because the connection was gone. A failure of
  * the network is a `TypeError`, whatever the browser calls it.
  */
@@ -87,7 +107,7 @@ export async function whenOnline<T>(send: () => Promise<T>, signal?: AbortSignal
   for (;;) {
     if (offline) await abortable(isBack(), signal);
     try {
-      return await send();
+      return await unlessLeaving(send);
     } catch (error) {
       if (!enabled || signal?.aborted || !(error instanceof TypeError)) throw error;
       if (!(await abortable(wasGone(), signal))) throw error;

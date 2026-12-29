@@ -30,6 +30,7 @@ the design.
 | **1.8** (new) | Visits read out to screen readers; stored pages for a CDN; a warning and a test helper for pages that are not instant; a service of the app for pictures; the app's own list of crawlers; styles of CSS-in-JS in the first HTML; the cause of a measurement; an audit that a script checks | Route announcer, `s-maxage`, `instant`, `loader`, `htmlLimitedBots`, `useServerInsertedHTML`, `webVitalsAttribution` | **Built** |
 | **1.9** (new) | Laravel Rust 0.7; `npx inertia-rsc init`; tested in Laravel's own starter app; `npx inertia-rsc doctor`; a security review; the tests on Linux | Installing and starting an app | **Built** |
 | **1.10** (new) | `npx inertia-rsc make page`; the times of async components in the browser's Performance panel; measured against Next.js on Node and on Bun; Node uses a third of the memory under load | `create-next-app` and its page, request insights | **Built** |
+| **1.11** (new) | Tested in the engines of Safari and Firefox; `on_expire` tells a CDN what has changed; `#[stored_page(static)]`; `cx.limit(…)` in an action; objects of an action compared field by field with the component's type | `dynamic = 'error'`, and checks that TypeScript does in Next.js |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.
@@ -98,6 +99,7 @@ the design.
 
 - **A CDN (1.8) gets a stored page only when the handler asks for it.** Next.js sends `s-maxage` for every static page.
   Here an action that calls `update_tag` seems to change nothing when a CDN still has the old page, so the developer chooses.
+  Since 1.11 the app can tell its CDN, with `on_expire`.
 - **The warning about a page that waits (1.8) measures it.** Next.js finds it in the code. Rust cannot see whether a slow
   component only reads what is cached, so a short wait is not reported.
 

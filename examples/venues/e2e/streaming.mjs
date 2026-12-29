@@ -1,6 +1,6 @@
 // Does <Suspense> in an .rsx file behave as in Next.js? Fallbacks at once, then
 // each slow part when it is ready. Run with ../run.sh.
-import { alterVisits, APP_SCRIPT, BASE_URL, check, contentRequests, finish, happens, hydrated, info, launch, visitPlainly, watch } from './support.mjs';
+import { alterVisits, APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, visitPlainly, watch } from './support.mjs';
 
 const browser = await launch();
 const FALLBACKS = '.availability > p, .rating.muted';
@@ -59,7 +59,8 @@ const groups = {
     await page.locator('.layout-counter').click();
     await loaded(page);
     const seen = await arrivals();
-    check('slow parts appear one by one', seen.length >= 4 && seen.at(-1).t - seen[0].t > 500, seen.map((s) => `${s.t} ms: ${s.reviews} reviews`).join(', '));
+    // Firefox draws a page a little later, so more parts are there at first.
+    check('slow parts appear one by one', seen.length >= (BROWSER === 'firefox' ? 3 : 4) && seen.at(-1).t - seen[0].t > 500, seen.map((s) => `${s.t} ms: ${s.reviews} reviews`).join(', '));
     check('every fallback is replaced', (await page.locator(REVIEWS).count()) === 6 && (await page.locator('.availability h2').count()) === 1);
     check('nothing else is rebuilt', await page.evaluate(() => window.__before.every(([s, node]) => node === document.querySelector(s))));
     check('what the visitor did meanwhile is kept',

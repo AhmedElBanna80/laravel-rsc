@@ -1,7 +1,7 @@
 # Server components for Inertia in Laravel Rust
 
 *   **Author:** AhmedElBanna80
-*   **Status:** Implemented as version 1.10.0. The first design was approved on 2026-12-26.
+*   **Status:** Implemented as version 1.11.0. The first design was approved on 2026-12-26.
     This revision describes what was built and waits for the author's review
 *   **Date:** 2026-12-26, revised 2026-12-28
 
@@ -421,7 +421,8 @@ GET /films/1
     address, asked for with that same version, is for a CDN. Requests for one visitor get a value that is never used again.
 *   **When the browser knows.** All server content says whether the app has such pages. On a page without any, a visit
     can get the document from the CDN. It is then sent again with `_rsc`.
-*   **The CDN is not told of a change.** That is why a handler has to ask for this.
+*   **Only the app can tell its CDN of a change.** `on_expire` calls its function with the tags that expired, which are
+    also in a header of each such answer. That is why a handler has to ask for this.
 
 **Rust cannot see that a component depends on the visitor.** Next.js finds that by itself. Here
 a part without `connection()` gets the data of a guest: wrong perhaps, but never someone else's.

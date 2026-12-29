@@ -38,7 +38,20 @@ computer had. A review finds what tests do not: a picture route could read files
 
 **What it taught:** measuring found a defect that no test and no review had: Node kept every page for ten seconds,
 1.4 GB under load. And a measurement can lie: `ab` called requests that it never sent "0 failed", `ps` left out most of the
-memory, and Next.js answered with redirects at first.
+memory, and Next.js answered with redirects at first. The review found that Next.js was also compressing its answers:
+"4 to 5 times faster" became 2.5 times.
+
+## Sprint 3 (1.11): fewer surprises
+
+- [x] The checks run in Safari's and Firefox's engines too: `BROWSER=webkit examples/venues/run.sh`, or `firefox`.
+- [x] `on_expire` tells a CDN which pages have changed.
+- [x] `#[stored_page(static)]`: `store_pages` fails when a part of the page would be made for each visitor.
+- [x] `cx.limit(Limit::per_minute(5))` in an action.
+- [x] Objects that an action takes or returns are compared with the component's type, field by field.
+
+**What it taught:** another engine finds what Chrome hides. When a page is left, Safari and Firefox report a stopped
+request as an error, and the library showed it. And "the computer was busy" was the wrong explanation for a failed check:
+macOS reported old files as changed.
 
 ## Not in the list
 

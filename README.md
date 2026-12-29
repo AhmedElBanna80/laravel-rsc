@@ -205,7 +205,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   cannot have, such as `aria-label`. Declare those as `unknown` to send any value.
 - **Functions:** a Rust action, and nothing else. Its arguments and its answer are checked, objects field by field:
   "`body` of `Draft`: the component can leave it out, and the action needs it". Such a mistake in an object stops
-  `cargo build` and `cargo test`, but `cargo check` does not see it. The struct needs `#[inertia_rsc::typescript]`.
+  `cargo build` and `cargo test`. `cargo check`, and so an editor, does not see it. The struct needs `#[inertia_rsc::typescript]`.
 - **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
   types from packages accept every value that can be written as JSON. A struct is then
   sent whole. A text for
@@ -864,6 +864,8 @@ one with emoji, to `.font(…)`.
 
 - An action that redirects takes a second request, for the new page.
 - An action can receive one `FormData`. A file must be in it.
+- Safari shows nothing of a page that is still arriving until it has some hundreds of letters of text. On a page with
+  less, the fallbacks and slow parts come once the scripts have loaded. That is so for every page that streams.
 - Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
   send it since 2023, and only over HTTPS or to `localhost`.
 - Objects of an action with `#[serde(flatten)]`, a `tag` or another conversion of serde's are not compared with a type

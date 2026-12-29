@@ -43,7 +43,12 @@ export function watch(page) {
   const problems = [];
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') problems.push(`console ${message.type()}: ${message.text()}`);
+    if (message.type() !== 'error' && message.type() !== 'warning') return;
+    // Firefox says this of the checks themselves, which look at a page that is still loading.
+    if (message.text().includes('Layout was forced before the page was fully loaded')) return;
+    const at = problems.push(`console ${message.type()}: ${message.text()}`) - 1;
+    // Playwright does not have the text of an error in Firefox.
+    if (/^(Error|JSHandle@\w+)$/.test(message.text())) message.args()[0]?.evaluate((value) => String(value)).then((text) => (problems[at] += `: ${text}`), (reason) => (problems[at] += `: ${reason}`));
   });
   return problems;
 }

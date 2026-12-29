@@ -13,7 +13,7 @@ globalThis.fetch = async () => {
   if (!up) throw new TypeError('Failed to fetch');
   return new Response();
 };
-const { watchConnection, whenOnline } = await import('../dist/offline.js');
+const { unlessLeaving, watchConnection, whenOnline } = await import('../dist/offline.js');
 const send = () => fetch('/x').then(() => 'answer');
 
 test('without the option a failure is a failure', async () => {
@@ -55,4 +55,23 @@ test('a request that fails while the server can be reached is not sent again', a
   const refused = whenOnline(() => (sent++, Promise.reject(new TypeError('Failed to fetch'))));
   await assert.rejects(refused, /Failed to fetch/);
   assert.equal(sent, 1);
+});
+
+test('a request that the browser stops because the page is left is no failure', async () => {
+  let settled = false;
+  let stop;
+  const wait = unlessLeaving(() => new Promise((_, reject) => (stop = reject)), 80);
+  void wait.catch(() => {}).finally(() => (settled = true));
+  listeners.beforeunload.forEach((listener) => listener());
+  stop(new TypeError('Load failed'));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(settled, false);
+  // The page is still there after all: it was a download, or the visitor chose to stay.
+  await assert.rejects(wait, /Load failed/);
+  // A listener could keep the page out of the browser's cache for going back.
+  assert.equal(listeners.beforeunload.size, 0);
+
+  const start = performance.now();
+  await assert.rejects(unlessLeaving(() => Promise.reject(new TypeError('Failed to fetch')), 1000), /Failed/);
+  assert.ok(performance.now() - start < 500);
 });

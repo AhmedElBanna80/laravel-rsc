@@ -1,6 +1,6 @@
 // Slow parts as HTML, and navigation in one request, as in Next.js.
 // Run with ../run.sh.
-import { APP_SCRIPT, BASE_URL, check, contentRequests, finish, happens, hydrated, launch, watch } from './support.mjs';
+import { APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, launch, watch } from './support.mjs';
 
 const browser = await launch();
 const RATING = /<p class="rating">★ \d/;
@@ -26,7 +26,10 @@ try {
     check('each fallback comes before what replaces it', html.indexOf('Loading reviews…</p>') < html.search(RATING));
     check('nothing of the library\'s own is left in it', !html.includes('rsc-html'));
   }
-  for (const [path, count] of [['/', 6], ['/compare', 2]]) {
+  // Safari draws nothing of a page with little text until all its scripts are there, and React waits for
+  // the first drawing. That is /compare.
+  const paths = [['/', 6], ['/compare', 2]].slice(0, BROWSER === 'webkit' ? 1 : 2);
+  for (const [path, count] of paths) {
     const { page, problems, release } = await held(path);
     const shown = page.locator('.card .rating:not(.muted)');
     check(`${path}: slow parts appear before the app's script has loaded`, (await happens(shown.nth(count - 1).waitFor({ timeout: 6000 }))) && !(await page.evaluate(hydrated('.card'))));

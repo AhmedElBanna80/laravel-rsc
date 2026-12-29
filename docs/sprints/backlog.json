@@ -1,13 +1,12 @@
 {
   "product": "A library that adds React server components, written in Rust, to web apps of a Laravel-like framework. Its users are developers who know Next.js.",
   "lessons": [
-    "Measuring under load found that the process for HTML kept every page in memory for ten seconds. No test and no review had seen it.",
-    "The first HTML of a large page takes as long as in Next.js, because React makes it in one process. Navigation is about 2.5 times as fast.",
-    "After an action expires data, a page kept by a CDN still shows the old data. There is no way to tell the CDN.",
-    "A shorter form for repeated markup was measured first and left out: compression does it already.",
-    "A security fix brought a new defect: a page could be kept in the place of another page. The next review found it.",
-    "Developers saw no error when a page that should be the same for everyone was not kept, only slower answers.",
-    "The browser tests run only in one browser engine, on one operating system."
+    "Safari and Firefox report a request that is stopped because the page is left as an error, and the library showed it. Chrome hid this for ten versions.",
+    "The first HTML of a large page takes as long as in Next.js, because React makes it in one process.",
+    "The comparison with the other framework was unfair at first: the review found it, not the measurement.",
+    "Mistakes in the objects of an action are found by a build, but the editor does not show them.",
+    "The workflow files for automatic tests have never run on the service they are written for.",
+    "Only small example apps use the library. A stranger has not tried it."
   ],
   "items": {
     "make-page": { "text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done" },
@@ -18,17 +17,17 @@
     "editor-errors": { "text": "Compiler errors of markup files shown in the editor at the right line.", "state": "open", "needs": ["editor-colours"] },
     "editor-jump": { "text": "Jump from a component in the markup to its file, and see its props while typing.", "state": "open", "needs": ["editor-colours"] },
     "fmt": { "text": "A formatter for the markup files, also usable as a check in CI.", "state": "open" },
-    "static-check": { "text": "A page can be declared static; a test fails and names the part when something in it depends on the visitor.", "state": "open" },
+    "static-check": { "text": "A page can be declared static; a test fails and names the part when something in it depends on the visitor.", "state": "done" },
     "insights": { "text": "A panel in development with each part of a page, how long it took, and what came from a cache.", "state": "done" },
-    "cdn-purge": { "text": "When an action expires cached data, the app can also tell the CDN to drop the page. Today the CDN keeps showing the old page.", "state": "open" },
+    "cdn-purge": { "text": "When an action expires cached data, the app can also tell the CDN to drop the page. Today the CDN keeps showing the old page.", "state": "done" },
     "benchmark": { "text": "Measure the same page in this library and in Next.js on Node and on Bun: response time, requests per second, memory.", "state": "done" },
     "smaller-content": { "text": "Send repeated markup, such as table rows, in a smaller form.", "state": "rejected", "needs": ["benchmark"] },
     "redirect-one-request": { "text": "An action that redirects answers with the new page in one request instead of two.", "state": "open" },
-    "action-objects": { "text": "Objects that an action takes or returns are compared field by field with the types that the client component declares.", "state": "open" },
+    "action-objects": { "text": "Objects that an action takes or returns are compared field by field with the types that the client component declares.", "state": "done" },
     "security-review": { "text": "A security review of actions, encrypted arguments, stored pages, pictures and uploads, and fixes for what it finds.", "state": "done" },
-    "rate-limit": { "text": "A limit on how often a server action can be called, set on the action itself.", "state": "open" },
+    "rate-limit": { "text": "A limit on how often a server action can be called, set on the action itself.", "state": "done" },
     "third-parties": { "text": "Ready-made components for outside scripts such as analytics and maps, which wait for consent.", "state": "open" },
-    "other-browsers": { "text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "open" },
+    "other-browsers": { "text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "done" },
     "version-watch": { "text": "A weekly automatic test against new versions of the framework, React and Vite.", "state": "done", "needs": ["ci"] },
     "large-first-visit": { "text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "open" },
     "docs-site": { "text": "A documentation site made with the library.", "state": "open" }

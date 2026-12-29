@@ -1,6 +1,6 @@
 // Do Rust functions called from forms and buttons behave like Next.js's server
 // actions? Run with ../run.sh.
-import { BASE_URL, check, contentRequests, finish, happens, hydrated, info, launch, watch } from './support.mjs';
+import { BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, watch } from './support.mjs';
 
 const PAGE = `${BASE_URL}/guest-book`;
 const browser = await launch();
@@ -185,7 +185,9 @@ try {
     const count = await notes(page).count();
     let calls = 0;
     page.on('request', (request) => request.method() === 'POST' && calls++);
-    await notes(page).first().getByRole('button').click();
+    // Playwright's own click waits until Safari has drawn the page, and that is after its scripts.
+    const button = notes(page).first().getByRole('button');
+    await (BROWSER === 'webkit' ? button.dispatchEvent('click') : button.click());
     release();
     const removed = await happens(shows(page, count - 1));
     check('a form submitted before React has started is sent, one time', removed && calls === 1, `${calls} calls`);

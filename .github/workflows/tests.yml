@@ -48,8 +48,18 @@ jobs:
       matrix:
         app: [venues, movies, gallery]
         mode: [production, development]
+        browser: [chromium]
+        # The engines of Safari and Firefox.
+        include:
+          - { app: venues, mode: production, browser: webkit }
+          - { app: movies, mode: production, browser: webkit }
+          - { app: gallery, mode: production, browser: webkit }
+          - { app: venues, mode: production, browser: firefox }
+          - { app: movies, mode: production, browser: firefox }
+          - { app: gallery, mode: production, browser: firefox }
     env:
       MODE: ${{ matrix.mode }}
+      BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -61,6 +71,8 @@ jobs:
         with:
           shared-key: browser
       - run: npm ci
+      - if: matrix.browser != 'chromium'
+        run: npx playwright-core install --with-deps ${{ matrix.browser }}
       - run: examples/${{ matrix.app }}/run.sh
 
   # As a stranger would install it: a small app, and Laravel's own.

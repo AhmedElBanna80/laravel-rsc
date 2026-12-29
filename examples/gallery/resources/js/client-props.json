@@ -1,7 +1,7 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "eca5ff2c48141bae",
+  "build": "a4a7413831e2441c",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/Badge.tsx": "0ebb87bf9fe30445",
@@ -39,12 +39,25 @@
       ]
     },
     "Caught": {
-      "error": "its default export is not a component",
-      "unchecked": "resources/js/components/Caught.tsx(1,28): error TS2307: Cannot find module 'inertia-rsc/error-boundary' or its corresponding type declarations."
+      "props": [
+        {
+          "name": "title",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "children",
+          "optional": false,
+          "type": {
+            "kind": "node"
+          }
+        }
+      ]
     },
     "Chart": {
-      "props": [],
-      "unchecked": "resources/js/components/Chart.tsx(1,21): error TS2307: Cannot find module 'inertia-rsc/dynamic' or its corresponding type declarations."
+      "props": []
     },
     "Counter": {
       "props": [
@@ -65,8 +78,7 @@
       ]
     },
     "Hosted": {
-      "props": [],
-      "unchecked": "resources/js/components/Hosted.tsx(1,19): error TS2307: Cannot find module 'inertia-rsc/image' or its corresponding type declarations."
+      "props": []
     },
     "Modal": {
       "props": [
@@ -84,15 +96,13 @@
             "kind": "node"
           }
         }
-      ],
-      "unchecked": "resources/js/components/Modal.tsx(1,27): error TS2307: Cannot find module 'inertia-rsc/navigation' or its corresponding type declarations."
+      ]
     },
     "Note": {
       "props": []
     },
     "Pending": {
-      "props": [],
-      "unchecked": "resources/js/components/Pending.tsx(1,31): error TS2307: Cannot find module 'inertia-rsc/navigation' or its corresponding type declarations."
+      "props": []
     },
     "Styles": {
       "props": [
@@ -103,16 +113,13 @@
             "kind": "node"
           }
         }
-      ],
-      "unchecked": "resources/js/components/Styles.tsx(1,39): error TS2307: Cannot find module 'inertia-rsc/navigation' or its corresponding type declarations."
+      ]
     },
     "Vitals": {
-      "props": [],
-      "unchecked": "resources/js/components/Vitals.tsx(1,36): error TS2307: Cannot find module 'inertia-rsc/web-vitals' or its corresponding type declarations."
+      "props": []
     },
     "Where": {
-      "props": [],
-      "unchecked": "resources/js/components/Where.tsx(1,18): error TS2307: Cannot find module 'inertia-rsc/link' or its corresponding type declarations."
+      "props": []
     }
   }
 }

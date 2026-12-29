@@ -49,7 +49,7 @@ details.
 | `cacheLife('hours')` | `cache_life(CacheLife::HOURS)`, or a time: `cache_life(10.minutes())`. The default expires after a day, not never. There is no `stale` time: that is for the browser, where `<Link cacheFor>` sets it |
 | `cookies()` in `'use cache'` is an error | A `Session` as an argument, or `context::get` in the function, does not compile. A result with a text from `laravel::context` in it is not stored. This does not find everything: pass in what the result depends on |
 | `'use cache'` on a page, static pages, partial prerendering | `#[stored_page]` on the handler. It is made as for a guest |
-| `s-maxage` on a static page, for a CDN | `#[stored_page(cdn)]`. Off unless you ask for it, because the CDN is not told of a change |
+| `s-maxage` on a static page, for a CDN | `#[stored_page(cdn)]`. Off unless you ask for it. `inertia_rsc::on_expire` tells the CDN what has changed |
 | `cookies()` makes a part dynamic | `connection().await` does, and it must be written: Rust cannot find it out |
 | `export const revalidate = 60` | `cache_life(1.minute())` in the handler |
 | `generateStaticParams` | `#[stored_page(paths = addresses)]`, and `store_pages` in a command |
