@@ -26,7 +26,7 @@ function app(t) {
   write('.env', 'INERTIA_SSR=true\n');
   const problems = () => examine(root, own).filter(({ state }) => state !== 'fine').map(({ state, text }) => `${state}: ${text}`);
   const change = (file, from, to) => write(file, readFileSync(join(root, file), 'utf8').replace(from, to));
-  return { write, change, problems };
+  return { root, own, write, change, problems };
 }
 
 /** The one thing that is found. */
@@ -59,6 +59,36 @@ for (const [name, spoil, pattern] of [
     only(made.problems().filter((text) => !text.includes('client-props.json')), pattern);
   });
 }
+
+for (const [name, make] of [
+  ["Inertia's middleware by itself, and `install!` without it", ({ change }) => change('src/app.rs', 'inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);', 'inertia_rsc::install!(middleware);\n            middleware.web(|web| web.append(inertia::middleware(HandleInertiaRequests)));')],
+  ["Inertia's middleware in a test", ({ write }) => write('src/tests.rs', 'fn app() { web.append(inertia::middleware(H)) }')],
+  ['the usual client folder, written on one side', ({ change }) => change('vite.config.ts', 'inertiaRsc({', "inertiaRsc({ clientDir: './resources/js/components/',")],
+  ['a Cargo.lock from Windows', ({ write }) => write('Cargo.lock', lock({ 'inertia-rsc': '1.9.0', 'inertia-rsc-build': '1.9.0', 'laravel-rust': '0.7.0' }).replaceAll('\n', '\r\n'))],
+  ['a folder with the name of a file', ({ write }) => write('src/odd.rs/readme.txt', '')],
+]) {
+  test(`it accepts: ${name}`, (t) => {
+    const made = app(t);
+    make(made);
+    assert.deepEqual(made.problems().filter((text) => !text.includes('client-props.json')), []);
+  });
+}
+
+test('packages of a workspace are in the folder above', (t) => {
+  const { root, own: mine } = app(t);
+  const shop = join(root, 'apps/shop');
+  mkdirSync(shop, { recursive: true });
+  assert.ok(!examine(shop, mine).some(({ text }) => text.startsWith('React must be')));
+});
+
+test('the way to repair the props names the client folder', (t) => {
+  const { change, write, root } = app(t);
+  change('build.rs', 'Compiler::new("resources/rsx")', 'Compiler::new("resources/rsx").client_dir("resources/js/client")');
+  change('vite.config.ts', 'inertiaRsc({', "inertiaRsc({ clientDir: 'resources/js/client',");
+  write('resources/js/client/Card.tsx', 'export default function Card() { return null; }');
+  const fixes = examine(root, own).map(({ fix }) => fix);
+  assert.ok(fixes.includes('npx inertia-rsc props --client-dir resources/js/client'), fixes.join('\n'));
+});
 
 test('the first of two settings counts, as in Laravel', (t) => {
   const { write, problems } = app(t);

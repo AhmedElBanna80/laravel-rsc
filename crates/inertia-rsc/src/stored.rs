@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::cache::{self, find_or_make_until, only_make, Left, Making, Of, Place};
 use crate::call::{self, VisitAddress};
 use crate::draft::draft_mode;
-use crate::files::{decoded, one_spelling};
+use crate::files::{decoded, is_usual};
 use crate::key::key_of;
 use crate::middleware::is_crawler;
 
@@ -360,6 +360,8 @@ fn place(request: &Request) -> Result<Option<Place>> {
         || call::is_action(request)
         // A stranger can think of any number of these.
         || request.uri().query().is_some()
+        // Nor of these. The page also has the address in it, for every next visitor.
+        || !is_usual(request.uri().path())
         || own.iter().any(|name| headers.contains_key(*name))
         // It cannot ask for the rest.
         || is_crawler(headers)
@@ -385,7 +387,7 @@ fn place(request: &Request) -> Result<Option<Place>> {
         site,
         // A middleware before this one may have chosen it.
         laravel::lang::locale(),
-        one_spelling(path),
+        path,
         form,
         scripts.map(|time| time.as_nanos().to_string()),
     ))?;

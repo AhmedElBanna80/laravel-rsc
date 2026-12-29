@@ -9,7 +9,7 @@ import { dirname, join, relative } from 'node:path';
 
 import { allFiles, componentName } from './props/reader.js';
 
-const CLIENT_DIR = 'resources/js/components';
+export const CLIENT_DIR = 'resources/js/components';
 /** When files in the folder above are not client components. */
 const OTHER_CLIENT_DIR = 'resources/js/client';
 const SERVE = 'cargo run -- serve';
@@ -223,9 +223,9 @@ export const devScript: Edit = (command) => {
   return without(/(--prefix-colors |-c )(\S+)/, without(/(--names |-n )(\S+)/, command.replace(/\s*"npm run dev:server"/, '')));
 };
 
-function rustFiles(folder: string): string[] {
+export function rustFiles(folder: string): string[] {
   if (!existsSync(folder)) return [];
-  return readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.rs')).map((file) => join(folder, file));
+  return readdirSync(folder, { recursive: true, withFileTypes: true }).filter((file) => file.isFile() && file.name.endsWith('.rs')).map((file) => join(file.parentPath, file.name));
 }
 
 export type Outcome = { changed: string[]; left: string[] };

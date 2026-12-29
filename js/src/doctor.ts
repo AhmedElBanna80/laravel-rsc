@@ -1,10 +1,10 @@
 // `npx inertia-rsc doctor`: is everything in this app as the library needs it? It only reads.
 // Most of what it finds has no error message of its own: the page works, but slower or without HTML.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import { LARAVEL } from './init.js';
+import { CLIENT_DIR, LARAVEL, rustFiles } from './init.js';
 import { describe, isWritten } from './props/reader.js';
 
 /** `wrong` does not work, `note` works, and may not be what you want. */
@@ -13,7 +13,7 @@ export type Own = { version: string; peerDependencies: Record<string, string> };
 
 /** The versions of a crate in Cargo.lock. */
 export function locked(lock: string, name: string): string[] {
-  return [...lock.matchAll(/\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"/g)].filter((found) => found[1] === name).map((found) => found[2]!);
+  return [...lock.matchAll(/\[\[package\]\]\r?\nname = "([^"]+)"\r?\nversion = "([^"]+)"/g)].filter((found) => found[1] === name).map((found) => found[2]!);
 }
 
 /** The value that Laravel uses: the first one, without quotes and a comment. */
@@ -37,7 +37,7 @@ export function examine(root: string, own: Own): Finding[] {
   const first = (...files: string[]) => files.find((file) => existsSync(join(root, file)));
 
   // Versions.
-  const lock = lockFile(root);
+  const lock = above(root, 'Cargo.lock');
   if (lock === undefined) note('There is no Cargo.lock yet, so the versions of the crates are not known.', 'Run `cargo build`, and then this again.');
   else {
     const other = ['inertia-rsc', 'inertia-rsc-build'].flatMap((name) => {
@@ -51,7 +51,7 @@ export function examine(root: string, own: Own): Finding[] {
     else fine(`laravel-rust is ${laravel[0]}.`);
   }
   const react = ['react', 'react-dom', 'react-server-dom-webpack'].map((name) => {
-    const text = read(`node_modules/${name}/package.json`);
+    const text = above(root, `node_modules/${name}/package.json`);
     return { name, installed: text && (JSON.parse(text) as { version: string }).version, needed: own.peerDependencies[name]! };
   });
   const unlike = react.filter(({ installed, needed }) => installed !== needed);
@@ -64,10 +64,11 @@ export function examine(root: string, own: Own): Finding[] {
   if (!/inertia_rsc_build\b/.test(build) || !build.includes('run_or_exit')) wrong('build.rs does not compile the .rsx files.', 'inertia_rsc_build::Compiler::new("resources/rsx").run_or_exit();');
   else fine('build.rs compiles the .rsx files.');
 
-  const sources = existsSync(join(root, 'src'))
-    ? readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.rs')).map((file) => ({ file: `src/${file.replaceAll('\\', '/')}`, text: code(`src/${file}`) }))
-    : [];
-  const twice = sources.find(({ text }) => /(?<!inertia_rsc::)\binertia::middleware\(/.test(text));
+  const sources = rustFiles(join(root, 'src')).map((path) => {
+    const file = relative(root, path).replaceAll('\\', '/');
+    return { file, text: code(file) };
+  });
+  const twice = sources.find(({ text }) => /\binstall!\([^;]*\binertia\s*=/.test(text) && /(?<!inertia_rsc::)\binertia::middleware\(/.test(text));
   if (!sources.some(({ text }) => /\binertia_rsc::install!|\binstall!\(/.test(text))) wrong('The middleware is not installed, so server content and actions do not work.', 'inertia_rsc::install!(middleware, inertia = HandleInertiaRequests); in `with_middleware`');
   else if (twice) wrong(`${twice.file} adds \`inertia::middleware\`, which \`install!\` does already.`, 'Remove it, and give the handler to `install!`: inertia = HandleInertiaRequests.');
   else fine('The middleware is installed.');
@@ -77,8 +78,8 @@ export function examine(root: string, own: Own): Finding[] {
   if (!vite.includes('inertia-rsc/vite')) wrong('The Vite plugin is missing.', "inertiaRsc() in the plugins, from 'inertia-rsc/vite'");
   else fine('The Vite plugin is there.');
   const folders = { rust: /\.client_dir\(\s*"([^"]+)"/.exec(build)?.[1], vite: /\bclientDir:\s*['"]([^'"]+)['"]/.exec(vite)?.[1] };
-  const clientDir = folders.vite ?? folders.rust ?? 'resources/js/components';
-  if (folders.rust?.replace(/\/$/, '') !== folders.vite?.replace(/\/$/, '')) wrong(`The folder of the client components is ${folders.rust ?? 'the usual one'} in build.rs, and ${folders.vite ?? 'the usual one'} in ${config}.`, 'Give both the same path.');
+  const clientDir = folders.vite ?? folders.rust ?? CLIENT_DIR;
+  if (resolve(root, folders.rust ?? CLIENT_DIR) !== resolve(root, folders.vite ?? CLIENT_DIR)) wrong(`The folder of the client components is ${folders.rust ?? 'the usual one'} in build.rs, and ${folders.vite ?? 'the usual one'} in ${config}.`, 'Give both the same path.');
 
   const app = first('resources/js/app.tsx', 'resources/js/app.jsx');
   if (!app || !code(app).includes('mountWithServerContent')) wrong(`${app ?? 'resources/js/app.tsx'} does not start the app with \`mountWithServerContent\`.`, "setup: mountWithServerContent, from 'inertia-rsc'");
@@ -89,7 +90,7 @@ export function examine(root: string, own: Own): Finding[] {
     const description = describe(root, resolve(root, clientDir));
     const file = relative(root, description.file);
     if (description.errors.length > 0) wrong(`The props of some client components cannot be read:\n${description.errors.join('\n')}`, 'Repair these files.');
-    else if (!isWritten(description)) wrong(`${file} is out of date, so Rust checks old props.`, 'npx inertia-rsc props');
+    else if (!isWritten(description)) wrong(`${file} is out of date, so Rust checks old props.`, `npx inertia-rsc props${resolve(root, clientDir) === resolve(root, CLIENT_DIR) ? '' : ` --client-dir ${clientDir}`}`);
     else fine('The props of the client components are up to date.');
   }
 
@@ -111,10 +112,10 @@ export function examine(root: string, own: Own): Finding[] {
   return findings;
 }
 
-/** Cargo.lock of the app, or of the workspace it is in. */
-function lockFile(root: string): string | undefined {
+/** A file of the app, or of the workspace it is in. */
+function above(root: string, file: string): string | undefined {
   for (let folder = resolve(root), up = ''; folder !== up; up = folder, folder = resolve(folder, '..')) {
-    if (existsSync(join(folder, 'Cargo.lock'))) return readFileSync(join(folder, 'Cargo.lock'), 'utf8');
+    if (existsSync(join(folder, file))) return readFileSync(join(folder, file), 'utf8');
   }
   return undefined;
 }

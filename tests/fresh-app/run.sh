@@ -3,6 +3,7 @@
 # repository, and opens the app in a browser. `template` is that app.
 set -e
 cd "$(dirname "$0")"
+node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
 ROOT=$(cd ../.. && pwd)
 WORK=$(mktemp -d)

@@ -45,6 +45,8 @@ fn app() -> Application {
                 route.get("/short", short);
                 route.get("/slow-outside/{what}", slow_outside);
                 route.get("/names/{name}", name);
+                route.get("/docs/new", plain);
+                route.get("/docs/{doc}", name);
                 route.get("/draft/{what}", draft);
                 route.get("/ordinary", ordinary);
                 route.get("/cdn/{what}", for_a_cdn);
@@ -716,14 +718,35 @@ async fn text_of_a_visitor_does_not_become_the_nonce(app: Application) {
     }
 }
 
+/// The router compares the address as it is written: `/docs/ne%77` is not the route `/docs/new`.
+#[laravel::test(app = app)]
+async fn a_page_never_has_the_place_of_another_route(app: Application) {
+    app.get("/docs/ne%77")
+        .await
+        .assert_ok()
+        .assert_header_missing("x-rsc-stored")
+        .assert_see(" for ");
+    app.get("/docs/new")
+        .await
+        .assert_header("x-rsc-stored", "made")
+        .assert_dont_see(" for ");
+}
+
 /// `/names/ab` can be written in many ways, and each would take room.
 #[laravel::test(app = app)]
 async fn one_address_is_kept_once_however_it_is_written(app: Application) {
-    app.get("/names/ab~é")
+    app.get("/names/ab~%C3%A9")
         .await
         .assert_header("x-rsc-stored", "made");
     for same in ["/names/%61b~%C3%A9", "/names/a%62%7E%c3%a9"] {
-        app.get(same).await.assert_header("x-rsc-stored", "hit");
+        // Its links would have the odd address too.
+        app.get(same).await.assert_header_missing("x-rsc-stored");
+    }
+    app.get("/names/ab~%C3%A9")
+        .await
+        .assert_header("x-rsc-stored", "hit");
+    for usual in ["/names/o'neil(1)!", "/names/a@b:c", "/names/a%40b"] {
+        app.get(usual).await.assert_header("x-rsc-stored", "made");
     }
     // This is another one.
     app.get("/names/a%2Fb")

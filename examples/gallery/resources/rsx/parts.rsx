@@ -84,6 +84,12 @@ pub fn scripts() -> Node {
         <Script id="inline">{"window.__order.push('inline <b>&')"}</Script>
         <Chart />
         <Vitals />
+        <Suspense fallback={<p>One more script…</p>}>{late().await}</Suspense>
         <Link href="/">Photos</Link>
     </main>
+}
+
+async fn late() -> Node {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    <Script src="/scripts/late.js" strategy="beforeInteractive" />
 }

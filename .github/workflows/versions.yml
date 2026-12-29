@@ -34,7 +34,8 @@ jobs:
       - run: cargo test --workspace
       - run: npm update
       - run: npm test
-      - run: npm update
+      # Its package.json names exact versions.
+      - run: npm install --save-exact @inertiajs/react@3 @inertiajs/vite@3 vite@8
         working-directory: examples/movies
       - run: examples/movies/run.sh
 

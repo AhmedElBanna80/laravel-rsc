@@ -128,7 +128,7 @@ To do it by hand, or to check it:
 - **`app.tsx`:** `setup: mountWithServerContent`, from `inertia-rsc`.
 - **`ssr.tsx`:** a new file, which gives `renderPages` from `inertia-rsc/server` to Inertia's
   `createServer`. `{ host: '127.0.0.1' }` keeps other machines from asking Node for pages: Inertia's own default is
-  every network. Leave it out when Node runs on another machine, and close the port to all but the Rust app. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
+  every network. The Rust app asks for them at `127.0.0.1:13714`. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
 - **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the
   scripts have run.
 

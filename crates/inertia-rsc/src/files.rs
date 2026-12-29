@@ -38,31 +38,31 @@ pub(crate) fn decoded(path: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// One way to write a path of a request, which has many: `/%61b` is `/ab`. A `/` that is written
-/// as `%2F` stays, because it is another address.
-pub(crate) fn one_spelling(path: &str) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(path.len());
+/// Is this path of a request written as browsers and libraries write it? `/ab` has many other
+/// spellings, such as `/%61b`, which the router reads as another address. `/a%40b` and `/a@b` are both
+/// usual, because one function of JavaScript escapes that and another does not.
+pub(crate) fn is_usual(path: &str) -> bool {
     let mut rest = path.as_bytes();
     while let [first, after @ ..] = rest {
-        let digits = after.get(..2).filter(|_| *first == b'%');
-        let written = digits
-            .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-            .and_then(|digits| u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok());
-        rest = if written.is_some() {
-            &after[2..]
-        } else {
-            after
-        };
-        match written.unwrap_or(*first) {
-            b'/' if written.is_none() => out.push('/'),
-            byte if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) => {
-                out.push(char::from(byte));
+        rest = after;
+        if *first == b'%' {
+            let Some(digits) = after.get(..2) else {
+                return false;
+            };
+            let upper = |digit: &u8| digit.is_ascii_digit() || (b'A'..=b'F').contains(digit);
+            let byte = std::str::from_utf8(digits).ok();
+            let byte = byte.and_then(|digits| u8::from_str_radix(digits, 16).ok());
+            let needless =
+                byte.is_none_or(|byte| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte));
+            if needless || !digits.iter().all(upper) {
+                return false;
             }
-            byte => _ = write!(out, "%{byte:02X}"),
+            rest = &after[2..];
+        } else if !first.is_ascii_graphic() || b"\"<>^`{}".contains(first) {
+            return false;
         }
     }
-    out
+    true
 }
 
 #[cfg(any(feature = "images", feature = "og"))]
@@ -242,15 +242,23 @@ mod tests {
     }
 
     #[test]
-    fn an_address_has_one_spelling() {
-        for (path, one) in [
-            ("/a/b", "/a/b"),
-            ("/%61%2fb", "/a%2Fb"),
-            ("/%7e!%21", "/~%21%21"),
-            ("/%252F", "/%252F"),
-            ("/%zz%", "/%25zz%25"),
+    fn an_address_has_a_usual_spelling() {
+        for path in [
+            "/",
+            "/a/b",
+            "/a%2Fb",
+            "/o'neil(1)!",
+            "/a@b",
+            "/a%40b",
+            "/%C3%A9",
+            "/%252F",
         ] {
-            assert_eq!(one_spelling(path), one);
+            assert!(is_usual(path), "{path}");
+        }
+        for path in [
+            "/%61", "/%c3%a9", "/%7E", "/%zz", "/%f", "/%", "/%+1", "/a\"b", "/é",
+        ] {
+            assert!(!is_usual(path), "{path}");
         }
     }
 

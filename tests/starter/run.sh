@@ -4,6 +4,7 @@
 # browser, in production and in development. Needs the network, and free ports 8000, 5173 and 13714.
 set -e
 cd "$(dirname "$0")"
+node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
 WORK=$(mktemp -d)
 trap 'kill $SSR $APP $DEV 2>/dev/null; rm -rf "$WORK"' EXIT

@@ -67,7 +67,8 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const stored = contents.find((content) => content.stored);
     // Another piece of content on the page may have no part that waits, and so no id.
     const waiting = contents.find((content) => content.stored && content.id !== undefined);
-    const nonce = contents.find((content) => content.nonce !== undefined)?.nonce;
+    // A slow part may have a script that Rust does not know of yet. Its place is the id too.
+    const nonce = contents.find((content) => content.nonce !== undefined)?.nonce ?? id ?? waiting?.id;
     if (nonce !== undefined) app = <NoncePlace value={nonce}>{app}</NoncePlace>;
     const rendering = new Rendering(app, rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start();

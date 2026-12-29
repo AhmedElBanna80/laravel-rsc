@@ -179,10 +179,7 @@ impl Prepared {
         if !std::mem::take(&mut { slot }.script) {
             return Ok(response);
         }
-        let nonce = laravel::view::csp_nonce().map_or_else(String::new, |nonce| {
-            let nonce = nonce.replace('&', "&amp;").replace('"', "&quot;");
-            format!(" nonce=\"{nonce}\"")
-        });
+        let nonce = stream::nonce_attribute(laravel::view::csp_nonce().as_deref());
         let (mut parts, body) = response.into_http().into_parts();
         let body = to_bytes(body, usize::MAX).await?;
         let body = match std::str::from_utf8(&body) {

@@ -96,13 +96,12 @@ pub(crate) async fn after_html(
     // Node writes scripts too. It has put the id of the content where the nonce goes.
     let nonce = laravel::view::csp_nonce();
     let script = script_tag(nonce.as_deref());
-    let own_script = format!("<script nonce=\"{id}\"");
-    let open_script = script.trim_end_matches('>').to_owned();
+    let place = format!(" nonce=\"{id}\"");
+    let attribute = nonce_attribute(nonce.as_deref());
     let mark = node::mark(id);
     let goes_on = html.contains(&mark);
     let html = if goes_on {
-        html.replacen(&mark, "", 1)
-            .replace(&own_script, &open_script)
+        html.replacen(&mark, "", 1).replace(&place, &attribute)
     } else {
         html
     };
@@ -128,7 +127,7 @@ pub(crate) async fn after_html(
     });
     let slow_parts = if goes_on {
         let html = node::html(id.to_owned(), copy);
-        let html = html.map(move |html| html.replace(&own_script, &open_script));
+        let html = html.map(move |html| html.replace(&place, &attribute));
         stream::select(rows, html).left_stream()
     } else {
         rows.right_stream()
@@ -147,11 +146,11 @@ pub(crate) async fn after_html(
 pub(crate) async fn without_id(response: Response, id: &str) -> laravel::Result<Response> {
     let (mut parts, body) = response.into_http().into_parts();
     let html = String::from_utf8(to_bytes(body, usize::MAX).await?.into())?;
-    let script = script_tag(laravel::view::csp_nonce().as_deref());
+    let nonce = laravel::view::csp_nonce();
     let html = html
         .replace(
-            &format!("<script nonce=\"{id}\""),
-            script.trim_end_matches('>'),
+            &format!(" nonce=\"{id}\""),
+            &nonce_attribute(nonce.as_deref()),
         )
         .replace(&node::mark(id), "");
     parts.headers.remove(CONTENT_LENGTH);
@@ -292,13 +291,15 @@ fn stays_open(headers: &mut HeaderMap) {
 }
 
 fn script_tag(nonce: Option<&str>) -> String {
-    match nonce {
-        Some(nonce) => format!(
-            "<script nonce=\"{}\">",
-            nonce.replace('&', "&amp;").replace('"', "&quot;")
-        ),
-        None => "<script>".to_owned(),
-    }
+    format!("<script{}>", nonce_attribute(nonce))
+}
+
+/// With a space before it, or nothing.
+pub(crate) fn nonce_attribute(nonce: Option<&str>) -> String {
+    nonce.map_or_else(String::new, |nonce| {
+        let nonce = nonce.replace('&', "&amp;").replace('"', "&quot;");
+        format!(" nonce=\"{nonce}\"")
+    })
 }
 
 /// A module script waits for the end of the document, which now comes after the

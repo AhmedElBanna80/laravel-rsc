@@ -14,6 +14,7 @@ BIN=../../target/debug/movies
 
 [ -d ../../node_modules ] || npm --prefix ../.. install --no-audit --no-fund
 npm --prefix ../.. run --silent build
+node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 [ -d node_modules ] || npm install --no-audit --no-fund
 # The installed package is a copy; bring it up to date.
 rm -rf node_modules/inertia-rsc/js/dist node_modules/.vite

@@ -82,11 +82,14 @@ try {
     const nonce = html.match(/<script[^>]*nonce="([^"]+)"/)?.[1];
     const early = html.match(/<script[^>]*early\.js[^>]*>/)?.[0] ?? '';
     check('an early script is in the HTML, with the nonce', early.includes(`nonce="${nonce}"`) && !html.includes('rsc-nonce'), early);
+    const late = html.match(/<script[^>]*late\.js[^>]*>/)?.[0] ?? '';
+    check('so is one of a slow part, when that arrives', late.includes(`nonce="${nonce}"`), late);
     check('code for the browser only is not in the HTML', html.includes('Loading the map…') && !html.includes('Map of') && html.includes('A legend'));
     const { page, problems } = await open('/scripts');
     await until(page, () => window.__order?.includes('idle'));
     const order = await page.evaluate(() => window.__order);
     check('each script runs once, the early one first, the lazy one last', order[0] === 'early' && ['early', 'after', 'own', 'inline <b>&', 'idle'].every((name) => order.filter((other) => other === name).length === 1) && order.at(-1) === 'idle', order.join());
+    check('the script of the slow part has run, once', await happens(page.waitForFunction(() => window.__late === 1)));
     check('`onReady` and `onError`', await shows(page, '.own', /ready.*one failed/), await text(page, '.own'));
     check('the map is there in the browser', await shows(page, '.map', 'Map of 3'));
     check('web vitals are reported', await shows(page, '.vitals', /FCP.*TTFB/), await text(page, '.vitals'));
