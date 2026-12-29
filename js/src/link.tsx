@@ -130,8 +130,11 @@ function MoreLink({ prefetch: _, ...props }: LinkProps) {
   const acting = useSyncExternalStore(onActions, isActing, () => false);
   const { href } = props;
   useEffect(() => {
-    // Another page is open in a `<Slot>` of this one, and has the address now. Or an action is running.
-    if (acting || new URL(href, location.href).pathname !== new URL(url, location.href).pathname) return;
+    const [next, now] = [new URL(href, location.href), new URL(url, location.href)];
+    // An action is running. Or another page is open in a `<Slot>` of this one, and has the address now.
+    if (acting || next.pathname !== now.pathname) return;
+    // The rows have come, and are shown once the slow parts are there too.
+    if (next.search === now.search) return;
     const link = anchor.current!;
     let cancel: (() => void) | undefined;
     const observer = new IntersectionObserver(

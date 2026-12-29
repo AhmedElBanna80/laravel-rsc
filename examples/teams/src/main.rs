@@ -59,6 +59,7 @@ async fn team(
         .filter(Task::team_id.eq(id))
         .order_by(Task::id.desc())
         .simple_paginate(list.rows())
+        .page(1)
         .await?;
     let more = list.more(tasks.has_more_pages());
     let page = pages::team(&user, &member, &team, tasks.items(), more).await?;

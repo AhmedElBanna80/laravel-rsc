@@ -161,6 +161,12 @@ port is in use was skipped in every full run, without a word. The review found a
 - [x] Not in the plan: what an agent met that made a guest book with only the guide. A reached limit can be a message in the form,
       Node says when it runs React's development build, `--help` helps, and forms have no field called `undefined`.
 
+**What it taught:** an ordinary app needed seven things that three example apps had never asked for, most of them around accounts.
+An agent that has only the guide finds in five minutes what its author no longer sees. An improvement of the compiler (values that are
+read before a slow part starts) broke code that had compiled: the tests had what should change, and nothing that should stay.
+And an example is copied, so it needs limits, transactions and an answer to two requests at once, like an app. The review found
+these. One of its findings passed the first test that was written for it, also without the repair: the slow part was too fast.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

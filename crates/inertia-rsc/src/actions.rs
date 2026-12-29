@@ -513,12 +513,21 @@ addresses!(&str String &String std::borrow::Cow<'_, str>);
 
 impl Destination for laravel::http::Redirect {
     fn address(self) -> laravel::Result<String> {
+        let written = format!("{self:?}");
         let response = laravel::http::IntoResponse::into_response(self);
         let address = response.headers().get(http::header::LOCATION);
-        let address = address.and_then(|address| address.to_str().ok());
-        address
-            .map(ToOwned::to_owned)
-            .ok_or_else(|| laravel::Error::msg("this redirect has no address"))
+        let Some(address) = address.and_then(|address| address.to_str().ok()) else {
+            return Err(laravel::Error::msg(format!(
+                "this redirect has no address: {written}"
+            )));
+        };
+        // Laravel's type for it is private. Nothing else is in there.
+        if !response.extensions().is_empty() {
+            return Err(laravel::Error::msg(
+                "a message in a `Redirect` does not arrive from an action. Use `cx.flash(…)` before `redirect`",
+            ));
+        }
+        Ok(address.to_owned())
     }
 }
 
@@ -689,4 +698,20 @@ pub fn action_types<Function: ActionFn<Arguments>, Arguments>(
     types: &mut Types,
 ) -> (Vec<String>, String) {
     Function::types(types)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laravel::http::Redirect;
+
+    #[test]
+    fn a_redirect_of_laravel_loses_nothing_without_a_word() {
+        assert_eq!(Redirect::to("/a?b=c").address().unwrap(), "/a?b=c");
+        let error = |redirect: Redirect| redirect.address().unwrap_err().to_string();
+        let flash = error(Redirect::to("/").with("status", "Saved"));
+        assert!(flash.contains("cx.flash"), "{flash}");
+        let wrong = error(Redirect::to("/a\nb"));
+        assert!(wrong.contains("a\\nb"), "{wrong}");
+    }
 }

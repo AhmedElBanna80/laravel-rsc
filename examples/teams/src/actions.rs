@@ -1,9 +1,11 @@
 //! What a visitor can do. Each action finds out who asks, and asks the policy.
 use inertia_rsc::{action, redirect, ActionContext, FieldErrors, FormData, Sealed};
 use laravel::auth::{Auth, Authenticated, Authorizable};
+use laravel::db;
 use laravel::hash::Password;
 use laravel::http::Redirect;
 use laravel::model::{create, update};
+use laravel::rate_limit::Limit;
 use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
 
@@ -75,12 +77,24 @@ pub async fn sign_up(
         Ok(form) => form,
         Err(errors) => return Ok(errors.into()),
     };
-    let user = create!(User {
+    // It says which addresses have an account, so nobody may try many.
+    if let Err(errors) = FieldErrors::catch(cx.limit(Limit::per_minute(10)).await)? {
+        return Ok(errors.into());
+    }
+    let created = create!(User {
         name: form.name,
         email: form.email,
         password: form.password,
-    })
-    .await?;
+    });
+    let user = match created.await {
+        Ok(user) => user,
+        // Someone else was faster, after `unique` had looked.
+        Err(error) if db::is_unique_violation(&error) => {
+            let errors = FieldErrors::default().with("email", "The email has already been taken.");
+            return Ok(errors.into());
+        }
+        Err(error) => return Err(error),
+    };
     let auth = cx.extract::<Auth<User>>().await?;
     auth.login(&user).await?;
     redirect("/")
@@ -178,6 +192,8 @@ struct Invitation {
     role: Role,
 }
 
+/// An owner adds someone at once, and learns that this person has an account. Where that is not all right, send an
+/// invitation by email instead, and say the same to the owner whether there is an account or not.
 #[action]
 pub async fn add_member(
     cx: ActionContext,
@@ -192,6 +208,9 @@ pub async fn add_member(
         Ok(new) => new,
         Err(errors) => return Ok(errors.into()),
     };
+    if let Err(errors) = FieldErrors::catch(cx.limit(Limit::per_minute(10)).await)? {
+        return Ok(errors.into());
+    }
     let problem = |text: &str| Ok(FieldErrors::default().with("email", text).into());
     let Some(person) = User::query()
         .filter(User::email.eq(&new.email))
@@ -200,15 +219,11 @@ pub async fn add_member(
     else {
         return problem("Nobody has an account with this address.");
     };
-    if Member::of(&person, team).await.is_ok() {
+    let same = Member::team_id.eq(team) & Member::user_id.eq(person.id);
+    let member = Member::first_or_create(same, create!(Member { role: new.role, .. }));
+    if !member.found_or_created().await?.was_created() {
         return problem("This person is in the team already.");
     }
-    create!(Member {
-        team_id: team,
-        user_id: person.id,
-        role: new.role,
-    })
-    .await?;
     cx.flash("message", format!("{} is in the team now.", person.name))?;
     Ok(SAVED)
 }

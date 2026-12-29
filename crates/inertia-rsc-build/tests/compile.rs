@@ -81,6 +81,15 @@ fn components() {
         ok("= <Suspense><People team={team.id} name={team.name.clone()} all /></Suspense>"),
         "= suspense(Node::Empty, { let __props = PeopleProps { team: team.id, name: team.name.clone(), all: true,  }; async move { component!(People(__props)) } })"
     );
+    // What is borrowed lives in the slow part, and what it waits for is behind the fallback.
+    assert_eq!(
+        ok("= <Suspense><People name={&title} /></Suspense>"),
+        "= suspense(Node::Empty, async move { component!(People(PeopleProps { name: &title,  })) })"
+    );
+    assert_eq!(
+        ok("= <Suspense><People team={pending.await} /></Suspense>"),
+        "= suspense(Node::Empty, async move { component!(People(PeopleProps { team: pending.await,  })) })"
+    );
     // What a call reads belongs to the slow part.
     assert_eq!(
         ok("= <Suspense><People team={team()} /></Suspense>"),

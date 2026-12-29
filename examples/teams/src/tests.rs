@@ -163,6 +163,30 @@ async fn an_address_has_one_account(app: Application) {
     home.assert_ok().assert_see("You are in no team yet");
 }
 
+#[laravel::test(app = app)]
+async fn a_long_list_starts_at_the_first_row(app: Application) {
+    let page = format!("/teams/{}?page=2", team("Garden").await);
+    let page = app.get(&page).acting_as(&user("Robin").await).await;
+    page.assert_ok().assert_see("Water the tomatoes");
+}
+
+#[laravel::test(app = app)]
+async fn nobody_can_try_address_after_address(app: Application) {
+    let robin = user("Robin").await;
+    let garden = team("Garden").await;
+    let add = || {
+        let add = actions::add_member.bind(Sealed(garden)).bind(START);
+        let fields = [("email", "nobody@example.com"), ("role", "viewer")];
+        testing::submit(&app, "/", add, fields).acting_as(&robin)
+    };
+    for _ in 0..10 {
+        let errors = testing::answer(&add().await).result;
+        assert!(errors["errors"]["email"].is_array(), "{errors}");
+    }
+    let errors = testing::answer(&add().await).result;
+    assert!(errors["errors"]["limit"].is_array(), "{errors}");
+}
+
 #[test]
 fn the_typescript_interface_is_up_to_date() {
     inertia_rsc::check_typescript!();

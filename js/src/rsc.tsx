@@ -113,12 +113,24 @@ function Shown({ content, stays }: { content: ServerContent; stays: boolean }): 
     }
     if (content.stored) return askForOwnPage(content);
     let current = true;
-    const { tree, ended, leave, hold } = requestTree(content, props, version);
+    let { tree, ended, leave, hold } = requestTree(content, props, version);
     // In a transition, so that React does not go back to a fallback for a part
     // that is on screen.
     const show = () => current && startTransition(() => setShown({ content, tree, hold }));
     // A refresh waits for all of it, so that a failure changes nothing.
-    if (refreshing) ended.then(show, reportError);
+    if (refreshing && content.url !== shown.content.url) {
+      // More rows of a long list. The address says that they are there, so they are asked for once more.
+      const again = () => {
+        leave();
+        // In a moment, when the request that has failed is forgotten.
+        setTimeout(() => {
+          if (!current) return;
+          ({ tree, ended, leave, hold } = requestTree(content, props, version));
+          ended.then(show, reportError);
+        });
+      };
+      ended.then(show, again);
+    } else if (refreshing) ended.then(show, reportError);
     else tree.then(show, show);
     return () => {
       current = false;

@@ -410,7 +410,7 @@ by now, and gives the address for more:
 
 ```rust
 async fn feed(rsc: Rsc, list: LongList<20>) -> laravel::Result<Page> {
-    let posts = Post::query().latest(Post::created_at).simple_paginate(list.rows()).await?;
+    let posts = Post::query().latest(Post::created_at).simple_paginate(list.rows()).page(1).await?;
     let more = list.more(posts.has_more_pages());
     let content = rsc.render(posts::feed(posts.items(), more)).await?;
     Ok(inertia::render("Show", props! { content => content }))
@@ -426,6 +426,7 @@ async fn feed(rsc: Rsc, list: LongList<20>) -> laravel::Result<Page> {
 - **All rows are asked for again each time**, so they are as they are now, also after an action. A row that others add at the top
   does not make another one appear twice. In the team app 200 rows took 1.5 ms and 91 KB, and 1000 rows 7 ms and 440 KB,
   before compression.
+- `.page(1)`: the list starts at the first row, also when someone writes `?page=2` in the address.
 - There are at most 1000 rows, or 200 with `LongList<20, 200>`. After those, `more` gives `None`.
 - The number is in the address, as `?rows=40`, so a page that is loaded again or gone back to has the same rows. One list on each page.
 - Slow parts of the page run again too. With `#[use_cache]` the new rows need not wait for them.
@@ -833,8 +834,8 @@ is, and the slow parts of that page.
   [NoteForm.tsx](examples/venues/resources/js/components/guest-book/NoteForm.tsx) does. This needs
   Inertia's Node process. Buttons with `onClick` need JavaScript.
 - `return inertia_rsc::redirect("/")` goes to another page. It starts that page anew,
-  also when it is the same one. Return a value to keep what the visitor typed. It also takes a `Redirect` of Laravel.
-- `cx.flash("message", "Saved.")?` is for the next page: it is in Inertia's `usePage().flash`. Laravel's own `inertia::flash`
+  also when it is the same one. Return a value to keep what the visitor typed. It also takes a `Redirect` of Laravel, without its `with`:
+  `cx.flash("message", "Saved.")?` is for the next page. It is in Inertia's `usePage().flash`. Laravel's own `inertia::flash`
   does not work in an action.
 - When the visitor is signed out by now, an action that needs a user makes the page load again. One for users sends them to
   your sign-in page, and from there back. On one for everyone, the action fails with `error.status` 401.

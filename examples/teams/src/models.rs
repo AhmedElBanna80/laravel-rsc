@@ -135,12 +135,16 @@ pub async fn people(team: i64) -> laravel::Result<Vec<Person>> {
 }
 
 pub async fn new_team(name: &str, owner: &User) -> laravel::Result<Team> {
-    let team = create!(Team { name: name }).await?;
-    create!(Member {
-        team_id: team.id,
-        user_id: owner.id,
-        role: Role::Owner,
+    // Both or none: nobody could do anything with a team that has no owner.
+    db::transaction(async |_| {
+        let team = create!(Team { name: name }).await?;
+        create!(Member {
+            team_id: team.id,
+            user_id: owner.id,
+            role: Role::Owner,
+        })
+        .await?;
+        Ok(team)
     })
-    .await?;
-    Ok(team)
+    .await
 }

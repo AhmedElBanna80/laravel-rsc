@@ -6,6 +6,13 @@ import type { FormState } from '../server/actions';
 export type Save = (before: FormState, form: FormData) => Promise<FormState>;
 export const START: FormState = { errors: null };
 
+/** For the whole form: too many attempts. */
+export function Limit({ state }: { state: FormState }) {
+  const { errors } = usePage().props;
+  const message = state.errors?.limit?.[0] ?? errors.limit;
+  return message && <p className="error">{message}</p>;
+}
+
 /**
  * Laravel's messages come from the action, or without JavaScript with the page. React empties a form after its action,
  * also when there is a message. With `keeps` the text stays.

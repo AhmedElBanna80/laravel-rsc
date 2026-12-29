@@ -716,7 +716,8 @@ fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {
     e.attrs.iter().find(|a| a.name == name)
 }
 
-/// `team`, `&team.name`, `team.name.clone()`, `Sort::Title` or `7`.
+/// `team`, `team.name.clone()`, `Sort::Title` or `7`. Nothing borrowed: that lives as long as the block it is in. And no
+/// `.await`: the fallback is there for that.
 fn is_place(code: &str) -> bool {
     let mut code = code.trim().to_owned();
     for copy in [".clone()", ".to_owned()", ".to_string()"] {
@@ -724,7 +725,8 @@ fn is_place(code: &str) -> bool {
     }
     !code.is_empty()
         && !code.contains(char::is_whitespace)
+        && !code.split('.').any(|part| part == "await")
         && code
             .chars()
-            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':' | '&' | '*'))
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':'))
 }

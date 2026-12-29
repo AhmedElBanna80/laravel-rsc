@@ -1,6 +1,6 @@
 import { useActionState } from 'react';
 
-import { Field, type Save, START } from './fields';
+import { Field, Limit, type Save, START } from './fields';
 
 export default function MemberForm({ save, roles }: { save: Save; roles: string[] }) {
   const [state, submit, pending] = useActionState(save, START);
@@ -13,6 +13,7 @@ export default function MemberForm({ save, roles }: { save: Save; roles: string[
           {roles.map((role) => <option key={role}>{role}</option>)}
         </select>
       </label>
+      <Limit state={state} />
       <button disabled={pending}>Add person</button>
     </form>
   );

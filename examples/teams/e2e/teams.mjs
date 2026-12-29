@@ -42,6 +42,8 @@ try {
   const steps = await page.evaluate(() => history.length);
   check('a long list starts short', (await rows.count()) === 20 && !page.url().includes('?'), `${await rows.count()} ${page.url()}`);
   await main.evaluate(() => (document.querySelector('.people').here = true));
+  const asked = [];
+  page.on('request', (request) => asked.push(request.url().replace(/.*\?/, '')));
   const slowly = async (route) => (await new Promise((resolve) => setTimeout(resolve, 600)), route.continue().catch(() => {}));
   await page.route('**/teams/1?rows=40', slowly);
   await more.scrollIntoViewIfNeeded();
@@ -52,6 +54,7 @@ try {
   await page.unroute('**/teams/1?rows=40', slowly);
   await rows.last().scrollIntoViewIfNeeded();
   check('and the rest while scrolling on, until there is no more', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length === 45)) && await happens(more.waitFor({ state: 'detached' })), String(await rows.count()));
+  check('each step asks once', asked.filter((query) => query === 'rows=60').length === 1, asked.join());
   check('the rest of the page stayed as it was', await main.evaluate(() => document.querySelector('.people')?.here === true));
   check('the address has it, and the back button leaves the list', page.url().endsWith('?rows=60') && (await page.evaluate(() => history.length)) === steps, page.url());
   const lastOne = (await rows.last().locator('span').first().textContent()).trim();
@@ -82,15 +85,33 @@ try {
   // The new task moved the last one to the next page, and it came back when that was removed.
   const real = problems.filter((problem) => !/flicker: "Weed bed 26"/.test(problem));
   problems.splice(0, problems.length, ...real);
-  const before = problems.length;
   await button(/^Remove /).first().click();
   check('an action of someone who is signed out leads to signing in', await happens(page.waitForURL('**/sign-in')), page.url());
-  problems.length = before;
+  // Chrome reports the refused call itself.
+  problems.splice(0, problems.length, ...problems.filter((problem) => !/status of 401/.test(problem)));
   await signIn(page, 'sam');
   check('and then back to the page', await happens(page.waitForURL('**/teams/1?rows=60')), page.url());
   check('an editor changes only their own tasks', (await button(/^Remove /).count()) === 1 && (await button('Add person').count()) === 0);
   check('no errors in the console', problems.length === 0, problems.join(' | '));
   await context.close();
+
+  // The connection breaks after the page has come, and before its slow parts.
+  const broken = await (await browser.newContext({ viewport: { width: 900, height: 400 } })).newPage();
+  broken.setDefaultTimeout(8000);
+  await broken.goto(`${BASE_URL}/teams/1`);
+  await signIn(broken, 'robin');
+  await broken.locator('.people:visible').waitFor();
+  let times = 0;
+  await broken.route('**/teams/1?rows=40', async (route) => {
+    if (!route.request().headers()['x-rsc-visit']) return slowly(route); // Only for the slow parts.
+    times++;
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${(await response.text()).split('\n')[0]}\n` });
+  });
+  await broken.getByRole('link', { name: 'Show more tasks' }).scrollIntoViewIfNeeded();
+  check('new rows are shown when a slow part does not come', await happens(broken.waitForFunction(() => document.querySelectorAll('.task').length === 40)), String(await broken.locator('.task').count()));
+  check('without asking for the page twice', times === 1, String(times));
+  await broken.context().close();
 
   // A new account, with a team of its own.
   const owner = await (await browser.newContext()).newPage();

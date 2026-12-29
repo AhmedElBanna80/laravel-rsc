@@ -9,6 +9,10 @@ export type FieldErrors = { [key in string]: Array<string> };
 
 export type FormState = { errors: FieldErrors | null, };
 
+/**
+ * An owner adds someone at once, and learns that this person has an account. Where that is not all right, send an
+ * invitation by email instead, and say the same to the owner whether there is an account or not.
+ */
 export const addMember = /* @__PURE__ */ $serverAction<(argument1: string, before: FormState, form: FormData) => Promise<FormState>>('teams::actions::add_member');
 
 /** The team is sealed, but what the visitor may do in it can have changed since. */

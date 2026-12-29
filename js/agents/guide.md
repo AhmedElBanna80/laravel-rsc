@@ -215,7 +215,7 @@ Then check it all: `npx inertia-rsc props --check`, `npx inertia-rsc fmt`, `carg
 
 The next rows come while the visitor scrolls. In the handler, with Laravel's pagination:
 
-- An argument `list: LongList<20>`, from `inertia_rsc`. Read `.simple_paginate(list.rows())`.
+- An argument `list: LongList<20>`, from `inertia_rsc`. Read `.simple_paginate(list.rows()).page(1)`.
 - Give the markup `list.more(tasks.has_more_pages())`, an `Option<String>`, and write after the rows:
   `{more.map(|more| <Link href={more} whenVisible>Show more</Link>)}`
 

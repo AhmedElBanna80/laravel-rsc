@@ -13,7 +13,7 @@ const NAME: &str = "rows";
 ///
 /// ```ignore
 /// async fn feed(rsc: Rsc, list: LongList<20>) -> laravel::Result<Page> {
-///     let posts = Post::query().latest(Post::created_at).simple_paginate(list.rows()).await?;
+///     let posts = Post::query().latest(Post::created_at).simple_paginate(list.rows()).page(1).await?;
 ///     let more = list.more(posts.has_more_pages());
 ///     let content = rsc.render(pages::feed(&posts, more)).await?;
 /// ```
@@ -60,7 +60,7 @@ impl<const STEP: u64, const MOST: u64> LongList<STEP, MOST> {
         }
     }
 
-    /// How many to read, for Laravel's `simple_paginate` or a `limit`.
+    /// How many to read, for a `limit`, or for Laravel's `simple_paginate` with `.page(1)`: that one reads `?page=2` itself.
     pub fn rows(&self) -> u64 {
         self.rows
     }
