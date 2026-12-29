@@ -16,6 +16,9 @@ fn ok(source: &str) -> String {
         .unwrap()
         .replace("::inertia_rsc::rust_rsc::", "")
         .replace("::inertia_rsc::", "")
+        // For names that need no copy.
+        .replace("known::", "")
+        .replace(".named(", ".with(")
 }
 fn fails(source: &str) -> String {
     compile(source, &Default::default())

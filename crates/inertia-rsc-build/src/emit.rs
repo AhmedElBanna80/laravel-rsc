@@ -146,7 +146,7 @@ impl<'a> Emitter<'a> {
                 if let Some(html) = attr(e, RAW) {
                     raw_html(e, html).or_else(fail)?;
                 }
-                self.put(&format!("{RSC}::el({:?}, ", e.name));
+                self.put(&format!("{RSC}::known::el({:?}, ", e.name));
                 self.props(e)?;
                 self.put(", ");
                 let svg = usize::from(SVG.contains(&e.name.as_str()));
@@ -194,10 +194,10 @@ impl<'a> Emitter<'a> {
             }
         }
         self.put(&format!(
-            "{RSC}::client_with_children({name:?}, {RSC}::Props::new()"
+            "{RSC}::known::client_with_children({name:?}, {RSC}::Props::new()"
         ));
         for a in e.attrs.iter().filter(|a| a.name != "ssrFallback") {
-            self.put(&format!(".with({:?}, ", a.name));
+            self.put(&format!(".named({:?}, ", a.name));
             match component.props.iter().find(|prop| prop.name == a.name) {
                 // Without a check, there is no value to make of a future.
                 Some(prop) if checked || matches!(prop.absent().0, Ty::Promise { .. }) => {
@@ -372,7 +372,7 @@ impl<'a> Emitter<'a> {
             if a.name == SPREAD {
                 self.put(".with_all(");
             } else {
-                self.put(&format!(".with({:?}, ", a.name));
+                self.put(&format!(".named({:?}, ", a.name));
             }
             if a.name == RAW {
                 self.put(&format!("{CHECK}::raw_html("));
@@ -429,7 +429,7 @@ impl<'a> Emitter<'a> {
     /// Always an expression of type `Node`.
     fn child(&mut self, child: &Child) -> Result<()> {
         match child {
-            Child::Text(text) => self.put(&format!("{RSC}::text({text:?})")),
+            Child::Text(text) => self.put(&format!("{RSC}::known::text({text:?})")),
             Child::Element(element) => self.element(element)?,
             Child::Expr(pieces) => {
                 self.put(&format!("{RT}::child!("));

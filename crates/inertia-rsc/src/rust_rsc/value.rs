@@ -1,5 +1,7 @@
 //! Prop values and the ordered prop map.
 
+use std::borrow::Cow;
+
 use super::node::Node;
 
 /// A value that can be passed as a prop to an element or client component.
@@ -51,7 +53,7 @@ impl std::fmt::Debug for Value {
 /// An ordered map of props. Order is preserved in the output, like in React.
 #[derive(Default)]
 pub struct Props {
-    entries: Vec<(String, Value)>,
+    entries: Vec<(Cow<'static, str>, Value)>,
 }
 
 impl std::fmt::Debug for Props {
@@ -77,13 +79,24 @@ impl Props {
         if let Some(stripped) = key.strip_prefix("r#") {
             key = stripped.to_string();
         }
-        let value = value.into();
+        self.set(key.into(), value.into());
+        self
+    }
+
+    /// [`with`](Self::with) for compiled markup, whose names need no copy.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn named(mut self, name: &'static str, value: impl Into<Value>) -> Self {
+        self.set(name.into(), value.into());
+        self
+    }
+
+    fn set(&mut self, key: Cow<'static, str>, value: Value) {
         if let Some(slot) = self.entries.iter_mut().find(|(k, _)| *k == key) {
             slot.1 = value;
         } else {
             self.entries.push((key, value));
         }
-        self
     }
 
     /// Builder-style [`insert`](Self::insert).
@@ -95,7 +108,7 @@ impl Props {
     /// Set every prop of `more`, replacing earlier values with the same name.
     pub fn with_all(mut self, more: impl IntoProps) -> Self {
         for (key, value) in more.into_props().entries {
-            self.insert(key, value);
+            self.set(key, value);
         }
         self
     }
@@ -123,19 +136,22 @@ impl Props {
 
     /// The names must all be different.
     pub(crate) fn from_entries(entries: Vec<(String, Value)>) -> Self {
-        Self { entries }
+        let entries = entries.into_iter().map(|(key, value)| (key.into(), value));
+        Self {
+            entries: entries.collect(),
+        }
     }
 
-    pub(crate) fn into_entries(self) -> Vec<(String, Value)> {
+    pub(crate) fn into_entries(self) -> Vec<(Cow<'static, str>, Value)> {
         self.entries
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
-        self.entries.iter().map(|(k, v)| (k.as_str(), v))
+        self.entries.iter().map(|(k, v)| (k.as_ref(), v))
     }
 
     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (&str, &mut Value)> {
-        self.entries.iter_mut().map(|(k, v)| (k.as_str(), v))
+        self.entries.iter_mut().map(|(k, v)| (&**k, v))
     }
 }
 

@@ -1,5 +1,6 @@
 //! The node tree that server components return, and the builder functions.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -19,7 +20,7 @@ pub enum Node {
     /// Renders nothing (`null`).
     Empty,
     /// A text node.
-    Text(String),
+    Text(Cow<'static, str>),
     /// A number rendered as text.
     Number(f64),
     /// An HTML element or a client component.
@@ -62,7 +63,7 @@ impl fmt::Debug for Node {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ElementType {
     /// A plain HTML element such as `div` or `h1`.
-    Host(String),
+    Host(Cow<'static, str>),
     /// A React client component that the browser renders.
     Client(ClientReference),
 }
@@ -71,9 +72,9 @@ pub enum ElementType {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ClientReference {
     /// The name the component is registered under in the browser.
-    pub id: String,
+    pub id: Cow<'static, str>,
     /// The export to use from that module. Defaults to `"default"`.
-    pub export: String,
+    pub export: Cow<'static, str>,
 }
 
 /// An HTML element or client component with its props and children.
@@ -167,25 +168,25 @@ impl IntoNode for Node {
 
 impl IntoNode for &str {
     fn into_node(self) -> Node {
-        Node::Text(self.to_string())
+        Node::Text(self.to_string().into())
     }
 }
 
 impl IntoNode for String {
     fn into_node(self) -> Node {
-        Node::Text(self)
+        Node::Text(self.into())
     }
 }
 
 impl IntoNode for &String {
     fn into_node(self) -> Node {
-        Node::Text(self.clone())
+        Node::Text(self.clone().into())
     }
 }
 
 impl IntoNode for std::borrow::Cow<'_, str> {
     fn into_node(self) -> Node {
-        Node::Text(self.into_owned())
+        Node::Text(self.into_owned().into())
     }
 }
 
@@ -206,13 +207,13 @@ impl<T: IntoNode> IntoNode for Option<T> {
 
 impl From<&str> for Node {
     fn from(v: &str) -> Self {
-        Node::Text(v.to_string())
+        Node::Text(v.to_string().into())
     }
 }
 
 impl From<String> for Node {
     fn from(v: String) -> Self {
-        Node::Text(v)
+        Node::Text(v.into())
     }
 }
 
@@ -312,8 +313,12 @@ pub(crate) fn failure<E: fmt::Display + 'static>(e: &E) -> RenderError {
 ///
 /// A `key` prop is used as the React key, like in JSX.
 pub fn el(tag: impl Into<String>, props: impl IntoProps, children: impl IntoChildren) -> Node {
+    host(tag.into().into(), props, children)
+}
+
+fn host(tag: Cow<'static, str>, props: impl IntoProps, children: impl IntoChildren) -> Node {
     Node::Element(Box::new(build_element(
-        ElementType::Host(tag.into()),
+        ElementType::Host(tag),
         props.into_props(),
         children.into_children(),
     )))
@@ -357,11 +362,17 @@ pub fn client_export(
     props: impl IntoProps,
     children: impl IntoChildren,
 ) -> Node {
+    let (id, export) = (module.into().into(), export.into().into());
+    reference(ClientReference { id, export }, props, children)
+}
+
+fn reference(
+    reference: ClientReference,
+    props: impl IntoProps,
+    children: impl IntoChildren,
+) -> Node {
     let mut element = build_element(
-        ElementType::Client(ClientReference {
-            id: module.into(),
-            export: export.into(),
-        }),
+        ElementType::Client(reference),
         props.into_props(),
         children.into_children(),
     );
@@ -452,7 +463,7 @@ pub fn fragment(children: impl IntoChildren) -> Node {
 
 /// A text node.
 pub fn text(value: impl Into<String>) -> Node {
-    Node::Text(value.into())
+    Node::Text(value.into().into())
 }
 
 impl SuspenseNode {
@@ -498,5 +509,30 @@ impl Node {
             s.fallback = fallback.into_node();
         }
         self
+    }
+}
+
+/// The same for compiled markup, where names and texts are fixed and need no copy.
+pub mod known {
+    use super::{host, reference, ClientReference, IntoChildren, IntoProps, Node};
+
+    /// See [`el`](super::el).
+    pub fn el(tag: &'static str, props: impl IntoProps, children: impl IntoChildren) -> Node {
+        host(tag.into(), props, children)
+    }
+
+    /// See [`client_with_children`](super::client_with_children).
+    pub fn client_with_children(
+        name: &'static str,
+        props: impl IntoProps,
+        children: impl IntoChildren,
+    ) -> Node {
+        let (id, export) = (name.into(), "default".into());
+        reference(ClientReference { id, export }, props, children)
+    }
+
+    /// See [`text`](super::text).
+    pub fn text(value: &'static str) -> Node {
+        Node::Text(value.into())
     }
 }

@@ -60,12 +60,17 @@ impl Shown {
         fn first(parts: &[Part]) -> Vec<Part> {
             let part = |part: &Part| match part {
                 Part::Slow(fallback, _) => first(fallback),
-                Part::Tag(name, props, children) => vec![Part::Tag(name.clone(), props.clone(), first(children))],
+                Part::Tag(name, props, children) => {
+                    vec![Part::Tag(name.clone(), props.clone(), first(children))]
+                }
                 Part::Text(_) => vec![part.clone()],
             };
             parts.iter().flat_map(part).collect()
         }
-        Self { parts: first(&self.parts), found: self.found.clone() }
+        Self {
+            parts: first(&self.parts),
+            found: self.found.clone(),
+        }
     }
 
     /// The text that a visitor reads. Blocks such as `<p>` and `<li>` have a space between them.
@@ -100,7 +105,10 @@ impl Shown {
     /// A prop of the element that was found, as JSON. `null` when it does not have it.
     #[must_use]
     pub fn prop(&self, name: &str) -> &Json {
-        let (_, props) = self.found.as_ref().expect("`prop` is for what `find` gives");
+        let (_, props) = self
+            .found
+            .as_ref()
+            .expect("`prop` is for what `find` gives");
         props.get(name).unwrap_or(&Json::Null)
     }
 
@@ -127,7 +135,8 @@ impl Shown {
 
 /// These do not start a new line.
 const INLINE: [&str; 16] = [
-    "a", "abbr", "b", "bdi", "cite", "code", "em", "i", "kbd", "mark", "s", "small", "span", "strong", "sub", "sup",
+    "a", "abbr", "b", "bdi", "cite", "code", "em", "i", "kbd", "mark", "s", "small", "span",
+    "strong", "sub", "sup",
 ];
 /// These are not read.
 const HIDDEN: [&str; 6] = ["Head", "Script", "script", "style", "template", "title"];
@@ -159,7 +168,10 @@ fn find(parts: &[Part], what: &str, found: &mut Vec<Shown>) {
             Part::Slow(_, content) => find(content, what, found),
             Part::Tag(name, props, children) => {
                 if fits(name, props, what) {
-                    found.push(Shown { parts: children.clone(), found: Some((name.clone(), props.clone())) });
+                    found.push(Shown {
+                        parts: children.clone(),
+                        found: Some((name.clone(), props.clone())),
+                    });
                 }
                 find(children, what, found);
             }
@@ -185,7 +197,7 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
     async move {
         Ok(match node {
             Node::Empty | Node::Passed(_) => (Vec::new(), false),
-            Node::Text(text) => (vec![Part::Text(text)], false),
+            Node::Text(text) => (vec![Part::Text(text.into_owned())], false),
             Node::Number(number) => (vec![Part::Text(number.to_string())], false),
             Node::Fragment(nodes) | Node::List(nodes) => all(nodes).await?,
             Node::Lazy(Lazy(LazyState::Future(later), _)) => (parts(later.await?).await?.0, true),
@@ -202,7 +214,9 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
             }
             Node::Element(element) => {
                 let name = match element.kind {
-                    ElementType::Host(tag) if tag == FRAGMENT => return all(element.children).await,
+                    ElementType::Host(tag) if tag == FRAGMENT => {
+                        return all(element.children).await
+                    }
                     ElementType::Host(tag) => tag,
                     ElementType::Client(client) => client.id,
                 };
@@ -217,11 +231,11 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
                             children.extend(more);
                         }
                         value => {
-                            props.insert(key, json(value).await?);
+                            props.insert(key.into_owned(), json(value).await?);
                         }
                     }
                 }
-                (vec![Part::Tag(name, props, children)], slow)
+                (vec![Part::Tag(name.into_owned(), props, children)], slow)
             }
         })
     }
@@ -267,7 +281,7 @@ async fn text_of(node: Node) -> Result<Json, RenderError> {
 async fn object(props: Props) -> Result<Json, RenderError> {
     let mut object = Map::new();
     for (key, value) in props.into_entries() {
-        object.insert(key, json(value).await?);
+        object.insert(key.into_owned(), json(value).await?);
     }
     Ok(Json::Object(object))
 }

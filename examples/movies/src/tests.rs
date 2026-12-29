@@ -124,9 +124,16 @@ fn the_typescript_interface_is_up_to_date() {
 /// The markup itself, without a request or a browser.
 #[laravel::test(app = app)]
 async fn a_movie_shows_its_reviews(_app: Application) {
-    let found = data::search("", "Heat", Sort::Title).await.unwrap().remove(0);
-    data::review(found.id, "Ada", "Loud and long").await.unwrap();
-    let page = inertia_rsc::testing::show(crate::pages::movie(&found, None)).await.unwrap();
+    let found = data::search("", "Heat", Sort::Title)
+        .await
+        .unwrap()
+        .remove(0);
+    data::review(found.id, "Ada", "Loud and long")
+        .await
+        .unwrap();
+    let page = inertia_rsc::testing::show(crate::pages::movie(&found, None))
+        .await
+        .unwrap();
 
     assert_eq!(page.find("title").text(), format!("Heat ({})", found.year));
     page.find(".reviews").assert_see("Loud and long Ada,");
@@ -135,5 +142,8 @@ async fn a_movie_shows_its_reviews(_app: Application) {
         .assert_dont_see("Knives Out");
     assert_eq!(page.find_all("RateButton")[1].prop("chosen"), false);
     // The client component gets a promise, and this is its value.
-    assert_eq!(page.find("Similar").prop("movies")[0]["title"], "Knives Out");
+    assert_eq!(
+        page.find("Similar").prop("movies")[0]["title"],
+        "Knives Out"
+    );
 }

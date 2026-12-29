@@ -170,7 +170,7 @@ fn write(node: &Node, out: &mut String) -> laravel::Result<()> {
                         .iter()
                         .try_for_each(|node| write(node, out));
                 }
-                ElementType::Host(tag) => tag.as_str(),
+                ElementType::Host(tag) => tag.as_ref(),
                 ElementType::Client(client) if client.id == "Image" => "img",
                 ElementType::Client(client) => {
                     return Err(failed(format!(

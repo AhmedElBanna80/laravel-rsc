@@ -2,9 +2,11 @@
 
 use std::time::Duration;
 
-use inertia_rsc::rust_rsc::{client_with_children, el, fragment, lazy, list, suspense, RenderError};
-use inertia_rsc::testing::show;
 use inertia_rsc::rust_rsc::Value;
+use inertia_rsc::rust_rsc::{
+    client_with_children, el, fragment, lazy, list, suspense, RenderError,
+};
+use inertia_rsc::testing::show;
 use inertia_rsc::{Node, Props};
 use serde_json::json;
 
@@ -14,7 +16,11 @@ fn class(name: &str) -> Props {
 
 async fn reviews() -> Node {
     tokio::time::sleep(Duration::from_millis(20)).await;
-    el("ul", (), list(["Loud", "A classic"].map(|text| el("li", class("review long"), text))))
+    el(
+        "ul",
+        (),
+        list(["Loud", "A classic"].map(|text| el("li", class("review long"), text))),
+    )
 }
 
 fn page() -> Node {
@@ -23,9 +29,17 @@ fn page() -> Node {
         (),
         (
             client_with_children("Head", (), el("title", (), "Heat")),
-            el("h1", Props::new().with("id", "top"), ("He", el("b", (), "at"))),
+            el(
+                "h1",
+                Props::new().with("id", "top"),
+                ("He", el("b", (), "at")),
+            ),
             el("p", class("year"), 1995),
-            client_with_children("Link", Props::new().with("href", "/films").with("tabs", vec![1, 2]), "All films"),
+            client_with_children(
+                "Link",
+                Props::new().with("href", "/films").with("tabs", vec![1, 2]),
+                "All films",
+            ),
             suspense(el("p", (), "Loading reviews…"), async { reviews().await }),
         ),
     )
@@ -61,7 +75,9 @@ async fn props_that_are_markup_or_a_promise() {
     let props = Props::new()
         .with("stats", Value::Promise(Box::new(later)))
         .with("panel", el("em", (), "Open"));
-    let page = show(fragment((client_with_children("Tabs", props, ()), "end"))).await.unwrap();
+    let page = show(fragment((client_with_children("Tabs", props, ()), "end")))
+        .await
+        .unwrap();
     assert_eq!(page.find("Tabs").prop("stats"), &json!({ "revenue": 7 }));
     assert_eq!(page.find("Tabs").find("em").text(), "Open");
 }
@@ -78,7 +94,10 @@ async fn slow_parts_run_at_the_same_time() {
 async fn an_error_of_a_part_is_that_of_the_page() {
     let broken = || async { Err::<Node, _>(laravel::abort(404)) };
     let error = show(suspense("wait", broken())).await.unwrap_err();
-    assert_eq!(laravel::http::IntoResponse::into_response(error).status(), 404);
+    assert_eq!(
+        laravel::http::IntoResponse::into_response(error).status(),
+        404
+    );
     let named = || async { Err::<Node, _>(RenderError::new("no database")) };
     let error = show(suspense("wait", named())).await.unwrap_err();
     assert!(error.to_string().contains("no database"), "{error}");

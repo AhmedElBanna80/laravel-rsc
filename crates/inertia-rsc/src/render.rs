@@ -303,7 +303,7 @@ fn find_slow(node: &Node, slow: &mut Vec<Slow>) {
             if boundary.hides_an_open_promise() {
                 if let Node::Element(element) = &boundary.content {
                     if let ElementType::Client(client) = &element.kind {
-                        slow.push(Slow::Client(client.id.clone()));
+                        slow.push(Slow::Client(client.id.to_string()));
                     }
                 }
             }

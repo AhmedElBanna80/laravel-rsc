@@ -410,18 +410,39 @@ fn write_key(out: &mut String, key: Option<&str>) {
 
 /// A string as Flight expects it: JSON, with a leading `$` escaped as `$$`.
 fn write_flight_string(out: &mut String, value: &str) {
-    if value.starts_with('$') {
-        let mut escaped = String::with_capacity(value.len() + 1);
-        escaped.push('$');
-        escaped.push_str(value);
-        write_json_string(out, &escaped);
-    } else {
-        write_json_string(out, value);
-    }
+    out.push_str(if value.starts_with('$') { "\"$" } else { "\"" });
+    write_escaped(out, value);
+    out.push('"');
 }
 
 pub(crate) fn write_json_string(out: &mut String, value: &str) {
-    out.push_str(&serde_json::to_string(value).expect("strings always serialize"));
+    out.push('"');
+    write_escaped(out, value);
+    out.push('"');
+}
+
+/// The same as serde_json, but without a text of its own for each.
+fn write_escaped(out: &mut String, value: &str) {
+    let mut rest = value;
+    // All of these are one byte, so what is around them is still UTF-8.
+    let special = |byte: &u8| *byte < b' ' || *byte == b'"' || *byte == b'\\';
+    while let Some(at) = rest.as_bytes().iter().position(special) {
+        out.push_str(&rest[..at]);
+        match rest.as_bytes()[at] {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            0x08 => out.push_str("\\b"),
+            0x0c => out.push_str("\\f"),
+            byte => {
+                let _ = write!(out, "\\u{byte:04x}");
+            }
+        }
+        rest = &rest[at + 1..];
+    }
+    out.push_str(rest);
 }
 
 fn write_number(out: &mut String, n: f64) {
@@ -452,4 +473,29 @@ fn default_digest(message: &str) -> String {
         hash = hash.wrapping_mul(0x0100_0193);
     }
     format!("{hash:08x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texts_are_written_as_serde_json_does() {
+        let written = |text: &str| {
+            let mut out = String::new();
+            write_json_string(&mut out, text);
+            out
+        };
+        for c in (0..0x3000)
+            .filter_map(char::from_u32)
+            .chain(['\u{2028}', '😀'])
+        {
+            for text in [format!("{c}"), format!("é{c}b{c}{c}"), format!("{c}\"\\")] {
+                assert_eq!(written(&text), serde_json::to_string(&text).unwrap());
+            }
+        }
+        let mut out = String::new();
+        write_flight_string(&mut out, "$5 \"a\"");
+        assert_eq!(out, r#""$$5 \"a\"""#);
+    }
 }

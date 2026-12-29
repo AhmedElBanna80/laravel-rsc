@@ -4,7 +4,8 @@
 //! `LICENSE-APACHE` in this folder.
 //!
 //! Changed here: only what this crate uses was copied, so not the HTML renderer; `Node`
-//! can get more variants, and has one for cached components and one for promises, which are new; an error keeps Laravel's own; `Props::with_all`, `from_entries` and `iter` are new. Inside
+//! can get more variants, and has one for cached components and one for promises, which are new; an error keeps Laravel's own; `Props::with_all`, `from_entries` and `iter` are new. Names and
+//! texts that are fixed in the markup are not copied (`known`), and a text is written without a copy. Inside
 //! a `<Suspense>` of the app, a client component has no empty boundary of its own. The rest of the
 //! output is the same, which `examples/venues/src/tests` compares with the original.
 #![forbid(unsafe_code)]
@@ -14,6 +15,8 @@ mod node;
 mod render;
 mod value;
 
+#[doc(hidden)]
+pub use node::known;
 pub use node::{
     client, client_export, client_with_children, el, fragment, lazy, list, suspense, text,
     ClientReference, Element, ElementType, IntoChildren, IntoNode, IntoRenderResult, Node,

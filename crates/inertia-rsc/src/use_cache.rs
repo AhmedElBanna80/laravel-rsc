@@ -469,16 +469,16 @@ enum Step {
 fn write(node: &Node, steps: &mut Vec<Step>) -> Result<()> {
     let step = match node {
         Node::Empty => Step::Empty,
-        Node::Text(text) => Step::Text(text.clone()),
+        Node::Text(text) => Step::Text(text.to_string()),
         Node::Number(number) => Step::Number(number.to_bits()),
         Node::Element(element) => {
             let props = write_props(&element.props, steps)?;
             write_all(&element.children, steps)?;
             let (key, children) = (element.key.clone(), element.children.len());
             match &element.kind {
-                ElementType::Host(tag) => Step::Host(tag.clone(), key, props, children),
+                ElementType::Host(tag) => Step::Host(tag.to_string(), key, props, children),
                 ElementType::Client(ClientReference { id, export }) => {
-                    Step::Client(id.clone(), export.clone(), key, props, children)
+                    Step::Client(id.to_string(), export.to_string(), key, props, children)
                 }
             }
         }
@@ -591,13 +591,16 @@ impl Made {
     fn step(&mut self, step: Step) -> Option<()> {
         let node = match step {
             Step::Empty => Node::Empty,
-            Step::Text(text) => Node::Text(text),
+            Step::Text(text) => Node::Text(text.into()),
             Step::Number(bits) => Node::Number(f64::from_bits(bits)),
             Step::Host(tag, key, props, children) => {
-                self.element(ElementType::Host(tag), key, props, children)?
+                self.element(ElementType::Host(tag.into()), key, props, children)?
             }
             Step::Client(id, export, key, props, children) => {
-                let reference = ClientReference { id, export };
+                let reference = ClientReference {
+                    id: id.into(),
+                    export: export.into(),
+                };
                 self.element(ElementType::Client(reference), key, props, children)?
             }
             Step::Fragment(count) => Node::Fragment(last(&mut self.nodes, count)?),
