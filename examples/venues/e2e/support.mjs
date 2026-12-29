@@ -41,9 +41,9 @@ export function finish() {
 }
 
 /** Errors and warnings the page reports, and what flickers in it, collected as they happen. */
-export function watch(page) {
+export function watch(page, moment = 400) {
   const problems = [];
-  page.addInitScript(noticeFlicker, 400).catch(() => {}); // Before the next page. The browser may be closed already.
+  page.addInitScript(noticeFlicker, moment).catch(() => {}); // Before the next page. The browser may be closed already.
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;

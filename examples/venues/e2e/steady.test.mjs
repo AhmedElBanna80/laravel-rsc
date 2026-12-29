@@ -1,6 +1,9 @@
 // Does the watcher of steady.mjs see what flickers, and only that?
 import { check, finish, launch, watch } from './support.mjs';
 
+// Long: when the computer is busy, a browser draws only a few times a second.
+const MOMENT = 2000;
+
 const CASES = {
   'a text that blinks is noticed': ['text.hidden = true; soon(() => (text.hidden = false))', /"Hello there" was gone/],
   'a text that jumps away and back is noticed': ["text.style.marginTop = '50px'; soon(() => (text.style.marginTop = ''))", /"Hello there" jumped/],
@@ -9,7 +12,7 @@ const CASES = {
   'a title that blinks is noticed': ["document.title = ''; setTimeout(() => (document.title = 'Films'), 5)", /title "Films" was gone/],
   'a fallback may go, and what is under it may move': ["fallback.remove(); text.style.marginTop = '50px'"],
   'two things that change may bring it back to its place': ["fallback.remove(); soon(() => (text.insertAdjacentHTML('beforebegin', '<p>A map of it</p>')))"],
-  'what is hidden for longer was on purpose': ['text.hidden = true; setTimeout(() => (text.hidden = false), 600)'],
+  'what is hidden for longer was on purpose': [`text.hidden = true; setTimeout(() => (text.hidden = false), ${MOMENT * 1.5})`],
   'a button may say something else meanwhile': ["button.textContent = 'Saving…'; soon(() => (button.textContent = 'Save it'))"],
 };
 const browser = await launch();
@@ -17,12 +20,12 @@ try {
   await Promise.all(
     Object.entries(CASES).map(async ([name, [change, expected]]) => {
       const page = await browser.newPage();
-      const problems = watch(page);
+      const problems = watch(page, MOMENT);
       const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Films</title></head><body><p id="fallback">Loading it</p><p id="text">Hello there</p><button id="button">Save it</button>
         <script>const [fallback, text, button] = ['fallback', 'text', 'button'].map((id) => document.getElementById(id));
         // Not before the watcher has seen the page as it is now.
         const soon = (change) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(change)), 60);
-        setTimeout(() => { ${change}; setTimeout(() => soon(() => (window.done = true)), 700) }, 200)</script></body></html>`;
+        setTimeout(() => soon(() => { ${change}; setTimeout(() => soon(() => (window.done = true)), ${MOMENT * 1.75}) }), 200)</script></body></html>`;
       await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body }));
       await page.goto('http://flicker.test/');
       await page.waitForFunction('window.done');
