@@ -31,6 +31,9 @@ pub enum ErrorKind {
     /// A page that would have been stored.
     StoredPage,
     Action,
+    /// Inertia's Node process does not answer: pages have no HTML until their scripts have run. Once
+    /// each time it goes, with the page that noticed it.
+    FirstHtml,
 }
 
 /// Call this for each error in a server component or an action that is not an expected
@@ -68,6 +71,7 @@ impl fmt::Display for ErrorKind {
             Self::SlowPart => "slow part",
             Self::StoredPage => "stored page",
             Self::Action => "action",
+            Self::FirstHtml => "first html",
         })
     }
 }

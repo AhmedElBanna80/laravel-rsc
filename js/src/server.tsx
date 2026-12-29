@@ -43,6 +43,7 @@ const PLACE = `<!--${randomUUID()}-->`;
  *     createServer(renderPages({ resolve: (name) => pages[`./pages/${name}.tsx`] }));
  */
 export function renderPages({ setup = ({ App, props }) => <App {...props} />, ...options }: RenderPagesOptions) {
+  startAgain();
   return leavingWarnings(async (page: Page): Promise<Rendered | undefined> => {
     const message = (page as unknown as { $rsc?: Message }).$rsc;
     if (message !== undefined) return answer(message);
@@ -80,6 +81,26 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const own = id !== undefined && !stored && cluster.isWorker ? await ownPort().then((port) => `:${port}`, () => '') : ''; // At worst another process is asked.
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}${own}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
+  });
+}
+
+/** How long a process must have worked. One that crashes at once would otherwise keep the computer busy. */
+const WORKED = 10_000;
+
+/** With `cluster: true` Inertia starts the processes, but none in the place of one that has crashed. */
+function startAgain(): void {
+  if (!cluster.isPrimary) return;
+  const started = new Map<number, number>();
+  let worked = false;
+  cluster.on('listening', () => void (worked = true));
+  cluster.on('fork', ({ id }) => started.set(id, Date.now()));
+  cluster.on('exit', (worker, code, signal) => {
+    const wait = Date.now() - (started.get(worker.id) ?? 0) < WORKED ? 1000 : 0;
+    started.delete(worker.id);
+    // On purpose, or it never worked, for example because the port is in use.
+    if (worker.exitedAfterDisconnect || !worked) return;
+    console.error(`Node process ${worker.process.pid} has stopped (${signal ?? `code ${code}`}). It is started again.`);
+    setTimeout(() => cluster.fork(), wait);
   });
 }
 

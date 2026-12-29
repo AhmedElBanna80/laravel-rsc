@@ -185,3 +185,27 @@ test('with several Node processes, Rust can reach the one that has the page', as
     assert.deepEqual(await post(`http://127.0.0.1:${own}/render`, { $rsc: { id: 'gone', wait: true } }), { head: ['done'], body: '' }, 'it goes on');
   }
 });
+
+test('a Node process that crashes is started again', async (t) => {
+  const port = 13791;
+  const primary = spawn(process.execPath, [new URL('several.mjs', import.meta.url).pathname, String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => primary.kill());
+  let said = '';
+  primary.stderr.on('data', (text) => (said += text));
+  const lines = createInterface({ input: primary.stdout })[Symbol.asyncIterator]();
+  const started = async (count) => {
+    while (count > 0) if ((await lines.next()).value.includes('server started')) count--;
+  };
+  await started(2);
+  const page = (word) => JSON.stringify(pageOf({ flight: `0:["$","p",null,{"children":"${word}"}]\n` }));
+  const post = (word) => fetch(`http://127.0.0.1:${port}/render`, { method: 'POST', headers: { Connection: 'close' }, body: page(word) }).then((answer) => answer.text());
+  // Both of them.
+  await Promise.allSettled([post('crash'), post('crash')]);
+  await started(2);
+  assert.match(await post('fine'), /fine/);
+  // With its port in use none can work, so this ends instead of trying for ever.
+  const second = spawn(process.execPath, [new URL('several.mjs', import.meta.url).pathname, String(port)], { stdio: 'ignore' });
+  t.after(() => second.kill());
+  await new Promise((resolve) => second.once('exit', resolve));
+  assert.match(said, /a crash[\s\S]*has stopped .*started again/);
+});

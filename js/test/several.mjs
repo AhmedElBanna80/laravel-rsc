@@ -11,5 +11,9 @@ os.availableParallelism = () => 2;
 syncBuiltinESMExports();
 const { renderPages } = await import('../dist/server.js');
 const { Rsc } = await import('../dist/index.js');
-const Page = ({ content }) => createElement('main', null, createElement(Rsc, { content }));
+const Page = ({ content }) => {
+  // As a mistake in an app does, outside of what React can catch.
+  if (content.flight.includes('crash')) setImmediate(() => { throw new Error('a crash'); });
+  return createElement('main', null, createElement(Rsc, { content }));
+};
 createServer(renderPages({ resolve: () => Page }), { port: Number(process.argv[2]), host: '127.0.0.1', cluster: true });

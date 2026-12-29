@@ -4,12 +4,12 @@ use std::sync::{Arc, Mutex, Once, PoisonError, RwLock};
 use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::http::{self, HeaderMap, Method};
 use laravel::http::{Middleware, Next, Request, Response};
-use laravel::routing::CurrentRoute;
 use serde_json::json;
 
 use crate::actions::{self, Outcome};
 use crate::after::Answering;
 use crate::call::{self, Call};
+use crate::node;
 use crate::once;
 use crate::report::{self, ErrorKind, RequestError};
 use crate::stored::{Current, StoredPage};
@@ -231,7 +231,17 @@ impl RscMiddleware {
             let (response, prepared) = self.page(request, kind, next).await;
             // Dropping rows cancels the work behind them.
             let streams = prepared.take();
-            let response = prepared.with_nonce(response).await?;
+            let mut response = prepared.with_nonce(response).await?;
+            if matches!(kind, Kind::FirstVisit | Kind::Crawler | Kind::Stored) {
+                let at = RequestError {
+                    url: &prepared.url,
+                    route: prepared.route.as_deref(),
+                    kind: ErrorKind::FirstHtml,
+                    action: None,
+                    digest: None,
+                };
+                response = node::watch(response, &at).await?;
+            }
             return match kind {
                 Kind::FirstVisit if !streams.is_empty() => {
                     stream::after_html(response, streams, &prepared.id).await
@@ -286,18 +296,21 @@ impl RscMiddleware {
     /// The app's answer to a request for a page, and what its handler left behind.
     async fn page(
         &self,
-        mut request: http::Request<Body>,
+        request: http::Request<Body>,
         kind: Kind,
         next: Next,
     ) -> (Response, Arc<Prepared>) {
+        let request = Request::from_http(request);
+        // Laravel keeps it outside the request, except for some routes.
+        let route = request.current_route().map(|route| route.uri().to_owned());
+        let mut request = request.into_http();
         let url = request
             .uri()
             .path_and_query()
             .map_or_else(|| "/".to_owned(), ToString::to_string);
         let mut prepared = Prepared::new(self.build, kind, url);
         prepared.stored = request.extensions().get().cloned();
-        let route = request.extensions().get::<CurrentRoute>();
-        prepared.route = route.map(|route| route.uri().to_owned());
+        prepared.route = route;
         let slot = request.headers().get("x-rsc-slot");
         prepared.slot_name = slot.and_then(|name| Some(name.to_str().ok()?.to_owned()));
         let prepared = Arc::new(prepared);

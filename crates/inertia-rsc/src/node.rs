@@ -7,15 +7,23 @@
 //! the other waits for HTML. `js/src/server.tsx` answers both. Whatever goes wrong
 //! here, the browser has the rows too, and draws the slow parts itself.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::Instant;
 
 use futures_util::stream::{self, Stream, StreamExt};
-use laravel::http::client;
+use laravel::axum::body::{to_bytes, Body};
+use laravel::axum::http::{
+    self,
+    header::{CONTENT_ENCODING, CONTENT_TYPE},
+};
+use laravel::http::{client, Response};
 use laravel::time::ToSpan;
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value as Json};
 use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::report::{self, RequestError};
 
 /// A rendered page, as Vite's dev server allows nothing else.
 #[derive(Deserialize)]
@@ -123,9 +131,99 @@ fn address() -> String {
     }
 }
 
+/// Laravel says once that Node cannot be reached, and nothing when it was never built or is
+/// back. Without it a page has no HTML until its scripts have run, which nobody sees who has fast ones.
+pub(crate) struct Watch {
+    gone: AtomicBool,
+    /// When it was last asked, in seconds since `start`. Then not again for a while.
+    asked: AtomicU64,
+    start: LazyLock<Instant>,
+}
+
+pub(crate) static WATCH: Watch = Watch::new();
+const PAUSE: u64 = 10;
+
+impl Watch {
+    const fn new() -> Self {
+        Self {
+            gone: AtomicBool::new(false),
+            asked: AtomicU64::new(u64::MAX),
+            start: LazyLock::new(Instant::now),
+        }
+    }
+
+    /// After a page that should have HTML: has Node just gone? `is_there` asks it, because a page may
+    /// have none for another reason, such as an error in it, which Laravel reports, or `without_ssr()`.
+    async fn has_gone(&self, has_html: bool, is_there: impl AsyncFnOnce() -> bool) -> bool {
+        if has_html {
+            self.gone.store(false, Ordering::Relaxed);
+            return false;
+        }
+        let now = self.start.elapsed().as_secs();
+        let last = self.asked.load(Ordering::Relaxed);
+        if self.gone.load(Ordering::Relaxed) || (last != u64::MAX && now < last + PAUSE) {
+            return false;
+        }
+        self.asked.store(now, Ordering::Relaxed);
+        !is_there().await && !self.gone.swap(true, Ordering::Relaxed)
+    }
+}
+
+/// Reports it when Node has stopped to make the HTML of first visits.
+pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel::Result<Response> {
+    let config = laravel::config();
+    // Vite's dev server says itself what is wrong.
+    if !config.inertia.ssr || config.app.public_path("hot").exists() {
+        return Ok(response);
+    }
+    let (parts, body) = response.into_http().into_parts();
+    let is_html = parts
+        .headers
+        .get(CONTENT_TYPE)
+        .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+    if !is_html || parts.headers.contains_key(CONTENT_ENCODING) {
+        return Ok(Response::from_http(http::Response::from_parts(parts, body)));
+    }
+    let body = to_bytes(body, usize::MAX).await?;
+    let html = std::str::from_utf8(&body).unwrap_or_default();
+    if html.contains("data-page=") {
+        let has_html = html.contains("data-server-rendered=\"true\"");
+        let is_there = async || {
+            let answer = client::get(address().replace("/render", "/health"));
+            let answer = answer.timeout(2.seconds()).await;
+            answer.is_ok_and(|answer| answer.successful())
+        };
+        if WATCH.has_gone(has_html, is_there).await {
+            let error = laravel::Error::msg("Inertia's Node process does not answer, so pages have no HTML until their scripts have run. Build it with `npm run build:ssr` and start it with `npm run ssr`.");
+            report::tell(&error, at);
+            laravel::report(error);
+        }
+    }
+    Ok(Response::from_http(http::Response::from_parts(
+        parts,
+        Body::from(body),
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn node_is_reported_once_each_time_it_goes() {
+        let watch = Watch::new();
+        assert!(!watch.has_gone(true, async || panic!()).await);
+        // This page has no HTML for a reason of its own.
+        assert!(!watch.has_gone(false, async || true).await);
+        // Not asked for each such page.
+        assert!(!watch.has_gone(false, async || panic!()).await);
+        for _ in 0..2 {
+            watch.asked.store(u64::MAX, Ordering::Relaxed);
+            assert!(watch.has_gone(false, async || false).await);
+            assert!(!watch.has_gone(false, async || panic!()).await);
+            assert!(!watch.has_gone(true, async || panic!()).await);
+        }
+    }
 
     #[test]
     fn the_mark_says_which_process_has_the_page() {

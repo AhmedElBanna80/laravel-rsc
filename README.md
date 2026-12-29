@@ -167,7 +167,8 @@ In production, build with `npm run build:ssr` and run Inertia's Node process wit
 **Large pages and many visitors.** React makes the HTML of a first visit, and one Node process uses one core for it.
 Inertia can start one for each core, in `ssr.tsx`: `{ host: '127.0.0.1', cluster: true }`. In
 [a measurement](docs/measurements.md#several-node-processes) with 1000 rows, eight of them answered about four times as many visitors a second, with
-about six times the memory. A single visitor waits just as long. Inertia does not start one again that has crashed.
+about six times the memory. A single visitor waits just as long.
+With `cluster: true`, one that crashes is started again. Without it, let the program that starts your server do that.
 
 ## While you develop
 
@@ -1022,7 +1023,8 @@ one with emoji, to `.font(…)`.
   It does not say who may do it: check that in the action. Two actions in one module need two names.
 - **`Tainted<T>`** cannot be sent: a prop, a text or a struct with one does not compile. `reveal()` gives the value.
 - **`on_request_error(|error, at| …)`** hears of each failure in a component or an action, with the route, the action
-  and the id that the browser has. Call it in `booted`.
+  and the id that the browser has. Call it in `booted`. It also hears, as `ErrorKind::FirstHtml`, when Inertia's Node process
+  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too.
 
 ## Limits
 
