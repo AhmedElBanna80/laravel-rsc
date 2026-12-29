@@ -5,13 +5,13 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 117 | This library has it, or it needs nothing but this library |
+| Here | 118 | This library has it, or it needs nothing but this library |
 | Laravel | 49 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
 | Guide | 27 | A page without a feature of its own |
 | Not for us | 87 | It is about Next.js itself, its bundlers, or hosting |
-| Missing | 5 | It would be useful here, and is not there |
+| Missing | 4 | It would be useful here, and is not there |
 
 "Here" does not mean that it is equal in everything. The differences are in the tables below and in
 [from-nextjs.md](from-nextjs.md). The largest three: `connection()` is written by hand, the visitor's
@@ -155,7 +155,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/public-static-pages` | Here | `#[stored_page]` |
 | `app/guides/redirecting` | Here | `redirect` in actions and components; Laravel's `Redirect` |
 | `app/guides/rendering-philosophy` | Guide | The design document |
-| `app/guides/request-insights` | Missing | A timeline of each request in development. Laravel's `tracing` has times, without a view of them |
+| `app/guides/request-insights` | Here | In part, since 1.10: async components in the browser's Performance panel. Queries are only in Laravel's `tracing` |
 | `app/guides/sass` | Vite | With the package `sass-embedded` |
 | `app/guides/scripts` | Here | `<Script>` |
 | `app/guides/self-hosting` | Laravel | Every app is |

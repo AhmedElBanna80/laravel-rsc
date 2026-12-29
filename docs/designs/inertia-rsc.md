@@ -1,7 +1,7 @@
 # Server components for Inertia in Laravel Rust
 
 *   **Author:** AhmedElBanna80
-*   **Status:** Implemented as version 1.9.0. The first design was approved on 2026-12-26.
+*   **Status:** Implemented as version 1.10.0. The first design was approved on 2026-12-26.
     This revision describes what was built and waits for the author's review
 *   **Date:** 2026-12-26, revised 2026-12-28
 
@@ -638,7 +638,7 @@ Either by changing a copy of rust-rsc, or in a layer above an unmodified copy.
     used them, and forces Alternative K immediately.
 *   **Reason for Rejection**: Deferred by author: the library installs from git until
     an outside app uses it.
-*   **Since then**: 1.0 to 1.9 are ready to publish, and nothing is published. The author decides.
+*   **Since then**: 1.0 to 1.10 are ready to publish, and nothing is published. The author decides.
 
 ### Alternative M: Stopping the project unless a gain over plain Inertia is measured
 

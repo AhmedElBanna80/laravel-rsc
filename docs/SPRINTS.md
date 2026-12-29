@@ -28,6 +28,18 @@ it has reviewed it. Merging to `master` is the author's decision each time, and 
 **What it taught:** the tests passed here and failed in a fresh copy, because they relied on folders that only this
 computer had. A review finds what tests do not: a picture route could read files outside its folder.
 
+## Sprint 2 (1.10): quicker to write, and numbers
+
+- [x] `npx inertia-rsc make page Venue`. The starter trial uses it, so Laravel's own checks judge what it writes.
+- [x] The same page here and in Next.js, on Node and on Bun: `tests/compare/run.sh`.
+- [x] The times of async components in the browser's Performance panel, through what React's own decoder reads.
+- [ ] ~~Smaller content for repeated markup.~~ Tried on paper and left out: with compression it saves 1 to 5 kB for 1000
+      rows. [The numbers](measurements.md#a-shorter-form-for-repeated-markup-tried-and-left-out).
+
+**What it taught:** measuring found a defect that no test and no review had: Node kept every page for ten seconds,
+1.4 GB under load. And a measurement can lie: `ab` called requests that it never sent "0 failed", `ps` left out most of the
+memory, and Next.js answered with redirects at first.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

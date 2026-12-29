@@ -1,4 +1,6 @@
-# Measured against an ordinary Inertia page
+# Measurements
+
+## Against an ordinary Inertia page
 
 The same table twice, with the same HTML: as a server component
 ([table.rsx](../examples/venues/resources/rsx/table.rsx)), and as an ordinary Inertia page
@@ -38,7 +40,7 @@ network. Sizes are compressed with gzip. Measure again with `examples/venues/run
 |---|---|
 | 109.9 kB | 122.7 kB |
 
-## What this says
+### What this says
 
 - **For a page of rows, a server component sends more, not less.** It sends the finished
   elements of each row, where Inertia sends the bare values. Compression hides part of
@@ -46,6 +48,52 @@ network. Sizes are compressed with gzip. Measure again with `examples/venues/run
 - **It also takes longer when there are many rows.** With 10 rows there is no difference
   that a visitor could notice.
 - **The library adds about 13 kB of compressed scripts** to an app, once.
+
+## Against Next.js
+
+The same table in Next.js 16.5.3 ([its page](../tests/compare/next/app/measure/page.tsx)), on Node 24.14 and on Bun 1.4.2.
+Version 1.10 on the same computer, which also asks the questions. "One at a time" is the middle of 101 answers;
+"answers a second" is with 16 connections for 4 seconds. Sizes in brackets are compressed with gzip. Next.js renders the page for each
+request here too. Measure again with `tests/compare/run.sh`.
+
+**10 rows**
+
+| | This library | Next.js on Node | Next.js on Bun |
+|---|---|---|---|
+| First visit: size | 7.7 kB (1.4 kB) | 11.0 kB (2.3 kB) | 11.0 kB (2.3 kB) |
+| First visit: one at a time | 1.0 ms | 2.8 ms | 2.9 ms |
+| First visit: answers a second | 4,729 | 874 | 1,397 |
+| Navigation: size | 4.6 kB (0.7 kB) | 6.3 kB (1.6 kB) | 6.3 kB (1.6 kB) |
+| Navigation: one at a time | 0.3 ms | 1.5 ms | 1.3 ms |
+| Navigation: answers a second | 16,065 | 1,742 | 2,896 |
+
+**1000 rows**
+
+| | This library | Next.js on Node | Next.js on Bun |
+|---|---|---|---|
+| First visit: size | 652.3 kB (36.0 kB) | 601.6 kB (43.3 kB) | 601.6 kB (43.3 kB) |
+| First visit: one at a time | 19.5 ms | 23.2 ms | 16.1 ms |
+| First visit: answers a second | 65 | 46 | 62 |
+| Navigation: size | 413.5 kB (20.9 kB) | 317.6 kB (24.6 kB) | 317.6 kB (24.6 kB) |
+| Navigation: one at a time | 3.5 ms | 15.1 ms | 13.6 ms |
+| Navigation: answers a second | 1,053 | 72 | 137 |
+
+**Memory of the server**, Rust and Node together
+
+| | This library | Next.js on Node | Next.js on Bun |
+|---|---|---|---|
+| Just started | 93 MB | 52 MB | 41 MB |
+| After all this | 498 MB | 488 MB | 201 MB |
+
+- **Navigation is where Rust helps:** 4 to 5 times faster for one visitor, and 5 to 15 times as many answers.
+- **A large first visit is no faster.** React makes the HTML in one Node process here too, and that takes
+  almost all of the time. Next.js on Bun was faster for it. `#[stored_page]` makes such a page once.
+- **It is not a comparison of equal work.** Rust uses all eight cores, and Next.js was started once, on one. With a
+  process for each core it would answer more, with more memory. Three runs differed by up to a third in answers a second.
+- Bun for this library's own Node process was not tried.
+
+**It also found a defect.** Node kept each page for ten seconds after it was sent, and used 1.4 GB in this
+measurement. Since 1.10 it lets go at once.
 
 ## A shorter form for repeated markup, tried and left out
 

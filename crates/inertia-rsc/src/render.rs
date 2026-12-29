@@ -537,7 +537,8 @@ mod tests {
         };
         assert!(name.ends_with(r#":D{"name":"Exif","env":"Server","key":null}"#));
         assert!((19.0..500.0).contains(&(ms(end) - ms(start))), "{flight}");
-        assert!(flight.contains("\n:N17") || flight.contains("\n:N18"));
+        // First, so that the browser waits for the end before it draws them.
+        assert!(flight.starts_with(":N1"), "{flight}");
         // The rest is as it was.
         let rest = flight
             .lines()

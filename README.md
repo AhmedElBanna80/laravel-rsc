@@ -5,7 +5,7 @@ Version 1.0, not published yet: [docs/publishing.md](docs/publishing.md). How it
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [Coming from Next.js](docs/from-nextjs.md) ·
-[Measured against an ordinary Inertia page](docs/measurements.md) ·
+[Measured against Inertia and Next.js](docs/measurements.md) ·
 [The interface](docs/interface.md)
 
 ```rust
@@ -38,7 +38,9 @@ install it from this repository.
 
    It edits only what it recognizes, and says what is left to you. [What it changes](#what-init-changes)
    is below. A second run changes nothing.
-2. **Write a page.** The markup, in `resources/rsx/venue.rsx`:
+2. **Write a page.** `npx inertia-rsc make page Venue` makes the three files below for a page at `/venue`, and
+   adds its route (`--path /venues/new` for another address). It knows the folders of Laravel's starter app, and
+   overwrites nothing. By hand it is this. The markup, in `resources/rsx/venue.rsx`:
 
    ```rust
    use inertia_rsc::Node;
@@ -172,6 +174,10 @@ line in your `.rsx` file, until it is repaired.
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
   build about a third faster.
 - The old server gets a third of a second to finish what it is doing. Then it is stopped.
+
+**Where the time goes.** While Vite's dev server runs, record a page in the Performance panel of Chrome's developer tools.
+The track "Server Components" has each async component, when it started and how long it took, as in Next.js. Cached ones
+are marked `[Cache]`. A page from `#[stored_page]` has no times. Queries are in Laravel's own log.
 
 ## Props of client components
 
@@ -870,6 +876,7 @@ tests/starter/run.sh                            # Laravel's own starter app, set
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
+tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```
 
 ## Licence

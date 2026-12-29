@@ -48,28 +48,33 @@ pub(crate) struct FlightWriter {
 struct Times {
     /// The clock of the rows, which the first one names.
     origin: Option<Instant>,
-    /// By row: when the component was started, and the type of its future.
-    running: HashMap<u32, (Instant, &'static str)>,
+    /// By row: the type of the component's future.
+    running: HashMap<u32, &'static str>,
 }
 
 impl Times {
+    /// The row that says that a component has started. It is sent at once: the browser draws the
+    /// times when it expects nothing more.
+    fn start(&mut self, id: u32, future: &'static str) -> String {
+        let start = Instant::now();
+        self.running.insert(id, future);
+        let mut out = String::new();
+        if self.origin.is_none() {
+            self.origin = Some(start);
+            // On the clock that the browser has too.
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            let ms = now.unwrap_or_default().as_secs_f64() * 1000.0;
+            let _ = writeln!(out, ":N{ms:.3}");
+        }
+        self.write(&mut out, id, start);
+        out
+    }
+
     /// The rows for a component that has ended. They come before its own row.
     fn end(&mut self, id: u32) -> String {
         let mut out = String::new();
-        let Some((start, future)) = self.running.remove(&id) else {
+        let Some(future) = self.running.remove(&id) else {
             return out;
-        };
-        let origin = *self.origin.get_or_insert_with(|| {
-            // Now, on the clock that the browser has too, less the time since the start.
-            let now = SystemTime::now().duration_since(UNIX_EPOCH);
-            let since = now.unwrap_or_default().saturating_sub(start.elapsed());
-            let _ = writeln!(out, ":N{:.3}", since.as_secs_f64() * 1000.0);
-            start
-        });
-        let ms = |time: Instant| {
-            let after = time.saturating_duration_since(origin).as_secs_f64();
-            let before = origin.saturating_duration_since(time).as_secs_f64();
-            (after - before) * 1000.0
         };
         // As in Next.js: a cached component has a mark, and takes no time when it is found.
         let env = if crate::use_cache::is_cached(future) {
@@ -79,12 +84,17 @@ impl Times {
         };
         let path = crate::use_cache::function_of(future);
         let name = path.rsplit("::").next().unwrap_or(path);
-        let _ = writeln!(out, "{id:x}:D{{\"time\":{:.3}}}", ms(start));
         let _ = write!(out, "{id:x}:D{{\"name\":");
         write_json_string(&mut out, name);
         let _ = writeln!(out, ",\"env\":\"{env}\",\"key\":null}}");
-        let _ = writeln!(out, "{id:x}:D{{\"time\":{:.3}}}", ms(Instant::now()));
+        self.write(&mut out, id, Instant::now());
         out
+    }
+
+    fn write(&self, out: &mut String, id: u32, time: Instant) {
+        let since = self.origin.unwrap_or(time);
+        let ms = time.saturating_duration_since(since).as_secs_f64() * 1000.0;
+        let _ = writeln!(out, "{id:x}:D{{\"time\":{ms:.3}}}");
     }
 }
 
@@ -207,7 +217,7 @@ impl FlightWriter {
                 self.pending.push((id, future));
                 // A promise for a client component has no name.
                 if self.options.timed && !lazy.1.is_empty() {
-                    self.times.running.insert(id, (Instant::now(), lazy.1));
+                    self.head.push_str(&self.times.start(id, lazy.1));
                 }
                 id
             }
