@@ -1,0 +1,16 @@
+# Errors, completion and jumps in .rsx files, for Helix. Put it in `.helix/languages.toml` of your app, or add it to
+# `~/.config/helix/languages.toml`.
+[language-server.inertia-rsc]
+command = "npx"
+args = ["inertia-rsc", "lsp"]
+
+[[language]]
+name = "rsx"
+scope = "source.rsx"
+file-types = ["rsx"]
+roots = ["build.rs"]
+comment-tokens = "//"
+indent = { tab-width = 4, unit = "    " }
+# The colours of Rust, with the queries that ../README.md tells about.
+grammar = "rust"
+language-servers = ["inertia-rsc"]

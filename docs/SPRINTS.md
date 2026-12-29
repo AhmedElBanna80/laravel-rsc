@@ -101,6 +101,15 @@ without the repair, because the page had fetched the photo before the check coul
 test helper was wrong itself at first: the movie app's own test found that it no longer saw a fallback. `Node::Text` and the names in
 `ElementType` and `ClientReference` hold a `Cow` since 1.14; code that builds these by hand needs `.into()`.
 
+## Sprint 7 (1.15): fewer surprises for visitors and in tests
+
+[The plan's numbers](sprints/7-plan.txt).
+
+- [x] Rust knows what a visitor has agreed to, so that the first HTML does not ask again.
+- [x] A server action in a normal Rust test, with its form.
+- [x] A test finds links that lead to no page, and TypeScript refuses such addresses.
+- [x] Settings for Neovim and Helix, each tried out. Zed and JetBrains need an extension, and wait.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

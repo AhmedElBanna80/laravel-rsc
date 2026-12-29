@@ -19,6 +19,7 @@ node ../../scripts/example-packages.mjs # The checks use the browser tools of ex
 # The installed package is a copy; bring it up to date.
 rm -rf node_modules/inertia-rsc/js/dist node_modules/.vite
 cp -R ../../js/dist node_modules/inertia-rsc/js/dist
+chmod +x node_modules/inertia-rsc/js/dist/props/cli.js # As `npm install` does.
 cp ../../package.json node_modules/inertia-rsc/package.json
 npx tsc --noEmit
 node ../../js/dist/props/cli.js props
