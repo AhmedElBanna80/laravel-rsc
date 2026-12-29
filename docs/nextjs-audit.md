@@ -5,7 +5,7 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 121 | This library has it, or it needs nothing but this library |
+| Here | 122 | This library has it, or it needs nothing but this library |
 | Laravel | 49 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
@@ -372,7 +372,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackRustReactCompiler` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackSeedCacheFromWorktree` | Not for us | Vite is the bundler |
-| `app/api-reference/config/next-config-js/typedRoutes` | Yes | `check_links!` in a test, for `.rsx` files, and `routes.d.ts` for TypeScript |
+| `app/api-reference/config/next-config-js/typedRoutes` | Here | `check_links!` in a test, for `.rsx` files, and `routes.d.ts` for TypeScript |
 | `app/api-reference/config/next-config-js/typescript` | Vite | `tsc` in your build |
 | `app/api-reference/config/next-config-js/urlImports` | Vite | Dependencies and `ssr.external` |
 | `app/api-reference/config/next-config-js/useLightningcss` | Vite | `build.cssCodeSplit`, `css.transformer`, plugins |
