@@ -45,6 +45,7 @@ mod stored;
 mod stream;
 mod style;
 mod tainted;
+pub mod testing;
 mod typescript;
 mod use_cache;
 

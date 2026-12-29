@@ -23,6 +23,7 @@ const PLACES = {
   "import { useState } from 'react';": { file: `${COMPONENTS}/FavoriteButton.tsx` },
   "import { Rsc, type ServerContent } from 'inertia-rsc';": { file: 'resources/js/pages/Venue.tsx' },
   'use inertia_rsc::Rsc;': { file: 'src/http/handlers/venue.rs' },
+  '#[laravel::test]': { file: 'src/http/handlers/venue.rs', before: '#[cfg(test)]\nmod tests { use super::*;\n', after: '}' },
   '.with_middleware(|middleware, _| {': {
     file: 'src/readme/start.rs',
     before: `use inertia_rsc::Images;

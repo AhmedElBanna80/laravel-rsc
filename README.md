@@ -180,6 +180,28 @@ line in your `.rsx` file, until it is repaired.
 The track "Server Components" has each async component, when it started and how long it took, as in Next.js. Cached ones
 are marked `[Cache]`. A page from `#[stored_page]` has no times. Queries are in Laravel's own log.
 
+### Test a page
+
+`testing::show` runs a page or a component in a normal Rust test, without a browser, and waits for its slow parts:
+
+```rust
+#[laravel::test]
+async fn a_venue_can_be_a_favorite() {
+    let page = inertia_rsc::testing::show(venue::venue_page("Kasteel")).await.unwrap();
+    page.assert_see("Kasteel").assert_dont_see("Loading");
+    assert_eq!(page.find("FavoriteButton").prop("name"), "Kasteel");
+}
+```
+
+- `page.at_first()` is the page as it is before the slow parts have come, with their fallbacks.
+- `find` takes a tag, `.class`, `li.class`, `#id` or the name of a client component, and `find_all` gives all of them. What
+  is found has the same functions, so `page.find(".reviews").assert_see("Loud")` looks only there.
+- `prop` gives a prop as JSON. A promise is awaited.
+- Client components do not run: of those you see the props, and what is between their tags.
+- A component that fails is the error of `show`.
+- With an `Application` as its argument, as in Laravel's own tests, the test can use the database and the cache.
+- Handlers, middleware and redirects are tested with Laravel's own test requests.
+
 ### Formatting
 
 `npx inertia-rsc fmt` formats the files in `resources/rsx`, or those that you name. `--check` only lists what is not formatted,

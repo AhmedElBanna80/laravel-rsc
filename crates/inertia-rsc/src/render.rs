@@ -427,7 +427,7 @@ pub struct RenderFailed {
 
 impl RenderFailed {
     /// Before anything was sent: Laravel shows its error page.
-    fn now(message: String) -> Self {
+    pub(crate) fn now(message: String) -> Self {
         Self { message, id: None }
     }
 
