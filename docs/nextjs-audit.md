@@ -372,7 +372,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackRustReactCompiler` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackSeedCacheFromWorktree` | Not for us | Vite is the bundler |
-| `app/api-reference/config/next-config-js/typedRoutes` | Here | `check_links!` in a test, for `.rsx` files, and `routes.d.ts` for TypeScript |
+| `app/api-reference/config/next-config-js/typedRoutes` | Here | `check_links!` in a test, for `.rsx` files, and `app-routes.d.ts` for TypeScript |
 | `app/api-reference/config/next-config-js/typescript` | Vite | `tsc` in your build |
 | `app/api-reference/config/next-config-js/urlImports` | Vite | Dependencies and `ssr.external` |
 | `app/api-reference/config/next-config-js/useLightningcss` | Vite | `build.cssCodeSplit`, `css.transformer`, plugins |

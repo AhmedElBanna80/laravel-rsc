@@ -595,11 +595,9 @@ fn address(value: &AttrValue) -> Option<String> {
                 None => (code, false),
             };
             let (text, rest) = code.strip_prefix('"')?.split_once('"')?;
-            // Not the first part of something longer, such as `"/a".repeat(2)`.
+            // Not the first part of something longer, such as `"/a".repeat(2)` or `format!(…) + "/b"`.
             let ends = if formatted {
-                [",", ")"]
-                    .iter()
-                    .any(|end| rest.trim_start().starts_with(end))
+                closes_at_the_end(rest)
             } else {
                 rest.is_empty()
             };
@@ -620,6 +618,30 @@ fn address(value: &AttrValue) -> Option<String> {
     } else {
         text.replace('{', "{{").replace('}', "}}")
     })
+}
+
+/// Is the `)` of this call, whose first argument was just read, the last of the code?
+fn closes_at_the_end(rest: &str) -> bool {
+    if !rest.trim_start().starts_with([',', ')']) {
+        return false;
+    }
+    let (mut open, mut text, mut chars) = (1, false, rest.char_indices());
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\\' if text => drop(chars.next()),
+            '"' => text = !text,
+            _ if text => {}
+            '(' => open += 1,
+            ')' => {
+                open -= 1;
+                if open == 0 {
+                    return at + 1 == rest.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {

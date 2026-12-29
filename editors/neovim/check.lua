@@ -1,12 +1,12 @@
--- Opens a page of the movie app and asks for what an editor asks. Run it in examples/movies:
---   nvim --headless --clean -u ../../editors/neovim/rsx.lua -l ../../editors/neovim/check.lua
+-- Opens a page of the movie app and asks for what an editor asks. Run it in this repository:
+--   nvim --headless --clean -u editors/neovim/rsx.lua -l editors/neovim/check.lua
 local failed = false
 local function check(name, pass, detail)
   failed = failed or not pass
   io.write((pass and 'PASS  ' or 'FAIL  ') .. name .. (pass and '' or '  (' .. vim.inspect(detail) .. ')') .. '\n')
 end
 
-vim.cmd.edit('resources/rsx/pages.rsx')
+vim.cmd.edit('examples/movies/resources/rsx/pages.rsx')
 local buffer = vim.api.nvim_get_current_buf()
 check('the file is known', vim.bo.filetype == 'rsx', vim.bo.filetype)
 local client

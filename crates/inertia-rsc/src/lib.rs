@@ -195,7 +195,7 @@ macro_rules! check_typescript {
 ///
 /// Put it in the crate that has the `.rsx` files, in `src`. A test in `tests/` sees no links, and fails when it sees none.
 ///
-/// It also keeps `resources/js/server/routes.d.ts` up to date, as [`check_typescript!`] does with the actions. With that file,
+/// It also keeps `resources/js/server/app-routes.d.ts` up to date, as [`check_typescript!`] does with the actions. With that file,
 /// TypeScript refuses other addresses in `<Link>` and `useRouter`.
 ///
 /// ```ignore

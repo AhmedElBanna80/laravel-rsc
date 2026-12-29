@@ -304,6 +304,8 @@ fn the_links_that_are_written_in_the_file_are_for_a_test() {
         <Link href={"/a{b"}>C</Link>
         <Link href={address}>D</Link><Link href="https://laravel.com">E</Link><Link href="?page=2">F</Link>
         <Link href={"/x".to_owned() + &name}>G</Link><a href="/file.pdf">H</a>
+        <Link href={format!("/y/{}", id) + "/edit"}>I</Link><Link href={format!("/z/{}", id).to_lowercase()}>J</Link>
+        <Link href={format!("/w/{}", name("):", 1))}>K</Link>
     </p>
 }"#;
     let code = inertia_rsc_build::compile(source, &inertia_rsc_build::Manifest::default()).unwrap();
@@ -317,7 +319,8 @@ fn the_links_that_are_written_in_the_file_are_for_a_test() {
         [
             r#""/films", line: 3 } }"#,
             r#""/films/{}?a={b}", line: 3 } }"#,
-            r#""/a{{b", line: 4 } }"#
+            r#""/a{{b", line: 4 } }"#,
+            r#""/w/{}", line: 8 } }"#
         ]
     );
 }

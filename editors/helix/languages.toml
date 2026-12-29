@@ -2,7 +2,7 @@
 # `~/.config/helix/languages.toml`.
 [language-server.inertia-rsc]
 command = "npx"
-args = ["inertia-rsc", "lsp"]
+args = ["--no", "inertia-rsc", "lsp"]
 
 [[language]]
 name = "rsx"

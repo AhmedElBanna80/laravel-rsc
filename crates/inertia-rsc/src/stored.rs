@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cache::{self, find_or_make_until, only_make, Left, Making, Of, Place};
 use crate::call::{self, VisitAddress};
+use crate::consent::Consent;
 use crate::draft::draft_mode;
 use crate::files::{as_usual, decoded};
 use crate::key::key_of;
@@ -565,6 +566,7 @@ fn by_nobody(request: &mut http::Request<Body>) {
     let nobody = SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0));
     let extensions = request.extensions_mut();
     extensions.insert(ConnectInfo(nobody));
+    extensions.remove::<Consent>();
     // The one that a proxy told has a type which only Laravel can make, so Laravel hears it
     // from a proxy again.
     let headers = request.headers_mut();

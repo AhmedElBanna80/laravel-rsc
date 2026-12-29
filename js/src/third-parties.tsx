@@ -34,13 +34,22 @@ function stored(): string | null {
   } catch {
     // No storage.
   }
-  return typeof document === 'undefined' ? null : (new RegExp(`(?:^|; )${COOKIE}=([^;]*)`).exec(document.cookie)?.[1] ?? null);
+  try {
+    return new RegExp(`(?:^|; )${COOKIE}=([^;]*)`).exec(document.cookie)?.[1] ?? null;
+  } catch {
+    return null; // On the server, or in a frame without an origin.
+  }
 }
 
 function writeCookie(consent: Consent): void {
   const answers = Object.entries(consent).filter(([, answer]) => typeof answer === 'boolean');
   const text = new URLSearchParams(answers.map(([purpose, answer]) => [purpose, answer ? '1' : '0']));
-  document.cookie = `${COOKIE}=${text}; Path=/; Max-Age=${YEAR}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  const cookie = `${COOKIE}=${text}; Path=/; Max-Age=${YEAR}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  try {
+    document.cookie = cookie;
+  } catch {
+    // In a frame without an origin.
+  }
 }
 
 function parse(text: string | null): Consent {
@@ -131,13 +140,15 @@ type Place = { layer: string; consent: Purpose | false };
 /** Where events go: to the component that was mounted last and may pass them on. */
 class Outlet {
   #open: Place[] = [];
-  /** From effects that ran before the first component was there, with what the visitor had answered then. */
-  #early: { push: (layer: string) => void; answers: Consent }[] | undefined = [];
+  /** From effects that ran before that of the component, with what the visitor had answered then. */
+  #early: { push: (layer: string) => void; answers: Consent }[] = [];
+  #opened = false;
 
   open(place: Place): () => void {
     this.#open.push(place);
-    const early = this.#early ?? [];
-    this.#early = undefined;
+    const early = this.#early;
+    this.#early = [];
+    this.#opened = true;
     for (const { push, answers } of early) if (place.consent === false || answers[place.consent] === true) push(place.layer);
     return () => void (this.#open = this.#open.filter((other) => other !== place));
   }
@@ -146,12 +157,17 @@ class Outlet {
     if (typeof document === 'undefined') return;
     const place = this.#open.filter(({ consent }) => agreed(consent)).pop();
     if (place) push(place.layer);
-    else if (this.#early && this.#early.length < 100) this.#early.push({ push, answers: now() });
+    else if (this.#early.length < 100) {
+      const event = { push, answers: now() };
+      this.#early.push(event);
+      // The next page brings its own component in the same moment, or it has none.
+      if (this.#opened) setTimeout(() => (this.#early = this.#early.filter((other) => other !== event)));
+    }
   }
 
   /** The visitor has answered anew. */
   forget(): void {
-    if (this.#early) this.#early = [];
+    this.#early = [];
   }
 }
 
@@ -162,7 +178,7 @@ const tags = new Outlet();
 const told = new Set<string>();
 /** What runs cannot be taken away. These hear of the visitor's answers, also when no component is there. */
 const counters = new Map<string, Purpose | false>();
-const containers = new Map<string, { consent: Purpose | false; denied: boolean }>();
+const containers = new Map<string, { asks: Set<Purpose | false>; denied: boolean }>();
 let following = false;
 
 function follow(): void {
@@ -176,11 +192,14 @@ function tell(): void {
   counters.forEach((consent, id) => ((globalThis as unknown as Record<string, boolean>)[`ga-disable-${id}`] = !agreed(consent)));
   // Tag Manager has no such switch. Its tags of Google hear it, and its other tags when they ask for consent.
   containers.forEach((container, layer) => {
-    const denied = !agreed(container.consent);
+    // One layer has one state, also for two containers.
+    const denied = ![...container.asks].every(agreed);
     if (denied === container.denied) return;
     container.denied = denied;
     const state = denied ? 'denied' : 'granted';
-    gtag(layer, 'consent', 'update', { ad_storage: state, ad_user_data: state, ad_personalization: state, analytics_storage: state });
+    // Who agrees to be counted has not agreed to advertisements.
+    const ads = [...container.asks].every((purpose) => purpose === 'analytics') ? 'denied' : state;
+    gtag(layer, 'consent', 'update', { ad_storage: ads, ad_user_data: ads, ad_personalization: ads, analytics_storage: state });
   });
 }
 
@@ -239,7 +258,9 @@ export function GoogleTagManager({ gtmId, gtmScriptUrl = 'https://www.googletagm
       layer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
       if (dataLayer) layer.push(dataLayer);
     }
-    containers.set(dataLayerName, { consent, denied: containers.get(dataLayerName)?.denied ?? false });
+    const here = containers.get(dataLayerName) ?? { asks: new Set(), denied: false };
+    here.asks.add(consent);
+    containers.set(dataLayerName, here);
     follow();
     return tags.open({ layer: dataLayerName, consent });
   }, [may, consent, gtmId, gtmScriptUrl, dataLayerName]);
@@ -307,7 +328,8 @@ export function GoogleMapsEmbed({ apiKey, mode, q, center, zoom, maptype, langua
   const url = new URL(`https://www.google.com/maps/embed/v1/${mode}`);
   const all = { key: apiKey, q, center, zoom, maptype, language, region, ...more };
   for (const [name, value] of Object.entries(all)) if (value !== undefined) url.searchParams.set(name, String(value));
-  return <Frame title="Google Maps" height={300} words="Show the map from Google" {...frame} src={url.href} />;
+  // By its key: asking for one map is not asking for the next.
+  return <Frame key={url.href} title="Google Maps" height={300} words="Show the map from Google" {...frame} src={url.href} />;
 }
 
 export type YouTubeEmbedProps = FrameProps & {

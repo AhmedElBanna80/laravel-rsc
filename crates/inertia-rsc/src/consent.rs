@@ -43,9 +43,9 @@ impl Consent {
         let mut cookies = headers
             .get_all(COOKIE)
             .iter()
-            .filter_map(|cookies| cookies.to_str().ok())
-            .flat_map(|cookies| cookies.split(';'))
-            .filter_map(|cookie| cookie.trim().split_once('='));
+            // One by one: that of someone else may not be ASCII.
+            .flat_map(|cookies| cookies.as_bytes().split(|&byte| byte == b';'))
+            .filter_map(|cookie| std::str::from_utf8(cookie).ok()?.trim().split_once('='));
         let (_, answers) = cookies.find(|(name, _)| *name == NAME)?;
         let answers: Vec<(String, String)> = serde_urlencoded::from_str(answers).ok()?;
         let answers = answers.into_iter().filter_map(|(purpose, answer)| {
@@ -71,11 +71,12 @@ impl<S: Send + Sync> FromRequestParts<S> for Consent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use laravel::axum::http::HeaderValue;
 
     fn read(cookies: &[&'static str]) -> Option<Consent> {
         let mut headers = HeaderMap::new();
         for cookie in cookies {
-            headers.append(COOKIE, cookie.parse().unwrap());
+            headers.append(COOKIE, HeaderValue::from_bytes(cookie.as_bytes()).unwrap());
         }
         Consent::read(&headers)
     }
@@ -91,6 +92,9 @@ mod tests {
         assert_eq!(consent.answer("media"), Some(false));
         assert_eq!(consent.answer("odd"), None);
         assert_eq!(consent.answer("other"), None);
+        assert!(read(&["city=Zürich; rsc_consent=analytics=1"])
+            .unwrap()
+            .allows("analytics"));
         assert_eq!(read(&["my_rsc_consent=analytics=1"]), None);
         assert_eq!(read(&[]), None);
         assert_eq!(read(&["rsc_consent="]), Some(Consent::default()));

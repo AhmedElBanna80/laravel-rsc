@@ -34,6 +34,7 @@ the design.
 | **1.12** (new) | A VS Code extension and a language server for `.rsx` files: colours, closing tags, errors at their place, props while typing, a jump to a component; in development a note when Safari would show a page late | The TypeScript plugin of Next.js | **Built** |
 | **1.13** (new) | `inertia-rsc fmt`; suggestions, types and jumps for the Rust in `.rsx` files, through rust-analyzer; a test that follows the README in a new app; the browser checks notice what flickers | Prettier and the editor support that JSX has | **Built** |
 | **1.14** (new) | `testing::show` runs a page in a normal Rust test, with its slow parts; Google Analytics, Tag Manager, maps and videos that wait for the visitor's consent; server content takes 40% less time to make and to write | `@next/third-parties` | **Built** |
+| **1.15** (new) | Rust knows what a visitor has agreed to; `testing::action` and `submit` call an action in a normal Rust test; `check_links!` finds links that lead to no page, and gives TypeScript the app's addresses; settings for Neovim and Helix | `typedRoutes` | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.

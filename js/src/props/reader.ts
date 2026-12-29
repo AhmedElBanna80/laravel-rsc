@@ -37,6 +37,11 @@ export type Description = {
   errors: string[];
 };
 
+/**
+ * The app's addresses, which a test writes from the routes. That test needs a build, and a build needs these props, so a new
+ * page must not make them out of date.
+ */
+const ADDRESSES = /[\\/]server[\\/]app-routes\.d\.ts$/;
 const FORMAT = 1;
 
 /** Classes whose content would be lost on the way to the browser. */
@@ -85,7 +90,7 @@ export function describe(root: string, folder: string): Description {
   try {
     const config = resolve(root, 'tsconfig.json');
     const app = existsSync(config) ? api.parseConfigFile(config) : undefined;
-    const declarations = (app?.fileNames ?? []).filter((name) => name.endsWith('.d.ts'));
+    const declarations = (app?.fileNames ?? []).filter((name) => name.endsWith('.d.ts') && !ADDRESSES.test(name));
     const program = api.createProgram([...files.values(), ...declarations], {
       jsx: ts.JsxEmit.ReactJSX,
       module: ts.ModuleKind.ESNext,

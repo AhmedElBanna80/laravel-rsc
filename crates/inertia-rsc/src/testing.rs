@@ -88,6 +88,9 @@ fn as_laravel(error: RenderError) -> laravel::Error {
 
 impl Shown {
     /// As it is before the slow parts have come: with the fallback of each `<Suspense>` that waits.
+    ///
+    /// This is what is there after a click on a link. The first document of a visit has all of it at once when there is an
+    /// async component outside `<Suspense>`.
     #[must_use]
     pub fn at_first(&self) -> Self {
         fn first(parts: &[Part]) -> Vec<Part> {
@@ -228,6 +231,13 @@ pub fn submit<Output>(
         assert!(!name.starts_with('$'), "`{name}`: such fields are React's");
         (name, value.into())
     });
+    // As a browser sends every new line.
+    let lines = |text: String| {
+        text.replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .replace('\n', "\r\n")
+    };
+    let fields = fields.map(|(name, value)| (name, lines(value)));
     let boundary = format!("rsc{}", laravel::str::random(32));
     let mut body = String::new();
     for (name, value) in fields.chain([args]) {
@@ -438,21 +448,14 @@ struct Simple {
 }
 
 /// Ends of a selector that would otherwise be taken for the name of a class such as `md:flex`.
-const PSEUDO: [&str; 14] = [
-    "active",
-    "checked",
-    "disabled",
-    "empty",
-    "enabled",
-    "first-child",
-    "first-of-type",
-    "focus",
-    "hover",
-    "last-child",
-    "last-of-type",
-    "only-child",
-    "root",
-    "visited",
+#[rustfmt::skip]
+const PSEUDO: [&str; 56] = [
+    "active", "after", "any-link", "autofill", "backdrop", "before", "checked", "closed", "current", "default", "defined",
+    "disabled", "empty", "enabled", "first-child", "first-letter", "first-line", "first-of-type", "focus", "focus-visible",
+    "focus-within", "fullscreen", "future", "hover", "in-range", "indeterminate", "invalid", "last-child", "last-of-type",
+    "link", "marker", "modal", "only-child", "only-of-type", "open", "optional", "out-of-range", "past", "paused",
+    "placeholder", "placeholder-shown", "playing", "popover-open", "read-only", "read-write", "required", "root", "scope",
+    "selection", "target", "target-text", "user-invalid", "user-valid", "valid", "visited", "file-selector-button",
 ];
 
 impl Selector {
@@ -521,7 +524,7 @@ impl Simple {
                 let pseudo = name
                     .rsplit_once(':')
                     .is_some_and(|(_, end)| PSEUDO.contains(&end));
-                if pseudo || !is_name(name, &[':', '/']) {
+                if pseudo || name.contains("::") || !is_name(name, &[':', '/']) {
                     return None;
                 }
                 simple.classes.push(name.to_owned());

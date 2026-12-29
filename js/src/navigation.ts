@@ -9,14 +9,14 @@ import { transition } from './transition.js';
 export { useLinkStatus } from './link-status.js';
 export { useServerInsertedHTML } from './server-inserted.js';
 
-/** Filled by `check_links!` in Rust, in `resources/js/server/routes.d.ts`. */
+/** Filled by `check_links!` in Rust, in `resources/js/server/app-routes.d.ts`. */
 export interface Addresses {}
 
 type Path = Addresses extends { path: infer P extends string } ? P : string;
 
 /**
  * Where a link may lead: a page of this app, with a query or a place on it, or another site. Any text, as long as the
- * app has no `routes.d.ts`. For one that you compute: `address as Address`.
+ * app has no `app-routes.d.ts`. For one that you compute: `address as Address`.
  */
 export type Address =
   | Path

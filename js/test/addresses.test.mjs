@@ -38,8 +38,8 @@ export function Go() {
 `;
 const ROUTES = "export {};\ndeclare module 'inertia-rsc/navigation' {\n  interface Addresses {\n    path:\n      | `/`\n      | `/movies/${string}`;\n  }\n}\n";
 
-test('with routes.d.ts, TypeScript refuses an address that the app does not have', () => {
-  assert.deepEqual(refused(CODE, { 'routes.d.ts': ROUTES }), [6, 7, 11]);
+test('with app-routes.d.ts, TypeScript refuses an address that the app does not have', () => {
+  assert.deepEqual(refused(CODE, { 'app-routes.d.ts': ROUTES }), [6, 7, 11]);
 });
 
 test('without it, any address will do', () => {

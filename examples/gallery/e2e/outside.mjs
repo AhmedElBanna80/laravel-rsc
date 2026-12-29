@@ -75,7 +75,7 @@ try {
   await more.route('**/their/**', fake);
   const click = (name) => more.getByRole('button', { name }).click();
   const off = (id) => more.evaluate((id) => window[`ga-disable-${id}`], id);
-  const pushed = () => more.evaluate(() => (window.dataLayer ?? []).map((entry) => (Object.prototype.toString.call(entry) === '[object Arguments]' ? [entry[0], entry[0] === 'js' ? '' : entry[1], entry[2]?.analytics_storage].filter(Boolean).join(' ') : (entry.event ?? entry.page))));
+  const pushed = () => more.evaluate(() => (window.dataLayer ?? []).map((entry) => (Object.prototype.toString.call(entry) === '[object Arguments]' ? [entry[0], entry[0] === 'js' ? '' : entry[1], entry[2]?.analytics_storage, entry[2]?.ad_storage].filter(Boolean).join(' ') : (entry.event ?? entry.page))));
   const count = async (what) => (await pushed()).filter((entry) => entry === what).length;
   await more.goto(`${BASE_URL}/outside/more`);
   await more.waitForFunction(hydrated('button'));
@@ -98,9 +98,9 @@ try {
   await click('One counter less');
   await click('Refuse');
   check('taken back where no counter is: all of them are silenced', (await off('G-1')) === true && (await off('G-2')) === true);
-  check('and Tag Manager is told', (await count('consent update denied')) === 1, (await pushed()).join(', '));
+  check('and Tag Manager is told', (await count('consent update denied denied')) === 1, (await pushed()).join(', '));
   await click('Agree');
-  check('and told again when the visitor agrees again', (await count('consent update granted')) === 1 && (await off('G-1')) === false);
+  check('and told again when the visitor agrees again, but not to advertisements', (await count('consent update granted denied')) === 1 && (await off('G-1')) === false);
 
   await more.evaluate(() => {
     Storage.prototype.setItem = () => {

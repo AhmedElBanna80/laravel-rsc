@@ -110,6 +110,12 @@ test helper was wrong itself at first: the movie app's own test found that it no
 - [x] A test finds links that lead to no page, and TypeScript refuses such addresses.
 - [x] Settings for Neovim and Helix, each tried out. Zed and JetBrains need an extension, and wait.
 
+**What it taught:** what is new for one visitor must be looked at in what is stored for all: the first visitor's answer
+about consent was in a stored page, until the review found it. A check of links that accepted everything looked as if it worked,
+because every fresh app has a fallback route. Trying out is what makes settings true: Helix had no colours, and Neovim
+started the server in the wrong folder. The review found fifteen defects; one was none, because it had looked only at
+the first document of a visit and not at a click.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

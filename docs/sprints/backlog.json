@@ -14,7 +14,7 @@
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
-    "typed-links": {"text": "TypeScript checks that the address of a link belongs to a route of the app, from the app's own list of routes.", "state": "open"},
+    "typed-links": {"text": "TypeScript checks that the address of a link belongs to a route of the app, from the app's own list of routes.", "state": "done"},
     "ci": {"text": "All tests run automatically on Linux for every change, on GitHub Actions.", "state": "done"},
     "doctor": {"text": "A command that checks an installed app and names what is wrong: mismatched versions, server rendering off, a missing build, unregistered middleware.", "state": "done"},
     "editor-colours": {"text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "done"},
@@ -43,9 +43,9 @@
     "page-tests": {"text": "A helper to test a page or a component in a normal Rust test: render it with given data, wait for its slow parts, and look for texts and links in it.", "state": "done"},
     "windows": {"text": "All tests also run on Windows, and what fails there is repaired.", "state": "waiting"},
     "next-guide": {"text": "A guide for people who come from Next.js: each feature they know, with the same thing here side by side.", "state": "done"},
-    "other-editors": {"text": "Settings for Neovim, Zed and JetBrains editors that start the same language server, each tried out.", "state": "open"},
+    "other-editors": {"text": "Settings for Neovim, Zed and JetBrains editors that start the same language server, each tried out.", "state": "done"},
     "faster-encoder": {"text": "Write the content of server components with less processor time: measure where it goes, and remove what is spent for nothing.", "state": "done"},
-    "action-tests": {"text": "A helper to call a server action in a normal Rust test as its component does, and to see its result, its validation errors and which stored parts it made old.", "state": "open"},
-    "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "open"}
+    "action-tests": {"text": "A helper to call a server action in a normal Rust test as its component does, and to see its result, its validation errors and which stored parts it made old.", "state": "done"},
+    "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"}
   }
 }

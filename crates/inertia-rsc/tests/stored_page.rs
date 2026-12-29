@@ -6,7 +6,7 @@ use std::time::Duration;
 use inertia_rsc::rust_rsc::{el, lazy, suspense};
 use inertia_rsc::{
     cache_life, cache_tag, cached, connection, draft_mode, on_request_error, revalidate_path,
-    store_pages, stored_page, update_tag, use_cache, CacheLife, ErrorKind, FindCalls, Rsc,
+    store_pages, stored_page, update_tag, use_cache, CacheLife, Consent, ErrorKind, FindCalls, Rsc,
     RscMiddleware, StoredPages,
 };
 use laravel::inertia::{self, props, Page};
@@ -49,6 +49,7 @@ fn app_with(debug: &str) -> Application {
                 route.get("/photos/{photo}", photo);
                 route.get("/visitor", visitor);
                 route.get("/gone", gone);
+                route.get("/agreed", agreed);
                 route.get("/fails/{key}", fails);
                 route.get("/outside", outside);
                 route.get("/short", short);
@@ -392,6 +393,33 @@ async fn it_is_made_once_with_its_slow_parts(app: Application) {
 }
 
 /// The visitor's cookies, headers and session, and what they ask for with those.
+#[stored_page]
+async fn agreed(rsc: Rsc, consent: Consent) -> Result<Page> {
+    let own = suspense("who?", async {
+        let consent: Consent = connection().await.extract().await.unwrap();
+        format!("yours: {:?}", consent.answer("analytics"))
+    });
+    let page = el(
+        "p",
+        (),
+        (format!("all: {:?} ", consent.answer("analytics")), own),
+    );
+    Ok(show(rsc.render(page).await?))
+}
+
+#[laravel::test(app = app)]
+async fn what_one_visitor_has_agreed_to_is_not_stored(app: Application) {
+    for answer in ["1", "0"] {
+        let page = app
+            .get("/agreed")
+            .header("Cookie", format!("rsc_consent=analytics={answer}"))
+            .await;
+        page.assert_ok()
+            .assert_see("all: None")
+            .assert_dont_see("yours: Some");
+    }
+}
+
 #[laravel::test(app = app)]
 async fn nothing_of_a_visitor_is_in_it(app: Application) {
     let ann = || {

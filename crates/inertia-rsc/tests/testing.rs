@@ -212,6 +212,9 @@ async fn elements_inside_others_and_one_of_several() {
         "li,",
         "#a#b",
         ".",
+        ".a:only-of-type",
+        ".a::before",
+        ".a:focus-visible",
     ] {
         let found = std::panic::catch_unwind(|| page.find_all(other).len());
         assert!(found.is_err(), "`{other}` finds nothing, without a word");

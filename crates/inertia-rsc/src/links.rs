@@ -6,6 +6,7 @@ use std::path::Path;
 
 use laravel::foundation::Application;
 
+use crate::files::decoded;
 use crate::typescript::up_to_date;
 
 /// A `<Link>` in an `.rsx` file whose address is written there. The compiler writes these for tests only.
@@ -37,6 +38,8 @@ pub fn check_links(app: &Application, folder: &str) {
                 .any(|method| method == "GET" || method == "ANY")
         })
         .map(|route| route.uri.as_str())
+        // Laravel's name for "anything else", which answers that there is no such page.
+        .filter(|uri| !uri.ends_with("{fallback}"))
         .collect();
     let folder = Path::new(folder);
     let mut wrong = String::new();
@@ -67,16 +70,24 @@ pub fn check_links(app: &Application, folder: &str) {
     let code = declaration(&patterns);
     up_to_date(
         folder,
-        [("routes.d.ts".to_owned(), code)].into(),
+        [(FILE.to_owned(), code)].into(),
         "the list of the app's addresses",
     );
 }
 
+/// No Rust module can have this name, so no file of actions has it. The reader of the components' props skips it.
+const FILE: &str = "app-routes.d.ts";
+
 /// Stands for a `{…}`. No address can have it.
 const HOLE: char = '\u{0}';
 
-/// The path of an address, with [`HOLE`] for what is not known.
+/// The path of an address, with [`HOLE`] for what is not known, as the router reads it.
 fn path_of(address: &str) -> String {
+    let path = written_path(address);
+    decoded(&path).unwrap_or(path)
+}
+
+fn written_path(address: &str) -> String {
     let mut path = String::new();
     let mut rest = address.trim().chars().peekable();
     while let Some(c) = rest.next() {
@@ -98,13 +109,15 @@ fn path_of(address: &str) -> String {
 
 /// `/films/7` or `/films/{…}` and the pattern `/films/{film}`.
 fn leads_to(path: &str, pattern: &str) -> bool {
-    let segments = |text: &str| -> Vec<String> {
-        let text = text.trim_matches('/');
-        text.split('/')
-            .filter(|segment| !segment.is_empty())
-            .map(ToOwned::to_owned)
-            .collect()
-    };
+    fn segments(text: &str) -> Vec<&str> {
+        let text = text.strip_prefix('/').unwrap_or(text);
+        let text = text.strip_suffix('/').unwrap_or(text);
+        if text.is_empty() {
+            Vec::new()
+        } else {
+            text.split('/').collect()
+        }
+    }
     let (path, pattern) = (segments(path), segments(pattern));
     let mut path = path.iter();
     for expected in &pattern {
@@ -113,7 +126,7 @@ fn leads_to(path: &str, pattern: &str) -> bool {
         }
         let optional = expected.ends_with("?}");
         match path.next() {
-            Some(segment) if segment_fits(segment, expected) => {}
+            Some(segment) if !segment.is_empty() && segment_fits(segment, expected) => {}
             None if optional => return true,
             _ => return false,
         }
@@ -199,6 +212,10 @@ fn declaration(patterns: &BTreeSet<&str>) -> String {
             path
         });
     }
+    if paths.is_empty() {
+        // Any address will do.
+        return "// The app has no pages yet. Written by inertia-rsc.\nexport {};\n".to_owned();
+    }
     let mut out = "\
 // The addresses of the app's pages, for `<Link>` and `useRouter`. Written by inertia-rsc from the
 // routes, in the test with `check_links!`. Do not edit or format this file.
@@ -238,6 +255,9 @@ mod tests {
         assert!(!fits("/films/{}/edit", "/films/{film}"));
         assert!(!fits("/films/{}.html", "/films/index.json"));
         assert!(!fits("/docs", "/docs/{*path}"));
+        assert!(fits("/caf%C3%A9", "/café"));
+        assert!(!fits("/films//7", "/films/{film}"));
+        assert!(!fits("/films//", "/films/{film}"));
     }
 
     #[test]
@@ -266,5 +286,6 @@ mod tests {
                 "| `/list/${string}`;"
             ]
         );
+        assert!(!declaration(&["/_health"].into()).contains("Addresses"));
     }
 }
