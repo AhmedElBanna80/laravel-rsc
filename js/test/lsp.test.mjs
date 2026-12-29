@@ -2,7 +2,7 @@
 // compiler wrote for such mistakes.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { after } from 'node:test';
@@ -70,6 +70,14 @@ const messages = [
   { level: 'error', message: 'in another file', spans: [{ ...span(0, '', 0, 1), file_name: 'src/main.rs' }], children: [] },
 ];
 put('cargo.mjs', `import { existsSync, readFileSync } from 'node:fs';
+if (existsSync('slow')) {
+  const { spawn } = await import('node:child_process');
+  const { writeFileSync } = await import('node:fs');
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'inherit' });
+  writeFileSync('child', String(child.pid));
+  await new Promise(() => {});
+}
+if (existsSync('stale')) { console.log('{ not JSON'); console.error('error: failed to run custom build command\\n  --- stderr\\n  client-props.json is out of date'); process.exit(101); }
 if (existsSync('fine')) process.exit(0);
 if (existsSync('syntax')) { console.error('  --- stderr\\n  resources/rsx/pages.rsx:14:10: <Badge> has no prop \`x\`'); process.exit(101); }
 console.log(readFileSync('messages', 'utf8'));`);
@@ -151,6 +159,33 @@ test('a mistake that the compiler of the markup finds, and then none', async () 
   assert.deepEqual((await marks()).diagnostics, []);
 });
 
+test('a build that fails without a place, and one that is replaced', async () => {
+  const save = () => write({ method: 'textDocument/didSave', params: { textDocument: { uri } } });
+  put('stale', '');
+  await save();
+  assert.match((await marks()).message, /client-props\.json is out of date/);
+  rmSync(join(root, 'stale'));
+
+  put('slow', '');
+  await save();
+  const child = join(root, 'child');
+  while (!existsSync(child) || !readFileSync(child, 'utf8')) await new Promise((resolve) => setTimeout(resolve, 20));
+  const pid = Number(readFileSync(child, 'utf8'));
+  rmSync(join(root, 'slow'));
+  rmSync(join(root, 'fine')); // So that there is something to say.
+  await save();
+  await marks();
+  assert.throws(() => process.kill(pid, 0), /ESRCH/);
+});
+
+waiting.set(null, () => {});
+test('what is no request, and a file from elsewhere, do no harm', async () => {
+  server.stdin.write('Content-Length: 5\r\n\r\n{ no!');
+  for (const other of ['file://server/a.rsx', 'untitled:1', 'file:///a%2Fb.rsx']) await write({ method: 'textDocument/didSave', params: { textDocument: { uri: other } } });
+  mkdirSync(join(root, 'src/folder.rs'), { recursive: true });
+  assert.ok((await ask('textDocument/hover', on('<Card', 3))).result);
+});
+
 test('from a component to its file', async () => {
   const to = async (text) => (await ask('textDocument/definition', on(text, 2))).result;
   const client = await to('<Badge');
@@ -184,6 +219,7 @@ test('while typing', async () => {
   assert.equal(await labels('<Badge label="x" to />', '<Badge label="x" to'), 'tone,tags');
   assert.equal(await labels('<Badge label="x y" />', '<Badge label="x '), '');
   assert.equal(await labels('<p>a </p>', '<p>a '), '');
+  assert.equal(await labels('<Badge \n        <Badge label="x" />', '<Badge '), 'label,tone,tags');
 });
 
 test('tags inside expressions, and Rust that looks like a tag', () => {
@@ -191,5 +227,9 @@ test('tags inside expressions, and Rust that looks like a tag', () => {
   assert.equal(at('<List items={items.map(|x| <Row a={x} ^/>)} />', '^').name, 'Row');
   assert.equal(at('<List items={if a > b { 1 } else { 2 }} ^/>', '^').name, 'List');
   assert.equal(at('let a: Vec<Place> = x^;', '^'), undefined);
+  for (const rust of [`'"'`, `'{'`, `r#"a"{"#`, '/* { */ 1', "f::<'a>(1)"]) assert.equal(at(`<Row sep={${rust}} /><p>te^xt</p>`, '^'), undefined, rust);
+  const start = performance.now();
+  tagAt('<Row a '.repeat(20_000), 139_000);
+  assert.ok(performance.now() - start < 1000);
   assert.equal(at('<Row a="{" ^b="1" />', '^').attribute, 'b');
 });

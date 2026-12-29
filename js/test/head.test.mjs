@@ -6,7 +6,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { createElement as h } from 'react';
 import { renderToString } from 'react-dom/server';
 
-import Head from '../dist/head.js';
+import Head, { holdingHead } from '../dist/head.js';
 
 const headOf = async (...children) => {
   const page = { component: 'P', props: { errors: {} }, url: '/', version: null, flash: {} };
@@ -35,4 +35,20 @@ test('one description, but every picture and every colour', async () => {
   );
   assert.doesNotMatch(html, /old/);
   for (const text of ['new', 'a.jpg', 'b.jpg', 'white', 'black']) assert.ok(html.includes(text), `${text}\n${html}`);
+});
+
+test('the head of the document is held until the page has its own', () => {
+  const tag = (outerHTML, textContent) => ({ outerHTML, textContent });
+  const title = tag('<title data-inertia="">Films - Shop</title>', 'Films - Shop');
+  globalThis.document = { head: { querySelector: () => title, querySelectorAll: () => [title] } };
+  const own = { initialPage: { url: '/' }, serverHead: true };
+  assert.equal(holdingHead(own), own);
+  const props = holdingHead({ initialPage: { url: '/' }, titleCallback: (text) => `${text} - Shop` });
+  assert.deepEqual(props.serverHead({ url: '/' }), [title.outerHTML]);
+  // It is not made twice, and another title is.
+  assert.equal(props.titleCallback('Films - Shop'), 'Films - Shop');
+  assert.equal(props.titleCallback('Films'), 'Films - Shop');
+  assert.deepEqual(props.serverHead({ url: '/other' }), []);
+  assert.deepEqual(props.serverHead({ url: '/' }), []);
+  delete globalThis.document;
 });

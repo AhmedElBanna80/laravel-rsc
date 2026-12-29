@@ -59,7 +59,8 @@ has(page, 'fn', 'keyword.other.fn');
 assert.ok(page.filter(([token]) => token === 'after').every(([, scopes]) => !scopes.includes('rsx')));
 assert.ok(page.filter(([token]) => token === 'Place').every(([, scopes]) => !scopes.includes('rsx')));
 
-for (const rust of ['let a = <T as Trait>::new();', 'let a = b < c;', 'fn f<T: Into<String>>(a: T) {}', 'let s = "<p>text</p>"; // <p>', 'impl<T> Of<T> for A {}', 'let a = x.collect::<Vec<Place>>();']) hasNot(tokens(rust), 'rsx');
+for (const rust of ['let a = <T as Trait>::new();', 'let a = b < c;', 'if n <LIMIT { a() }', 'fn f<T: Into<String>>(a: T) {}', 'let s = "<p>text</p>"; // <p>', 'impl<T> Of<T> for A {}', 'let a = x.collect::<Vec<Place>>();']) hasNot(tokens(rust), 'rsx');
+has(tokens('fn f() -> Node { <Card {..props} /> }'), 'Card', 'support.class.component');
 has(tokens('fn f() -> Node { <><p>a</p></> }'), 'p', 'entity.name.tag');
 
 // Real markup: each file ends outside of all tags.
@@ -73,6 +74,7 @@ for (const app of ['venues', 'movies', 'gallery']) {
 
 assert.equal(closingTag('    <Card title="a > b" x={y.map(|z| { z })}>', ''), '</Card>');
 assert.equal(closingTag('<p>', ''), '</p>');
-for (const text of ['<Card />', 'Vec<Place>', 'items.map(|x| x =>', 'fn a() ->', '</p>', 'if a < b && c >', 'x::<Place>']) assert.equal(closingTag(text, ''), undefined, text);
+assert.equal(closingTag('<a href="https://x.test">', ''), '</a>');
+for (const text of ['<Card />', 'Vec<Place>', 'items.map(|x| x =>', 'fn a() ->', '</p>', 'if a < b && c >', 'x::<Place>', 'let x: <T as Trait>', 'impl <T>', 'for <T>', '    // see <p>']) assert.equal(closingTag(text, ''), undefined, text);
 assert.equal(closingTag('<p>', '</p>'), undefined);
 console.log('The grammar and the closing tags are fine.');

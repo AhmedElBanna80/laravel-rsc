@@ -1,7 +1,7 @@
 // What an editor asks about an `.rsx` file. lsp.ts speaks with the editor.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
 type Shape = { kind: string; values?: string[]; item?: Shape; inner?: Shape; name?: string; value?: Shape; fields?: Prop[] };
 type Prop = { name: string; optional: boolean; type: Shape };
@@ -15,9 +15,9 @@ const FILES = /\.(rsx|rs)$/;
 
 function filesIn(folder: string, name: RegExp): string[] {
   if (!existsSync(folder)) return [];
-  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
-    .filter((file) => name.test(file))
-    .map((file) => join(folder, file));
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && name.test(entry.name))
+    .map((entry) => join(entry.parentPath, entry.name));
 }
 
 function describe(type: Shape): string {
@@ -35,6 +35,14 @@ function describe(type: Shape): string {
   }
 }
 
+function parsed<T>(json: string): T | undefined {
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return undefined;
+  }
+}
+
 function placeOf(text: string, at: number): { line: number; column: number } {
   const before = text.slice(0, at).split('\n');
   return { line: before.length - 1, column: before.at(-1)!.length };
@@ -45,8 +53,9 @@ export function components(root: string): Component[] {
   const found: Component[] = [];
   const js = join(root, 'resources/js');
   const written = join(js, 'client-props.json');
-  if (existsSync(written)) {
-    const description = JSON.parse(readFileSync(written, 'utf8')) as { inputs: Record<string, string>; components: Record<string, { props?: Prop[] }> };
+  // It is absent before the first build, and may be half written now.
+  const description = parsed<{ inputs: Record<string, string>; components: Record<string, { props?: Prop[] }> }>(existsSync(written) ? readFileSync(written, 'utf8') : '');
+  if (description?.components) {
     for (const [name, { props = [] }] of Object.entries(description.components)) {
       const input = Object.keys(description.inputs).find((path) => new RegExp(`(^|/)${name}(/index)?\\.[jt]sx$`).test(path));
       const file = join(js, input ?? 'client-props.json');
@@ -89,16 +98,33 @@ function fieldsOf(text: string, struct: string): Component['props'] {
   return props;
 }
 
-/** Where the bracket at `open` is closed. Brackets in texts do not count. */
+/** Where the bracket at `open` is closed. Brackets in texts, letters and comments do not count. */
 function closing(text: string, open: number): number {
   let depth = 0;
   for (let at = open; at < text.length; at++) {
     const letter = text[at]!;
-    if (letter === '"') at = endOfText(text, at);
-    else if (letter === '{') depth++;
+    if (letter === '{') depth++;
     else if (letter === '}' && --depth === 0) return at;
+    else if (`"'/r`.includes(letter)) at = endOfToken(text, at);
   }
   return text.length;
+}
+
+/** The last letter of the text, letter or comment that starts here, or `at` when none does. */
+function endOfToken(text: string, at: number): number {
+  const rest = text.slice(at, at + 20);
+  if (rest[0] === '"') return endOfText(text, at);
+  // `'a` without a quote behind it is a lifetime.
+  if (rest[0] === "'") return at + (/^'(\\(u\{\w+\}|x..|.)|[^\\'])'/u.exec(rest)?.[0].length ?? 1) - 1;
+  const until = (end: string, from: number) => {
+    const found = text.indexOf(end, from);
+    return found < 0 ? text.length : found + end.length - 1;
+  };
+  if (rest.startsWith('/*')) return until('*/', at + 2);
+  // Not the address in `<a>https://…</a>`.
+  if (rest.startsWith('//') && text[at - 1] !== ':') return until('\n', at);
+  const raw = /^r(#*)"/.exec(rest);
+  return raw && !/\w/.test(text[at - 1] ?? '') ? until(`"${raw[1]}`, at + raw[0].length) : at;
 }
 
 function endOfText(text: string, start: number): number {
@@ -129,7 +155,8 @@ export function tagAt(text: string, offset: number): Tag | undefined {
     const tag: Tag = { name, on: 'space', attributes: [] };
     let at = nameEnd;
     let inside = false;
-    while (at < text.length && text[at] !== '>') {
+    // At a `<` the next tag starts, and this one is still being typed.
+    while (at < text.length && text[at] !== '>' && text[at] !== '<') {
       const word = /^[\w-]+/.exec(text.slice(at, at + 100))?.[0];
       let end = at + 1;
       if (word) end = at + word.length;
@@ -175,8 +202,9 @@ export function problems(root: string, stdout: string, stderr: string): Problem[
   let elsewhere: Message | undefined;
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
-    const { reason, message } = JSON.parse(line) as { reason: string; message: Message };
-    if (reason !== 'compiler-message') continue;
+    const { reason, message, manifest_path: of } = parsed<{ reason: string; message: Message; manifest_path?: string }>(line) ?? {};
+    // Another crate can have a file of the same name.
+    if (reason !== 'compiler-message' || !message || (of !== undefined && !same(dirname(of), root))) continue;
     const spans = [...message.spans.filter((span) => span.is_primary), ...message.spans, ...message.children.flatMap((child) => child.spans)];
     const span = spans.find(({ file_name }) => COMPILED.test(file_name));
     if (message.level === 'error' && !span) elsewhere = message;
@@ -190,11 +218,31 @@ export function problems(root: string, stdout: string, stderr: string): Problem[
   for (const [, path, line, column, message] of stderr.matchAll(/^\s*(\S+\.(?:rsx|mdx)):(\d+):(\d+): (.+)$/gm)) {
     const file = join(root, relative(root, join(root, path!)));
     const text = lineOf(file, Number(line) - 1);
-    const start = Number(column) - 1;
+    const start = units(text, Number(column) - 1);
     const word = /^(<?\/?[\w.-]+|.)/.exec(text.slice(start))?.[0] ?? ' ';
     found.push({ file, line: Number(line) - 1, column: start, end: start + word.length, severity: 'error', message: message! });
   }
   return found;
+}
+
+/** Rust counts letters, and JavaScript and editors count an emoji as two. */
+const units = (line: string, letters: number) => [...line].slice(0, letters).join('').length;
+
+function same(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+}
+
+/** Why a build failed that says nothing of a place in the app: the end of what it wrote. */
+export function unexplained(stdout: string, stderr: string): string | undefined {
+  if (stdout.includes('"reason":"compiler-message"') && stdout.includes('"level":"error"')) return undefined;
+  const lines = stderr.split('\n').map((line) => line.trim()).filter(Boolean);
+  const own = lines.lastIndexOf('--- stderr');
+  const first = own >= 0 ? own + 1 : lines.findIndex((line) => line.startsWith('error'));
+  return lines.slice(Math.max(0, first), Math.max(0, first) + 3).join('\n') || 'the build failed';
 }
 
 const lineOf = (file: string, line: number) => (existsSync(file) ? (readFileSync(file, 'utf8').split('\n')[line] ?? '') : '');
@@ -207,8 +255,8 @@ function inMarkup(root: string, span: Span, { level, message, children }: Messag
   const line = span.line_start - 1;
   const source = lineOf(file, line);
   const compiled = span.text[0]?.text ?? '';
-  const marked = compiled.slice(span.column_start - 1, span.column_end - 1);
-  const [text] = [marked, argumentAfter(compiled, span.column_end - 1)].filter((text) => text.length > 1 && source.split(text).length === 2);
+  const [start, end] = [units(compiled, span.column_start - 1), units(compiled, span.column_end - 1)];
+  const [text] = [compiled.slice(start, end), argumentAfter(compiled, end)].filter((text) => text.length > 1 && source.split(text).length === 2);
   const column = text ? source.indexOf(text) : source.length - source.trimStart().length;
   const help = children.filter((child) => child.level === 'help' && child.spans.length === 0 && !/trait|expected `/.test(child.message));
   return {

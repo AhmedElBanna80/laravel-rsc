@@ -31,7 +31,7 @@
       }
     }
   },
-  "scripts": { "package": "vsce package", "test": "node test/grammar.mjs && node test/run.mjs" },
+  "scripts": { "package": "npx --yes @vscode/vsce@3 package --allow-missing-repository", "test": "node test/grammar.mjs && node test/run.mjs" },
   "dependencies": { "vscode-languageclient": "12.0.0" },
   "devDependencies": { "@vscode/test-electron": "4.0.0", "vscode-oniguruma": "2.0.1", "vscode-textmate": "9.4.1" }
 }

@@ -9,8 +9,15 @@ try {
   const heading = (name) => happens(page.getByRole('heading', { name, level: 1 }).waitFor({ timeout: 5000 }));
   const main = page.locator('main:visible');
 
+  await page.addInitScript(() => {
+    window.__titles = new Set();
+    new MutationObserver(() => window.__titles.add(document.title)).observe(document, { childList: true, subtree: true });
+  });
   await page.goto(BASE_URL);
   await page.waitForFunction(hydrated('.search input'));
+  await page.waitForTimeout(100);
+  const titles = await page.evaluate(() => [...window.__titles].filter((title, at) => at > 0 || title !== ''));
+  check('the title is never away while React starts', titles.join() === 'Movies', JSON.stringify(titles));
   check('the title comes from Rust', (await page.title()) === 'Movies', await page.title());
   const search = page.getByRole('searchbox');
   await search.fill('heat');

@@ -1,12 +1,12 @@
 // A language server for `.rsx` files: `inertia-rsc lsp`. It speaks the Language Server Protocol
 // over its input and output, so any editor that knows the protocol can start it.
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { components, find, problems, signature, tagAt, type Component } from './editor.js';
+import { components, find, problems, signature, tagAt, unexplained, type Component } from './editor.js';
 
 type Position = { line: number; character: number };
 type Params = {
@@ -118,13 +118,21 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
       const head = rest.indexOf('\r\n\r\n');
       const length = head < 0 ? undefined : /content-length: *(\d+)/i.exec(rest.toString('latin1', 0, head))?.[1];
       if (length === undefined || rest.length < head + 4 + Number(length)) return;
-      const message = JSON.parse(rest.toString('utf8', head + 4, head + 4 + Number(length))) as Request;
+      const body = rest.toString('utf8', head + 4, head + 4 + Number(length));
       rest = rest.subarray(head + 4 + Number(length));
+      let message: Request;
+      try {
+        message = JSON.parse(body) as Request;
+      } catch {
+        send({ id: null, error: { code: -32700, message: 'this is not JSON' } });
+        continue;
+      }
       hear(message);
     }
   });
   // The editor is gone.
   input.on('end', () => notices.exit!({} as Params));
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => notices.exit!({} as Params));
 
   function hear({ id, method = '', params }: Request): void {
     if (id === undefined) return notices[method]?.(params);
@@ -143,8 +151,12 @@ const names = (all: Component[]) => [...new Map(all.map((component) => [componen
 
 /** The folder with the `Cargo.toml` that a file belongs to. */
 function appOf(uri: string): string | undefined {
-  if (!uri.startsWith('file:')) return undefined;
-  const parts = fileURLToPath(uri).split(sep);
+  let parts: string[];
+  try {
+    parts = fileURLToPath(uri).split(sep);
+  } catch {
+    return undefined; // Not a file of this computer.
+  }
   if (parts.includes('target') || parts.includes('node_modules')) return undefined;
   while (parts.length > 1) {
     parts.pop();
@@ -164,12 +176,24 @@ function offsetOf(text: string, { line, character }: Position): number {
   return Math.min(start + character, text.length);
 }
 
+/** Cargo and what it has started: compilers and build scripts would go on without it. */
+function stopAll({ pid, exitCode, signalCode }: ChildProcess): void {
+  if (pid === undefined || exitCode !== null || signalCode !== null) return;
+  if (process.platform === 'win32') return void spawnSync('taskkill', ['/pid', String(pid), '/t', '/f']);
+  try {
+    process.kill(-pid); // Its process group.
+  } catch {
+    // It has just ended.
+  }
+}
+
 /** Builds one app, and tells the editor what is wrong in its markup. */
 class Check {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #building: ChildProcess | undefined;
   /** Files that have a mark in the editor now. */
   #marked = new Set<string>();
+  #reason: string | undefined;
 
   constructor(
     readonly root: string,
@@ -184,22 +208,33 @@ class Check {
 
   stop(): void {
     clearTimeout(this.#timer);
-    this.#building?.kill();
+    if (this.#building) stopAll(this.#building);
   }
 
   #run(): void {
-    this.#building?.kill(); // Its files are out of date.
+    if (this.#building) stopAll(this.#building); // Its files are out of date.
     const [name, ...args] = this.command;
-    const building = (this.#building = spawn(name!, [...args, '--message-format=json', '--color', 'never'], { cwd: this.root, stdio: ['ignore', 'pipe', 'pipe'] }));
+    const building = (this.#building = spawn(name!, [...args, '--message-format=json', '--color', 'never'], { cwd: this.root, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' }));
     let stdout = '';
     let stderr = '';
     building.stdout.setEncoding('utf8').on('data', (text: string) => void (stdout += text));
     building.stderr.setEncoding('utf8').on('data', (text: string) => void (stderr += text));
-    building.once('error', (error) => this.#tell(`${this.command.join(' ')} did not start: ${error.message}`));
-    building.once('close', () => {
+    building.once('error', (error) => {
+      if (this.#building === building) this.#building = undefined;
+      this.#tell(`${this.command.join(' ')} did not start: ${error.message}`);
+    });
+    building.once('close', (code) => {
       if (this.#building !== building) return;
       this.#building = undefined;
       const found = problems(this.root, stdout, stderr);
+      const reason = code !== 0 && found.length === 0 ? unexplained(stdout, stderr) : undefined;
+      // The marks stay: nothing is known of them. The same reason is told once.
+      if (reason !== undefined) {
+        if (reason !== this.#reason) this.#tell(reason);
+        this.#reason = reason;
+        return;
+      }
+      this.#reason = undefined;
       const marked = new Set(found.map(({ file }) => file));
       for (const file of new Set([...this.#marked, ...marked])) {
         const diagnostics = found.filter((problem) => problem.file === file).map(({ line, column, end, severity, message }) => ({

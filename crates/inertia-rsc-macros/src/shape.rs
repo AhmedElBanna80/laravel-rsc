@@ -9,7 +9,7 @@ use syn::{Attribute, Data, DeriveInput, Expr, Fields, FieldsNamed, Ident, LitStr
 /// The implementations of `Described`: one for each depth, because types can contain each other.
 pub fn of(item: &DeriveInput) -> TokenStream {
     let depths: Vec<_> = (0..=6).map(|depth| format_ident!("Depth{depth}")).collect();
-    let shape = known(item).unwrap_or_else(|| quote!(Shape::Any));
+    let shape = known(item).unwrap_or_else(|| quote!(::inertia_rsc::shapes::Shape::Any));
     let name = &item.ident;
     let (generics, arguments, bounds) = item.generics.split_for_impl();
     let of_depth = |depth: &Ident, shape: &TokenStream| {
@@ -18,14 +18,15 @@ pub fn of(item: &DeriveInput) -> TokenStream {
             #[allow(clippy::all, clippy::pedantic)]
             impl #generics ::inertia_rsc::shapes::Described<::inertia_rsc::shapes::#depth> for #name #arguments #bounds {
                 const SHAPE: ::inertia_rsc::shapes::Shape = {
+                    // Nothing else is imported: the app may have a type with that name.
                     #[allow(unused_imports)]
-                    use ::inertia_rsc::shapes::{Field, Probe, Shape, Unknown as _};
+                    use ::inertia_rsc::shapes::Unknown as _;
                     #shape
                 };
             }
         }
     };
-    let deepest = of_depth(&depths[0], &quote!(Shape::Any));
+    let deepest = of_depth(&depths[0], &quote!(::inertia_rsc::shapes::Shape::Any));
     let others = depths.windows(2).map(|pair| {
         let inside = &pair[0];
         of_depth(
@@ -50,7 +51,7 @@ fn known(item: &DeriveInput) -> Option<TokenStream> {
         Data::Struct(data) => match &data.fields {
             Fields::Named(fields) => {
                 let fields = named(fields, &container)?;
-                Some(quote!(Shape::Object(#text, &[#(#fields),*])))
+                Some(quote!(::inertia_rsc::shapes::Shape::Object(#text, &[#(#fields),*])))
             }
             // `struct Id(u32)` is a number.
             Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
@@ -76,7 +77,7 @@ fn known(item: &DeriveInput) -> Option<TokenStream> {
                     names.push(quote!(#(#conditions)* #name));
                 }
             }
-            Some(quote!(Shape::Strings(&[#(#names),*])))
+            Some(quote!(::inertia_rsc::shapes::Shape::Strings(&[#(#names),*])))
         }
         Data::Union(_) => None,
     }
@@ -93,19 +94,19 @@ fn named(fields: &FieldsNamed, container: &Options) -> Option<Vec<TokenStream>> 
         let ident = ident.trim_start_matches("r#");
         let name = options.name.unwrap_or_else(|| container.case.field(ident));
         let shape = match options.other {
-            true => quote!(Shape::Any),
+            true => quote!(::inertia_rsc::shapes::Shape::Any),
             false => probe(&field.ty),
         };
         let needed = !(options.default || container.default);
         let always = !options.optional;
         let conditions = conditions(&field.attrs);
-        found.push(quote!(#(#conditions)* Field { name: #name, shape: #shape, needed: #needed, always: #always }));
+        found.push(quote!(#(#conditions)* ::inertia_rsc::shapes::Field { name: #name, shape: #shape, needed: #needed, always: #always }));
     }
     Some(found)
 }
 
 fn probe(ty: &syn::Type) -> TokenStream {
-    quote!(<Probe<#ty, __Inside>>::SHAPE)
+    quote!(<::inertia_rsc::shapes::Probe<#ty, __Inside>>::SHAPE)
 }
 
 /// `#[cfg(...)]`, which the compiler has not applied yet.

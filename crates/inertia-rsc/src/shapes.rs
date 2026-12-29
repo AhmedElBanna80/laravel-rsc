@@ -198,7 +198,7 @@ const fn misfit(from: &Shape, to: &Shape, sender: Sender, place: Text) -> Option
         // As with a prop: any text of Rust's goes where the component wants one of a few.
         (Shape::String, Shape::Strings(_)) if matches!(sender, Sender::Action) => None,
         // The compiler does not like long work.
-        (Shape::Strings(sent), Shape::Strings(known)) if sent.len() * known.len() > 40_000 => None,
+        (Shape::Strings(sent), Shape::Strings(known)) if sent.len() * known.len() > 10_000 => None,
         (Shape::Strings(sent), Shape::Strings(known)) => {
             let mut at = 0;
             while at < sent.len() {

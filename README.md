@@ -189,6 +189,7 @@ stdin and stdout. It builds the app when a file is saved, with `cargo build`, or
 `initializationOptions.build`. With the command that your dev server uses nothing is built twice.
 
 - What you type is checked when you save it.
+- It reads `resources/js/client-props.json`. With another place for it, client components are not known.
 - Completion knows the components and their props. In the Rust between braces it does nothing: rust-analyzer does not
   read `.rsx` files.
 

@@ -35,6 +35,8 @@ $BIN migrate --force
 $BIN db:seed --force
 
 if [ "$MODE" = development ]; then
+  # macOS can report changes late, or not at all, when much else writes files. Vite then compares them.
+  [ "$(uname)" = Darwin ] && export CHOKIDAR_USEPOLLING=1
   node_modules/.bin/vite & SSR=$!
 else
   rm -f public/hot

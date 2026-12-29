@@ -8,16 +8,18 @@ const { closingTag } = require('./closing.js');
 const CLI = 'node_modules/inertia-rsc/js/dist/props/cli.js';
 let client;
 
-/** The package, in the folder of the file or one around it. */
+/** The package, in the folder of the file or one around it, inside the open folder. */
 function findServer(file) {
-  for (let folder = dirname(file); ; folder = dirname(folder)) {
+  const root = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)).uri.fsPath;
+  for (let folder = dirname(file); folder.startsWith(root); folder = dirname(folder)) {
     if (existsSync(join(folder, CLI))) return { cwd: folder, script: join(folder, CLI) };
-    if (folder === dirname(folder)) return undefined;
+    if (folder === dirname(folder)) break;
   }
 }
 
 async function start(document) {
-  if (client || document.languageId !== 'rsx' || document.uri.scheme !== 'file') return;
+  // Only of the folder that is open: that one is trusted, and a file from elsewhere is not.
+  if (client || document.languageId !== 'rsx' || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
   const server = findServer(document.fileName);
   if (!server) return;
   const files = ['**/*.rs', '**/Cargo.toml', '**/client-props.json'].map((glob) => vscode.workspace.createFileSystemWatcher(glob));

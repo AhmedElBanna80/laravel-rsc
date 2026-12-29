@@ -140,10 +140,22 @@ pub mod notes {
     }
 
     // Types that contain each other, fields that are not there, and an answer of another kind of list.
+    // The names that the generated code uses itself.
+    #[inertia_rsc::typescript]
+    #[derive(Serialize)]
+    pub struct Field<T> {
+        pub value: T,
+    }
+    #[inertia_rsc::typescript]
+    #[derive(Serialize)]
+    pub struct Shape {
+        pub field: Field<String>,
+    }
     #[inertia_rsc::typescript]
     #[derive(Serialize)]
     pub struct User {
         pub name: String,
+        pub shape: Shape,
         pub comments: Vec<Comment>,
     }
     #[inertia_rsc::typescript]

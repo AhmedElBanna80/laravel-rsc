@@ -6,6 +6,7 @@ import { setVersion } from './actions.js';
 import { seen } from './cdn.js';
 import * as scripts from './clients.js';
 import { decodeDocument, isServerContent } from './decoder.js';
+import { holdingHead } from './head.js';
 import { extendClient } from './http.js';
 import { watchConnection } from './offline.js';
 import { forgetPages, keeping } from './pages.js';
@@ -35,7 +36,7 @@ export function mountWithServerContent<Props extends AppProps>(options: Setup<Pr
 
 async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): Promise<void> {
   if (el === null) throw new Error("The page has no element for Inertia's app.");
-  const app = <App {...keeping(props)} />;
+  const app = <App {...keeping(el.hasChildNodes() ? holdingHead(props) : props)} />;
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   contents.forEach(seen);

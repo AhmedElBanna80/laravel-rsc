@@ -64,6 +64,10 @@ so each such test is now also run without it.
 - [x] The compiler's errors in the `.rsx` file, at the right line, and mistakes in the objects of an action too.
 - [x] From a component in the markup to its file, and its props while typing.
 
+**What it taught:** a check that fails now and then can be right. On every first visit since 0.4 the title of the page was
+gone for about ten milliseconds, until server content brought its `<Head>`. And the instructions for a user must be run
+as they are written: the extension could not be packaged that way. The review found fifteen defects, two of them serious.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.
