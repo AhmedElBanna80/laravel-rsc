@@ -1,0 +1,18 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c1c1c; background: #fafaf8; }
+.page { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+.narrow { max-width: 22rem; }
+.bar { display: flex; gap: 1rem; align-items: center; padding: 0.75rem 1rem; background: #fff; border-bottom: 1px solid #ddd; }
+.who { margin-left: auto; }
+.muted { color: #666; }
+.error { color: #b00020; font-size: 0.9rem; }
+form { display: grid; gap: 0.75rem; }
+.line { display: flex; flex-wrap: wrap; align-items: end; }
+.bar form { display: block; }
+label { display: grid; gap: 0.25rem; }
+input, select, button { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.6; }
+.teams, .tasks, .people { list-style: none; padding: 0; }
+.teams li, .task { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
+.done > span:first-child { color: #666; text-decoration: line-through; }
+.buttons, .pages { display: flex; gap: 0.5rem; }

@@ -1,0 +1,143 @@
+use inertia_rsc::{Node, Sealed};
+use laravel::auth::Authorizable;
+use laravel::pagination::Paginator;
+
+use crate::actions;
+use crate::models::{self, Member, Person, Task, Team, TeamOfUser, TeamPolicy, User};
+
+pub fn sign_in() -> Node {
+    <main className="page narrow">
+        <Head><title>Sign in</title></Head>
+        <h1>Sign in</h1>
+        <AccountForm save={actions::sign_in} button="Sign in" />
+        <p>No account yet? <Link href="/sign-up">Sign up</Link></p>
+    </main>
+}
+
+pub fn sign_up() -> Node {
+    <main className="page narrow">
+        <Head><title>Sign up</title></Head>
+        <h1>Sign up</h1>
+        <AccountForm save={actions::sign_up} button="Sign up" isNew />
+        <p>You have an account? <Link href="/sign-in">Sign in</Link></p>
+    </main>
+}
+
+struct BarProps<'a> {
+    user: &'a User,
+}
+
+fn Bar(BarProps { user }: BarProps) -> Node {
+    <header className="bar">
+        <Link href="/">Teams</Link>
+        <span className="who">{&user.name}</span>
+        <form action={actions::sign_out}><button>Sign out</button></form>
+    </header>
+}
+
+pub fn home(user: &User, teams: &[TeamOfUser]) -> Node {
+    <>
+        <Bar user={user} />
+        <main className="page">
+            <Head><title>Your teams</title></Head>
+            <h1>Your teams</h1>
+            <ul className="teams">
+                {teams.iter().map(|team| <li key={team.id}>
+                    <Link href={format!("/teams/{}", team.id)}>{&team.name}</Link>
+                    <span className="muted">{format!("{} · {} open", team.role.name(), team.open)}</span>
+                </li>)}
+            </ul>
+            {if teams.is_empty() {
+                <p className="muted">You are in no team yet. Start one, or ask to be added to one.</p>
+            } else {
+                <></>
+            }}
+            <h2>A new team</h2>
+            <TextForm save={actions::add_team} name="name" label="Name of the team" button="Start" />
+        </main>
+    </>
+}
+
+pub async fn team(
+    user: &User,
+    member: &Member,
+    team: &Team,
+    tasks: &Paginator<Task>,
+) -> laravel::Result<Node> {
+    let may_add = user.can(TeamPolicy::add_task, member).await?;
+    let may_manage = user.can(TeamPolicy::manage, member).await?;
+    let mut rows = Vec::new();
+    for task in tasks.items() {
+        let may_change = user.can(TeamPolicy::change_task, (member, task)).await?;
+        rows.push(<Row key={task.id} task={task} may_change={may_change} />);
+    }
+    Ok(<>
+        <Bar user={user} />
+        <main className="page">
+            <Head><title>{&team.name}</title></Head>
+            <h1>{&team.name}</h1>
+            {if may_add {
+                <TextForm save={actions::add_task.bind(Sealed(team.id))} name="title" label="New task" button="Add" />
+            } else {
+                <p className="muted">You can look, but not change anything.</p>
+            }}
+            <ul className="tasks">{rows}</ul>
+            <Pages tasks={tasks} />
+            <h2>People</h2>
+            <Suspense fallback={<p className="muted">Loading…</p>}>
+                <People team={team.id} />
+            </Suspense>
+            {if may_manage {
+                <MemberForm save={actions::add_member.bind(Sealed(team.id))} />
+            } else {
+                <></>
+            }}
+        </main>
+    </>)
+}
+
+struct RowProps<'a> {
+    task: &'a Task,
+    may_change: bool,
+}
+
+fn Row(RowProps { task, may_change }: RowProps) -> Node {
+    <li className={if task.done { "task done" } else { "task" }}>
+        <span>{&task.title}</span>
+        {if may_change {
+            <TaskButtons
+                title={&task.title}
+                finish={actions::finish_task.bind(task.id).bind(!task.done)}
+                remove={actions::remove_task.bind(task.id)}
+                done={task.done}
+            />
+        } else {
+            <></>
+        }}
+    </li>
+}
+
+struct PagesProps<'a> {
+    tasks: &'a Paginator<Task>,
+}
+
+fn Pages(PagesProps { tasks }: PagesProps) -> Node {
+    <nav className="pages" aria-label="Pages">
+        {tasks.previous_page_url().map(|url| <Link href={url}>Newer</Link>)}
+        <span className="muted">{format!("{} of {}", tasks.current_page(), tasks.last_page())}</span>
+        {tasks.next_page_url().map(|url| <Link href={url}>Older</Link>)}
+    </nav>
+}
+
+struct PeopleProps {
+    team: i64,
+}
+
+async fn People(PeopleProps { team }: PeopleProps) -> laravel::Result<Node> {
+    let people: Vec<Person> = models::people(team).await?;
+    Ok(<ul className="people">
+        {people.iter().map(|person| <li key={person.member}>
+            {&person.name} <span className="muted">{person.role.name()}</span>
+        </li>)}
+    </ul>)
+}

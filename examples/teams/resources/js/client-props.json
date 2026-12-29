@@ -1,0 +1,142 @@
+{
+  "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
+  "format": 1,
+  "build": "6ea6c343fce95c79",
+  "inputs": {
+    "../../tsconfig.json": "3dfeebd8c2606721",
+    "components/AccountForm.tsx": "e7e979fb186f356e",
+    "components/MemberForm.tsx": "3349af00f271ae91",
+    "components/TaskButtons.tsx": "0a9524388a40895d",
+    "components/TextForm.tsx": "ba55e7159772c11a",
+    "components/fields.tsx": "1b7a1f9aee77fad4"
+  },
+  "components": {
+    "AccountForm": {
+      "props": [
+        {
+          "name": "save",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "json"
+              },
+              {
+                "kind": "form"
+              }
+            ]
+          }
+        },
+        {
+          "name": "button",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "isNew",
+          "optional": true,
+          "type": {
+            "kind": "boolean"
+          }
+        }
+      ]
+    },
+    "MemberForm": {
+      "props": [
+        {
+          "name": "save",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "json"
+              },
+              {
+                "kind": "form"
+              }
+            ]
+          }
+        }
+      ],
+      "unchecked": "resources/js/components/MemberForm.tsx(3,27): error TS2307: Cannot find module '../server/actions' or its corresponding type declarations."
+    },
+    "TaskButtons": {
+      "props": [
+        {
+          "name": "title",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "done",
+          "optional": false,
+          "type": {
+            "kind": "boolean"
+          }
+        },
+        {
+          "name": "finish",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": []
+          }
+        },
+        {
+          "name": "remove",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": []
+          }
+        }
+      ]
+    },
+    "TextForm": {
+      "props": [
+        {
+          "name": "save",
+          "optional": false,
+          "type": {
+            "kind": "function",
+            "params": [
+              {
+                "kind": "json"
+              },
+              {
+                "kind": "form"
+              }
+            ]
+          }
+        },
+        {
+          "name": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "label",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "button",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    }
+  }
+}

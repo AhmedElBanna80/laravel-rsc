@@ -139,6 +139,16 @@ impl<'a> Emitter<'a> {
                     Some(a) => self.node_value(a)?,
                     None => self.put(&format!("{RSC}::Node::Empty")),
                 }
+                if let [Child::Element(only)] = e.children.as_slice() {
+                    if self.has_simple_props(only) {
+                        // Only the values go into the block, and not all of what they are fields of.
+                        let path = only.name.replace('.', "::");
+                        self.put(", { let __props = ");
+                        self.props_of(only)?;
+                        self.put(&format!("; async move {{ {RT}::component!({path}(__props)) }} }})"));
+                        return self.key(e);
+                    }
+                }
                 // Children run in their own async block, so `.await` works in them.
                 self.put(", async move { ");
                 match e.children.as_slice() {
@@ -339,6 +349,28 @@ impl<'a> Emitter<'a> {
 
     /// `<Card venue={v} />` becomes `Card(CardProps { venue: v })`;
     /// `<Footer />` becomes `Footer()`.
+    /// Is it a server component that only gets what is there already? A call stays where it is written: it can take
+    /// long, or read something that only this part of the page may depend on.
+    fn has_simple_props(&self, e: &Element) -> bool {
+        let is_value = |a: &Attr| match &a.value {
+            AttrValue::Expr(pieces) => match pieces.as_slice() {
+                [Piece::Rust { code, .. }] => is_place(code),
+                _ => false,
+            },
+            _ => true,
+        };
+        let name = e.name.rsplit('.').next().unwrap_or_default();
+        name.starts_with(char::is_uppercase)
+            && name != "Suspense"
+            && self.client(&e.name).is_none()
+            && suggest::tag(&e.name, self.file, self.clients).is_none()
+            && e.children.is_empty()
+            && !e.attrs.is_empty()
+            && e.attrs
+                .iter()
+                .all(|a| !matches!(a.name.as_str(), "key" | SPREAD) && is_value(a))
+    }
+
     fn server_component(&mut self, e: &Element) -> Result<()> {
         let path = e.name.replace('.', "::");
         let key = attr(e, "key");
@@ -354,38 +386,8 @@ impl<'a> Emitter<'a> {
             self.put(" { __spread => ");
         }
         self.put(&format!("{RT}::component!({path}("));
-        let has_children = !e.children.is_empty();
-        if has_children || e.attrs.iter().any(|a| a.name != "key") {
-            self.put(&format!("{path}Props {{ "));
-            for a in e
-                .attrs
-                .iter()
-                .filter(|a| !matches!(a.name.as_str(), "key" | SPREAD))
-            {
-                if a.name.contains(['-', ':', '.']) {
-                    return Err(Error {
-                        message: format!("`{}` cannot be a field of {path}Props", a.name),
-                        line: e.line,
-                        column: e.column,
-                    });
-                }
-                self.put(&format!("{}: ", a.name));
-                self.value(a)?;
-                self.put(", ");
-            }
-            if has_children {
-                self.put("children: ");
-                self.fragment(&e.children)?;
-            }
-            if spread.is_some() {
-                // Rust wants it last, and the other fields win too.
-                self.put(if has_children {
-                    ", ..__spread"
-                } else {
-                    "..__spread"
-                });
-            }
-            self.put(" }");
+        if !e.children.is_empty() || e.attrs.iter().any(|a| a.name != "key") {
+            self.props_of(e)?;
         }
         self.put("))");
         if spread.is_some() {
@@ -396,6 +398,43 @@ impl<'a> Emitter<'a> {
             self.value(key)?;
             self.put(")");
         }
+        Ok(())
+    }
+
+    fn props_of(&mut self, e: &Element) -> Result<()> {
+        let path = e.name.replace('.', "::");
+        let spread = attr(e, SPREAD);
+        let has_children = !e.children.is_empty();
+        self.put(&format!("{path}Props {{ "));
+        for a in e
+            .attrs
+            .iter()
+            .filter(|a| !matches!(a.name.as_str(), "key" | SPREAD))
+        {
+            if a.name.contains(['-', ':', '.']) {
+                return Err(Error {
+                    message: format!("`{}` cannot be a field of {path}Props", a.name),
+                    line: e.line,
+                    column: e.column,
+                });
+            }
+            self.put(&format!("{}: ", a.name));
+            self.value(a)?;
+            self.put(", ");
+        }
+        if has_children {
+            self.put("children: ");
+            self.fragment(&e.children)?;
+        }
+        if spread.is_some() {
+            // Rust wants it last, and the other fields win too.
+            self.put(if has_children {
+                ", ..__spread"
+            } else {
+                "..__spread"
+            });
+        }
+        self.put(" }");
         Ok(())
     }
 
@@ -675,4 +714,17 @@ fn closes_at_the_end(rest: &str) -> bool {
 
 fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {
     e.attrs.iter().find(|a| a.name == name)
+}
+
+/// `team`, `&team.name`, `team.name.clone()`, `Sort::Title` or `7`.
+fn is_place(code: &str) -> bool {
+    let mut code = code.trim().to_owned();
+    for copy in [".clone()", ".to_owned()", ".to_string()"] {
+        code = code.replace(copy, "");
+    }
+    !code.is_empty()
+        && !code.contains(char::is_whitespace)
+        && code
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':' | '&' | '*'))
 }

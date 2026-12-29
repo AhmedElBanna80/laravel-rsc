@@ -1,0 +1,92 @@
+//! An ordinary business app: accounts, teams, roles and forms. `models.rs` says who may do what,
+//! and both the pages and the actions ask it.
+mod actions;
+mod models;
+mod seeder;
+#[cfg(test)]
+mod tests;
+inertia_rsc::rsx_mod!(pages);
+
+use std::process::ExitCode;
+
+use inertia_rsc::Rsc;
+use laravel::auth::{Authenticate, Authenticated, RedirectIfAuthenticated};
+use laravel::foundation::ApplicationBuilder;
+use laravel::inertia::{self, props, Page};
+use laravel::model;
+use laravel::prelude::*;
+
+use models::{Member, Task, User};
+
+laravel::db::migrations!(fn migrations = "database/migrations");
+
+struct HandleInertiaRequests;
+
+impl inertia::Middleware for HandleInertiaRequests {}
+
+#[laravel::auth::page(login)]
+async fn sign_in(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(pages::sign_in()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+async fn sign_up(rsc: Rsc) -> laravel::Result<Page> {
+    let content = rsc.render(pages::sign_up()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+#[laravel::auth::page(home)]
+pub async fn home(rsc: Rsc, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let teams = models::teams_of(&user).await?;
+    let content = rsc.render(pages::home(&user, &teams)).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+async fn team(
+    rsc: Rsc,
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<Page> {
+    let member = Member::of(&user, id).await?;
+    let team = models::team(id).await?;
+    let tasks = Task::query()
+        .filter(Task::team_id.eq(id))
+        .order_by(Task::id.desc())
+        .paginate(20)
+        .await?;
+    let page = pages::team(&user, &member, &team, &tasks).await?;
+    let content = rsc.render(page).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_migrations(migrations())
+        .with_seeders(|seeders, _| {
+            seeders.discover(env!("CARGO_CRATE_NAME"));
+        })
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route: &mut Router| {
+                route
+                    .middleware(RedirectIfAuthenticated)
+                    .group(|route: &mut Router| {
+                        route.get("/sign-in", sign_in);
+                        route.get("/sign-up", sign_up);
+                    });
+                route.middleware(Authenticate).group(|route: &mut Router| {
+                    route.get("/", home);
+                    route.get("/teams/{team}", team);
+                });
+            });
+        })
+        .with_middleware(|middleware, _| {
+            inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);
+        })
+}
+
+fn main() -> ExitCode {
+    configure().run()
+}

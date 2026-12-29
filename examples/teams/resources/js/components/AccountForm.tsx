@@ -1,0 +1,16 @@
+import { useActionState } from 'react';
+
+import { Field, type Save, START } from './fields';
+
+export default function AccountForm({ save, button, isNew = false }: { save: Save; button: string; isNew?: boolean }) {
+  const [state, submit, pending] = useActionState(save, START);
+  return (
+    <form action={submit}>
+      {isNew && <Field state={state} name="name" label="Name" />}
+      <Field state={state} name="email" label="Email" type="email" />
+      <Field state={state} name="password" label="Password" type="password" />
+      {isNew && <Field state={state} name="password_confirmation" label="Password again" type="password" />}
+      <button disabled={pending}>{button}</button>
+    </form>
+  );
+}

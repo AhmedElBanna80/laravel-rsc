@@ -368,7 +368,8 @@ As in Next.js, the page is sent at once and each slow part follows when it is re
 ```
 
 `Reviews` is an `async fn Reviews(props: ReviewsProps) -> Node`, or one that returns a
-`Result`. Its props must be owned or `'static`, because it outlives the handler.
+`Result`. Its props must be owned or `'static`, because it outlives the handler: `id={venue.id}` or `name={venue.name.clone()}`,
+not `name={&venue.name}`.
 `{reviews(venue).await}` works too.
 
 - **First visit:** one response, which stays open. The page can be used meanwhile. Each

@@ -272,6 +272,20 @@ impl Form {
         }
     }
 
+    /// For a visitor without scripts, who does not see what the action returns.
+    fn is_invalid(&self, invalid: &InvalidInput) {
+        let mut slot = self.invalid.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = slot.get_or_insert_default();
+        for (field, messages) in invalid.errors() {
+            for message in messages {
+                let known = all.errors().get(field);
+                if !known.is_some_and(|known| known.contains(message)) {
+                    all.add(field, message);
+                }
+            }
+        }
+    }
+
     /// Stands for the form among the arguments: `{"$form": 0}`.
     pub(crate) const MARK: &str = "$form";
 }
@@ -322,12 +336,7 @@ impl FormData {
     {
         let result = self.0.request.validate().await;
         if let Err(ValidationError::Invalid(invalid)) = &result {
-            let mut slot = self
-                .0
-                .invalid
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            *slot = Some(invalid.clone());
+            self.0.is_invalid(invalid);
         }
         result
     }
@@ -366,8 +375,38 @@ impl FieldErrors {
     /// `FieldErrors::default().with("email", "This address is taken.")`.
     #[must_use]
     pub fn with(mut self, field: impl Into<String>, message: impl Into<String>) -> Self {
-        self.0.entry(field.into()).or_default().push(message.into());
+        let (field, message) = (field.into(), message.into());
+        if let Ok(Some(form)) = FORM.try_with(Clone::clone) {
+            form.is_invalid(&InvalidInput::new().with(&field, &message));
+        }
+        self.0.entry(field).or_default().push(message);
         self
+    }
+
+    /// The messages of something else in Laravel that checks what was typed, such as a sign-in:
+    ///
+    /// ```ignore
+    /// let auth = cx.extract::<Auth<User>>().await?;
+    /// if let Err(errors) = FieldErrors::catch(auth.attempt(&form.email, &form.password).await)? {
+    ///     return Ok(FormState { errors: Some(errors) });
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Every error without messages for fields, as it was.
+    pub fn catch<T>(result: laravel::Result<T>) -> laravel::Result<Result<T, Self>> {
+        let error = match result {
+            Ok(value) => return Ok(Ok(value)),
+            Err(error) => error,
+        };
+        let Some(invalid) = error.downcast_ref::<InvalidInput>().cloned() else {
+            return Err(error);
+        };
+        if let Ok(Some(form)) = FORM.try_with(Clone::clone) {
+            form.is_invalid(&invalid);
+        }
+        Ok(Err(invalid.into()))
     }
 }
 
@@ -387,13 +426,16 @@ impl From<InvalidInput> for FieldErrors {
 /// Send the visitor to another page: `return redirect("/")`. In an action, and in an async
 /// component, also after the page has been sent.
 ///
+/// It takes an address, or a [`Redirect`](laravel::http::Redirect) of Laravel without a flash message. After a sign-in,
+/// `redirect(Redirect::intended(home, ()))` goes to the page that the visitor had asked for.
+///
 /// To stay on the page after an action, return a value instead: the page is refreshed anyway.
 ///
 /// # Errors
 ///
 /// Always: that is how it ends the function, whatever that returns.
-pub fn redirect<T>(url: impl Into<String>) -> laravel::Result<T> {
-    let url = url.into();
+pub fn redirect<T>(to: impl Destination) -> laravel::Result<T> {
+    let url = to.address()?;
     // For a component in a page that is not sent yet, Laravel makes the answer of it.
     let see_other = http::StatusCode::SEE_OTHER;
     let error = laravel::Error::new(see_other, RedirectTo(url.clone()));
@@ -401,6 +443,38 @@ pub fn redirect<T>(url: impl Into<String>) -> laravel::Result<T> {
         Ok(url) => error.with_header(http::header::LOCATION, url),
         Err(_) => error,
     })
+}
+
+/// Where [`redirect`] can go to.
+#[diagnostic::on_unimplemented(
+    message = "`redirect` cannot go to a `{Self}`",
+    note = "give it an address, or a `laravel::http::Redirect`"
+)]
+pub trait Destination {
+    #[doc(hidden)]
+    fn address(self) -> laravel::Result<String>;
+}
+
+macro_rules! addresses {
+    ($($text:ty)*) => {$(
+        impl Destination for $text {
+            fn address(self) -> laravel::Result<String> {
+                Ok(self.into())
+            }
+        }
+    )*};
+}
+addresses!(&str String &String std::borrow::Cow<'_, str>);
+
+impl Destination for laravel::http::Redirect {
+    fn address(self) -> laravel::Result<String> {
+        let response = laravel::http::IntoResponse::into_response(self);
+        let address = response.headers().get(http::header::LOCATION);
+        let address = address.and_then(|address| address.to_str().ok());
+        address
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| laravel::Error::msg("this redirect has no address"))
+    }
 }
 
 #[derive(Debug)]
