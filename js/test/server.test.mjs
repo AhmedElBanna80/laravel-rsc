@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 import { createElement, Suspense } from 'react';
 
@@ -43,6 +45,38 @@ test('a slow part becomes HTML when its row has come', async () => {
   assert.match(html, /<b>Ready<\/b>/);
   assert.match(html, /<script nonce="one">/);
   assert.deepEqual(await message({ id: 'one', wait: true }), { head: ['done'], body: '' });
+});
+
+/** How many of the pages that `make` renders are still in memory after it. */
+async function kept(make) {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc');
+  const pages = [];
+  for (let number = 0; number < 20; number++) pages.push(new WeakRef(await make(number)));
+  for (let round = 0; round < 5; round++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    gc();
+  }
+  return pages.filter((page) => page.deref() !== undefined).length;
+}
+
+// They were kept for ten seconds, which is gigabytes on a busy site with large pages.
+test('a page that is sent leaves the memory at once', async () => {
+  const plain = await kept(async () => {
+    const content = { $rsc: 2, build: 'b', dev: false, url: '/', flight: '0:["$","p",null,{"children":"All of it"}]\n' };
+    await render({ component: 'Page', url: '/', version: null, props: { errors: {}, content } });
+    return content;
+  });
+  assert.ok(plain <= 2, `${plain} of 20 pages without slow parts`);
+  const slow = await kept(async (number) => {
+    const id = `memory-${number}`;
+    const content = { $rsc: 2, build: 'b', dev: false, url: '/', id, open: 1, flight: '1:"$Sreact.suspense"\n0:["$","$1",null,{"fallback":null,"children":"$L2"}]\n' };
+    await render({ component: 'Page', url: '/', version: null, props: { errors: {}, content } });
+    await message({ id, rows: [[1, '2:["$","b",null,{"children":"Ready"}]\n'], [1, null]], end: true });
+    while (!(await message({ id, wait: true })).head.includes('done'));
+    return content;
+  });
+  assert.ok(slow <= 2, `${slow} of 20 pages with slow parts`);
 });
 
 test('a process that has not rendered the page says so at once', async () => {

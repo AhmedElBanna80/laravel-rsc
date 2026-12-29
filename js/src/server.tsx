@@ -4,6 +4,7 @@
 //
 // Everything goes through the one function that Inertia's server calls.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 
@@ -70,8 +71,8 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     // A slow part may have a script that Rust does not know of yet. Its place is the id too.
     const nonce = contents.find((content) => content.nonce !== undefined)?.nonce ?? id ?? waiting?.id;
     if (nonce !== undefined) app = <NoncePlace value={nonce}>{app}</NoncePlace>;
-    const rendering = new Rendering(app, rows, id ?? waiting?.id, stored !== undefined);
-    const html = await rendering.start();
+    const rendering = new Rendering(rows, id ?? waiting?.id, stored !== undefined);
+    const html = await rendering.start(app);
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
   });
@@ -114,8 +115,14 @@ const FINISH = 5_000;
 /** For the page itself. Inertia's gateway gives up after five seconds. */
 const START = 4_000;
 
+/**
+ * A timer that does not keep the page in memory. Node keeps with each one what the code around it
+ * has in an `AsyncLocalStorage`, and React has all of the page there.
+ */
+const outside = AsyncLocalStorage.snapshot();
+const timer = (run: () => void, ms: number): NodeJS.Timeout => outside(() => setTimeout(run, ms).unref());
+
 class Rendering {
-  readonly #app: ReactElement;
   readonly #rows: Rows | undefined;
   readonly #id: string | undefined;
   readonly #once: boolean;
@@ -125,21 +132,22 @@ class Rendering {
   #done = false;
   #wake: () => void = () => {};
   #abort: () => void = () => {};
-  #abandoned: ReturnType<typeof setTimeout> | undefined;
+  #abandoned: NodeJS.Timeout | undefined;
+  /** After the last row, and then until the last HTML is fetched. */
+  #last: NodeJS.Timeout | undefined;
 
-  constructor(app: ReactElement, rows: Rows | undefined, id: string | undefined, once: boolean) {
-    this.#app = app;
+  constructor(rows: Rows | undefined, id: string | undefined, once: boolean) {
     this.#rows = rows;
     this.#id = id;
     this.#once = once;
   }
 
   /** The page as far as it is ready: with slow parts to come, their fallbacks. */
-  start(): Promise<string> {
+  start(app: ReactElement): Promise<string> {
     return new Promise((resolve, reject) => {
       // Then what is still waiting is left to the browser.
       const late = setTimeout(() => this.#abort(), START);
-      const { pipe, abort } = renderToPipeableStream(<ServerInserted value={(insert) => void this.#inserts.push(insert)}>{this.#app}</ServerInserted>, {
+      const { pipe, abort } = renderToPipeableStream(<ServerInserted value={(insert) => void this.#inserts.push(insert)}>{app}</ServerInserted>, {
         // Rust puts the real nonce there, or none.
         ...(this.#id !== undefined && { nonce: this.#id }),
         // A large part goes in its place too. React would send it later, by script.
@@ -195,25 +203,27 @@ class Rendering {
   /** Rust is still there. */
   touch(): void {
     clearTimeout(this.#abandoned);
-    if (!this.#done) this.#abandoned = setTimeout(() => this.#stop(), ABANDONED).unref();
+    if (!this.#done) this.#abandoned = timer(() => this.#stop(), ABANDONED);
   }
 
   add(rows: LabelledRow[], end: boolean): void {
     rows.forEach((row) => this.#rows!.add(row));
-    if (end) setTimeout(() => this.#stop(), FINISH).unref();
+    if (end && !this.#done) this.#last = timer(() => this.#stop(), FINISH);
   }
 
   async wait(): Promise<Answer> {
     if (this.#html === '' && !this.#done) {
+      let enough: NodeJS.Timeout | undefined;
       await new Promise<void>((resolve) => {
         this.#wake = resolve;
-        setTimeout(resolve, WAIT).unref();
+        enough = timer(resolve, WAIT);
       });
+      clearTimeout(enough);
     }
     const html = this.#take();
     // The styles of this part, before the part.
     const answer = { head: this.#done ? [DONE] : [], body: html && this.inserted().join('') + html };
-    if (this.#done && this.#id !== undefined) renderings.delete(this.#id);
+    if (this.#done) this.#forget();
     return answer;
   }
 
@@ -244,9 +254,15 @@ class Rendering {
   #finish(): void {
     this.#done = true;
     clearTimeout(this.#abandoned);
+    clearTimeout(this.#last);
     this.#wake();
-    // The last HTML is still to be fetched.
-    setTimeout(() => this.#id !== undefined && renderings.delete(this.#id), WAIT).unref();
+    // The last HTML is still to be fetched. A page without slow parts was sent as a whole.
+    if (this.#id !== undefined && renderings.get(this.#id) === this) this.#last = timer(() => this.#forget(), WAIT);
+  }
+
+  #forget(): void {
+    clearTimeout(this.#last);
+    if (this.#id !== undefined) renderings.delete(this.#id);
   }
 }
 
