@@ -19,7 +19,7 @@ use futures_util::FutureExt;
 use serde_json::{Map, Value as Json};
 
 use crate::render::FRAGMENT;
-use crate::rust_rsc::{ElementType, IntoNode, Lazy, LazyState, Node, RenderError, Value};
+use crate::rust_rsc::{ElementType, IntoNode, Lazy, LazyFuture, LazyState, Node, RenderError, Value};
 
 /// What a component shows, or a part of that.
 #[derive(Clone, Debug)]
@@ -463,11 +463,9 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
             Node::Number(number) => (vec![Part::Text(as_in_javascript(number))], false),
             Node::Fragment(nodes) | Node::List(nodes) => all(nodes).await?,
             Node::Lazy(Lazy(LazyState::Future(mut later), _)) => {
-                // What is ready when it is asked for the first time comes with the page.
-                match poll_fn(|cx| Poll::Ready(later.as_mut().poll(cx))).await {
-                    Poll::Ready(node) => parts(node?).await?,
-                    Poll::Pending => (parts(later.await?).await?.0, true),
-                }
+                let (node, waited) = come(&mut later).await?;
+                let (parts, slow) = parts(node).await?;
+                (parts, slow || waited)
             }
             Node::Lazy(_) => (Vec::new(), true),
             Node::Suspense(boundary) => {
@@ -512,6 +510,14 @@ fn parts(node: Node) -> BoxFuture<'static, Parts> {
         })
     }
     .boxed()
+}
+
+/// What is ready when it is asked for the first time comes with the page. `true` when it was not.
+async fn come(later: &mut LazyFuture) -> Result<(Node, bool), RenderError> {
+    match poll_fn(|cx| Poll::Ready(later.as_mut().poll(cx))).await {
+        Poll::Ready(node) => Ok((node?, false)),
+        Poll::Pending => Ok((later.await?, true)),
+    }
 }
 
 /// At the same time, as on a page.
@@ -572,19 +578,19 @@ fn given(value: Value) -> BoxFuture<'static, Result<Given, RenderError>> {
             }
             Value::Node(node) => given_node(node).await?,
             Value::Promise(node) => {
-                let node = match *node {
-                    Node::Lazy(Lazy(LazyState::Future(later), _)) => later.await?,
-                    node => node,
+                let (node, waited) = match *node {
+                    Node::Lazy(Lazy(LazyState::Future(mut later), _)) => come(&mut later).await?,
+                    node => (node, false),
                 };
                 let mut later = match node {
                     Node::Data(value) => given(*value).await?,
                     node => given_node(node).await?,
                 };
-                // Its component decides what is there until then.
-                if !later.parts.is_empty() {
+                if waited && !later.parts.is_empty() {
                     later.parts = vec![Part::Slow(Vec::new(), later.parts)];
                 }
-                later.slow = false;
+                // The component that reads it with `use` waits, and the `<Suspense>` around that shows its fallback.
+                later.slow = waited;
                 later
             }
         })

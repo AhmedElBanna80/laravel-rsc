@@ -158,7 +158,10 @@ async fn markup_deep_in_props() {
     let tab = Props::new()
         .with("name", "Seats")
         .with("body", el("em", (), "120 left"));
-    let later = lazy(async { Node::Data(Box::new(Value::Node(el("i", (), "Later")))) });
+    let later = lazy(async {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        Node::Data(Box::new(Value::Node(el("i", (), "Later"))))
+    });
     let props = Props::new()
         .with("tabs", vec![Value::Object(tab)])
         .with("label", el("b", (), "Venue"))
@@ -213,6 +216,27 @@ async fn elements_inside_others_and_one_of_several() {
         let found = std::panic::catch_unwind(|| page.find_all(other).len());
         assert!(found.is_err(), "`{other}` finds nothing, without a word");
     }
+}
+
+#[tokio::test]
+async fn a_client_component_that_waits_for_its_promise() {
+    let similar = |slow: u64| {
+        let later = lazy(async move {
+            if slow > 0 {
+                tokio::time::sleep(Duration::from_millis(slow)).await;
+            }
+            Node::Data(Box::new(Value::Int(7)))
+        });
+        let props = Props::new().with("films", Value::Promise(Box::new(later)));
+        suspense("Looking…", async move {
+            client_with_children("Similar", props, "films")
+        })
+    };
+    let slow = show(similar(5)).await.unwrap();
+    assert_eq!(slow.at_first().text(), "Looking…");
+    assert_eq!(slow.find("Similar").prop("films"), 7);
+    let quick = show(similar(0)).await.unwrap();
+    assert_eq!(quick.at_first().text(), "films");
 }
 
 #[tokio::test]

@@ -22,7 +22,7 @@ pub use node::{
     ClientReference, Element, ElementType, IntoChildren, IntoNode, IntoRenderResult, Node,
     RenderError, SuspenseNode,
 };
-pub(crate) use node::{failure, Lazy, LazyState};
+pub(crate) use node::{failure, Lazy, LazyFuture, LazyState};
 pub(crate) use render::panic_message;
 pub use render::{
     render, render_to_string, render_to_string_with, render_with, RenderOptions, RscStream,
