@@ -14,10 +14,14 @@
 use std::future::poll_fn;
 use std::task::Poll;
 
+use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
+
 use futures_util::future::{try_join_all, BoxFuture};
 use futures_util::FutureExt;
 use serde_json::{Map, Value as Json};
 
+use crate::actions::{Action, Form, FormData};
+use crate::call::{ACTION, ARGS_FIELD};
 use crate::render::FRAGMENT;
 use crate::rust_rsc::{
     ElementType, IntoNode, Lazy, LazyFuture, LazyState, Node, RenderError, Value,
@@ -172,6 +176,117 @@ impl Shown {
         let all = self.text();
         assert!(!all.contains(&words(text)), "`{text}` is in: {all}");
         self
+    }
+}
+
+/// Calls an action as its component does, on the page at `address`. The arguments are bound first, so that they have
+/// the right types:
+///
+/// ```ignore
+/// #[laravel::test(app = app)]
+/// async fn a_film_is_rated(app: Application) {
+///     let response = testing::action(&app, "/films/1", rate.bind(1).bind(5)).acting_as(&ann().await).await;
+///     response.assert_ok();
+///     assert_eq!(testing::answer(&response).result, 4.5);
+/// }
+/// ```
+///
+/// What comes back is Laravel's own test request: `acting_as`, `with_session` and the rest work, and so do
+/// `assert_forbidden` and `assert_invalid` on the response. The page's middleware runs, and the page is made again
+/// as after a call by a browser.
+#[track_caller]
+pub fn action<Output>(
+    app: &impl MakesHttpRequests,
+    address: &str,
+    action: Action<fn() -> Output>,
+) -> TestRequest {
+    let (id, args) = action.into_call();
+    // Not JSON: Laravel would take the arguments for the request's input.
+    call(app, address, &id)
+        .header("Content-Type", "application/x-rsc-action")
+        .body(Json::Array(args).to_string())
+}
+
+/// [`action`] for one that takes a form, with the texts in its fields. The form comes last, and what comes before it is bound:
+/// `testing::submit(&app, "/films/1", add_review.bind(1), [("name", "Ann")])`.
+///
+/// # Panics
+///
+/// When there is a `$` at the start of the name of a field.
+#[track_caller]
+pub fn submit<Output>(
+    app: &impl MakesHttpRequests,
+    address: &str,
+    action: Action<fn(FormData) -> Output>,
+    fields: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+) -> TestRequest {
+    let (id, mut args) = action.into_call();
+    args.push(serde_json::json!({ (Form::MARK): 0 }));
+    let args = (ARGS_FIELD.to_owned(), Json::Array(args).to_string());
+    let fields = fields.into_iter().map(|(name, value)| {
+        let name = name.into();
+        assert!(!name.starts_with('$'), "`{name}`: such fields are React's");
+        (name, value.into())
+    });
+    let boundary = format!("rsc{}", laravel::str::random(32));
+    let mut body = String::new();
+    for (name, value) in fields.chain([args]) {
+        // As a browser does.
+        let name = name
+            .replace('"', "%22")
+            .replace('\r', "%0D")
+            .replace('\n', "%0A");
+        body += &format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        );
+    }
+    call(app, address, &id)
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body + "--" + &boundary + "--\r\n")
+}
+
+#[track_caller]
+fn call(app: &impl MakesHttpRequests, address: &str, id: &str) -> TestRequest {
+    let and = if address.contains('?') { '&' } else { '?' };
+    app.post(format!("{address}{and}{ACTION}={id}"))
+        .header("X-Rsc-Action", "1")
+        .header("Accept", "application/json")
+        .header("Sec-Fetch-Site", "same-origin")
+}
+
+/// What an [`action`] did, from its response.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Answer {
+    /// What it returned, as JSON. `null` after a [`redirect`](crate::redirect).
+    pub result: Json,
+    /// Where it sent the visitor.
+    pub redirect: Option<String>,
+}
+
+/// Reads the response of an [`action`] or a [`submit`].
+///
+/// # Panics
+///
+/// When the action failed, or was not reached.
+#[must_use]
+#[track_caller]
+pub fn answer(response: &TestResponse) -> Answer {
+    response.assert_ok();
+    let text = response.text();
+    let head = text.lines().next().unwrap_or_default();
+    let head = response
+        .header("X-Rsc-Action")
+        .and_then(|_| serde_json::from_str::<Json>(head).ok());
+    let Some(mut head) = head else {
+        panic!("this was not answered by an action, but with: {text}");
+    };
+    Answer {
+        result: head["result"].take(),
+        redirect: head["redirect"].as_str().map(ToOwned::to_owned),
     }
 }
 

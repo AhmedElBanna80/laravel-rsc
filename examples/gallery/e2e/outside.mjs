@@ -52,12 +52,19 @@ try {
   await answers('analytics true');
   check('agreed again: told only once', (await layer('dataLayer')).length === 3 && (await page.evaluate(() => window['ga-disable-G-TEST'])) === false && (await page.evaluate(() => window.__ran)) === 2);
 
+  const html = async () => (await (await context.request.get(`${BASE_URL}/outside`)).text()).replaceAll('<!-- -->', '');
+  check('the server knows the answer, for the first HTML', (await html()).includes('analytics true, media not asked'));
+  // As a browser that has forgotten the cookie of a script.
+  await context.clearCookies({ name: 'rsc_consent' });
+  check('without its cookie it does not', (await html()).includes('analytics not asked'));
+
   const other = await context.newPage();
   await other.route(/^https:/, (route) => route.abort());
   await other.goto(`${BASE_URL}/outside`);
   check('the answer is remembered', await happens(other.locator('.answers', { hasText: 'analytics true, media true' }).waitFor({ timeout: 3000 })));
   await other.getByRole('button', { name: 'Refuse' }).click();
   check('and holds in other tabs at once', await answers('analytics false'));
+  check('the cookie is there again, with the last answer', (await html()).includes('analytics false'));
 
   // Several of the same, which come and go.
   const more = await browser.newPage();

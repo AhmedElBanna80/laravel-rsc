@@ -21,15 +21,16 @@ use serde_json::Value as Json;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use crate::actions::{refused, Form};
+use crate::consent::Consent;
 use crate::files::decoded;
 
 /// In the query of the address: the id of the action, and the number of the field
 /// with its bound arguments. That field has a number because a form can have a
 /// button with an action of its own.
-const ACTION: &str = "_rsc_action";
+pub(crate) const ACTION: &str = "_rsc_action";
 const ARGS: &str = "_rsc_args";
 /// Fields that are not the visitor's start with `$`, also React's own.
-const ARGS_FIELD: &str = "$args";
+pub(crate) const ARGS_FIELD: &str = "$args";
 
 /// In the query of a visit, when the app has pages that a CDN may keep: many of those ignore
 /// `Vary`, so the page as JSON needs another address than its document. See cdn.ts.
@@ -57,7 +58,10 @@ pub(crate) struct Call {
 pub struct FindCalls;
 
 impl Middleware for FindCalls {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        if let Some(consent) = Consent::read(request.headers()) {
+            request.extensions_mut().insert(consent);
+        }
         let named = |request: &Request| request.uri().query().is_some_and(|q| q.contains(ACTION));
         if *request.method() != Method::POST || !named(&request) {
             return Ok(next.run(without_visit_address(request)).await);

@@ -10,6 +10,9 @@ export type Purpose = 'analytics' | 'media' | (string & {});
 export type Consent = Readonly<Partial<Record<Purpose, boolean>>>;
 
 const KEY = 'inertia-rsc:consent';
+/** For the server, which reads it in consent.rs. */
+const COOKIE = 'rsc_consent';
+const YEAR = 365 * 24 * 60 * 60;
 const NONE: Consent = {};
 const listeners = new Set<() => void>();
 /** As it is stored, and read: the same object until it changes. */
@@ -19,17 +22,31 @@ let unsaved: Consent | undefined;
 
 function now(): Consent {
   if (unsaved) return unsaved;
-  let text: string | null;
-  try {
-    text = localStorage.getItem(KEY);
-  } catch {
-    return known.consent; // No storage.
-  }
+  const text = stored();
   if (text !== known.text) known = { text, consent: parse(text) };
   return known.consent;
 }
 
+function stored(): string | null {
+  try {
+    const text = localStorage.getItem(KEY);
+    if (text !== null) return text;
+  } catch {
+    // No storage.
+  }
+  return typeof document === 'undefined' ? null : (new RegExp(`(?:^|; )${COOKIE}=([^;]*)`).exec(document.cookie)?.[1] ?? null);
+}
+
+function writeCookie(consent: Consent): void {
+  const answers = Object.entries(consent).filter(([, answer]) => typeof answer === 'boolean');
+  const text = new URLSearchParams(answers.map(([purpose, answer]) => [purpose, answer ? '1' : '0']));
+  document.cookie = `${COOKIE}=${text}; Path=/; Max-Age=${YEAR}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+}
+
 function parse(text: string | null): Consent {
+  if (text !== null && !text.startsWith('{')) {
+    return Object.fromEntries([...new URLSearchParams(text)].map(([purpose, answer]) => [purpose, answer === '1']));
+  }
   try {
     const value: unknown = JSON.parse(text ?? '{}');
     return typeof value === 'object' && value !== null ? (value as Consent) : NONE;
@@ -38,7 +55,12 @@ function parse(text: string | null): Consent {
   }
 }
 
+/** Some browsers forget a cookie from a script after a week, and answers from before 1.15 have none. */
+let renewed = false;
+
 function subscribe(listener: () => void): () => void {
+  if (!renewed && Object.keys(now()).length > 0) writeCookie(now());
+  renewed = true;
   const elsewhere = ({ key }: StorageEvent) => {
     if (key === KEY || key === null) unsaved = undefined;
     listener();
@@ -51,9 +73,18 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** What the visitor has answered. A purpose that is not in it has not been answered yet. */
-export function useConsent(): Consent {
-  return useSyncExternalStore(subscribe, now, () => NONE);
+/**
+ * What the visitor has answered. A purpose that is not in it has not been answered yet.
+ *
+ * `onServer`: the answers as Rust read them, for the first HTML: `useConsent({ analytics: answer })`. Without it nothing
+ * has been answered there, and a question for the visitor is on screen until the scripts run.
+ */
+export function useConsent(onServer?: { [purpose: string]: boolean | null | undefined }): Consent {
+  const [first] = useState<Consent>(() => {
+    const answers = Object.entries(onServer ?? NONE).filter(([, answer]) => typeof answer === 'boolean');
+    return answers.length > 0 ? (Object.fromEntries(answers) as Consent) : NONE;
+  });
+  return useSyncExternalStore(subscribe, now, () => first);
 }
 
 /** Remembers the answers in this browser: `setConsent({ analytics: true, media: false })`. Others stay as they are. */
@@ -72,6 +103,7 @@ export function setConsent(answers: Consent): void {
       // No storage at all.
     }
   }
+  writeCookie(consent);
   events.forget();
   tags.forget();
   listeners.forEach((listener) => listener());

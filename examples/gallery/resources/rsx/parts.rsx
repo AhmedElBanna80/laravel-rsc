@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use inertia_rsc::{redirect, Node};
+use inertia_rsc::{redirect, Consent, Node};
 
 use crate::actions::leave;
 
@@ -77,8 +77,8 @@ async fn Part(props: PartProps) -> laravel::Result<Node> {
     }
 }
 
-pub fn outside() -> Node {
-    <main className="page"><h1>From others</h1><Outside /></main>
+pub fn outside(consent: &Consent) -> Node {
+    <main className="page"><h1>From others</h1><Outside agreed={consent.answer("analytics")} /></main>
 }
 
 pub fn outside_more() -> Node {

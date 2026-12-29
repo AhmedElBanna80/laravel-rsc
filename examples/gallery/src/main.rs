@@ -10,8 +10,8 @@ inertia_rsc::rsx_mod!(stories);
 use std::process::ExitCode;
 
 use inertia_rsc::{
-    cache_life, cache_tag, draft_mode, stored_page, CacheLife, ImageResponse, Images, RobotsTxt,
-    Rsc, Sitemap, SitemapUrl, WebManifest,
+    cache_life, cache_tag, draft_mode, stored_page, CacheLife, Consent, ImageResponse, Images,
+    RobotsTxt, Rsc, Sitemap, SitemapUrl, WebManifest,
 };
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::Response;
@@ -66,8 +66,8 @@ async fn styled(rsc: Rsc) -> laravel::Result<Page> {
     Ok(inertia::render("Show", props! { content => content }))
 }
 
-async fn outside(rsc: Rsc) -> laravel::Result<Page> {
-    let content = rsc.render(parts::outside()).await?;
+async fn outside(rsc: Rsc, consent: Consent) -> laravel::Result<Page> {
+    let content = rsc.render(parts::outside(&consent)).await?;
     Ok(inertia::render("Show", props! { content => content }))
 }
 

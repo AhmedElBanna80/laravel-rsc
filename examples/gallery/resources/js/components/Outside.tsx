@@ -1,8 +1,13 @@
 import { GoogleAnalytics, GoogleMapsEmbed, GoogleTagManager, sendGAEvent, sendGTMEvent, setConsent, useConsent, YouTubeEmbed } from 'inertia-rsc/third-parties';
 
+type Props = {
+  /** What the visitor has answered before, as Rust reads it. */
+  agreed: boolean | null;
+};
+
 /** What comes from others, once the visitor agrees. */
-export default function Outside() {
-  const { analytics, media } = useConsent();
+export default function Outside({ agreed }: Props) {
+  const { analytics, media } = useConsent({ analytics: agreed });
   const answer = (yes: boolean) => () => setConsent({ analytics: yes, media: yes });
   return (
     <>

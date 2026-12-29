@@ -126,6 +126,11 @@ static MARK: LazyLock<String> =
     LazyLock::new(|| format!("rsc-action-{}:", laravel::str::random(32)));
 
 impl<Function> Action<Function> {
+    /// For a test: how a browser names it, and the arguments that it has.
+    pub(crate) fn into_call(self) -> (String, Vec<Json>) {
+        (id(self.module, self.name), self.bound)
+    }
+
     /// What React's reference to the function refers to.
     pub(crate) fn row(&self) -> String {
         // React has a place of its own for bound arguments, but reads them later.

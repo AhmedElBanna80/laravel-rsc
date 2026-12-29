@@ -1,6 +1,9 @@
 use laravel::db;
 use laravel::testing::prelude::*;
 
+use inertia_rsc::testing;
+
+use crate::actions::{self, ReviewState};
 use crate::data::{self, Score, Sort};
 use crate::seeder;
 
@@ -146,4 +149,51 @@ async fn a_movie_shows_its_reviews(_app: Application) {
         page.find("Similar").prop("movies")[0]["title"],
         "Knives Out"
     );
+}
+
+#[laravel::test(app = app)]
+async fn a_visitor_rates_a_movie(app: Application) {
+    let heat = seeder::id("Heat").await.unwrap();
+    let page = format!("/movies/{heat}");
+    let rate = |score| testing::action(&app, &page, actions::rate.bind(heat).bind(score));
+    let first = rate(Some(Score::Like)).await;
+    assert_eq!(testing::answer(&first).result, serde_json::Value::Null);
+    assert_eq!(testing::answer(&first).redirect, None);
+    assert_eq!(data::movie(heat).await.unwrap().likes, 1);
+    // The same visitor, who takes it back.
+    let again = rate(None).with_cookies_from(&first).await;
+    again.assert_ok();
+    assert_eq!(data::movie(heat).await.unwrap().likes, 0);
+}
+
+#[laravel::test(app = app)]
+async fn a_review_needs_a_name_and_a_text(app: Application) {
+    let heat = seeder::id("Heat").await.unwrap();
+    let page = format!("/movies/{heat}?from=\"a b\"")
+        .replace('"', "%22")
+        .replace(' ', "%20");
+    let review = |fields: [(&str, &str); 2]| {
+        let before = ReviewState { errors: None };
+        let fields = fields.map(|(name, value)| (name.to_owned(), value.to_owned()));
+        testing::submit(
+            &app,
+            &page,
+            actions::add_review.bind(heat).bind(before),
+            fields,
+        )
+    };
+    let wrong = testing::answer(&review([("name", ""), ("body", "Loud")]).await).result;
+    assert!(wrong["errors"]["name"][0].is_string(), "{wrong}");
+    assert!(wrong["errors"]["body"].is_null(), "{wrong}");
+    let odd = "--rsc\r\nÉén \"regel\"\r\n";
+    let good = testing::answer(&review([("name", "Ada"), ("body", odd)]).await).result;
+    assert!(good["errors"].is_null(), "{good}");
+    assert!(app.get(&page).await.text().contains("regel"));
+}
+
+#[laravel::test(app = app)]
+#[should_panic(expected = "404")]
+async fn an_answer_of_an_action_that_failed(app: Application) {
+    let missing = actions::rate.bind(999_999).bind(Some(Score::Like));
+    let _ = testing::answer(&testing::action(&app, "/", missing).await);
 }

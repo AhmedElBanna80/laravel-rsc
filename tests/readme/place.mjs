@@ -23,6 +23,14 @@ const PLACES = {
   "import { useState } from 'react';": { file: `${COMPONENTS}/FavoriteButton.tsx` },
   "import { Rsc, type ServerContent } from 'inertia-rsc';": { file: 'resources/js/pages/Venue.tsx' },
   'use inertia_rsc::Rsc;': { file: 'src/http/handlers/venue.rs' },
+  'use inertia_rsc::testing;': {
+    file: 'src/readme/actions.rs',
+    before: 'use crate::notes::remove_note;\nuse laravel::testing::prelude::*;\n',
+  },
+  'pub async fn analytics() -> laravel::Result<Node> {': {
+    file: rsx('consent'),
+    before: 'use inertia_rsc::{connection, Consent, Node};\n',
+  },
   '#[laravel::test]': { file: 'src/http/handlers/venue.rs', before: '#[cfg(test)]\nmod tests { use super::*;\n', after: '}' },
   '.with_middleware(|middleware, _| {': {
     file: 'src/readme/start.rs',
@@ -155,12 +163,14 @@ fn cdn() -> ApplicationBuilder { Application::configure()
 const KNOWN = {
   'src/readme/mod.rs': `//! The blocks of code of the README.
 #![allow(dead_code, unused, non_upper_case_globals)]
+#[cfg(test)]
+mod actions;
 pub mod data;
 mod request;
 mod start;
 mod stored;
 inertia_rsc::rsx_mod!(pages);
-${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'picture'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
+${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'picture', 'consent'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
 `,
   'src/readme/data.rs': `pub struct Movie { pub title: String, pub summary: String }
 #[derive(Clone)]

@@ -19,6 +19,7 @@ mod after;
 mod cache;
 mod call;
 mod cdn;
+mod consent;
 mod content;
 mod draft;
 mod files;
@@ -58,6 +59,7 @@ pub use call::is_action;
 #[doc(hidden)]
 pub use call::{CheckCalls, FindCalls};
 pub use cdn::on_expire;
+pub use consent::Consent;
 pub use content::ServerContent;
 use content::Waited;
 pub use draft::{draft_mode, DraftMode};

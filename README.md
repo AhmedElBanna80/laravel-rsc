@@ -204,6 +204,24 @@ async fn a_venue_can_be_a_favorite() {
 - With an `Application` as its argument, as in Laravel's own tests, the test can use the database and the cache.
 - Handlers, middleware and redirects are tested with Laravel's own test requests.
 
+An [action](#server-actions) is called as its component calls it, on a page of the app, and with its arguments bound:
+
+```rust
+use inertia_rsc::testing;
+
+#[laravel::test]
+async fn a_guest_removes_nothing(app: Application) {
+    let response = testing::action(&app, "/venue", remove_note.bind(7)).await;
+    response.assert_unauthorized();
+}
+```
+
+- `testing::action` gives Laravel's own test request, so `acting_as(&user)` and `with_session(…)` go after it, and
+  `assert_forbidden()` on what comes back. The middleware of the app runs too.
+- `testing::submit(&app, "/venue", add_note.bind(before), [("text", "Hello")])` is for an action that takes `FormData` last.
+- `testing::answer(&response).result` is what it returned, as JSON, and `.redirect` where it sent the visitor. It fails when
+  the action did.
+
 ### Formatting
 
 `npx inertia-rsc fmt` formats the files in `resources/rsx`, or those that you name. `--check` only lists what is not formatted,
@@ -506,8 +524,8 @@ the visitor agrees.** The question is yours:
 ```tsx
 import { GoogleAnalytics, setConsent, useConsent } from 'inertia-rsc/third-parties';
 
-export default function Analytics() {
-  const { analytics } = useConsent(); // `undefined` until there is an answer.
+export default function Analytics({ answer }: { answer: boolean | null }) {
+  const { analytics } = useConsent({ analytics: answer }); // `undefined` until there is an answer.
   return (
     <>
       <GoogleAnalytics gaId="G-XYZ" />
@@ -522,13 +540,24 @@ export default function Analytics() {
 }
 ```
 
-- Put it in a layout, or as `<Analytics />` in an `.rsx` file.
+`setConsent` also writes the answers in the cookie `rsc_consent`, so that Rust knows them, and the first HTML does not ask
+a visitor who has answered. In a layout or a stored page, this belongs in a `<Suspense>`:
+
+```rust
+pub async fn analytics() -> laravel::Result<Node> {
+    let consent: Consent = connection().await.extract().await?;
+    Ok(<Analytics answer={consent.answer("analytics")} />)
+}
+```
+
+- A handler takes `consent: Consent` as an argument. `consent.allows("analytics")` is `true` after a yes.
+- In an Inertia page without server components, `useConsent()` works too. Until the scripts run, nothing is answered there.
 - **Analytics and tags** ask for the purpose `analytics`. Events before that are dropped, and not sent later.
   `gtmScriptUrl` can be a path on your own site.
 - **Maps and videos** ask for `media`. Until then there is a button of the same size, which shows that one alone, or your own
   `placeholder={(show) => …}`.
 - `consent="marketing"` asks for a purpose of your own, and `consent={false}` for none.
-- The answers are in the browser's `localStorage`, for all tabs. When one is taken back, no more events are sent, Google
+- The answers are also in the browser's `localStorage`, for all tabs. When one is taken back, no more events are sent, Google
   Analytics is told to be silent, and Tag Manager gets Google's `consent` update with `denied`. **Tags of others in your
   container do not stop by themselves:** let them ask for consent there. Scripts that run and cookies stay: load the
   document again, and remove the cookies yourself.
