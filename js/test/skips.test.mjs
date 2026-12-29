@@ -1,0 +1,32 @@
+// A test that skips itself looks like one that passes. Each that does is named here, with its reason.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const ALLOWED = {
+  'crates/inertia-rsc/tests/measure_cache.rs': 'a measurement',
+  'crates/inertia-rsc/tests/measure_encoder.rs': 'a measurement',
+  'js/test/analyzer-process.test.mjs': 'on Windows only: its stand-in for rust-analyzer is a script',
+  'js/test/analyzer.test.mjs': 'without rust-analyzer on the computer; CI has it, and fails there',
+  'examples/venues/run.sh': 'as the next one',
+  'examples/venues/e2e/hydration.mjs': 'in development: there Vite makes the HTML, and no process of Node can be stopped',
+};
+const IN_RUST = /#\[ignore|not tested/i;
+const IN_SCRIPTS = /\bskip: |\b(test|it|describe)\.(skip|todo)\b|\bSKIP_[A-Z]|not tested/;
+
+const root = new URL('../../', import.meta.url);
+const files = execFileSync('git', ['ls-files', 'crates', 'js/test', 'tests', 'examples'], { cwd: root, encoding: 'utf8' }).split('\n');
+const tests = files.filter((file) => /\.(rs|mjs|sh)$/.test(file) && file !== 'js/test/skips.test.mjs');
+
+test('no test skips itself without a word', () => {
+  const skipping = tests.filter((file) => {
+    const source = readFileSync(new URL(file, root), 'utf8');
+    return (file.endsWith('.rs') ? IN_RUST : IN_SCRIPTS).test(source);
+  });
+  assert.deepEqual(skipping.sort(), Object.keys(ALLOWED).sort(), 'make it run everywhere, or name it here with a reason');
+});
+
+test('it would have seen the one that was there', () => {
+  assert.match('println!("Not tested: a Node process runs on this computer.");', IN_RUST);
+});
