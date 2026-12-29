@@ -150,6 +150,15 @@ answer to its end, also one that an app streams for minutes. A function that say
 page's code, or it is only almost the same. Whatever starts something again needs an end. And a test that skips itself when a
 port is in use was skipped in every full run, without a word. The review found all four, and six smaller things.
 
+## Sprint 10 (1.18): an ordinary business app
+
+[The plan's numbers](sprints/10-plan.txt).
+
+- [ ] No test skips itself without a word.
+- [ ] An app with accounts, teams, permissions and forms: [examples/teams](../examples/teams).
+- [ ] A guide for AI coding agents that `init` puts in a new app.
+- [ ] Long lists: the next rows come while the visitor scrolls, with Laravel's pagination.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

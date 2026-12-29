@@ -1,0 +1,11 @@
+item                    value  often  lesson  protects  points  priority
+*no-silent-skip          0.38   0.44    0.71      0.07     1.3      3.14
+*team-app                0.71   0.39    0.89      0.07     3.6      2.54
+*agent-guide             0.49   0.35    0.43      0.06     2.2      2.14
+*long-lists              0.50   0.34    0.20      0.05     2.5      1.69
+ live-pages              0.60   0.11    0.36      0.06     3.1      1.62
+ zed-extension           0.23   0.58    0.20      0.03     3.1      1.32
+ ai-answers              0.43   0.05    0.23      0.07     2.7      1.21
+ static-export           0.31   0.29    0.20      0.07     2.9      1.19
+
+* for 8 points: no-silent-skip, team-app, agent-guide, long-lists (9.6)

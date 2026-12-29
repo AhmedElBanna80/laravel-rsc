@@ -17,7 +17,10 @@
     "Code in the pages of the documentation site has no colours, unlike in the documentation of every other framework.",
     "A process that makes the first HTML and crashes is not started again. Visitors then wait for the scripts, and nobody is told.",
     "A check that failed one time in three had found a real mistake.",
-    "A repair for a lost connection made visits wait for ever when the server was slow. The review found it."
+    "A repair for a lost connection made visits wait for ever when the server was slow. The review found it.",
+    "A watcher read every answer to its end, also one that an app sends for minutes. The review found it.",
+    "A test that skips itself when a port is in use was skipped in every full run, and nobody saw it.",
+    "No example uses what people choose the framework for: broadcasts to open pages, jobs in a queue, lists in pages, accounts with permissions, and its tools for language models."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -61,6 +64,11 @@
     "node-watch": {"text": "A process for the first HTML that crashes is started again, and the app reports it when the first HTML is missing.", "state": "done"},
     "static-export": {"text": "A command writes pages that are the same for everyone as plain files, for a host without a server.", "state": "open"},
     "errors-with-source": {"text": "An error of a component while you develop shows the line of the markup file on the page, with the components around it.", "state": "done"},
-    "agent-guide": {"text": "A short guide for AI coding agents that `init` puts in a new app, so that they write its pages and actions as the library wants them.", "state": "open"}
+    "agent-guide": {"text": "A short guide for AI coding agents that `init` puts in a new app, so that they write its pages and actions as the library wants them.", "state": "open"},
+    "live-pages": {"text": "When data changes, by another visitor or by a job in the queue, every open page that shows it fetches its new content by itself, through the framework's broadcasts.", "state": "open"},
+    "long-lists": {"text": "A long list of server components loads its next rows while the visitor scrolls, and adds them to those that are there, with the framework's own pagination.", "state": "open"},
+    "ai-answers": {"text": "The answer of a language model appears word by word in a page, from a server component, with the framework's own tools for such models.", "state": "open"},
+    "team-app": {"text": "An example app with accounts, teams, permissions and forms, to find what is missing in an ordinary business app.", "state": "open"},
+    "no-silent-skip": {"text": "The full run of all tests fails when a test has skipped itself, and says which one.", "state": "open"}
   }
 }
