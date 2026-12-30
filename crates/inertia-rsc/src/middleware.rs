@@ -275,13 +275,19 @@ impl RscMiddleware {
         if !call.from_script {
             // So that loading the page again does not send the form again.
             let url = match outcome {
-                Outcome::Redirect(url) => url,
+                Outcome::Redirect { url, .. } => url,
                 Outcome::Returned { .. } => Call::page(&page),
             };
             return see_other(&url);
         }
         match outcome {
-            Outcome::Redirect(url) => Ok(stream::answer(json!({ "redirect": url }))),
+            Outcome::Redirect { url, state } => {
+                let mut head = json!({ "redirect": url });
+                if let Some(state) = state {
+                    head["state"] = state.into();
+                }
+                Ok(stream::answer(head))
+            }
             Outcome::Returned {
                 result,
                 refresh: false,

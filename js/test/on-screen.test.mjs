@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement as h, isValidElement } from 'react';
 
-import { isOnScreen, nextOnScreen } from '../dist/on-screen.js';
+import { hasFailed, isOnScreen, nextOnScreen } from '../dist/on-screen.js';
 import { keeping } from '../dist/pages.js';
 
 const isSettled = (promise) => Promise.race([promise.then(() => true), new Promise((resolve) => setTimeout(resolve, 5, false))]);
@@ -18,6 +18,28 @@ test('it waits for the next page', async () => {
   assert.equal(await isSettled(shown), false);
   isOnScreen({ url: '/teams/1' });
   assert.equal(await isSettled(shown), true);
+});
+
+test('a page that takes long is waited for, but not for ever', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let ended = false;
+  const shown = nextOnScreen()().then(() => (ended = true));
+  t.mock.timers.tick(9000);
+  await Promise.resolve();
+  assert.equal(ended, false);
+  t.mock.timers.tick(1000);
+  await shown;
+});
+
+test('it does not wait for a page that fails, also when that was before anyone asked', async () => {
+  const shown = nextOnScreen()();
+  assert.equal(await isSettled(shown), false);
+  hasFailed();
+  assert.equal(await isSettled(shown), true);
+  assert.equal(await isSettled(nextOnScreen()()), false, 'that was another page');
+  const next = nextOnScreen();
+  hasFailed();
+  assert.equal(await isSettled(next()), true);
 });
 
 test('a page that was there before anyone asked counts too', async () => {

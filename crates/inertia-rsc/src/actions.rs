@@ -1,5 +1,6 @@
 //! Rust functions that the browser can call, like Next.js's server actions.
 
+use std::any::TypeId;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
@@ -552,6 +553,8 @@ pub struct Registered {
     pub run: fn(ActionContext, Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>>,
     /// The TypeScript of the arguments and of the answer.
     pub types: fn(&mut Types) -> (Vec<String>, String),
+    /// Which of so many arguments is the state of `useActionState`.
+    pub state: fn(usize) -> Option<usize>,
 }
 inventory::collect!(Registered);
 
@@ -578,8 +581,15 @@ pub(crate) fn id(module: &str, name: &str) -> String {
 
 /// What an action did.
 pub(crate) enum Outcome {
-    Returned { result: Json, refresh: bool },
-    Redirect(String),
+    Returned {
+        result: Json,
+        refresh: bool,
+    },
+    /// `state`: the argument that a form keeps when it stays on screen all the same.
+    Redirect {
+        url: String,
+        state: Option<usize>,
+    },
 }
 
 pub(crate) async fn run(call: &Call, request: Request) -> laravel::Result<Outcome> {
@@ -599,6 +609,7 @@ pub(crate) async fn run(call: &Call, request: Request) -> laravel::Result<Outcom
     let skip_refresh = cx.skip_refresh.clone();
     let request = Request::from_http(http::Request::from_parts(parts, body));
     let (args, form) = call.read(request).await?;
+    let state = (action.state)(args.len());
     // Arguments are read when it starts.
     let outcome = FORM.scope(form.clone(), (action.run)(cx, args)).await;
     if let (false, Ok(_), Some(form)) = (call.from_script, &outcome, form) {
@@ -614,7 +625,10 @@ pub(crate) async fn run(call: &Call, request: Request) -> laravel::Result<Outcom
             refresh: !skip_refresh.load(Ordering::Relaxed),
         }),
         Err(error) => match error.downcast_ref::<RedirectTo>() {
-            Some(RedirectTo(url)) => Ok(Outcome::Redirect(url.clone())),
+            Some(RedirectTo(url)) => Ok(Outcome::Redirect {
+                url: url.clone(),
+                state,
+            }),
             None => Err(error),
         },
     }
@@ -634,6 +648,8 @@ pub trait ActionFn<Signature> {
     fn call(self, cx: ActionContext, args: Vec<Json>) -> BoxFuture<'static, laravel::Result<Json>>;
 
     fn types(types: &mut Types) -> (Vec<String>, String);
+
+    fn state(sent: usize) -> Option<usize>;
 }
 
 macro_rules! action_fn {
@@ -662,6 +678,14 @@ macro_rules! action_fn {
                 let answer = types.name::<Output>();
                 // `()` is `null` in JSON. In TypeScript it is no answer.
                 (arguments, if answer == "null" { "void".to_owned() } else { answer })
+            }
+
+            /// React sends the state and then what the form has, after what was bound. The type tells it from
+            /// arguments of a call without React.
+            fn state(sent: usize) -> Option<usize> {
+                let arguments: &[TypeId] = &[$(TypeId::of::<$arg>()),*];
+                let state = sent.checked_sub(2)?;
+                (*arguments.get(state)? == TypeId::of::<Output>()).then_some(state)
             }
         }
     };
@@ -700,10 +724,32 @@ pub fn action_types<Function: ActionFn<Arguments>, Arguments>(
     Function::types(types)
 }
 
+#[doc(hidden)]
+pub fn action_state<Function: ActionFn<Arguments>, Arguments>(
+    _: Function,
+    sent: usize,
+) -> Option<usize> {
+    Function::state(sent)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use laravel::http::Redirect;
+
+    #[test]
+    fn the_state_of_a_form_is_sent_before_what_the_form_has() {
+        async fn add(_: ActionContext, _list: i64, _before: i64, _by: i64) -> laravel::Result<i64> {
+            Ok(0)
+        }
+        assert_eq!(action_state(add, 3), Some(1));
+        assert_eq!(action_state(add, 1), None, "a call without React");
+        assert_eq!(action_state(add, 9), None);
+        async fn rename(_: ActionContext, _id: i64, _name: String) -> laravel::Result<String> {
+            Ok(String::new())
+        }
+        assert_eq!(action_state(rename, 2), None, "the state has another type");
+    }
 
     #[test]
     fn a_redirect_of_laravel_loses_nothing_without_a_word() {

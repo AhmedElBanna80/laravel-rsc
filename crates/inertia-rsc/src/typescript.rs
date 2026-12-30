@@ -300,6 +300,7 @@ mod tests {
                 let id = types.name::<u64>();
                 (vec![id.clone(), id.clone(), id], "void".to_owned())
             },
+            state: |_| None,
         }))
     }
 

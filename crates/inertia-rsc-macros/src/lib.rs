@@ -594,6 +594,7 @@ fn expand(
                     arguments: &[#(#names),*],
                     run: |cx, args| ::inertia_rsc::run_action(#name, cx, args),
                     types: |types| ::inertia_rsc::action_types(#name, types),
+                    state: |sent| ::inertia_rsc::action_state(#name, sent),
                 }
             }
             ::inertia_rsc::Action::new(module_path!(), #text)
