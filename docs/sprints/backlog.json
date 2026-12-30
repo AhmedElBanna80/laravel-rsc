@@ -64,7 +64,7 @@
     "action-tests": {"text": "A helper to call a server action in a normal Rust test as its component does, and to see its result, its validation errors and which stored parts it made old.", "state": "done"},
     "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"},
     "stored-guard": {"text": "While you develop, a page that is stored for everyone fails with a clear message when its code reads something of one visitor, such as the session, a cookie or the user.", "state": "done"},
-    "zed-extension": {"text": "An extension for the Zed editor with colours and the language server. It is made, and waits for someone who looks at it in Zed.", "state": "waits"},
+    "zed-extension": {"text": "An extension for the Zed editor with colours and the language server. It is made, and waits for someone who looks at it in Zed.", "state": "waiting"},
     "markdown-headings": {"text": "Headings in Markdown pages get an id, a page can list its headings, and a link to another Markdown file leads to its page or stops the build.", "state": "done"},
     "code-colours": {"text": "Code in Markdown pages gets its colours when the app is built, without a script in the browser.", "state": "done"},
     "node-watch": {"text": "A process for the first HTML that crashes is started again, and the app reports it when the first HTML is missing.", "state": "done"},
@@ -78,7 +78,7 @@
     "no-silent-skip": {"text": "The full run of all tests fails when a test has skipped itself, and says which one.", "state": "done"},
     "slot-follows": {"text": "Content that is open in a dialog or panel over the page also follows changes that others make. Now only the page behind it does.", "state": "open"},
     "node-address": {"text": "The process that makes the first HTML can be on another port or computer. Now the library then says that it is gone, and sends slow parts to the wrong place.", "state": "open"},
-    "team-invitations": {"text": "In the example app with teams, a person is invited by mail and is in the team only after accepting. Now whoever starts a team can add any person and learns whether an address has an account, and people copy examples.", "state": "open"},
+    "team-invitations": {"text": "In the example app with teams, a person is invited by mail and is in the team only after accepting. Now whoever starts a team can add any person and learns whether an address has an account, and people copy examples.", "state": "done"},
     "signed-out-state": {"text": "A form in a layout keeps its state when it turns out that the visitor is signed out. Now it can crash.", "state": "done"}
   }
 }

@@ -200,8 +200,7 @@ struct InvitationsProps {
 
 /// Only an owner sees these: they are the addresses that owners have typed.
 async fn Invitations(InvitationsProps { team }: InvitationsProps) -> laravel::Result<Node> {
-    let invitations = Invitation::query().filter(Invitation::team_id.eq(team));
-    let invitations = invitations.order_by(Invitation::email.asc()).get().await?;
+    let invitations = Invitation::all_open(team).await?;
     Ok(<ul className="invited">
         {invitations.iter().map(|invitation| <li key={invitation.id}>
             {&invitation.email} <span className="muted">

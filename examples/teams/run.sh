@@ -35,6 +35,7 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 if [ "$1" != serve ]; then
   WORK=$(mktemp -d)
   mkdir -p storage/logs
+  rm -f storage/logs/laravel.*.log # A link in an old email can still work.
   export LOG_CHANNEL=stderr,daily # Emails are written there: see e2e/mail.mjs.
   export DATABASE_URL="sqlite://$WORK/teams.sqlite?mode=rwc&journal_mode=wal"
 fi

@@ -176,6 +176,37 @@ async fn an_address_has_one_account(app: Application) {
     home.assert_ok().assert_see("You are in no team yet");
 }
 
+/// The message for a taken address says that there is an account.
+#[laravel::test(app = app)]
+async fn nobody_can_ask_for_address_after_address(app: Application) {
+    let sign_up = || {
+        let fields = [("email", "robin@example.com"), ("password", "short")];
+        testing::submit(&app, "/sign-up", actions::sign_up.bind(START), fields)
+    };
+    for _ in 0..10 {
+        let errors = testing::answer(&sign_up().await).result;
+        assert!(errors["errors"]["email"].is_array(), "{errors}");
+    }
+    let errors = testing::answer(&sign_up().await).result;
+    assert!(errors["errors"]["limit"].is_array(), "{errors}");
+    assert!(errors["errors"]["email"].is_null(), "{errors}");
+}
+
+#[laravel::test(app = app)]
+async fn a_name_has_no_address_in_it(app: Application) {
+    let robin = user("Robin").await;
+    let start = |name: &'static str| {
+        let add = actions::add_team.bind(START);
+        testing::submit(&app, "/", add, [("name", name)]).acting_as(&robin)
+    };
+    for name in ["Locked: evil.example", "https://localhost"] {
+        let errors = testing::answer(&start(name).await).result;
+        assert!(errors["errors"]["name"].is_array(), "{name}: {errors}");
+    }
+    let started = testing::answer(&start("Dr. J.R. Smith & Co.").await);
+    assert!(started.redirect.is_some(), "{}", started.result);
+}
+
 #[laravel::test(app = app)]
 async fn a_long_list_starts_at_the_first_row(app: Application) {
     let page = format!("/teams/{}?page=2", team("Garden").await);
@@ -257,7 +288,13 @@ async fn an_invitation_is_for_one_person_who_accepts(app: Application) {
         .acting_as(&robin)
         .await;
     let link = format!("/{}", self::link(&sent));
+    let list = async || {
+        let list = Invitation::all_open(garden).await.unwrap();
+        list.len()
+    };
+    assert_eq!(list().await, 1);
     app.travel(8.days());
+    assert_eq!(list().await, 0);
     app.get(&link).acting_as(&lee).await.assert_forbidden();
     let id = Invitation::query().first().await.unwrap().unwrap().id;
     let late = testing::action(&app, &link, actions::accept_invitation.bind(Sealed(id)));
@@ -285,6 +322,20 @@ async fn the_last_invitation_counts_until_it_is_withdrawn(app: Application) {
     withdraw().acting_as(&sam).await.assert_forbidden();
     withdraw().acting_as(&robin).await.assert_ok();
     look(second).await.assert_see("This invitation is over");
+}
+
+#[laravel::test(app = app)]
+async fn an_invitation_does_not_change_the_role_of_a_member(app: Application) {
+    let (robin, garden) = (user("Robin").await, team("Garden").await);
+    let _sent = mail::fake();
+    invite(&app, garden, "robin@example.com")
+        .acting_as(&robin)
+        .await
+        .assert_ok();
+    let id = Invitation::query().first().await.unwrap().unwrap().id;
+    let accept = testing::action(&app, "/", actions::accept_invitation.bind(Sealed(id)));
+    accept.acting_as(&robin).await.assert_ok();
+    assert_eq!(Member::of(&robin, garden).await.unwrap().role, Role::Owner);
 }
 
 #[laravel::test(app = app)]

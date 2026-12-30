@@ -82,12 +82,24 @@ impl Invitation {
     /// The link stops working by itself, but the page behind it can be open for longer, and the middleware that checks the
     /// link does not guard the action on that page.
     pub async fn open(id: i64) -> laravel::Result<Option<Invitation>> {
-        let oldest = laravel::now().timestamp() - (Self::DAYS * 24).hours();
         Invitation::query()
             .filter(Invitation::id.eq(id))
-            .filter(Invitation::created_at.gt(oldest))
+            .filter(Invitation::created_at.gt(Self::oldest()))
             .first()
             .await
+    }
+
+    pub async fn all_open(team: i64) -> laravel::Result<Vec<Invitation>> {
+        Invitation::query()
+            .filter(Invitation::team_id.eq(team))
+            .filter(Invitation::created_at.gt(Self::oldest()))
+            .order_by(Invitation::email.asc())
+            .get()
+            .await
+    }
+
+    fn oldest() -> Timestamp {
+        laravel::now().timestamp() - (Self::DAYS * 24).hours()
     }
 }
 

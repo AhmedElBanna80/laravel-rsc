@@ -60,7 +60,12 @@ pub async fn sign_in(
 #[derive(Deserialize, Validate)]
 #[validate(anyone)]
 struct SignUp {
-    #[validate(required, max_length(60))]
+    // Names are in emails to strangers, and mail programs make links of addresses.
+    #[validate(
+        required,
+        max_length(60),
+        not_regex(r"/|\.\w{2}").message("A name cannot have an address in it.")
+    )]
     name: String,
     #[validate(required, email, unique(User::email))]
     email: String,
@@ -76,14 +81,14 @@ pub async fn sign_up(
     _before: FormState,
     form: FormData,
 ) -> laravel::Result<FormState> {
+    // It says which addresses have an account, so nobody may try many. First: an answer with messages counts too.
+    if let Err(errors) = FieldErrors::catch(cx.limit(Limit::per_minute(10)).await)? {
+        return Ok(errors.into());
+    }
     let form = match form.check::<SignUp>().await? {
         Ok(form) => form,
         Err(errors) => return Ok(errors.into()),
     };
-    // It says which addresses have an account, so nobody may try many.
-    if let Err(errors) = FieldErrors::catch(cx.limit(Limit::per_minute(10)).await)? {
-        return Ok(errors.into());
-    }
     let created = create!(User {
         name: form.name,
         email: form.email,
@@ -114,7 +119,12 @@ pub async fn sign_out(cx: ActionContext) -> laravel::Result<()> {
 #[derive(Deserialize, Validate)]
 #[validate(anyone)]
 struct NewTeam {
-    #[validate(required, max_length(60))]
+    // As in `SignUp`.
+    #[validate(
+        required,
+        max_length(60),
+        not_regex(r"/|\.\w{2}").message("A name cannot have an address in it.")
+    )]
     name: String,
 }
 
@@ -234,7 +244,12 @@ pub async fn invite(
         })
         .await
     })
-    .await?;
+    .await;
+    let invitation = match invitation {
+        // Another owner invited this address at the same moment. That email is on its way.
+        Err(error) if db::is_unique_violation(&error) => return Ok(SAVED),
+        invitation => invitation?,
+    };
     let mail = Invited::new(&user, models::team(team).await?, &invitation)?;
     // Not tried again when it fails. An app with a worker for its queue uses `queue`.
     mail::to(email.as_str()).send_background(mail)?;
