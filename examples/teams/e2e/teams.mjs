@@ -1,5 +1,5 @@
 // The team app in a real browser: signing in, roles, forms, and all of it without JavaScript.
-import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, isHydrated, launch, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 const signIn = async (page, name, password = 'password') => {
@@ -91,9 +91,43 @@ try {
   problems.splice(0, problems.length, ...problems.filter((problem) => !/status of 401/.test(problem)));
   await signIn(page, 'sam');
   check('and then back to the page', await happens(page.waitForURL('**/teams/1?rows=60')), page.url());
-  check('an editor changes only their own tasks', (await button(/^Remove /).count()) === 1 && (await button('Add person').count()) === 0);
+  check('an editor changes only their own tasks', (await happens(button(/^Remove /).first().waitFor())) && (await button(/^Remove /).count()) === 1 && (await button('Add person').count()) === 0);
   check('no errors in the console', problems.length === 0, problems.join(' | '));
   await context.close();
+
+  // The action has ended and the next page has come, but it takes a while to show it. Until then the form stays as it is.
+  const slowed = await (await browser.newContext()).newPage();
+  slowed.setDefaultTimeout(8000);
+  const wrong = watch(slowed, 5000);
+  await slowed.addInitScript(() => {
+    // React tries again after a failure, and then tells of it only sometimes. It always makes an error with the cause.
+    window.Error = new Proxy(Error, {
+      apply(make, self, args) {
+        if (args[1]?.cause) console.error(`React caught: ${args[1].cause}`);
+        return Reflect.apply(make, self, args);
+      },
+    });
+    const { read } = ReadableStreamDefaultReader.prototype;
+    ReadableStreamDefaultReader.prototype.read = async function () {
+      const row = await read.call(this);
+      if (window.slowly) await new Promise((resolve) => setTimeout(resolve, 300));
+      return row;
+    };
+  });
+  await slowed.goto(`${BASE_URL}/teams/1`);
+  await slowed.waitForFunction(isHydrated, 'form button');
+  await slowed.evaluate(() => (window.slowly = true));
+  await signIn(slowed, 'robin');
+  check('a form whose action redirects waits for the next page', (await happens(slowed.locator('.people:visible').waitFor())) && wrong.length === 0, wrong.join(' | ').slice(0, 300));
+  // The same, when the page is asked for because nobody is signed in any more.
+  await slowed.context().clearCookies();
+  await slowed.locator('main:visible').getByRole('button', { name: 'Add', exact: true }).click();
+  await slowed.waitForURL('**/sign-in');
+  await slowed.locator('main:visible').getByRole('heading', { name: 'Sign in' }).waitFor();
+  await slowed.waitForTimeout(500);
+  const others = wrong.filter((problem) => !/status of 4\d\d/.test(problem)); // Chrome reports the refused call itself.
+  check('and so does one that leads to signing in', others.length === 0, others.join(' | ').slice(0, 300));
+  await slowed.context().close();
 
   // The connection breaks after the page has come, and before its slow parts.
   const broken = await (await browser.newContext({ viewport: { width: 900, height: 400 } })).newPage();

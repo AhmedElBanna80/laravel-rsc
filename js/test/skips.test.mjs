@@ -13,7 +13,7 @@ const ALLOWED = {
   'examples/venues/e2e/hydration.mjs': 'in development: there Vite makes the HTML, and no process of Node can be stopped',
 };
 const IN_RUST = /#\[ignore|not tested/i;
-const IN_SCRIPTS = /\bskip: |\b(test|it|describe)\.(skip|todo)\b|\bSKIP_[A-Z]|not tested/;
+const IN_SCRIPTS = /\bskip: |\b(test|it|describe)\.(skip|todo)\b|\bSKIP_[A-Z]|not tested|\bBROWSER === undefined/;
 
 const root = new URL('../../', import.meta.url);
 const files = execFileSync('git', ['ls-files', 'crates', 'js/test', 'tests', 'examples'], { cwd: root, encoding: 'utf8' }).split('\n');
@@ -29,4 +29,5 @@ test('no test skips itself without a word', () => {
 
 test('it would have seen the one that was there', () => {
   assert.match('println!("Not tested: a Node process runs on this computer.");', IN_RUST);
+  assert.match('if (process.env.BROWSER === undefined) {', IN_SCRIPTS); // CI always names the browser.
 });

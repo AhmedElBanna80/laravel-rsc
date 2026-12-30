@@ -3,11 +3,12 @@
 # compiles and checks them, opens the page, and makes the mistakes whose messages it shows.
 # Needs the network, and free ports 8000 and 13714.
 set -e
+unset CI # This is a developer's own computer: there the library writes the TypeScript of the actions.
 cd "$(dirname "$0")"
 node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
 WORK=$(mktemp -d)
-trap 'for P in $SSR $TEST; do pkill -P $P 2>/dev/null; done; kill $SSR $APP $TEST 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'for P in $SSR $TEST; do pkill -P $P 2>/dev/null || true; done; kill $SSR $APP $TEST 2>/dev/null || true; rm -rf "$WORK"' EXIT
 export CARGO_TARGET_DIR="$HERE/../../target/starter" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
 BIN="$CARGO_TARGET_DIR/debug/laravel-rust-skeleton"
 for PORT in 8000 13714; do if nc -z localhost $PORT 2>/dev/null; then echo "Port $PORT is in use."; exit 1; fi; done

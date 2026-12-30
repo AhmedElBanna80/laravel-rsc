@@ -40,6 +40,29 @@ try {
   await page.goBack();
   check('back: the one before', (await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 }))) && path() === '/photos/1');
   check('with its slow part', await happens(dialog.locator('.exif', { hasText: '1/100' }).waitFor({ timeout: 4000 })));
+  // After an action, Inertia brings the page of the history more than once, each time as a copy.
+  const headings = [];
+  for (let time = 0; time < 5; time++) {
+    const likes = Number.parseInt(await dialog.locator('.likes').textContent(), 10);
+    await dialog.getByRole('button', { name: 'Like' }).click();
+    await dialog.locator('.likes', { hasText: `${likes + 1} likes` }).waitFor();
+    await dialog.getByRole('link', { name: 'Next photo' }).click();
+    await dialog.getByRole('heading', { name: 'Fjord' }).waitFor();
+    await page.evaluate(() => {
+      window.headings = [];
+      window.watching = new MutationObserver(() => {
+        const text = document.querySelector('dialog h2')?.textContent;
+        if (text !== window.headings.at(-1)) window.headings.push(text);
+      });
+      window.watching.observe(document, { childList: true, subtree: true, characterData: true });
+    });
+    await page.waitForTimeout(time * 100); // Before, while and after its slow part comes.
+    await page.goBack();
+    await dialog.getByRole('heading', { name: 'Dunes' }).waitFor();
+    await dialog.locator('.exif', { hasText: '1/100' }).waitFor();
+    headings.push((await page.evaluate(() => (window.watching.disconnect(), window.headings))).join(' > '));
+  }
+  check('back: never the photo that was left again', headings.every((seen) => !/Dunes.*Fjord/.test(seen)), headings.join(', '));
   await dialog.getByRole('button', { name: 'Close' }).click();
   check('closing goes back to the page', (await happens(dialog.waitFor({ state: 'detached', timeout: 3000 }))) && path() === '/' && (await typed()), path());
   await page.goForward();
@@ -73,9 +96,9 @@ try {
   check('content that cannot be read does not leave the photo before it there', (await happens(late.getByRole('heading', { name: 'Dunes' }).waitFor({ state: 'detached', timeout: 3000 }))) && (await late.getByRole('heading', { name: 'Fjord' }).count()) === 0);
   await late.close();
 
-  await page.keyboard.down('Meta');
+  await page.keyboard.down('ControlOrMeta');
   const [tab] = await Promise.all([page.context().waitForEvent('page', { timeout: 3000 }).catch(() => null), page.getByRole('link', { name: 'Dunes' }).click()]);
-  await page.keyboard.up('Meta');
+  await page.keyboard.up('ControlOrMeta');
   check('with a key held, the browser opens a tab', tab !== null && (await dialog.count()) === 0);
 } finally {
   await browser.close();

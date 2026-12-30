@@ -4,6 +4,7 @@ import { BASE_URL, check, finish, happens, launch, watch } from './support.mjs';
 
 const DEVELOPMENT = process.env.MODE === 'development';
 const SECRET = 'hunter2';
+const SLOW = Number(process.env.SLOW_PARTS ?? 1); // A slow computer needs longer for the page itself too.
 const browser = await launch();
 
 const text = (page, selector) => page.locator(selector).innerText().catch(() => '');
@@ -18,7 +19,7 @@ try {
     page.on('request', (made) => {
       if (made.url().includes('/failures') && (!visit || made.headers()['x-inertia'])) request ??= made;
     });
-    const until = Date.now() + 8000;
+    const until = Date.now() + 8000 * SLOW;
     if (visit) {
       await page.goto(BASE_URL + '/');
       await page.getByRole('link', { name: 'Failures' }).click();
@@ -27,7 +28,7 @@ try {
       check(`${how}: the page itself is fine`, response.status() === 200);
     }
     const alert = page.locator('#contained [role=alert]');
-    check(`${how}: the app's boundary shows the failure in its place`, await happens(alert.waitFor({ timeout: 5000 })));
+    check(`${how}: the app's boundary shows the failure in its place`, await happens(alert.waitFor({ timeout: 5000 * SLOW })));
     check(`${how}: what is around that part stays`, (await text(page, '#contained h2')) === 'Contained' && (await page.locator('#contained .favorite').count()) === 1);
     const codes = [];
     for (const place of ['#contained', '#fallback']) codes.push((await text(page, place)).match(/Code (\w{10})\./)?.[1]);
@@ -44,9 +45,9 @@ try {
     }
     await page.locator('.fragile').click();
     const again = page.locator('#fragile [role=alert] button');
-    check(`${how}: a client component that fails is contained too`, await happens(again.waitFor({ timeout: 3000 })));
+    check(`${how}: a client component that fails is contained too`, await happens(again.waitFor({ timeout: 3000 * SLOW })));
     await again.click();
-    check(`${how}: trying again brings it back, though the server sends the same`, await happens(page.locator('.fragile').waitFor({ timeout: 3000 })));
+    check(`${how}: trying again brings it back, though the server sends the same`, await happens(page.locator('.fragile').waitFor({ timeout: 3000 * SLOW })));
     if (!visit) {
       await page.locator('.layout-counter').click();
       await page.locator('#contained .favorite').click();
@@ -56,8 +57,8 @@ try {
       check('trying again too early: still the failure', (await alert.count()) === 1);
       await page.waitForTimeout(Math.max(0, until - Date.now()));
       await alert.getByRole('button').click();
-      check('trying again: the part is shown', await happens(page.locator('#contained .rating').waitFor({ timeout: 5000 })));
-      check('trying again: the other content is back too', await happens(page.locator('#fallback .rating').waitFor({ timeout: 5000 })));
+      check('trying again: the part is shown', await happens(page.locator('#contained .rating').waitFor({ timeout: 5000 * SLOW })));
+      check('trying again: the other content is back too', await happens(page.locator('#fallback .rating').waitFor({ timeout: 5000 * SLOW })));
       check('trying again: state around it stays', (await text(page, '.layout-counter')) === 'Layout clicks: 1' && (await page.locator('#contained .favorite').innerText()) === favorite);
     }
     await page.close();
@@ -71,13 +72,13 @@ try {
       await page.goto(BASE_URL + '/');
       await page.getByRole('link', { name: 'Deferred' }).click();
     } else await page.goto(BASE_URL + '/deferred-content');
-    check(`<Deferred>, ${how}: its fallback comes first`, await happens(page.getByText('Loading the venue…').waitFor({ timeout: 3000 })));
-    check(`<Deferred>, ${how}: then all of the content`, await happens(page.locator('#venue .rating:not(.muted)').waitFor({ timeout: 5000 })));
+    check(`<Deferred>, ${how}: its fallback comes first`, await happens(page.getByText('Loading the venue…').waitFor({ timeout: 3000 * SLOW })));
+    check(`<Deferred>, ${how}: then all of the content`, await happens(page.locator('#venue .rating:not(.muted)').waitFor({ timeout: 5000 * SLOW })));
     const favorite = page.locator('#venue .favorite');
     const before = await favorite.innerText();
     await favorite.click();
     check(`<Deferred>, ${how}: client components in it work`, (await favorite.innerText()) !== before);
-    check(`<Deferred>, ${how}: content that fails shows \`rescue\``, await happens(page.locator('#broken .error').waitFor({ timeout: 3000 })));
+    check(`<Deferred>, ${how}: content that fails shows \`rescue\``, await happens(page.locator('#broken .error').waitFor({ timeout: 3000 * SLOW })));
     check(`<Deferred>, ${how}: no errors or warnings`, problems.length === 0, problems.join(' | ').slice(0, 300));
     await page.close();
   }

@@ -7,7 +7,7 @@
 set -e
 cd "$(dirname "$0")"
 WORK=${PREPARED:-$(mktemp -d)}
-trap 'kill $NEXT $BUN 2>/dev/null; [ -n "$PREPARED" ] || rm -rf "$WORK"' EXIT
+trap 'kill $NEXT $BUN 2>/dev/null || true; [ -n "$PREPARED" ] || rm -rf "$WORK"' EXIT
 export NEXT_TELEMETRY_DISABLED=1
 for port in 8000 13714 3001 3002; do if nc -z localhost $port 2>/dev/null; then echo "Port $port is in use."; exit 1; fi; done
 

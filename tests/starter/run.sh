@@ -3,11 +3,12 @@
 # `npx inertia-rsc init`, with the packed library. Then the app's own checks, and a page in a
 # browser, in production and in development. Needs the network, and free ports 8000, 5173 and 13714.
 set -e
+unset CI # This is a developer's own computer: there the library writes the TypeScript of the actions.
 cd "$(dirname "$0")"
 node ../../scripts/example-packages.mjs # The checks use the browser tools of examples/venues.
 HERE=$PWD
 WORK=$(mktemp -d)
-trap 'kill $SSR $APP $DEV 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'kill $SSR $APP $DEV 2>/dev/null || true; rm -rf "$WORK"' EXIT
 export CARGO_TARGET_DIR="$HERE/../../target/starter" RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
 BIN="$CARGO_TARGET_DIR/debug/laravel-rust-skeleton"
 if nc -z localhost 8000 2>/dev/null; then echo 'Port 8000 is in use.'; exit 1; fi

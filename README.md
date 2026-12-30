@@ -206,6 +206,8 @@ async fn a_venue_can_be_a_favorite() {
 
 - `page.at_first()` is the page as it is before the slow parts have come, with their fallbacks. That is what
   a click on a link shows. With an async component outside `<Suspense>`, the first document of a visit has all of it at once.
+  What asks a database, or anything else of tokio such as its `Mutex`, always counts as slow here, also when the answer is
+  there at once. A visitor then sees no fallback, but a test must not depend on that.
 - `find` takes a tag, `.class`, `li.class`, `#id` or the name of a client component, `main li` for one inside another, and
   `h1, h2` for one of both. The rest of CSS is an error. `find_all` gives all of them. What
   is found has the same functions, so `page.find(".reviews").assert_see("Loud")` looks only there.
@@ -1141,6 +1143,11 @@ examples/docs/run.sh                            # these texts as a site with a s
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
 tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```
+
+Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
+pull requests. One runs the tests of Rust, npm and the editor's extension, each example in Chromium, and Laravel's starter
+app. With the label `full-tests`, and after a merge, also development mode, WebKit, Firefox, a new app from the
+packages, and the commands of this README. `measure` and `tests/compare` run only by hand.
 
 ## Licence
 

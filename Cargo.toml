@@ -28,7 +28,7 @@ webp = { version = "0.3", default-features = false }
 tower-service = "0.3"
 takumi = { version = "=2.23.2", default-features = false, features = ["from-html", "image-decoding", "raster-backend", "svg-source", "woff", "woff2"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
-tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1.44", features = ["macros", "rt", "sync", "time"] }
 
 # A change to an `.rsx` file is on the page in half the time.
 [profile.dev]

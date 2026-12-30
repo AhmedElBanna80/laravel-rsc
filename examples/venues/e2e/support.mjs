@@ -40,15 +40,23 @@ export function finish() {
   process.exit(failed ? 1 : 0);
 }
 
+/** Runs in the page: React tells with some errors only that there was one (#520), and has the real one as its cause. */
+const tellCause = () => addEventListener('error', ({ error }) => {
+  if (error?.cause) console.error(`its cause, at ${location.pathname}${location.search}, ${Math.round(performance.now())} ms after the document: ${error.cause.stack ?? error.cause}`);
+});
+
 /** Errors and warnings the page reports, and what flickers in it, collected as they happen. */
 export function watch(page, moment = 400) {
   const problems = [];
   page.addInitScript(noticeFlicker, moment).catch(() => {}); // Before the next page. The browser may be closed already.
+  page.addInitScript(tellCause).catch(() => {});
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     // Firefox says this of the checks themselves, which look at a page that is still loading.
     if (message.text().includes('Layout was forced before the page was fully loaded')) return;
+    // At once, to see between which checks it was.
+    if (message.text().startsWith('flicker:')) info('noticed', message.text());
     const at = problems.push(`console ${message.type()}: ${message.text()}`) - 1;
     // Playwright does not have the text of an error in Firefox.
     if (/^(Error|JSHandle@\w+)$/.test(message.text())) message.args()[0]?.evaluate((value) => String(value)).then((text) => (problems[at] += `: ${text}`), (reason) => (problems[at] += `: ${reason}`));
@@ -89,9 +97,13 @@ export const visitPlainly = (page, url, stream) =>
     return route.continue({ headers });
   });
 
-/** For `waitForFunction` and `evaluate`: has React taken over this element? */
-export const hydrated = (selector) =>
-  `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && Object.keys(el).some((k) => k.startsWith('__reactFiber')); })()`;
+/** Runs in the page: has React taken over this element? Where a policy forbids text as a script: `waitForFunction(isHydrated, selector)`. */
+export const isHydrated = (selector) => {
+  const element = document.querySelector(selector);
+  return !!element && Object.keys(element).some((key) => key.startsWith('__reactFiber'));
+};
+/** The same as text, for `waitForFunction` and `evaluate`. */
+export const hydrated = (selector) => `(${isHydrated})(${JSON.stringify(selector)})`;
 
 /** True when it happens within `timeout` ms. */
 export const happens = (promise) => promise.then(() => true, () => false);

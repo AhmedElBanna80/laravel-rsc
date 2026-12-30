@@ -7,7 +7,7 @@ node ../../scripts/example-packages.mjs # The checks use the browser tools of ex
 HERE=$PWD
 ROOT=$(cd ../.. && pwd)
 WORK=$(mktemp -d)
-trap 'kill $SSR $APP 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'kill $SSR $APP 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 ../pack.sh "$WORK"
 export CARGO_TARGET_DIR="$ROOT/target/fresh-app"
@@ -27,5 +27,7 @@ BIN="$CARGO_TARGET_DIR/debug/fresh"
 $BIN key:generate
 NODE_ENV=production node bootstrap/ssr/app.js & SSR=$!
 $BIN serve & APP=$!
-until nc -z localhost 8000 2>/dev/null && nc -z localhost 13714 2>/dev/null; do sleep 0.2; done
+. "$HERE/../../examples/wait.sh"
+wait_for 8000 $SSR $APP
+wait_for 13714 $SSR $APP
 node "$HERE/check.mjs"

@@ -78,7 +78,9 @@ async fn Part(props: PartProps) -> laravel::Result<Node> {
 }
 
 pub fn outside(consent: &Consent) -> Node {
-    <main className="page"><h1>From others</h1><Outside agreed={consent.answer("analytics")} /></main>
+    <main className="page">
+        <h1>From others</h1><Outside agreed={consent.answer("analytics")} />
+    </main>
 }
 
 pub fn outside_more() -> Node {

@@ -6,19 +6,44 @@
   "publisher": "inertia-rsc",
   "private": true,
   "license": "MIT",
-  "categories": ["Programming Languages"],
-  "engines": { "vscode": "^1.91.0" },
+  "categories": [
+    "Programming Languages"
+  ],
+  "engines": {
+    "vscode": "^1.91.0"
+  },
   "main": "./extension.js",
-  "activationEvents": ["onLanguage:rsx"],
+  "activationEvents": [
+    "onLanguage:rsx"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false, "description": "It builds your app, and that runs its build scripts." }
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "It builds your app, and that runs its build scripts."
+    }
   },
   "contributes": {
     "languages": [
-      { "id": "rsx", "aliases": ["RSX"], "extensions": [".rsx"], "configuration": "./language-configuration.json" }
+      {
+        "id": "rsx",
+        "aliases": [
+          "RSX"
+        ],
+        "extensions": [
+          ".rsx"
+        ],
+        "configuration": "./language-configuration.json"
+      }
     ],
     "grammars": [
-      { "language": "rsx", "scopeName": "source.rsx", "path": "./syntaxes/rsx.tmLanguage.json", "embeddedLanguages": { "source.rust": "rust" } }
+      {
+        "language": "rsx",
+        "scopeName": "source.rsx",
+        "path": "./syntaxes/rsx.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.rust": "rust"
+        }
+      }
     ],
     "configuration": {
       "title": "RSX",
@@ -42,7 +67,17 @@
       }
     }
   },
-  "scripts": { "package": "npx --yes @vscode/vsce@3 package --allow-missing-repository", "test": "node test/grammar.mjs && node test/run.mjs" },
-  "dependencies": { "vscode-languageclient": "12.0.0" },
-  "devDependencies": { "@vscode/test-electron": "4.0.0", "vscode-oniguruma": "2.0.1", "vscode-textmate": "9.4.1" }
+  "scripts": {
+    "package": "vsce package --allow-missing-repository",
+    "test": "node test/grammar.mjs && node test/run.mjs"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "3.9.2",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
 }

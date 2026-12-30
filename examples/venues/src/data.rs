@@ -95,7 +95,7 @@ pub fn find(id: u32) -> Option<&'static Venue> {
 
 /// Review summary for a venue. Slower for some venues, so they stream in one by one.
 pub async fn reviews(venue: &Venue) -> Reviews {
-    sleep(Duration::from_millis(300 + 200 * u64::from(venue.id))).await;
+    slow(300 + 200 * u64::from(venue.id)).await;
     Reviews {
         average: venue.rating,
         count: venue.review_count,
@@ -104,6 +104,13 @@ pub async fn reviews(venue: &Venue) -> Reviews {
 
 /// The venues among `venues` that are still free this weekend.
 pub async fn free_this_weekend(venues: Vec<&'static Venue>) -> Vec<&'static Venue> {
-    sleep(Duration::from_millis(1500)).await;
+    slow(1500).await;
     venues.into_iter().filter(|v| v.free_this_weekend).collect()
+}
+
+/// A slow source of data. The checks run it still slower on a slow computer, or the browser shows several parts at once.
+async fn slow(milliseconds: u64) {
+    let times = std::env::var("SLOW_PARTS").ok();
+    let times = times.and_then(|times| times.parse().ok()).unwrap_or(1);
+    sleep(Duration::from_millis(milliseconds * times)).await;
 }

@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { startTransition, use, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { startTransition, use, useEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { seen } from './cdn.js';
 import * as scripts from './clients.js';
@@ -142,7 +142,12 @@ function Shown({ content, stays }: { content: ServerContent; stays: boolean }): 
   // still be receiving slow parts of its own.
   useEffect(() => shown.hold?.(), [shown]);
 
-  return use(content === shown.content || refreshing || fills || decoding ? shown.tree : decode(content));
+  // Not always `shown`: that comes after the first look at other content. Going back would show what was left once more,
+  // when Inertia brings the page a second time, as a copy that has to be decoded too.
+  const onScreen = useRef(shown.tree);
+  const tree = decoding ? onScreen.current : content === shown.content || refreshing || fills ? shown.tree : decode(content);
+  useEffect(() => void (onScreen.current = tree), [tree]);
+  return use(tree);
 }
 
 /** While you develop, a failure is also visible on the page. */
