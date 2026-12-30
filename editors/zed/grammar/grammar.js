@@ -7,9 +7,12 @@
 
 const rust = require('./rust.js');
 
-/** Markup in a macro, such as `vec![<li />, <li />]`: at its start and after a comma. Elsewhere there a `<` is a sign. */
+/** After these an expression may start, as `rust` in crates/inertia-rsc-build/src/parse.rs has it. */
+const BEFORE = [',', ';', '=', '=>', '|', '||', '&', '&&', 'return', 'break'];
+
+/** A macro has no expressions, only signs and words. Markup may be at its start, and after those of them. */
 const withMarkup = (tokens, markup) =>
-  choice(...[['(', ')'], ['[', ']'], ['{', '}']].map(([open, close]) => seq(open, optional(markup), repeat(choice(tokens, prec(1, seq(',', markup)))), close)));
+  choice(...[['(', ')'], ['[', ']'], ['{', '}']].map(([open, close]) => seq(open, optional(markup), repeat(choice(tokens, prec(1, seq(choice(...BEFORE), markup)))), close)));
 
 module.exports = grammar(rust, {
   name: 'rsx',

@@ -2,6 +2,7 @@
 #include "tree_sitter/alloc.h"
 #include "tree_sitter/parser.h"
 
+#include <string.h>
 #include <wctype.h>
 
 enum TokenType {
@@ -334,6 +335,9 @@ static inline bool process_block_comment(TSLexer *lexer, const bool *valid_symbo
     return false;
 }
 
+/// `iswalpha` knows other letters only in some locales.
+static bool is_letter(int32_t c) { return iswalpha(c) || c == '_' || c > 127; }
+
 /// The `<` of a tag, as `jsx_ahead` in `crates/inertia-rsc-build/src/parse.rs` tells it from `<T as Trait>::f()` and
 /// `<String>::new()`. The grammar asks only where an expression may start, so a less-than never comes here.
 static bool process_jsx_start(TSLexer *lexer) {
@@ -341,11 +345,14 @@ static bool process_jsx_start(TSLexer *lexer) {
     lexer->mark_end(lexer);
     lexer->result_symbol = JSX_START;
     if (lexer->lookahead == '>') return true;
-    if (!iswalpha(lexer->lookahead) && lexer->lookahead != '_') return false;
-    while (iswalnum(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead == '-' || lexer->lookahead == '.' ||
-           lexer->lookahead == ':') {
+    if (!is_letter(lexer->lookahead)) return false;
+    char name[6] = {0};
+    for (unsigned i = 0; is_letter(lexer->lookahead) || iswdigit(lexer->lookahead) || lexer->lookahead == '-' || lexer->lookahead == '.' || lexer->lookahead == ':'; i++) {
+        if (i < 5) name[i] = lexer->lookahead < 128 ? (char)lexer->lookahead : '?';
         advance(lexer);
     }
+    // `<dyn Trait>::f()`. The compiler takes it for a tag in some places, and then refuses it.
+    if (iswspace(lexer->lookahead) && (strcmp(name, "dyn") == 0 || strcmp(name, "impl") == 0)) return false;
     // `<Vec<T>>::new()` and `<Token![,]>::default()`.
     if (lexer->lookahead == '<' || lexer->lookahead == '!') return false;
     if (lexer->lookahead == '>') {
