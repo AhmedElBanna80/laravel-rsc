@@ -20,6 +20,10 @@ impl zed::Extension for Rsx {
         let env = worktree.shell_env(); // The server runs cargo, rustfmt and rust-analyzer.
         if let Some((command, binary)) = own.binary.and_then(|own| Some((own.path.clone()?, own))) {
             let args = binary.arguments.unwrap_or_default();
+            let env = env
+                .into_iter()
+                .chain(binary.env.into_iter().flatten())
+                .collect();
             return Ok(Command { command, args, env });
         }
         let app = own.settings.as_ref().and_then(|own| own["app"].as_str());

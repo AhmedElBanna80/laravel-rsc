@@ -1,19 +1,13 @@
-[
-  (string_literal)
-  (raw_string_literal)
-  (jsx_string)
-] @string
-
-[
-  (line_comment)
-  (block_comment)
-] @comment.inclusive
+; Where config.toml has other rules: in a string and a comment, and between tags, where `//` is text.
+(string_literal) @string
+(raw_string_literal) @string
+(jsx_string) @string
+(line_comment) @comment.inclusive
+(block_comment) @comment.inclusive
 
 (jsx_element) @element
-
-[
-  (jsx_opening_element)
-  (jsx_closing_element)
-  (jsx_self_closing_element)
-  (jsx_expression)
-] @default
+; Rust again.
+(jsx_opening_element) @default
+(jsx_self_closing_element) @default
+(jsx_closing_element) @default
+(jsx_expression) @default

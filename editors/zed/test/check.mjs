@@ -43,11 +43,12 @@ try {
   for (const code of [
     '<main>a</main>', '<></>', '<br/>', '<My.Tab open />', '<svg:rect x="1" />', 'return <p/>;', 'if a { <b/> } else { <></> }', 'let a = 1; <p>{a}</p>',
     'rows.iter().map(|row| <li>{row}</li>)', 'match a { 1 => <p/>, _ => <b/> }', 'vec![<li/>, <li>b</li>]', '<a data-x=\'1\' {...rest} type="b" // no\n />',
-    `<p>Don't // wait & "go" R&amp;D > &#125; {/* no */}</p>`, 'if a { return <p/>; } <main/>', 'Ok(<>a</>)',
+    'vec![rows.iter().map(|r| <li>https://a.b</li>)]', 'vec![rows.iter().map(|r| <li>5" pipe</li>)]', 'm!(match a { 1 => <li>:) {r}</li>, _ => <b/> })',
+    'm! { let a = <p>it\'s</p>; <b>a // b</b> }', 'm!(|| { return <p>:(</p> })', '<été>a</été>', '<dynamic a />', `<p>Don't // wait & "go" R&amp;D > &#125; {/* no */}</p>`, 'if a { return <p/>; } <main/>', 'Ok(<>a</>)',
   ]) isMarkup(code);
   for (const code of [
     'a < b', 'a <b', 'let v: Vec<Place> = vec![];', '<T as Trait>::f()', '<String>::new()', '<Vec<u8>>::new()', '<Token![,]>::default()', 'f::<u8>()', 'assert!(a < b, "x")',
-    'if a.len() < 3 && b > 1 {}', '1 << 2', 'vec![Vec::<u8>::new()]',
+    'if a.len() < 3 && b > 1 {}', '1 << 2', 'S { a: <dyn Place>::f() }', 'm!(a <= b, c | d < e, HashMap<K, V>)', 'vec![Vec::<u8>::new()]',
   ]) isRust(code);
 
   // Zed takes the last of the colours that fit.
