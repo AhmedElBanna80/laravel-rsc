@@ -21,7 +21,7 @@
     "A watcher read every answer to its end, also one that an app sends for minutes. The review found it.",
     "A test that skips itself when a port is in use was skipped in every full run, and nobody saw it.",
     "No example uses what people choose the framework for: broadcasts to open pages, jobs in a queue, lists in pages, accounts with permissions, and its tools for language models.",
-    "The automatic tests run on slow computers now, and found two faults that a fast one had not shown. Both looked like noise at first.",
+    "The automatic tests run on slow computers now, and found three faults that a fast one had not shown. They looked like noise at first.",
     "Most repairs had a mistake of their own that the next review found: a wait that could last for ever, a loop without a limit, a message that never went away.",
     "When an app itself stops a visit after a form was sent, or the answer is a download, the form loses its state."
   ],
