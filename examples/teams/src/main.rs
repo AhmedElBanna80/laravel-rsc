@@ -81,6 +81,29 @@ async fn team(
     Ok(Ok(inertia::render("Show", props! { content => content })))
 }
 
+/// A task alone. On the page of its team it opens in the `<Slot>` there, and follows changes like the page behind it.
+async fn task(
+    rsc: Rsc,
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<Page> {
+    let task = Task::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    Member::of(&user, task.team_id).await?;
+    let author = User::find(task.user_id).await?;
+    let content = if rsc.slot() == Some("task") {
+        rsc.render(pages::task_panel(&task, author.as_ref()))
+            .await?
+    } else {
+        rsc.render(pages::task(&user, &task, author.as_ref()))
+            .await?
+    };
+    let changes = inertia::on(&live::TeamChanged {
+        team_id: task.team_id,
+    })?;
+    let content = inertia::live(content, changes);
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
 /// The link in an email leads here: see `mail.rs`.
 pub async fn invitation(
     rsc: Rsc,
@@ -120,6 +143,7 @@ fn configure() -> ApplicationBuilder {
                 route.middleware(Authenticate).group(|route: &mut Router| {
                     route.get("/", home);
                     route.get("/teams/{team}", team);
+                    route.get("/tasks/{task}", task);
                     route
                         .get("/invitations/{invitation}", invitation)
                         .middleware(ValidateSignature);

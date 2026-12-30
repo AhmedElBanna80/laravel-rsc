@@ -120,11 +120,36 @@ try {
 
   await sam.cut(true);
   const before = sam.told.length;
+  await add(robin, 'A task to look at');
   await add(robin, 'Mow the lawn');
   await sam.waitForTimeout(1500);
   check('without a connection it hears nothing', sam.told.length === before && (await task(sam, 'Mow the lawn').count()) === 0);
   await sam.cut(false);
   check('after a lost connection the page is up to date', await happens(task(sam, 'Mow the lawn').waitFor({ timeout: 30_000 })));
+
+  // What is open in a `<Slot>` follows changes too.
+  const panel = sam.getByRole('complementary', { name: 'Task' });
+  await sam.locator('main:visible').getByRole('link', { name: 'A task to look at' }).waitFor();
+  await sam.locator('main:visible').getByRole('link', { name: 'A task to look at' }).click();
+  check('a task opens over the page', (await happens(panel.getByText('Open', { exact: true }).waitFor())) && /\/tasks\/\d+$/.test(sam.url()), sam.url());
+  await sam.evaluate(() => (document.querySelector('.panel').here = true));
+  const robins = robin.locator('main:visible');
+  await sam.route('**/tasks/*', (route) => route.abort());
+  await robins.getByRole('button', { name: 'Finish A task to look at' }).click();
+  await sam.locator('.task.done:visible', { hasText: 'A task to look at' }).waitFor();
+  check('without an answer it stays as it is', await happens(panel.getByText('Open', { exact: true }).waitFor()));
+  await sam.unroute('**/tasks/*');
+  await robins.getByRole('button', { name: 'Open A task to look at' }).click();
+  await sam.locator('.task:not(.done):visible', { hasText: 'A task to look at' }).waitFor();
+  await robins.getByRole('button', { name: 'Finish A task to look at' }).click();
+  check('it follows what someone else changes', await happens(panel.getByText('Done', { exact: true }).waitFor()));
+  check('next to the page behind it', await happens(sam.locator('.task.done:visible', { hasText: 'A task to look at' }).waitFor()));
+  check('and stays the same element, at its address', (await sam.evaluate(() => document.querySelector('.panel').here === true)) && /\/tasks\/\d+$/.test(sam.url()), sam.url());
+  await robins.getByRole('button', { name: 'Remove A task to look at' }).click();
+  check('it closes when someone else has removed it', (await happens(panel.waitFor({ state: 'detached' }))) && (await happens(sam.waitForURL(/\/teams\/1/))), sam.url());
+  check('and the page behind it is left', await happens(task(sam, 'A task to look at').waitFor({ state: 'detached' })) && (await sam.locator('.task:visible').count()) > 0);
+  await add(robin, 'After that');
+  check('which still follows changes', await happens(task(sam, 'After that').waitFor()));
 
   await robin.locator('main:visible').getByRole('button', { name: 'Remove Sam' }).click();
   await robin.locator('.people:visible', { hasText: 'Sam' }).waitFor({ state: 'detached' });
@@ -132,8 +157,8 @@ try {
   await sam.waitForTimeout(2500);
   check('someone who has left the team gets nothing', (await task(sam, 'A secret').count()) === 0);
   check('and is told so', await happens(sam.getByRole('heading', { name: 'Your teams' }).waitFor()), sam.url());
-  // 409 is how Inertia is told to go to another address.
-  const found = problems.flat().filter((problem) => !/status of 409|WebSocket|connection to the server at wss?:/.test(problem));
+  // 409 is how Inertia is told to go to another address. 404 and a failed request are of the task that was open.
+  const found = problems.flat().filter((problem) => !/status of 40[49]|ERR_FAILED|WebSocket|connection to the server at wss?:/.test(problem));
   check('no errors in the console', found.length === 0, found.join(' | ').slice(0, 900));
 
   // The visitor leaves while the page is asked for again: the next page has the message, once.

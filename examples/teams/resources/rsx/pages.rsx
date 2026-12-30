@@ -95,6 +95,7 @@ pub async fn team(
             } else {
                 <p className="muted">You can look, but not change anything.</p>
             }}
+            <Slot name="task" />
             <ul className="tasks">{rows}</ul>
             {more.map(|more| <Link href={more} whenVisible className="more">Show more tasks</Link>)}
             <h2>People</h2>
@@ -118,6 +119,41 @@ pub async fn team(
             }}
         </main>
     </>)
+}
+
+struct AboutProps<'a> {
+    task: &'a Task,
+    author: Option<&'a User>,
+}
+
+fn About(AboutProps { task, author }: AboutProps) -> Node {
+    <>
+        <h2>{&task.title}</h2>
+        <p className="state">{if task.done { "Done" } else { "Open" }}</p>
+        <p className="muted">
+            {author.map(|author| format!("Added by {}", author.name))}
+        </p>
+    </>
+}
+
+/// Over the page of the team: the list stays where it is.
+pub fn task_panel(task: &Task, author: Option<&User>) -> Node {
+    <aside className="panel" aria-label="Task">
+        <About task={task} author={author} />
+        <Link href={format!("/teams/{}", task.team_id)}>Close</Link>
+    </aside>
+}
+
+/// The same on a page of its own, for example from a bookmark.
+pub fn task(user: &User, task: &Task, author: Option<&User>) -> Node {
+    <>
+        <Bar user={user} />
+        <main className="page narrow">
+            <Head><title>{&task.title}</title></Head>
+            <About task={task} author={author} />
+            <Link href={format!("/teams/{}", task.team_id)}>All tasks</Link>
+        </main>
+    </>
 }
 
 pub fn invitation(user: &User, invitation: &Invitation, team: &Team) -> Node {
@@ -152,7 +188,7 @@ struct RowProps<'a> {
 
 fn Row(RowProps { task, may_change }: RowProps) -> Node {
     <li className={if task.done { "task done" } else { "task" }}>
-        <span>{&task.title}</span>
+        <Link href={format!("/tasks/{}", task.id)} into="task">{&task.title}</Link>
         {if may_change {
             <TaskButtons
                 title={&task.title}

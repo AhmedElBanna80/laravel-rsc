@@ -50,7 +50,7 @@ try {
   await page.route('**/teams/1?rows=40', slowly);
   await more.scrollIntoViewIfNeeded();
   check('it says that more is on its way', await happens(main.locator('.more[data-loading]').waitFor()));
-  const twentieth = (await rows.nth(19).locator('span').first().textContent()).trim();
+  const twentieth = (await rows.nth(19).getByRole('link').textContent()).trim();
   await button(`Open ${twentieth}`).click();
   check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
   await page.unroute('**/teams/1?rows=40', slowly);
@@ -59,7 +59,7 @@ try {
   check('each step asks once', asked.filter((query) => query === 'rows=60').length === 1, asked.join());
   check('the rest of the page stayed as it was', await main.evaluate(() => document.querySelector('.people')?.here === true));
   check('the address has it, and the back button leaves the list', page.url().endsWith('?rows=60') && (await page.evaluate(() => history.length)) === steps, page.url());
-  const lastOne = (await rows.last().locator('span').first().textContent()).trim();
+  const lastOne = (await rows.last().getByRole('link').textContent()).trim();
   await rows.last().scrollIntoViewIfNeeded();
   const at = await page.evaluate(() => scrollY);
   await button(`Open ${lastOne}`).click();

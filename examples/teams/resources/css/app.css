@@ -17,3 +17,4 @@ button:disabled { opacity: 0.6; }
 .done > span:first-child { color: #666; text-decoration: line-through; }
 .buttons { display: flex; gap: 0.5rem; }
 .message { margin: 0; padding: 0.5rem 1rem; background: #e7f5e9; }
+.panel { padding: 0.5rem 1rem; border: 1px solid #ccc; border-radius: 0.4rem; }
