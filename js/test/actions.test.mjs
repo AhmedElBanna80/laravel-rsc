@@ -187,6 +187,21 @@ test('the browser is made to load a page of which only the hash is new, and a do
   }
 });
 
+test("an error page of the app's own does not load the document", async (t) => {
+  t.mock.method(router, 'flushAll', () => {});
+  const left = [];
+  globalThis.location = Object.assign(new URL('http://app.test/page'), { assign: (url) => left.push(String(url)), reload: () => left.push('again') });
+  // As when the app stops Inertia's `httpException` too: nothing else happens.
+  const visit = (options) => (options.onCancelToken(), assert.notEqual(options.onHttpException({ status: 403, headers: { 'x-inertia': 'true' } }), false), options.onFinish());
+  t.mock.method(router, 'visit', (_, options) => visit(options));
+  t.mock.method(router, 'reload', visit);
+  answers({ redirect: '/next' });
+  await callServer('a', []);
+  answers({ result: 1, page: true }, { component: 'Venues' });
+  assert.equal(await callServer('a', []), 1);
+  assert.deepEqual(left, []);
+});
+
 test('a redirect to a script is refused', async () => {
   answers({ redirect: 'javascript:alert(1)' });
   await assert.rejects(callServer('a', []), /cannot redirect/);

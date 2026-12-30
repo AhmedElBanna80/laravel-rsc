@@ -221,7 +221,7 @@ function visited(visit: (options: Options) => void, stays = true, leaves = false
       onError: () => arrived(page), // The page has validation messages. It has arrived all the same.
       onCancel: settle,
       onHttpException: ({ status, headers }: { status: number; headers: Record<string, string> }) => {
-        if (headers['x-inertia']) return; // The app has a page for this error.
+        if (headers['x-inertia']) return settle(); // The app has a page for this error.
         return fail(status === 204 || headers['content-disposition']?.startsWith('attachment') ? 'download' : 'page');
       },
       onNetworkError: () => fail('page'),
