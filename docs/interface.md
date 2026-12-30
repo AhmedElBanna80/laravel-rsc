@@ -24,6 +24,7 @@ reach it.
 - since 1.11: `static` of `#[stored_page]`, `on_expire`, and `limit` of `ActionContext`
 - since 1.18: `LongList`, `FieldErrors::catch`, `flash` and `clear_history` of `ActionContext`, and a Laravel `Redirect` in `redirect`.
   Not the words of the messages
+- since 1.19: server content in `inertia::live(…)`, and the header `X-Socket-Id` that an action sends
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
