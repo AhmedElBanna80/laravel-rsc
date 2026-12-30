@@ -8,7 +8,7 @@
 const rust = require('./rust.js');
 
 /** After these an expression may start, as `rust` in crates/inertia-rsc-build/src/parse.rs has it. */
-const BEFORE = [',', ';', '=', '=>', '|', '||', '&', '&&', 'return', 'break'];
+const BEFORE = [',', ';', '=', '=>', '==', '+=', '<=', '|', '||', '&', '&&', 'return', 'break'];
 
 /** A macro has no expressions, only signs and words. Markup may be at its start, and after those of them. */
 const withMarkup = (tokens, markup) =>
