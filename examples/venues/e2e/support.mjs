@@ -55,8 +55,6 @@ export function watch(page, moment = 400) {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     // Firefox says this of the checks themselves, which look at a page that is still loading.
     if (message.text().includes('Layout was forced before the page was fully loaded')) return;
-    // The advice of development mode for a query that a busy computer took a moment longer for.
-    if (Number(/could show nothing for (\d+) ms/.exec(message.text())?.[1]) < 200) return info('noticed', message.text());
     // At once, to see between which checks it was.
     if (message.text().startsWith('flicker:')) info('noticed', message.text());
     const at = problems.push(`console ${message.type()}: ${message.text()}`) - 1;

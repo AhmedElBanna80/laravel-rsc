@@ -5,6 +5,7 @@ import test from 'node:test';
 const { http, router } = await import('@inertiajs/react');
 const { ActionError, serverAction } = await import('../dist/action.js');
 const { callServer } = await import('../dist/actions.js');
+const { open } = await import('../dist/slot-state.js');
 globalThis.document = { cookie: '' }; // After Inertia's client, which expects a real one.
 globalThis.location = new URL('http://app.test/page');
 
@@ -133,12 +134,12 @@ test('what an action says is shown, also when its page came too late to be used'
   });
   t.mock.method(router, 'flash', (flash) => void happened.push(flash));
   t.after(() => void (globalThis.location = new URL('http://app.test/page')));
-  const say = async (flash) => {
+  const say = async (flash, search = '?rows=40') => {
     happened.length = 0;
     answers({ result: 1, page: true }, { props: {}, flash });
     const { fetch } = globalThis;
     // A long list grows while the action runs.
-    globalThis.fetch = (...args) => ((globalThis.location = new URL('http://app.test/page?rows=40')), fetch(...args));
+    globalThis.fetch = (...args) => ((globalThis.location = new URL(`http://app.test/page${search}`)), fetch(...args));
     globalThis.location = new URL('http://app.test/page');
     assert.equal(await callServer('a', []), 1);
     return [...happened];
@@ -146,6 +147,11 @@ test('what an action says is shown, also when its page came too late to be used'
   assert.deepEqual(await say({ message: 'Saved' }), ['asked again', { message: 'Saved' }]);
   assert.deepEqual(await say({}), ['asked again']);
   assert.deepEqual(await say(undefined), ['asked again']);
+  assert.deepEqual(await say({ message: 'Saved' }, ''), ['its page'], 'Inertia itself shows it');
+  // A page is open inside this one: both are asked for.
+  open.current = { name: 'dialog', behind: '/page', url: '/page' };
+  t.after(() => (open.current = undefined));
+  assert.deepEqual(await say({ message: 'Saved' }, ''), ['asked again', { message: 'Saved' }]);
 });
 
 test('a redirect to another site does not hold up later calls', async (t) => {
