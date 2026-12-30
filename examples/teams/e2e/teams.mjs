@@ -129,6 +129,21 @@ try {
   check('and so does one that leads to signing in', others.length === 0, others.join(' | ').slice(0, 300));
   await slowed.context().close();
 
+  // The action has done its work, and the page that it leads to cannot be fetched. The browser can still load it.
+  for (const [how, answer] of [['fails', (route) => route.fulfill({ status: 500, body: 'On fire' })], ['does not come', (route) => route.abort()]]) {
+    const stuck = await (await browser.newContext()).newPage();
+    stuck.setDefaultTimeout(8000);
+    const thrown = [];
+    stuck.on('pageerror', (error) => thrown.push(error.message));
+    await stuck.goto(`${BASE_URL}/teams/1`);
+    await stuck.waitForFunction(isHydrated, 'form button');
+    await stuck.route('**/teams/1', (route) => (route.request().headers()['x-inertia'] ? answer(route) : route.continue()));
+    await signIn(stuck, 'robin');
+    const arrives = await happens(stuck.locator('.people:visible').waitFor());
+    check(`when the next page ${how}, the browser loads it`, arrives && thrown.length === 0, `${stuck.url()} ${thrown.join(' | ').slice(0, 300)}`);
+    await stuck.context().close();
+  }
+
   // The connection breaks after the page has come, and before its slow parts.
   const broken = await (await browser.newContext({ viewport: { width: 900, height: 400 } })).newPage();
   broken.setDefaultTimeout(8000);

@@ -86,6 +86,15 @@ try {
   check('nor does it make a long list short again', (await buttons.locator('.task').count()) >= 40 && (await task(robin, 'Sharpen the tools').count()) === 1, String(await buttons.locator('.task').count()));
   await robin.unroute('**/teams/1*', slowly);
 
+  // A message stays when someone else changes the page.
+  const status = robin.getByRole('status').getByText('Lee is in the team now.');
+  await robin.locator('main:visible').getByLabel('Add someone by email').fill('lee@example.com');
+  await robin.locator('main:visible').getByRole('button', { name: 'Add person' }).click();
+  await status.waitFor();
+  await add(sam, 'Order compost');
+  await task(robin, 'Order compost').waitFor();
+  check('what an action has said stays when someone else changes the page', await status.isVisible());
+
   await sam.cut(true);
   const before = sam.told.length;
   await add(robin, 'Mow the lawn');

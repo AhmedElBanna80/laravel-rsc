@@ -135,6 +135,33 @@ test('a redirect to another site does not hold up later calls', async (t) => {
   assert.deepEqual(left, ['https://pay.test/']);
 });
 
+test('an action ends when the visit that it leads to is stopped, or when the browser has to load the page', async (t) => {
+  const { isOnScreen } = await import('../dist/on-screen.js');
+  isOnScreen({ url: '/page' });
+  t.after(() => isOnScreen(undefined));
+  t.mock.method(router, 'flushAll', () => {});
+  const left = [];
+  globalThis.location = Object.assign(new URL('http://app.test/page'), { assign: (url) => left.push(String(url)) });
+  globalThis.addEventListener = () => {};
+  t.after(() => delete globalThis.addEventListener);
+  const visits = (...happens) => t.mock.method(router, 'visit', (_, options) => {
+    options.onCancelToken();
+    for (const event of happens) options[event]({ props: {}, version: null });
+    options.onFinish();
+  });
+  answers({ redirect: '/next' });
+  visits('onBeforeUpdate', 'onCancel');
+  assert.equal(await callServer('a', []), undefined);
+  assert.deepEqual(left, []);
+  visits('onNetworkError');
+  // It never answers, because the page is on its way out. The next one does not wait for it.
+  void callServer('a', []);
+  await new Promise((resolve) => setTimeout(resolve)); // It has been sent.
+  answers({ result: 1 });
+  assert.equal(await callServer('a', []), 1);
+  assert.deepEqual(left, ['http://app.test/next']);
+});
+
 test('a redirect to a script is refused', async () => {
   answers({ redirect: 'javascript:alert(1)' });
   await assert.rejects(callServer('a', []), /cannot redirect/);

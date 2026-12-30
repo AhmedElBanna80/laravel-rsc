@@ -1,13 +1,27 @@
 import { usePage } from '@inertiajs/react';
 import { Rsc, type ServerContent } from 'inertia-rsc';
+import { useEffect, useState } from 'react';
+
+const LONG_ENOUGH_TO_READ = 10_000;
 
 /** Every page of this app: its content and its title come from `resources/rsx/pages.rsx`. */
 export default function Show({ content }: { content: ServerContent }) {
-  const { message } = usePage().flash;
   return (
     <>
-      {typeof message === 'string' && <p role="status" className="message">{message}</p>}
+      <Message />
       <Rsc content={content} />
     </>
   );
+}
+
+/** What an action has said. Inertia has it only until the page changes, also when that is because of someone else. */
+function Message() {
+  const { flash } = usePage();
+  const [said, setSaid] = useState(flash);
+  if (typeof flash.message === 'string' && flash !== said) setSaid(flash);
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid({}), LONG_ENOUGH_TO_READ);
+    return () => clearTimeout(timer);
+  }, [said]);
+  return typeof said.message === 'string' && <p role="status" className="message">{said.message}</p>;
 }
