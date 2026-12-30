@@ -10,7 +10,7 @@ import { slowPartsFrom } from './decoder.js';
 import { changesByActions, pageOf } from './long-list.js';
 import { whenOnline } from './offline.js';
 import { readLines } from './rows.js';
-import { liveIn, open, slotOf, type PageData } from './slot-state.js';
+import { liveIn, onlySlots, open, slotOf, type PageData } from './slot-state.js';
 
 type Config = { method: string; url: string; data?: unknown; params?: unknown; headers?: Record<string, unknown>; signal?: AbortSignal };
 type Answer = { status: number; data: string; headers: Record<string, string> };
@@ -43,11 +43,18 @@ export function extendClient(): void {
       }
       // An app's own client may do things that this one does not know of.
       const send = (config: Config) => throughCdn(config, (config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config)));
-      const ask = (config: Config) => {
+      const ask = async (config: Config) => {
         const slot = open.current;
-        return slot && isReload(config, slot.url) ? both(send, config, slot) : send(config);
+        if (!isReload(config, slot?.url ?? here())) return send(config);
+        return slot ? both(send, config, slot) : withOpened(await send(config));
       };
-      return isPartial(config) ? upToDate(ask, config) : ask(config);
+      const isAgain = isReload(config, here());
+      if (isAgain) running.add(config);
+      try {
+        return await (isPartial(config) ? upToDate(ask, config) : ask(config));
+      } finally {
+        if (isAgain) running.delete(config);
+      }
     },
   };
   http.setClient(extended as unknown as Parameters<typeof http.setClient>[0]);
@@ -93,61 +100,90 @@ async function upToDate(ask: (config: Config) => Promise<Answer>, config: Config
 
 /** Does it ask again for the page that is on screen? */
 function isReload({ method, headers = {}, url }: Config, current: string): boolean {
+  if (!('X-Inertia' in headers) || 'X-Rsc-Slot' in headers || method.toLowerCase() !== 'get') return false;
   const { pathname, search } = new URL(url, location.href);
-  return method.toLowerCase() === 'get' && 'X-Inertia' in headers && !('X-Rsc-Slot' in headers) && pathname + search === current;
+  return pathname + search === current;
+}
+
+/** Requests for the page on screen, or for some of its props, without an answer yet. */
+const running = new Set<Config>();
+
+/**
+ * Opening something changes the address, and Inertia then cancels these requests: what they were sent for would never be
+ * shown. Call this before, and what it returns after that.
+ */
+export function unanswered(): () => void {
+  const before = [...running];
+  return () => {
+    const lost = before.filter(({ signal }) => signal?.aborted).map(({ headers }) => headers![ONLY]);
+    if (lost.length === 0) return;
+    router.reload({ preserveErrors: true, ...(lost.every(Boolean) && { only: [...new Set(lost.join().split(','))] }) });
+  };
 }
 
 /**
- * The page has another one open in a `<Slot>`, and the address is of that one. Both are asked
- * for, and Inertia gets them as the one page that they are.
+ * The page has another one open in a `<Slot>`, and the address is of that one. Both are asked for, and Inertia gets them
+ * as the one page that they are. For some props, for example after a broadcast, only the one that has them is asked for.
  */
-async function both(send: (config: Config) => Promise<Answer>, config: Config, slot: { name: string; behind: string; url: string }): Promise<Answer> {
-  const { name, behind, url } = slot;
+async function both(send: (config: Config) => Promise<Answer>, config: Config, { name, behind, url }: { name: string; behind: string; url: string }): Promise<Answer> {
   const headers = config.headers!;
-  const forSlot = Object.fromEntries(Object.entries(headers).filter(([key]) => !/^X-Inertia-(Partial|Reset)/i.test(key)));
-  const askForSlot = () => send({ ...config, headers: { ...forSlot, 'X-Rsc-Slot': name } });
-  if ('X-Inertia-Partial-Component' in headers) return some(send, askForSlot, config, slot);
-  const [back, front] = await Promise.all([send({ ...config, url: location.origin + behind }), askForSlot().catch(() => undefined)]);
-  if (!back.headers['x-inertia']) return back;
-  const page = JSON.parse(back.data) as PageData;
-  const opened = contentOf(front, url);
-  // It is gone, for example because an action has deleted it. The page behind is left.
-  if (!opened) return back;
-  const props = { ...page.props, [`${opened.prop}@${name}`]: opened.page.props[opened.prop], $slot: { name, behind } };
-  const liveProps = { ...page.liveProps, ...liveIn(name, opened.prop, opened.page) };
-  return { ...back, data: JSON.stringify({ ...page, url, props, liveProps }) };
-}
-
-/** Some props, for example after a broadcast. What is open is only asked for when it is one of them. */
-async function some(send: (config: Config) => Promise<Answer>, askForSlot: () => Promise<Answer>, config: Config, { name, behind, url }: { name: string; behind: string; url: string }): Promise<Answer> {
-  const headers = config.headers!;
+  // Of now: the visitor may be elsewhere when the answers come.
+  const { component, version, encryptHistory, sharedProps } = open.page!;
+  const isWhole = !isPartial(config);
   const only = String(headers[ONLY] ?? '').split(',').filter(Boolean);
   const ofBack = only.filter((prop) => slotOf(prop) === undefined);
-  const wantsSlot = ofBack.length < only.length;
+  const wantsSlot = isWhole || ofBack.length < only.length;
+  const wantsBack = isWhole || ofBack.length > 0 || !wantsSlot;
+  const forSlot = Object.fromEntries(Object.entries(headers).filter(([key]) => !/^X-Inertia-(Partial|Reset)/i.test(key)));
   const [back, front] = await Promise.all([
-    wantsSlot && ofBack.length === 0 ? undefined : send({ ...config, url: location.origin + behind, headers: { ...headers, ...(wantsSlot && { [ONLY]: ofBack.join(',') }) } }),
-    wantsSlot
-      ? askForSlot().catch((error: { response?: Answer }) => {
-          if (error.response) return error.response;
-          return undefined; // No connection. What is open stays: Inertia asks again after that.
-        })
-      : undefined,
+    wantsBack ? send({ ...config, url: location.origin + behind, headers: { ...headers, ...(!isWhole && wantsSlot && { [ONLY]: ofBack.join(',') }) } }) : undefined,
+    wantsSlot ? send({ ...config, headers: { ...forSlot, 'X-Rsc-Slot': name } }).catch(refused) : undefined,
   ]);
-  if (back && !back.headers['x-inertia']) return back;
-  const { component, version } = open.page!;
-  const page = back ? (JSON.parse(back.data) as PageData) : { component, version, props: {} };
-  const opened = contentOf(front, url);
-  // It is gone. With the whole page again, it closes.
-  if (front && !opened) setTimeout(() => open.current?.url === url && router.reload());
-  const props = { ...page.props, ...(opened && { [`${opened.prop}@${name}`]: opened.page.props[opened.prop] }) };
-  return { ...(back ?? { status: 200, headers: { 'x-inertia': 'true' } }), data: JSON.stringify({ ...page, url, props }) };
+  if (back && !isOf(back, behind)) return back;
+  const answer = back ?? { status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify({ component, version, encryptHistory, sharedProps, props: {}, url: here() }) };
+  // Something else has been opened meanwhile, or this was closed.
+  if (open.current?.url !== url) return withOpened(answer);
+  // Without an answer it stays as it is.
+  if (wantsSlot && !front) return withOpened(answer);
+  const page = JSON.parse(answer.data) as PageData;
+  const opened = front && contentOf(front, url);
+  if (front && !opened) {
+    // It is gone, for example because an action has deleted it. The page behind is left.
+    if (isWhole) return answer;
+    // With the whole page again, it closes.
+    setTimeout(() => open.current?.url === url && router.reload());
+  }
+  const props = { ...page.props, ...(opened && { [`${opened.prop}@${name}`]: opened.page.props[opened.prop] }), ...(isWhole && { $slot: { name, behind } }) };
+  const liveProps = { ...page.liveProps, ...(opened && liveIn(name, opened.prop, opened.page)) };
+  return { ...answer, data: JSON.stringify({ ...page, url, props, liveProps }) };
+}
+
+/** Is it gone, or not for this visitor? No connection, or a server that fails, says nothing about that. */
+function refused({ response }: { response?: Answer }): Answer | undefined {
+  return response && response.status < 500 ? response : undefined;
+}
+
+/** Is it a page at this path? It is another one after a redirect, for example to the login page. */
+function isOf(answer: Answer, behind: string): boolean {
+  if (!answer.headers['x-inertia']) return false;
+  const path = (url: string) => new URL(url, location.href).pathname;
+  return path((JSON.parse(answer.data) as PageData).url) === path(behind);
+}
+
+/** The page with what is open in it now, which may have been opened after the page was asked for. */
+function withOpened(answer: Answer): Answer {
+  const { current, page: shown } = open;
+  if (!current || !shown || !isOf(answer, current.behind)) return answer;
+  const page = JSON.parse(answer.data) as PageData;
+  const props = { ...page.props, ...onlySlots(shown.props), $slot: shown.props.$slot };
+  return { ...answer, data: JSON.stringify({ ...page, url: current.url, props, liveProps: { ...page.liveProps, ...onlySlots(shown.liveProps) } }) };
 }
 
 const ONLY = 'X-Inertia-Partial-Data';
 
 /** The page that is open in a `<Slot>`, unless the answer is something else. */
-function contentOf(answer: Answer | undefined, url: string): { page: PageData; prop: string } | undefined {
-  if (!answer?.headers['x-inertia']) return undefined;
+function contentOf(answer: Answer, url: string): { page: PageData; prop: string } | undefined {
+  if (!answer.headers['x-inertia']) return undefined;
   const page = JSON.parse(answer.data) as PageData;
   const prop = Object.keys(page.props).find((key) => isContent(page.props[key]));
   return prop === undefined || page.url !== url ? undefined : { page, prop };

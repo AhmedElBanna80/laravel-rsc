@@ -49,7 +49,13 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
     forgetPages();
   });
   // Before anything else hears of it, such as actions.ts, which may ask for the page again.
-  router.on('navigate', ({ detail: { page } }: { detail: { page: unknown } }) => open.show(page as PageData));
+  router.on('navigate', ({ detail: { page, type } }: { detail: { page: unknown; type?: string } }) => {
+    open.show(page as PageData);
+    // The browser's history has what follows changes as it was, and nobody has listened since.
+    const { liveProps = {}, props: shown } = page as PageData;
+    const live = Object.keys(liveProps).filter((prop) => shown[prop] !== undefined);
+    if (type === 'history' && live.length > 0) router.reload({ only: live, preserveErrors: true });
+  });
   // The dev server has built the Rust app again: see rust.ts.
   hot?.on('inertia-rsc:rust', () => {
     // The message of a build that failed. Vite itself would load the document again.

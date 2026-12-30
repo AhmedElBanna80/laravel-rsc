@@ -894,9 +894,13 @@ the websocket server, who may listen to a channel, and the queue worker that sen
 Send no data in the event: someone who may not see the page any more
 can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
 
-When the visitor's own action was faster, an older answer is asked for again, not shown. A page that is open in a `<Slot>`
-follows its own changes, as when it is open alone: a task in the team app does. When it is gone, or no longer allowed, it
-closes, and only the page behind it is left. After three requests the last answer is shown, however fast actions come.
+When the visitor's own action was faster, an older answer is asked for again, not shown. After three requests the last
+answer is shown, however fast actions come. After going back, what follows changes is asked for again too.
+
+A page that is open in a `<Slot>` follows its own changes, as when it is open alone: a task in the team app does. When it is
+gone, or no longer allowed, it closes, and only the page behind it is left. When the server fails, it stays as it was.
+`router.reload({ except: […] })` is for the page behind it only.
+
 Inertia's `usePage().flash` is empty after such a change: a page that shows a message keeps it in its own state, as
 `examples/teams/resources/js/pages/Show.tsx` does.
 

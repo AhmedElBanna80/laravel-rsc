@@ -5,6 +5,8 @@ export type PageData = {
   props: Record<string, unknown>;
   url: string;
   version?: string | null;
+  encryptHistory?: boolean;
+  sharedProps?: string[];
   /** Inertia's, by the name of the prop: which broadcasts say that it has changed. */
   liveProps?: Record<string, unknown>;
 };
@@ -18,6 +20,8 @@ export const nameOf = (prop: string): string => (prop.includes('@') ? prop.slice
 
 /** Props or live props without what is open. */
 export const withoutSlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) === undefined));
+/** Only what is open. */
+export const onlySlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) !== undefined));
 /** The live entry of what is open, for the page that it is open in. */
 export const liveIn = (name: string, prop: string, { liveProps }: PageData): Record<string, unknown> =>
   liveProps?.[prop] ? { [`${prop}@${name}`]: liveProps[prop] } : {};

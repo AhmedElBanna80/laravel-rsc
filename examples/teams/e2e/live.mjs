@@ -36,6 +36,7 @@ const visitor = async (name) => {
   await listening(page);
   return page;
 };
+// What is below the list gets a key, not a click: scrolling there makes the list longer, and moves it away from the mouse.
 const task = (page, text) => page.locator('main:visible .task', { hasText: text });
 const add = async (page, title) => {
   await page.locator('main:visible').getByLabel('New task').fill(title);
@@ -109,7 +110,7 @@ try {
     for (let i = 0; i < 80 && rows(robin.url()) === from; i++) await robin.waitForTimeout(100);
     await route.fulfill({ response });
   });
-  await robin.locator('main:visible').getByRole('button', { name: 'Invite' }).click();
+  await robin.locator('main:visible').getByRole('button', { name: 'Invite' }).press('Enter');
   await Promise.race([asked, robin.waitForTimeout(8000)]);
   await buttons.getByRole('link', { name: 'Show more tasks' }).click();
   const isSaid = await happens(status.waitFor());
@@ -148,18 +149,64 @@ try {
   await robins.getByRole('button', { name: 'Remove A task to look at' }).click();
   check('it closes when someone else has removed it', (await happens(panel.waitFor({ state: 'detached' }))) && (await happens(sam.waitForURL(/\/teams\/1/))), sam.url());
   check('and the page behind it is left', await happens(task(sam, 'A task to look at').waitFor({ state: 'detached' })) && (await sam.locator('.task:visible').count()) > 0);
+  await sam.goBack();
+  await sam.waitForTimeout(500);
+  check('and going back does not show it again', (await panel.count()) === 0, sam.url());
+  await sam.goto(`${BASE_URL}/teams/1`);
+  sam.listens = false;
+  await listening(sam);
   await add(robin, 'After that');
   check('which still follows changes', await happens(task(sam, 'After that').waitFor()));
 
-  await robin.locator('main:visible').getByRole('button', { name: 'Remove Sam' }).click();
+  await robin.locator('main:visible').getByRole('button', { name: 'Remove Sam' }).press('Enter');
   await robin.locator('.people:visible', { hasText: 'Sam' }).waitFor({ state: 'detached' });
   await add(robin, 'A secret');
   await sam.waitForTimeout(2500);
   check('someone who has left the team gets nothing', (await task(sam, 'A secret').count()) === 0);
   check('and is told so', await happens(sam.getByRole('heading', { name: 'Your teams' }).waitFor()), sam.url());
-  // 409 is how Inertia is told to go to another address. 404 and a failed request are of the task that was open.
-  const found = problems.flat().filter((problem) => !/status of 40[49]|ERR_FAILED|WebSocket|connection to the server at wss?:/.test(problem));
+  // 409 is how Inertia is told to go to another address. A request of the task that was open is cut off above, and later its task is gone.
+  const found = problems.flat().filter((problem) => !/status of 409|(status of 404|ERR_FAILED).*\/tasks\/\d+|WebSocket|connection to the server at wss?:/.test(problem));
   check('no errors in the console', found.length === 0, found.join(' | ').slice(0, 900));
+
+  // After the check above, which counts every change of the same text as a flicker.
+  await add(robin, 'A task to look at');
+  // The browser's history has the page as it was before. Someone who only looks: an action has a refresh of its own.
+  const kim = await visitor('kim');
+  const kims = kim.locator('main:visible');
+  const looksAt = kims.getByRole('link', { name: 'A task to look at' });
+  const done = kim.locator('.task.done:visible', { hasText: 'A task to look at' });
+  await looksAt.click();
+  await kim.locator('.panel').getByText('Open', { exact: true }).waitFor();
+  await robins.getByRole('button', { name: 'Finish A task to look at' }).click();
+  await kim.locator('.panel').getByText('Done', { exact: true }).waitFor();
+  await done.waitFor();
+  await kim.goBack();
+  await kim.locator('.panel').waitFor({ state: 'detached' });
+  check('the back button closes it, and the page has the change', await happens(done.waitFor()));
+  await kim.locator('.bar:visible').getByRole('link', { name: 'Teams' }).click();
+  await kim.getByRole('heading', { name: 'Your teams' }).waitFor();
+  await robins.getByRole('button', { name: 'Open A task to look at' }).click();
+  await robins.getByRole('button', { name: 'Finish A task to look at' }).waitFor();
+  const again = kim.waitForRequest((request) => request.headers()['x-inertia-partial-data'] === 'content');
+  await kim.goBack();
+  check('a page that follows changes has them after coming back to it', (await happens(again)) && (await happens(done.waitFor({ state: 'detached' }))) && (await happens(looksAt.waitFor())));
+
+  // Something is opened while the page has a change on its way.
+  let held = 0;
+  await kim.route('**/teams/1*', async (route) => {
+    if (route.request().headers()['x-inertia-partial-data'] && held++ === 0) await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.continue().catch(() => {});
+  });
+  await add(robin, 'On its way');
+  for (let i = 0; i < 80 && held === 0; i++) await kim.waitForTimeout(50);
+  await looksAt.click();
+  await kim.locator('.panel').waitFor();
+  check('what is opened does not hold up a change of the page', held > 0 && (await happens(task(kim, 'On its way').waitFor())), String(held));
+  await kim.unrouteAll({ behavior: 'ignoreErrors' });
+  await robins.getByRole('button', { name: 'Remove Kim' }).press('Enter');
+  await add(robin, 'Another secret');
+  check('someone who has left the team does not keep a task open either', (await happens(kim.getByRole('heading', { name: 'Your teams' }).waitFor())) && (await kim.locator('.panel').count()) === 0, kim.url());
+  await kim.context().close();
 
   // The visitor leaves while the page is asked for again: the next page has the message, once.
   // After the check above: someone who is removed and added again looks like a flicker, on every page of the team.
@@ -176,7 +223,7 @@ try {
     await tab.locator('.teams:visible a').first().click();
     await team.getByLabel('Invite someone by email').waitFor();
     await tab.waitForTimeout(300);
-    await team.getByRole('button', { name: 'Withdraw lee@example.com' }).click();
+    await team.getByRole('button', { name: 'Withdraw lee@example.com' }).press('Enter');
     await team.getByRole('button', { name: 'Withdraw lee@example.com' }).waitFor({ state: 'detached' });
     await tab.evaluate(() => {
       window.saidTimes = 0;
@@ -198,7 +245,7 @@ try {
       await route.fulfill({ response });
     });
     await team.getByLabel('Invite someone by email').fill('lee@example.com');
-    await team.getByRole('button', { name: 'Invite' }).click();
+    await team.getByRole('button', { name: 'Invite' }).press('Enter');
     for (let i = 0; i < 80 && !isAskedAgain; i++) await tab.waitForTimeout(50);
     await leave();
     await tab.waitForURL(`${BASE_URL}/`);
