@@ -1,0 +1,13 @@
+{
+  "name": "inertia-rsc-zed",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "grammar": "cd grammar && tree-sitter generate",
+    "test": "node test/check.mjs",
+    "try": "python3 test/try.py"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "0.27.3"
+  }
+}
