@@ -154,6 +154,35 @@ test('what an action says is shown, also when its page came too late to be used'
   assert.deepEqual(await say({ message: 'Saved' }, ''), ['asked again', { message: 'Saved' }]);
 });
 
+test('what an action says follows a visitor who leaves', async (t) => {
+  const listeners = new Map();
+  t.mock.method(router, 'on', (event, listener) => (listeners.set(listener, event), () => void listeners.delete(listener)));
+  t.mock.method(router, 'flushAll', () => {});
+  const flash = t.mock.method(router, 'flash', () => {});
+  t.mock.method(router, 'reload', (options) => {
+    options.onCancelToken();
+    options.onCancel(); // The visitor has clicked a link.
+    options.onFinish();
+  });
+  t.after(() => void (globalThis.location = new URL('http://app.test/page')));
+  answers({ result: 1, page: true }, { props: {}, flash: { message: 'Saved' } });
+  const { fetch } = globalThis;
+  globalThis.fetch = (...args) => ((globalThis.location = new URL('http://app.test/page?rows=40')), fetch(...args));
+  const happens = (name) => [...listeners].forEach(([listener, event]) => event === name && listener({ detail: { page: { url: '/b' } } }));
+  for (const event of ['navigate', 'success']) {
+    globalThis.location = new URL('http://app.test/page');
+    await callServer('a', []);
+    happens('success');
+    assert.equal(flash.mock.callCount(), 0, 'not on the page that is left');
+    globalThis.location = new URL('http://app.test/b');
+    happens(event);
+    assert.deepEqual(flash.mock.calls.map(({ arguments: [said] }) => said), [{ message: 'Saved' }]);
+    happens(event);
+    assert.equal(flash.mock.callCount(), 1);
+    flash.mock.resetCalls();
+  }
+});
+
 test('a redirect to another site does not hold up later calls', async (t) => {
   t.mock.method(router, 'flushAll', () => {});
   t.mock.method(router, 'reload', () => {});

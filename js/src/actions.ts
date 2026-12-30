@@ -7,7 +7,7 @@ import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { whenOnline } from './offline.js';
-import { acting, changedByAction, changesByActions } from './long-list.js';
+import { acting, changedByAction, changesByActions, pageOf } from './long-list.js';
 import { nextOnScreen } from './on-screen.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
@@ -126,16 +126,33 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
     // open inside another one: then both are asked for.
     abort.abort();
     // The server gives a message once, and it was in this page.
-    if (made) said = (JSON.parse(made) as { flash?: Record<string, unknown> }).flash;
+    const { flash = {} } = made ? (JSON.parse(made) as { flash?: Record<string, unknown> }) : {};
+    if (Object.keys(flash).length > 0) said = flash;
   } else {
     headers = answering(made);
     if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);
   }
-  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers && { headers }) }));
+  const onCancel = (options: Options) => () => {
+    options.onCancel!(undefined as never);
+    // The visitor leaves: the next page has it.
+    if (said) sayOnNextPage(said);
+    said = undefined;
+  };
+  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers ? { headers } : { onCancel: onCancel(options) }) }));
   // Inertia ignores the answer to a reload when the app has a new version.
-  if (ignored) location.reload();
-  else if (said && Object.keys(said).length > 0) router.flash(said);
+  if (ignored) location.reload(); // A message is lost here.
+  else if (said) router.flash(said);
   return { result: head.result, slowParts };
+}
+
+function sayOnNextPage(flash: Record<string, unknown>): void {
+  const left = pageOf(here());
+  const say = () => {
+    stops.forEach((stop) => stop());
+    router.flash(flash);
+  };
+  // `navigate` is not for a visit that replaces the address, and `success` also for props of the page that is left.
+  const stops = [router.on('navigate', say), router.on('success', () => void (pageOf(here()) !== left && say()))];
 }
 
 /**

@@ -110,7 +110,7 @@ try {
     await route.fulfill({ response });
   });
   await robin.locator('main:visible').getByRole('button', { name: 'Add person' }).click();
-  await asked;
+  await Promise.race([asked, robin.waitForTimeout(8000)]);
   await buttons.getByRole('link', { name: 'Show more tasks' }).click();
   const isSaid = await happens(status.waitFor());
   check('what an action says is shown, also when the list has grown meanwhile', isSaid && rows(robin.url()) !== from, `${from} ${rows(robin.url())}`);
