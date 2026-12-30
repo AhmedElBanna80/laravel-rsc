@@ -22,7 +22,7 @@ What Laravel, Inertia and Vite do was read in their documentation or source, and
 
 | Next.js | Here |
 |---|---|
-| `router.refresh()` with something open in a parallel route | What is open in a `<Slot>` is asked for again, alone or with the page behind it |
+| Pages that follow changes, with a service of others | Now also what is open in a `<Slot>`, and a page that the visitor goes back to |
 
 ## Built in 1.19
 

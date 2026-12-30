@@ -195,19 +195,21 @@ a loop without a limit, a message that never went away. A repair needs a review 
 
 The plan is after the order of [these numbers](sprints/11-plan.txt), where these come before static export (#3) and the answers of a language model (#2).
 
+Built and reviewed, and not merged yet: GitHub runs no tests at the moment.
+
 - [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
 - [x] The team app invites people, and does not tell its owner who has an account (#7).
 - [x] Content that is open in a `<Slot>` follows changes too (#17).
-- [x] Node may have another address (#6).
+- [x] Node may have another address (#6). Not tried with another computer yet.
 - [x] Not in the plan: a test that failed when another one ran at the same moment (#25).
 
 **What it taught:** a page inside another page has twice as many moments at which something can go wrong. The review of "follows changes
 too" found six faults in what every test had passed, most of the same kind: something else had happened between a question and its
-answer. The checks now make that happen on purpose. Two more rounds found faults in the repairs, and one of them came from the
+answer. The checks now make that happen on purpose. Three more rounds found faults in the repairs, and one of them came from the
 review's own advice.
-Three failures looked like chance. In Firefox a list grew between press and release, and the click hit another line; a stored page's
-test heard the errors of its neighbour; and an example in the README had never been compiled. Each could be made to happen every time,
-and that was quicker than repeating them.
+Two failures looked like chance. In Firefox a list grew between press and release, and the click hit another line; and a stored page's
+test heard the errors of its neighbour. Once the cause was known, the second could be made to happen every time.
+Only the full run found that an example in the README had no place in the check that compiles them.
 A test can hide what it is about: the one for another address had put the file on this computer that the other one needs.
 
 ## Sprint 13 (1.21): answers that take long, and hosts without a server
