@@ -175,6 +175,7 @@ try {
   await owner.getByRole('button', { name: 'Add person' }).click();
   check('a message says what an action has done', await happens(owner.getByRole('status').getByText('Kim is in the team now.').waitFor()));
   check('and the person is on the list', await happens(owner.locator('.people:visible', { hasText: 'Kim' }).waitFor()));
+  check('which goes away by itself', await happens(owner.getByRole('status').getByText('Kim is in the team now.').waitFor({ state: 'detached', timeout: 15_000 })));
   await owner.context().close();
 
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();

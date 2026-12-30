@@ -17,10 +17,10 @@ export default function Show({ content }: { content: ServerContent }) {
 /** What an action has said. Inertia has it only until the page changes, also when that is because of someone else. */
 function Message() {
   const { flash } = usePage();
-  const [said, setSaid] = useState(flash);
-  if (typeof flash.message === 'string' && flash !== said) setSaid(flash);
+  const [{ seen, said }, set] = useState({ seen: flash, said: flash });
+  if (flash !== seen) set({ seen: flash, said: typeof flash.message === 'string' ? flash : said });
   useEffect(() => {
-    const timer = setTimeout(() => setSaid({}), LONG_ENOUGH_TO_READ);
+    const timer = setTimeout(() => set((now) => ({ ...now, said: {} })), LONG_ENOUGH_TO_READ);
     return () => clearTimeout(timer);
   }, [said]);
   return typeof said.message === 'string' && <p role="status" className="message">{said.message}</p>;

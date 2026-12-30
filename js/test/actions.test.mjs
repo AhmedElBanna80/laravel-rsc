@@ -135,7 +135,7 @@ test('a redirect to another site does not hold up later calls', async (t) => {
   assert.deepEqual(left, ['https://pay.test/']);
 });
 
-test('an action ends when the visit that it leads to is stopped, or when the browser has to load the page', async (t) => {
+test('an action ends when the visit that it leads to is stopped, or when the browser has to load the page', { timeout: 5000 }, async (t) => {
   const { isOnScreen } = await import('../dist/on-screen.js');
   isOnScreen({ url: '/page' });
   t.after(() => isOnScreen(undefined));
@@ -160,6 +160,31 @@ test('an action ends when the visit that it leads to is stopped, or when the bro
   answers({ result: 1 });
   assert.equal(await callServer('a', []), 1);
   assert.deepEqual(left, ['http://app.test/next']);
+});
+
+test('the browser is made to load a page of which only the hash is new, and a download leaves this one', async (t) => {
+  t.mock.method(router, 'flushAll', () => {});
+  const left = [];
+  globalThis.location = Object.assign(new URL('http://app.test/page'), { assign: (url) => left.push(String(url)), reload: () => left.push('again') });
+  globalThis.addEventListener = () => {};
+  t.after(() => delete globalThis.addEventListener);
+  const visits = (response) => t.mock.method(router, 'visit', (_, options) => {
+    options.onCancelToken();
+    options.onHttpException(response);
+    options.onFinish();
+  });
+  const sentNow = () => new Promise((resolve) => setTimeout(resolve));
+  answers({ redirect: '/page#tasks' });
+  visits({ status: 500, headers: {} });
+  void callServer('a', []);
+  await sentNow();
+  assert.deepEqual(left.splice(0), ['http://app.test/page#tasks', 'again']);
+  answers({ redirect: '/tasks.csv' });
+  for (const response of [{ status: 200, headers: { 'content-disposition': 'attachment; filename=tasks.csv' } }, { status: 204, headers: {} }]) {
+    visits(response);
+    assert.equal(await Promise.race([callServer('a', []), sentNow().then(sentNow).then(() => 'waits')]), undefined);
+    assert.deepEqual(left.splice(0), ['http://app.test/tasks.csv']);
+  }
 });
 
 test('a redirect to a script is refused', async () => {
