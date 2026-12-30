@@ -20,7 +20,7 @@ type Params = {
   contentChanges: { text: string }[];
   changes: { uri: string; type?: number }[];
   context?: object;
-  capabilities?: { textDocument?: object };
+  capabilities?: { textDocument?: object; workspace?: { didChangeWatchedFiles?: { dynamicRegistration?: boolean } } };
   /** `build`: the command that compiles the app, such as `cargo build -p shop`. `rustAnalyzer`: where it is, or `false` for none. */
   initializationOptions?: { build?: string; rustAnalyzer?: string | false } | null;
 };
@@ -28,6 +28,9 @@ type Params = {
 type Item = { label: string; kind?: number; sortText?: string; data?: unknown };
 /** Fields go first. To rust-analyzer `{film.}` is a block without a value, for which it prefers `clone`. */
 const FIELD = 5;
+
+/** Without these it does not see that a `.rs` file has changed. The extension for VS Code asks for them itself, for older versions. */
+const WATCHED = ['**/*.rs', '**/*.rsx', '**/Cargo.toml', '**/client-props.json'];
 
 /** How long rust-analyzer stays without an open `.rsx` file. */
 const UNUSED = 5 * 60_000;
@@ -43,6 +46,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
 
   let rustAnalyzer: string | false = 'rust-analyzer';
   let capabilities: Params['capabilities'];
+  let watches = false;
   /** One for each app, from the first letter that is typed or the first question. It takes gigabytes. */
   const analyzers = new Map<string, Analyzer>();
   const restarts = new Map<string, number>();
@@ -93,6 +97,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
   const answers: Record<string, (params: Params) => unknown> = {
     initialize: ({ initializationOptions, capabilities: able }) => {
       capabilities = able && { textDocument: able.textDocument };
+      watches = able?.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
       rustAnalyzer = initializationOptions?.rustAnalyzer ?? rustAnalyzer;
       const build = initializationOptions?.build?.trim();
       if (build) command = build.split(/\s+/);
@@ -178,6 +183,11 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
     },
   };
   const notices: Record<string, (params: Params) => void> = {
+    initialized: () => {
+      if (!watches) return;
+      const watchers = WATCHED.map((globPattern) => ({ globPattern }));
+      send({ id: 'files', method: 'client/registerCapability', params: { registrations: [{ id: 'files', method: 'workspace/didChangeWatchedFiles', registerOptions: { watchers } }] } });
+    },
     'textDocument/didOpen': ({ textDocument: { uri, text } }) => {
       const first = ![...texts.keys()].some((other) => appOf(other) === appOf(uri));
       texts.set(uri, text);
@@ -206,7 +216,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
     },
     'textDocument/didSave': ({ textDocument: { uri } }) => check(uri),
     'workspace/didChangeWatchedFiles': ({ changes }) => {
-      for (const { uri } of changes) if (!uri.endsWith('.rsx')) check(uri); // A saved `.rsx` file is told of as well.
+      for (const { uri } of changes) if (!uri.endsWith('.rsx') && !isBuilt(uri)) check(uri); // A saved `.rsx` file is told of as well.
       const known = changes.filter(({ uri }) => appOf(uri) !== undefined);
       for (const analyzer of analyzers.values()) analyzer.changed(known, (uri) => texts.has(uri));
     },
@@ -235,6 +245,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
       }
       return;
     }
+    if (method === '') return; // The editor's answer to what was asked above.
     const answer = answers[method];
     if (!answer) return send({ id, error: { code: -32601, message: `${method} is not known` } });
     try {
@@ -247,6 +258,12 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
 
 const shown = (code: string) => ({ contents: { kind: 'markdown', value: `\`\`\`tsx\n${code}\n\`\`\`` } });
 const names = (all: Component[]) => [...new Map(all.map((component) => [component.name, component])).values()];
+
+/** What a build writes is no reason for another one. */
+function isBuilt(uri: string): boolean {
+  const root = appOf(uri);
+  return root !== undefined && fileURLToPath(uri).slice(root.length).includes(`${sep}target${sep}`);
+}
 
 /** The folder with the `Cargo.toml` that a file belongs to. */
 function appOf(uri: string): string | undefined {
