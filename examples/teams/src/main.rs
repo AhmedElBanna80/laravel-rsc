@@ -2,6 +2,7 @@
 //! and both the pages and the actions ask it.
 mod actions;
 mod live;
+mod mail;
 mod models;
 mod seeder;
 #[cfg(test)]
@@ -13,11 +14,12 @@ use std::process::ExitCode;
 use inertia_rsc::{LongList, Rsc};
 use laravel::auth::{Authenticate, Authenticated, RedirectIfAuthenticated};
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::ValidateSignature;
 use laravel::inertia::{self, props, HttpResponse, Page};
 use laravel::model;
 use laravel::prelude::*;
 
-use models::{Member, Task, User};
+use models::{Invitation, Member, Task, User};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -79,6 +81,23 @@ async fn team(
     Ok(Ok(inertia::render("Show", props! { content => content })))
 }
 
+/// The link in an email leads here: see `mail.rs`.
+pub async fn invitation(
+    rsc: Rsc,
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<Page> {
+    let page = match Invitation::open(id).await? {
+        Some(invitation) => {
+            let team = models::team(invitation.team_id).await?;
+            pages::invitation(&user, &invitation, &team)
+        }
+        None => pages::no_invitation(&user),
+    };
+    let content = rsc.render(page).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
 fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
@@ -101,6 +120,9 @@ fn configure() -> ApplicationBuilder {
                 route.middleware(Authenticate).group(|route: &mut Router| {
                     route.get("/", home);
                     route.get("/teams/{team}", team);
+                    route
+                        .get("/invitations/{invitation}", invitation)
+                        .middleware(ValidateSignature);
                 });
             });
         })

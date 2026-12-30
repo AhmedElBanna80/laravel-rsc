@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Join {{ team }}</h1>
+    <p>{{ from }} invites you to the team {{ team }}. You are in it once you accept.</p>
+    {{ mail.button("See the invitation", url) }}
+    <p>The link works for a week. If you do not know {{ from }}, you can ignore this email.</p>
+{% endblock %}

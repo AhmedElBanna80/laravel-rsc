@@ -4,13 +4,15 @@ use laravel::auth::{Auth, Authenticated, Authorizable};
 use laravel::db;
 use laravel::hash::Password;
 use laravel::http::Redirect;
+use laravel::mail;
 use laravel::model::{create, update};
 use laravel::rate_limit::Limit;
 use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
 
 use crate::live;
-use crate::models::{self, Member, Role, Task, TeamPolicy, User};
+use crate::mail::Invited;
+use crate::models::{self, Invitation, Member, Role, Task, TeamPolicy, User};
 
 #[inertia_rsc::typescript]
 #[derive(Serialize, Deserialize)]
@@ -98,7 +100,8 @@ pub async fn sign_up(
     };
     let auth = cx.extract::<Auth<User>>().await?;
     auth.login(&user).await?;
-    redirect("/")
+    // With an invitation, back to that.
+    redirect(Redirect::intended(crate::home, ()))
 }
 
 #[action]
@@ -193,16 +196,16 @@ pub async fn remove_task(cx: ActionContext, id: i64) -> laravel::Result<()> {
 
 #[derive(Deserialize, Validate)]
 #[validate(anyone)]
-struct Invitation {
+struct NewInvitation {
     #[validate(required, email)]
     email: String,
     role: Role,
 }
 
-/// An owner adds someone at once, and learns that this person has an account. Where that is not all right, send an
-/// invitation by email instead, and say the same to the owner whether there is an account or not.
+/// It does not look whether there is an account with this address, so the owner cannot learn it from the answer, nor from
+/// how long that takes.
 #[action]
-pub async fn add_member(
+pub async fn invite(
     cx: ActionContext,
     Sealed(team): Sealed<i64>,
     _before: FormState,
@@ -211,29 +214,73 @@ pub async fn add_member(
     let Authenticated(user) = cx.extract::<Authenticated<User>>().await?;
     let member = Member::of(&user, team).await?;
     user.authorize(TeamPolicy::manage, &member).await?;
-    let new = match form.check::<Invitation>().await? {
+    let new = match form.check::<NewInvitation>().await? {
         Ok(new) => new,
         Err(errors) => return Ok(errors.into()),
     };
-    if let Err(errors) = FieldErrors::catch(cx.limit(Limit::per_minute(10)).await)? {
+    // Each one is an email to someone who did not ask for it.
+    if let Err(errors) = FieldErrors::catch(cx.limit(Limit::per_hour(20)).await)? {
         return Ok(errors.into());
     }
-    let problem = |text: &str| Ok(FieldErrors::default().with("email", text).into());
-    let Some(person) = User::query()
-        .filter(User::email.eq(&new.email))
-        .first()
-        .await?
-    else {
-        return problem("Nobody has an account with this address.");
-    };
-    let same = Member::team_id.eq(team) & Member::user_id.eq(person.id);
-    let member = Member::first_or_create(same, create!(Member { role: new.role, .. }));
-    if !member.found_or_created().await?.was_created() {
-        return problem("This person is in the team already.");
-    }
+    let email = new.email.to_lowercase();
+    let invitation = db::transaction(async |_| {
+        // Another one to the same address takes the place of the first, whose link then leads nowhere.
+        let same = Invitation::team_id.eq(team) & Invitation::email.eq(&email);
+        Invitation::query().filter(same).delete().await?;
+        create!(Invitation {
+            team_id: team,
+            email: email.as_str(),
+            role: new.role
+        })
+        .await
+    })
+    .await?;
+    let mail = Invited::new(&user, models::team(team).await?, &invitation)?;
+    // Not tried again when it fails. An app with a worker for its queue uses `queue`.
+    mail::to(email.as_str()).send_background(mail)?;
     live::changed(team).await;
-    cx.flash("message", format!("{} is in the team now.", person.name))?;
+    cx.flash(
+        "message",
+        format!("An invitation is on its way to {email}."),
+    )?;
     Ok(SAVED)
+}
+
+#[action]
+pub async fn withdraw_invitation(cx: ActionContext, id: i64) -> laravel::Result<()> {
+    let Authenticated(user) = cx.extract::<Authenticated<User>>().await?;
+    let invitation = Invitation::find(id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let member = Member::of(&user, invitation.team_id).await?;
+    user.authorize(TeamPolicy::manage, &member).await?;
+    let team = invitation.team_id;
+    invitation.delete().await?;
+    live::changed(team).await;
+    Ok(())
+}
+
+/// The page with this button is only for whoever has the link from the email, and sealed the id.
+#[action]
+pub async fn accept_invitation(cx: ActionContext, Sealed(id): Sealed<i64>) -> laravel::Result<()> {
+    let Authenticated(user) = cx.extract::<Authenticated<User>>().await?;
+    let invitation = Invitation::open(id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let team = invitation.team_id;
+    db::transaction(async |_| {
+        // It is for one person, also when two accept at the same moment.
+        let same = Invitation::query().filter(Invitation::id.eq(id));
+        laravel::abort_if(same.delete().await? == 0, 404)?;
+        // Whoever is in the team already keeps their role.
+        let same = Member::team_id.eq(team) & Member::user_id.eq(user.id);
+        let role = invitation.role;
+        Member::first_or_create(same, create!(Member { role: role, .. })).await?;
+        Ok(())
+    })
+    .await?;
+    live::changed(team).await;
+    redirect(format!("/teams/{team}"))
 }
 
 #[action]

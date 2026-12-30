@@ -25,6 +25,9 @@ examples/*/bootstrap/ssr/
 # Pictures that the server made smaller
 examples/*/storage/framework/
 
+# Emails of the team app, which its checks read
+examples/*/storage/logs/
+
 # The VS Code that the extension is tested in
 editors/vscode/.vscode-test/
 *.vsix
