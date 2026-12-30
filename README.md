@@ -898,7 +898,8 @@ When the visitor's own action was faster, an older answer is asked for again, no
 answer is shown, however fast actions come. After going back, what follows changes is asked for again too.
 
 A page that is open in a `<Slot>` follows its own changes, as when it is open alone: a task in the team app does. When it is
-gone, or no longer allowed, it closes, and only the page behind it is left. When the server fails, or has had too many requests, it stays as it was.
+gone, or no longer allowed, it closes, and only the page behind it is left. When the server fails or is too slow, has had
+too many requests, or the session has expired, it stays as it was.
 `router.reload({ except: […] })` is for the page behind it only.
 
 Inertia's `usePage().flash` is empty after such a change: a page that shows a message keeps it in its own state, as

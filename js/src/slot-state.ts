@@ -1,5 +1,7 @@
 // Which page is open inside another one, for the parts of this package that send requests.
 
+import { isServerContent, needsRequest } from './decoder.js';
+
 export type PageData = {
   component: string;
   props: Record<string, unknown>;
@@ -22,9 +24,16 @@ export const nameOf = (prop: string): string => (prop.includes('@') ? prop.slice
 export const withoutSlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) === undefined));
 /** Only what is open. */
 export const onlySlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) !== undefined));
-/** What follows changes and is there. An optional prop that nobody asked for is not. Laravel writes nested ones as `stats.count`. */
+/**
+ * What follows changes and has to be asked for when the page comes from the browser's history. Not an optional prop that
+ * nobody has asked for, and not content with slow parts: that asks for all of itself again.
+ */
 export const livePropsOf = ({ props, liveProps = {} }: PageData): string[] =>
-  Object.keys(liveProps).filter((path) => (props[path] ?? path.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], props)) !== undefined);
+  Object.keys(liveProps).filter((path) => {
+    // Laravel writes nested ones as `stats.count`.
+    const value = props[path] ?? path.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], props);
+    return value !== undefined && !(isServerContent(value) && needsRequest(value));
+  });
 /** The live entry of what is open, for the page that it is open in. */
 export const liveIn = (name: string, prop: string, { liveProps }: PageData): Record<string, unknown> =>
   liveProps?.[prop] ? { [`${prop}@${name}`]: liveProps[prop] } : {};

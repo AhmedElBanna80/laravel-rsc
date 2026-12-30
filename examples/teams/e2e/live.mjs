@@ -187,9 +187,20 @@ try {
   await kim.getByRole('heading', { name: 'Your teams' }).waitFor();
   await robins.getByRole('button', { name: 'Open A task to look at' }).click();
   await robins.getByRole('button', { name: 'Finish A task to look at' }).waitFor();
-  const again = kim.waitForRequest((request) => request.headers()['x-inertia-partial-data'] === 'content');
   await kim.goBack();
-  check('a page that follows changes has them after coming back to it', (await happens(again)) && (await happens(done.waitFor({ state: 'detached' }))) && (await happens(looksAt.waitFor())));
+  check('a page that follows changes has them after coming back to it', (await happens(done.waitFor({ state: 'detached' }))) && (await happens(looksAt.waitFor())));
+  // The page of the task alone has no slow parts, which would be asked for anyway.
+  await kim.goto(`${BASE_URL}${await looksAt.getAttribute('href')}`);
+  await kims.getByText('Open', { exact: true }).waitFor();
+  await kim.locator('.bar:visible').getByRole('link', { name: 'Teams' }).click();
+  await kim.getByRole('heading', { name: 'Your teams' }).waitFor();
+  await robins.getByRole('button', { name: 'Finish A task to look at' }).click();
+  await robins.getByRole('button', { name: 'Open A task to look at' }).waitFor();
+  await kim.goBack();
+  check('also a page without slow parts', await happens(kims.getByText('Done', { exact: true }).waitFor()));
+  await kim.goto(`${BASE_URL}/teams/1`);
+  kim.listens = false;
+  await listening(kim);
 
   // Something is opened while the page has a change on its way.
   let held = 0;

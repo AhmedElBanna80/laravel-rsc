@@ -52,8 +52,8 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   // Before anything else hears of it, such as actions.ts, which may ask for the page again.
   router.on('navigate', ({ detail: { page, type } }: { detail: { page: unknown; type?: string } }) => {
     open.show(page as PageData);
-    // The browser's history has what follows changes as it was, and nobody has listened since. Slow parts are asked for
-    // again anyway, but not what is around them. After an action, actions.ts asks for the whole page.
+    // The browser's history has what follows changes as it was, and nobody has listened since.
+    // After an action, actions.ts asks for the whole page.
     const live = livePropsOf(page as PageData);
     if (type === 'history' && live.length > 0 && !isOutdated((page as PageData).url)) router.reload({ only: live, preserveErrors: true });
   });
