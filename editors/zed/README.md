@@ -5,7 +5,7 @@ formatting. What that does is in [the README of the library](../../README.md#in-
 
 Tried out in Zed 1.32 on a Mac, by `npm run try`: Zed loads the language, starts the server, and tells it of files that
 change, and the server builds the app. The colours are tested without Zed. **Nobody has looked at these in Zed yet:** the
-colours on screen, closing tags, and what Zed shows of errors, completion, jumps and formatting. The other editors get
+colours on screen, closing tags, indentation, the outline, and what Zed shows of errors, completion, jumps and formatting. The other editors get
 those from the same server. A cargo `target-dir` of another name inside your app can make a build start another one.
 
 ## Install
@@ -40,6 +40,11 @@ All of them are optional, in the `settings.json` of Zed or of the project:
 - `rustAnalyzer`: where it is, or `false` for none.
 - Is `node_modules` in another folder than the app's? Then start the server yourself, with
   `"binary": { "path": "npx", "arguments": ["--no", "inertia-rsc", "lsp"] }`.
+
+## What it does not do
+
+In a macro, markup right after a `}` or in a `$(…)*` has no colours of its own, and a `//` or a lone `"` in its text can
+spoil those of the rest of the file.
 
 ## Changing it
 
