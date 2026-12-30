@@ -258,6 +258,10 @@ try {
     const waits = await page.evaluate(() => [document.querySelector('.steps button').disabled, document.querySelector('h1').textContent].join());
     check('the form cannot be sent again while a slow page is on its way', waits === 'true,Step 1', waits);
     check('which then comes', (await happens(page.getByRole('heading', { name: 'Step 3, at last' }).waitFor())) && (await happens(page.waitForFunction(() => !document.querySelector('.steps button').disabled))));
+    const again = Date.now();
+    await page.getByRole('button', { name: 'To the fourth' }).click();
+    const contained = await happens(page.getByText('This part is closed.').waitFor());
+    check('a part of the next page that fails does not hold it back', contained && Date.now() - again < 5000, `${Date.now() - again} ms`);
     await page.close();
   }
 } catch (error) {

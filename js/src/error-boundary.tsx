@@ -1,8 +1,11 @@
 // What client components import to contain a failure. Like action.ts it must not
-// import the rest of this package, which imports the client components.
+// import the rest of this package, which imports the client components. on-screen.ts
+// imports nothing.
 
 import { router, usePage } from '@inertiajs/react';
 import { Component, Fragment, useEffect, useMemo, type FunctionComponent, type ReactNode } from 'react';
+
+import { hasFailed } from './on-screen.js';
 
 export type ErrorInfo = {
   /**
@@ -80,6 +83,7 @@ export class Contain extends Component<ContainProps, ContainState> {
   override state: ContainState = { tried: this.props.tried, failure: undefined };
 
   static getDerivedStateFromError(error: unknown): Partial<ContainState> {
+    hasFailed(); // The rest of the page comes, with `fallback` in it.
     return { failure: { error } };
   }
 

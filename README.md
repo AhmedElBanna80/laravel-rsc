@@ -839,7 +839,8 @@ is, and the slow parts of that page.
   also when it is the same one. Return a value to keep what the visitor typed. A form that is still there after a redirect,
   because it is in a layout, the address was a download, or your app stopped the visit, keeps the state that it had, also
   its messages. For that, the state in Rust has the very type that the
-  action returns: with an `Option<State>` for a `State`, it becomes `undefined`. It also takes a `Redirect` of Laravel, without its `with`:
+  action returns: with an `Option<State>` for a `State`, it becomes `undefined`. When a part of the next page fails there, use this library's
+  `ErrorBoundary` or `catchError` around it: with one of your own, the page can come ten seconds late. It also takes a `Redirect` of Laravel, without its `with`:
   `cx.flash("message", "Saved.")?` is for the next page. It is in Inertia's `usePage().flash`. Laravel's own `inertia::flash`
   does not work in an action.
 - When the visitor is signed out by now, an action that needs a user makes the page load again. One for users sends them to

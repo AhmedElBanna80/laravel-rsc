@@ -4,7 +4,7 @@
 let current: unknown;
 let failures = 0;
 const listeners = new Set<() => void>();
-/** In milliseconds. For a layout that itself fails: nobody tells of that. */
+/** In milliseconds. For a layout that itself fails, and a failure in an error boundary of the app's own: nobody tells of those. */
 const LONGEST = 10_000;
 
 /** `page`: what `usePage` returns, a new object for each visit. */
@@ -14,7 +14,7 @@ export function isOnScreen(page: unknown): void {
 }
 
 /**
- * React could not draw the page. What takes its place is not on screen yet: when the form of an action is in a layout
+ * React could not draw the page, or a part of it. What takes its place is not on screen yet: when the form of an action is in a layout
  * around it, React shows that only after the action has ended.
  */
 export function hasFailed(): void {

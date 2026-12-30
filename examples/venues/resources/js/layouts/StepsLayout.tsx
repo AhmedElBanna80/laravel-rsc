@@ -11,6 +11,7 @@ export default function StepsLayout({ children }: { children: ReactNode }) {
         <input name="say" aria-label="Say" />
         <button disabled={pending}>Next</button>
         <button name="to" value="3" disabled={pending}>To the third</button>
+        <button name="to" value="4" disabled={pending}>To the fourth</button>
         <output>{state.said}</output>
       </form>
       <Contained>{children}</Contained>

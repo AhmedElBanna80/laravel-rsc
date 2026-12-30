@@ -681,7 +681,7 @@ macro_rules! action_fn {
             }
 
             /// React sends the state and then what the form has, after what was bound. The type tells it from
-            /// arguments of a call without React.
+            /// most calls without React, but not from one with two arguments of which the first has that type.
             fn state(sent: usize) -> Option<usize> {
                 let arguments: &[TypeId] = &[$(TypeId::of::<$arg>()),*];
                 let state = sent.checked_sub(2)?;

@@ -107,7 +107,7 @@ struct Steps {
     at: Option<u32>,
 }
 
-/// The second step fails in the browser, and the third is slow there, inside a layout with a form.
+/// In the browser the second step fails, the third is slow and a part of the fourth fails, inside a layout with a form.
 async fn steps_page(Query(Steps { at }): Query<Steps>) -> Page {
     inertia::render("Steps", props! { at => at.unwrap_or(1) })
 }
