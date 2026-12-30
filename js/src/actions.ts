@@ -142,10 +142,9 @@ async function asksToSignIn(page: string): Promise<boolean> {
   router.flushAll();
   forgetShells();
   const stays = (next: { url: string }) => next.url === page;
-  const shown = nextOnScreen();
-  const { arrived } = await visited((options) => router.visit(page, { ...options, replace: true, preserveScroll: true, preserveState: stays }), false);
+  const { shown } = await visited((options) => router.visit(page, { ...options, replace: true, preserveScroll: true, preserveState: stays }), false);
   if (here() === page) return false;
-  if (arrived) await shown();
+  await shown?.();
   forgetPages();
   return true;
 }
@@ -162,10 +161,9 @@ async function follow(url: URL): Promise<Answer> {
   // A redirect starts the page anew, also when it leads to the same one: nothing
   // is left that waits for a value the action did not return.
   const same = url.pathname === location.pathname;
-  const shown = nextOnScreen();
-  const { slowParts, arrived } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same);
+  const { slowParts, shown } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same);
   // Before that, React would draw the form that the visitor leaves once more, with the value that the action did not return.
-  if (arrived) await shown();
+  await shown?.();
   forgetPages(); // The action may have signed someone in or out.
   return { slowParts };
 }
@@ -178,28 +176,34 @@ type Options = NonNullable<Parameters<typeof router.reload>[0]>;
  * that stays: React holds back other transitions while an action is pending, so
  * waiting would keep the slow parts of a new page from appearing one by one.
  */
-function visited(visit: (options: Options) => void, stays = true): Promise<{ slowParts?: Promise<void>; ignored?: boolean; arrived?: boolean }> {
+function visited(visit: (options: Options) => void, stays = true): Promise<{ slowParts?: Promise<void>; ignored?: boolean; shown?: () => Promise<void> }> {
   return new Promise((resolve) => {
     let running = 0; // More than one when Inertia follows a redirect.
     let settled = false;
-    let came = false;
+    let shown: (() => Promise<void>) | undefined;
     let page: Page | undefined;
     let slowParts: Promise<void> | undefined;
-    const settle = () => void (settled = true);
+    const settle = () => {
+      settled = true;
+      shown = undefined; // It can end between `onBeforeUpdate` and the page.
+    };
     const arrived = (page: Page | undefined) => {
-      settled = came = true;
+      settled = true;
       if (page && stays) slowParts = slowPartsArrived(page.props, page.version);
     };
     visit({
       onCancelToken: () => void running++,
-      onBeforeUpdate: (next: Page) => void (page = next),
+      onBeforeUpdate: (next: Page) => {
+        page = next;
+        shown = nextOnScreen(); // Now, not at the start: until here it may be a refresh of the page that the visitor leaves.
+      },
       onSuccess: (page: Page) => arrived(page),
       onError: () => arrived(page), // The page has validation messages. It has arrived all the same.
       onCancel: settle,
       onHttpException: settle,
       onNetworkError: settle,
       onFinish: () => {
-        if (--running === 0) resolve({ ...(slowParts && { slowParts }), ignored: !settled, arrived: came });
+        if (--running === 0) resolve({ ...(slowParts && { slowParts }), ignored: !settled, ...(shown && { shown }) });
       },
     });
     // The app stopped it, in a listener of Inertia's `before` event.

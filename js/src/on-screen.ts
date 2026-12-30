@@ -10,7 +10,7 @@ export function isOnScreen(page: unknown): void {
   listeners.forEach((listener) => listener());
 }
 
-/** Call it before a visit. What it returns settles when another page than now is on screen. */
+/** Call it when a page is about to be given to React. What it returns settles when that one, or a later one, is on screen. */
 export function nextOnScreen(): () => Promise<void> {
   const before = current;
   return () =>

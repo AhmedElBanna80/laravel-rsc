@@ -52,7 +52,6 @@ function Same({ page: element }: { page: ReactElement }): ReactNode {
   const page = usePage();
   const { id, opened } = identity(page);
   useEffect(() => arrivedAt(page.url), [page.url]);
-  useEffect(() => isOnScreen(page), [page]);
   const before = useRef<{ id: string; opened: boolean; given: string | null; key: string | null }>(undefined);
   const stays = before.current?.id === id && (before.current.given === element.key || opened || before.current.opened);
   before.current = { id, opened, given: element.key, key: stays ? before.current!.key : element.key };
@@ -61,7 +60,19 @@ function Same({ page: element }: { page: ReactElement }): ReactNode {
 
 /** Inertia puts layouts around the page. Only the page itself may be hidden: layouts stay. */
 function render({ Component, key, renderPage }: Given): ReactNode {
-  return replace(renderPage(), (element) => element.type === Component && element.key === String(key));
+  return (
+    <>
+      {replace(renderPage(), (element) => element.type === Component && element.key === String(key))}
+      <OnScreen />
+    </>
+  );
+}
+
+/** Next to the layouts, not in them: one may show something else when the page fails, or take the page in a prop. */
+function OnScreen(): null {
+  const page = usePage();
+  useEffect(() => isOnScreen(page), [page]);
+  return null;
 }
 
 function replace(node: ReactNode, isPage: (element: ReactElement) => boolean): ReactNode {
@@ -91,7 +102,6 @@ type Kept = {
 function Pages({ page: element }: { page: ReactElement }): ReactNode {
   const page = usePage();
   useEffect(() => arrivedAt(page.url), [page.url]);
-  useEffect(() => isOnScreen(page), [page]);
   const now = useSyncExternalStore(onRound, () => round, () => 0);
   const all = useRef<{ kept: Kept[]; count: number; shown: Kept | undefined; round: number }>({ kept: [], count: 0, shown: undefined, round: now }).current;
   if (all.round !== now) {
