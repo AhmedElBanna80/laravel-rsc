@@ -195,7 +195,7 @@ a loop without a limit, a message that never went away. A repair needs a review 
 
 The plan is after the order of [these numbers](sprints/11-plan.txt), where bugs come before the two features.
 
-- [ ] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
+- [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
 - [ ] The team app invites people, and does not tell who has an account (#7).
 - [ ] Content that is open in a `<Slot>` follows changes too (#17).
 - [ ] Node may have another address (#6).

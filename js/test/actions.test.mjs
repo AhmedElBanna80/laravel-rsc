@@ -317,6 +317,12 @@ test('an action of someone who is signed out leads to where the page sends guest
   globalThis.location = new URL('http://app.test/teams/1?page=2');
   assert.equal(await callServer('a', []), undefined);
   assert.deepEqual(visits, ['/teams/1?page=2']);
+  // The form can be in a layout that the sign-in page has too.
+  const before = { errors: null };
+  globalThis.location = new URL('http://app.test/teams/1');
+  assert.equal(await callServer('a [7]', [before, new FormData()]), before);
+  globalThis.location = new URL('http://app.test/teams/1');
+  assert.equal(await callServer('a', [new FormData()]), undefined, 'a form without a state');
   // A page for everyone stays, and its component hears that the action has failed.
   to = '/about';
   globalThis.location = new URL('http://app.test/about');
