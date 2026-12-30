@@ -244,7 +244,14 @@ pub async fn remove_member(cx: ActionContext, id: i64) -> laravel::Result<()> {
     user.authorize(TeamPolicy::remove_member, (&member, &person))
         .await?;
     let team = person.team_id;
-    person.delete().await?;
+    db::transaction(async |_| {
+        person.delete().await?;
+        // Two owners may remove each other at the same moment.
+        let owners = Member::team_id.eq(team) & Member::role.eq(Role::Owner);
+        let left = Member::query().filter(owners).count().await?;
+        laravel::abort_if(left == 0, 409)
+    })
+    .await?;
     live::changed(team).await;
     Ok(())
 }

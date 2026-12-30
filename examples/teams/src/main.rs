@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use inertia_rsc::{LongList, Rsc};
 use laravel::auth::{Authenticate, Authenticated, RedirectIfAuthenticated};
 use laravel::foundation::ApplicationBuilder;
-use laravel::inertia::{self, props, Page};
+use laravel::inertia::{self, props, HttpResponse, Page};
 use laravel::model;
 use laravel::prelude::*;
 
@@ -53,8 +53,15 @@ async fn team(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<i64>,
     list: LongList<20>,
-) -> laravel::Result<Page> {
-    let member = Member::of(&user, id).await?;
+    request: Request,
+) -> laravel::Result<Result<Page, HttpResponse>> {
+    let member = match Member::of(&user, id).await {
+        // The page is open and asks for its live content again: someone took this visitor out of the team.
+        Err(_) if request.header("x-inertia-partial-component").is_some() => {
+            return Ok(Err(inertia::location("/")?));
+        }
+        member => member?,
+    };
     let team = models::team(id).await?;
     let tasks = Task::query()
         .filter(Task::team_id.eq(id))
@@ -66,10 +73,8 @@ async fn team(
     let page = pages::team(&user, &member, &team, tasks.items(), more).await?;
     let content = rsc.render(page).await?;
     let changes = inertia::on(&live::TeamChanged { team_id: id })?;
-    Ok(inertia::render(
-        "Show",
-        props! { content => inertia::live(content, changes) },
-    ))
+    let content = inertia::live(content, changes);
+    Ok(Ok(inertia::render("Show", props! { content => content })))
 }
 
 fn configure() -> ApplicationBuilder {

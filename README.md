@@ -859,7 +859,7 @@ is, and the slow parts of that page.
 ### Pages that follow changes
 
 Server content can be a [live prop](https://inertiajs.com/docs/v3/data-props/live-props) of Inertia: when Laravel broadcasts
-an event, each open page that shows the content fetches it again. What the visitor has typed stays, and after a lost
+an event, open pages that show the content fetch it again, and those in a hidden tab once the visitor looks at them. What the visitor has typed stays, and after a lost
 connection the page catches up.
 
 ```rust
@@ -883,8 +883,12 @@ async fn changed(team_id: i64) -> laravel::Result<()> {
 ```
 
 In `app.tsx`, give `createInertiaApp` the option `live: echo()`. Laravel's documentation on broadcasting has the rest: Echo,
-the websocket server, and who may listen to a channel. Send no data in the event: someone who may not see the page any more
+the websocket server, who may listen to a channel, and the queue worker that sends the events, unless they say `immediately`.
+Send no data in the event: someone who may not see the page any more
 can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
+
+When the visitor's own action was faster, an older answer is not shown but asked for again. A page that is open in a `<Slot>`
+does not follow changes; the page behind it does.
 
 ## Caching
 
