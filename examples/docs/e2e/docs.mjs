@@ -1,5 +1,5 @@
 // The documentation site in a browser. Run by run.sh.
-import { BASE_URL, check, finish, happens, launch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, BROWSER, check, finish, happens, launch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 try {
@@ -36,7 +36,7 @@ try {
   }, null, { timeout: 5000 }))), page.url());
 
   await page.goto('/set-up');
-  if (process.env.BROWSER === undefined) {
+  if (BROWSER === 'chromium') { // The others have no such permission.
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const code = page.locator('.code').first();
     await code.hover();

@@ -1145,7 +1145,9 @@ tests/compare/run.sh                            # the same page in Next.js, on N
 ```
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
-pull requests. One runs each example in Chromium; with the label `full-tests`, and after a merge, everything runs.
+pull requests. One runs the tests of Rust, npm and the editor's extension, each example in Chromium, and Laravel's starter
+app. With the label `full-tests`, and after a merge, also development mode, WebKit, Firefox, a new app from the
+packages, and the commands of this README. `measure` and `tests/compare` run only by hand.
 
 ## Licence
 

@@ -28,6 +28,7 @@ jobs:
       - name: The tag is the version, and is on master
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./editors/vscode/package.json').version")"
           grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master
       - name: Everything has passed for this commit
