@@ -7,6 +7,7 @@
 //! the other waits for HTML. `js/src/server.tsx` answers both. Whatever goes wrong
 //! here, the browser has the rows too, and draws the slow parts itself.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 use std::time::Instant;
@@ -148,6 +149,9 @@ fn base() -> String {
 /// It takes the place of `config.ssr(…)`: Inertia keeps to itself which address it was given, and this library sends the
 /// slow parts of a page there too. Without `INERTIA_SSR=true` it changes nothing. While Vite's dev server runs, that one is
 /// asked.
+///
+/// A Node process on another computer has the bundle there, so nothing looks for `bootstrap/ssr/app.js` on this one. There is
+/// one address for the whole app, also when it has several Inertia middlewares.
 #[must_use]
 pub fn node_at(config: Config, url: impl Into<String>) -> Config {
     let url = url.into().trim_end_matches('/').to_owned();
@@ -163,11 +167,18 @@ pub fn node_at(config: Config, url: impl Into<String>) -> Config {
     }
     // As Laravel makes its own.
     let gateway = HttpGateway::new()
-        .url(url)
         .hot_file(settings.app.public_path("hot"))
-        .bundle(settings.app.base_path.join("bootstrap/ssr/app.js"))
         .watch(settings.app.debug);
-    config.ssr(gateway)
+    let gateway = match bundle(&url) {
+        Some(bundle) => gateway.bundle(bundle),
+        None => gateway,
+    };
+    config.ssr(gateway.url(url))
+}
+
+/// What Node runs, when that is on this computer. Without this file Inertia does not even ask Node.
+fn bundle(base: &str) -> Option<PathBuf> {
+    is_here(base).then(|| laravel::config().app.base_path.join("bootstrap/ssr/app.js"))
 }
 
 /// Is Node on this computer? The ports of its own that several processes have are only open there.
@@ -261,8 +272,7 @@ pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel:
     if html.contains("data-page=") {
         let has_html = html.contains("data-server-rendered=\"true\"");
         let is_there = async || {
-            // Without it Laravel does not even ask Node.
-            if !config.app.base_path.join("bootstrap/ssr/app.js").exists() {
+            if bundle(&base()).is_some_and(|bundle| !bundle.exists()) {
                 return false;
             }
             // The visitor waits for this one.

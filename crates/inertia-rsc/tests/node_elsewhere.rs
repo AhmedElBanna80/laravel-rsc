@@ -14,8 +14,12 @@ use serde_json::{json, Value};
 static LISTENER: LazyLock<std::net::TcpListener> =
     LazyLock::new(|| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
 
+/// An address of this computer that does not look like one: 127.0.0.1 as one number.
 fn url() -> String {
-    format!("http://{}", LISTENER.local_addr().unwrap())
+    format!(
+        "http://2130706433:{}",
+        LISTENER.local_addr().unwrap().port()
+    )
 }
 
 struct Shared;
@@ -43,6 +47,8 @@ async fn page(rsc: Rsc) -> Result<Page> {
 struct Stand {
     asked: Vec<String>,
     fails: bool,
+    /// One of several processes has the page.
+    several: bool,
 }
 type Shares = Arc<Mutex<Stand>>;
 
@@ -64,7 +70,9 @@ async fn render(
     }
     stand.asked.push("page".into());
     let id = page["props"]["content"]["id"].as_str().unwrap_or("none");
-    let mark = format!("<!--rsc-html:{id}-->");
+    // React's script, with the id where the nonce goes.
+    let port = if stand.several { ":5123" } else { "" };
+    let mark = format!("<script nonce=\"{id}\">react()</script><!--rsc-html:{id}{port}-->");
     let rendered = if stand.fails {
         ""
     } else {
@@ -82,8 +90,8 @@ async fn health(State(stand): State<Shares>) -> &'static str {
 
 fn app() -> Application {
     let folder = std::env::temp_dir().join(format!("node-elsewhere-{}", std::process::id()));
-    std::fs::create_dir_all(folder.join("bootstrap/ssr")).unwrap();
-    std::fs::write(folder.join("bootstrap/ssr/app.js"), "").unwrap();
+    // The bundle is where Node is, and not here.
+    std::fs::create_dir_all(&folder).unwrap();
     Application::configure()
         .for_testing(folder)
         .with_envs([
@@ -129,6 +137,16 @@ async fn all_of_the_library_asks_the_address_that_inertia_was_given(app: Applica
     let asked = std::mem::take(&mut stand.lock().unwrap().asked);
     assert_eq!(asked[0], "page");
     assert!(asked.iter().any(|what| what == "slow parts"), "{asked:?}");
+    assert!(text.contains("<script>react()</script>"), "{text}");
+
+    // Its own port is not open for this computer. The browser draws the slow parts, and needs React's script for that.
+    stand.lock().unwrap().several = true;
+    let text = app.get("/").await.text();
+    assert!(text.contains("<script>react()</script>"), "{text}");
+    assert!(!text.contains("rsc-html:"), "{text}");
+    assert!(text.contains("slowly"), "{text}");
+    let asked = std::mem::take(&mut stand.lock().unwrap().asked);
+    assert_eq!(asked, ["page"]);
 
     // It is there, and has made no HTML for a reason of its own.
     stand.lock().unwrap().fails = true;
