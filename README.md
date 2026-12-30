@@ -846,6 +846,7 @@ is, and the slow parts of that page.
 - When the visitor is signed out by now, an action that needs a user makes the page load again. One for users sends them to
   your sign-in page, and from there back. On one for everyone, the action fails with `error.status` 401.
   A form in a layout that the sign-in page has too keeps its state. `useActionState` without a form gets `undefined` there.
+  Do not take what a direct call returns then for a success: with a `FormData` it can be the argument before that.
 - An action that fails is logged by Laravel. For a form, or a call inside a transition,
   `errorFallback` takes the place of the content, unless your component catches the
   error. A call straight from `onClick` must catch it itself, as in React.
