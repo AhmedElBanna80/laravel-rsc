@@ -144,9 +144,11 @@ To do it by hand, or to check it:
   }
   ```
 
-  It takes the place of `config.ssr(…)`, with options such as `except`, and there is one address for the whole app. The bundle
-  `bootstrap/ssr/app.js` is only needed where Node runs. `createServer` takes the `host` and the `port`. Anyone who reaches that address can ask for pages, so keep it in a private
-  network. On another computer let it be one process: with `cluster: true` the slow parts have no HTML before the scripts run.
+  It takes the place of `config.ssr(…)`, with options such as `except`, and there is one address for the whole app. The
+  Rust app does not need the bundle `bootstrap/ssr/app.js` then, unless the address is `localhost` or `127.0.0.1`, as for two
+  containers that share one. `createServer` takes the `host` and the `port`. Anyone who reaches that address can ask for
+  pages, so keep it in a private network. On another computer let it be one process: with `cluster: true` the slow parts have
+  no HTML before the scripts run.
 - **`AGENTS.md` and `.agents/skills`**, if your app has them, as Laravel's starter app does: a skill that sends coding agents to the
   [guide](js/agents/guide.md) of the version that is installed.
 - **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the

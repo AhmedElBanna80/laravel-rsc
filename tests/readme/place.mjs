@@ -50,6 +50,7 @@ fn middleware() -> ApplicationBuilder { Application::configure()
 `,
     after: '}',
   },
+  'impl inertia::Middleware for HandleInertiaRequests {': { file: 'src/readme/node.rs', before: 'use laravel::inertia;\n\npub struct HandleInertiaRequests;\n' },
   "import inertiaRsc from 'inertia-rsc/vite';": { file: 'resources/js/readme/vite.ts' },
 
   // Files, links and attributes. Slow parts.
@@ -232,6 +233,7 @@ mod links;
 pub mod data;
 mod list;
 mod live;
+mod node;
 mod request;
 mod start;
 mod stored;
