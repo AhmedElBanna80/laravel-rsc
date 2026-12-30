@@ -191,6 +191,15 @@ Repeating a test ninety times, with the real cause printed, found in fourteen mi
 Of the repairs in this sprint, most had a mistake of their own that the next review found: a wait that could last for ever,
 a loop without a limit, a message that never went away. A repair needs a review as much as a feature does.
 
+## Sprint 12 (1.20): what the reviews left
+
+The plan is after the order of [these numbers](sprints/11-plan.txt), where bugs come before the two features.
+
+- [ ] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
+- [ ] The team app invites people, and does not tell who has an account (#7).
+- [ ] Content that is open in a `<Slot>` follows changes too (#17).
+- [ ] Node may have another address (#6).
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.
