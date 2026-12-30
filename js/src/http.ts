@@ -7,6 +7,7 @@ import { http } from '@inertiajs/react';
 
 import { isAddressed, throughCdn } from './cdn.js';
 import { slowPartsFrom } from './decoder.js';
+import { changesByActions, pageOf } from './long-list.js';
 import { whenOnline } from './offline.js';
 import { readLines } from './rows.js';
 import { open, type PageData } from './slot-state.js';
@@ -42,8 +43,11 @@ export function extendClient(): void {
       }
       // An app's own client may do things that this one does not know of.
       const send = (config: Config) => throughCdn(config, (config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config)));
-      const slot = open.current;
-      return slot && isReload(config, slot.url) ? both(send, config, slot) : send(config);
+      const ask = (config: Config) => {
+        const slot = open.current;
+        return slot && isReload(config, slot.url) ? both(send, config, slot) : send(config);
+      };
+      return isPartial(config) ? upToDate(ask, config) : ask(config);
     },
   };
   http.setClient(extended as unknown as Parameters<typeof http.setClient>[0]);
@@ -60,6 +64,31 @@ const processed = (response: Answer) => http.processResponse(response as never) 
 
 function isVisit({ method, headers = {}, data, params }: Config): boolean {
   return method.toLowerCase() === 'get' && 'X-Inertia' in headers && !('X-Inertia-Partial-Component' in headers) && data == null && params == null;
+}
+
+const isPartial = ({ method, headers = {} }: Config): boolean => 'X-Inertia-Partial-Component' in headers && method.toLowerCase() === 'get';
+const here = () => location.pathname + location.search;
+
+/** Where actions come faster than answers, an older one is better than none. */
+const TIMES = 3;
+
+/**
+ * Some props again, such as live ones. Inertia lets that run next to everything else, and shows what comes last. When an
+ * action has changed the page meanwhile, or a long list has grown, the answer is of before that: it is asked for again.
+ */
+async function upToDate(ask: (config: Config) => Promise<Answer>, config: Config): Promise<Answer> {
+  for (let time = 1; ; time++) {
+    const from = here();
+    const before = changesByActions();
+    const answer = await ask(config);
+    const now = here();
+    // On another page Inertia ignores the answer.
+    if (time === TIMES || config.signal?.aborted || pageOf(now) !== pageOf(from)) return answer;
+    if (now === from && changesByActions() === before) return answer;
+    // The address of a list says how many rows it has.
+    const { pathname, search } = new URL(config.url, location.href);
+    if (pathname + search === from) config = { ...config, url: location.origin + now };
+  }
 }
 
 /** Does it ask again for the page that is on screen? */

@@ -1,6 +1,7 @@
 //! An ordinary business app: accounts, teams, roles and forms. `models.rs` says who may do what,
 //! and both the pages and the actions ask it.
 mod actions;
+mod live;
 mod models;
 mod seeder;
 #[cfg(test)]
@@ -12,7 +13,7 @@ use std::process::ExitCode;
 use inertia_rsc::{LongList, Rsc};
 use laravel::auth::{Authenticate, Authenticated, RedirectIfAuthenticated};
 use laravel::foundation::ApplicationBuilder;
-use laravel::inertia::{self, props, Page};
+use laravel::inertia::{self, props, HttpResponse, Page};
 use laravel::model;
 use laravel::prelude::*;
 
@@ -52,8 +53,17 @@ async fn team(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<i64>,
     list: LongList<20>,
-) -> laravel::Result<Page> {
-    let member = Member::of(&user, id).await?;
+    request: Request,
+) -> laravel::Result<Result<Page, HttpResponse>> {
+    let member = match Member::of(&user, id).await {
+        // The page is open and asks for its live content again: someone took this visitor out of the team.
+        Err(error)
+            if error.status() == 404 && request.header("x-inertia-partial-component").is_some() =>
+        {
+            return Ok(Err(inertia::location("/")?));
+        }
+        member => member?,
+    };
     let team = models::team(id).await?;
     let tasks = Task::query()
         .filter(Task::team_id.eq(id))
@@ -64,7 +74,9 @@ async fn team(
     let more = list.more(tasks.has_more_pages());
     let page = pages::team(&user, &member, &team, tasks.items(), more).await?;
     let content = rsc.render(page).await?;
-    Ok(inertia::render("Show", props! { content => content }))
+    let changes = inertia::on(&live::TeamChanged { team_id: id })?;
+    let content = inertia::live(content, changes);
+    Ok(Ok(inertia::render("Show", props! { content => content })))
 }
 
 fn configure() -> ApplicationBuilder {
@@ -78,6 +90,7 @@ fn configure() -> ApplicationBuilder {
             auth.discover(env!("CARGO_CRATE_NAME")); // The pages for signing in and for home.
         })
         .with_routing(|routing, _| {
+            routing.channels(live::channels);
             routing.web(|route: &mut Router| {
                 route
                     .middleware(RedirectIfAuthenticated)

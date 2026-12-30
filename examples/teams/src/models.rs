@@ -91,6 +91,11 @@ impl TeamPolicy {
     pub fn manage(_user: &User, member: &Member) -> bool {
         member.role == Role::Owner
     }
+
+    /// Not oneself: a team without an owner could not be changed any more.
+    pub fn remove_member(user: &User, member: &Member, person: &Member) -> bool {
+        member.role == Role::Owner && person.user_id != user.id
+    }
 }
 
 #[derive(Clone, Debug, db::FromRow)]
@@ -120,13 +125,14 @@ pub async fn team(id: i64) -> laravel::Result<Team> {
 #[derive(Clone, Debug, db::FromRow)]
 pub struct Person {
     pub member: i64,
+    pub user: i64,
     pub name: String,
     pub role: Role,
 }
 
 pub async fn people(team: i64) -> laravel::Result<Vec<Person>> {
     db::query!(
-        "SELECT members.id AS member, users.name, members.role
+        "SELECT members.id AS member, users.id AS user, users.name, members.role
         FROM members JOIN users ON users.id = members.user_id
         WHERE members.team_id = {team} ORDER BY users.name"
     )

@@ -20,6 +20,11 @@ export function onActions(listener: () => void): () => void {
 /** Is an action changing the page? More rows that were asked for before it would come back as they were. */
 export const isActing = (): boolean => running > 0;
 
+let changes = 0;
+/** How often an action has brought a new version of the page, or led to another one. */
+export const changesByActions = (): number => changes;
+export const changedByAction = (): number => ++changes;
+
 export async function acting<T>(work: Promise<T>): Promise<T> {
   const add = (by: number) => {
     running += by;

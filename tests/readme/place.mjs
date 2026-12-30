@@ -154,6 +154,21 @@ pub async fn sign_in(cx: ActionContext, form: FormData) -> laravel::Result<FormS
     after: '}',
   },
 
+  // Pages that follow changes.
+  '#[derive(Event)]': {
+    file: 'src/readme/live.rs',
+    before: `use inertia_rsc::Rsc;
+use laravel::broadcast;
+use laravel::event::Event;
+use laravel::inertia::{self, props, Page};
+use laravel::prelude::*;
+
+mod pages {
+    pub fn team(_team: i64) -> inertia_rsc::Node { inertia_rsc::Node::Empty }
+}
+`,
+  },
+
   // Caching. Pages made once.
   '#[derive(serde::Serialize)]': {
     file: rsx('cached'),
@@ -216,6 +231,7 @@ mod accounts;
 mod links;
 pub mod data;
 mod list;
+mod live;
 mod request;
 mod start;
 mod stored;

@@ -25,15 +25,21 @@ npx tsc --noEmit
 node ../../js/dist/props/cli.js props
 [ -f .env ] || cp .env.example .env
 cargo build --quiet -p teams
+if ! grep -q '^REVERB_APP_KEY=' .env; then # A copy from before live pages. The first value of a name counts.
+  { grep -v '^BROADCAST_CONNECTION=' .env; sed -n '/^BROADCAST_CONNECTION=/,$p' .env.example; } > .env.new
+  cat .env.new > .env && rm .env.new # It keeps its permissions.
+fi
+LIVE_PORT=$(sed -n 's/^REVERB_SERVER_PORT=//p' .env | head -1)
 grep -q '^APP_KEY=.' .env || $BIN key:generate
 
 if [ "$1" != serve ]; then
   WORK=$(mktemp -d)
   export DATABASE_URL="sqlite://$WORK/teams.sqlite?mode=rwc&journal_mode=wal"
 fi
-trap 'kill $SSR $APP 2>/dev/null || true; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
+trap 'kill $SSR $APP $LIVE 2>/dev/null || true; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
 $BIN migrate --force
 $BIN db:seed --force
+$BIN reverb:start & LIVE=$!
 
 if [ "$MODE" = development ]; then
   export LARAVEL_BYPASS_ENV_CHECK=1 # Laravel's plugin does not start this server in CI.
@@ -47,12 +53,14 @@ fi
 [ "$MODE" = development ] || { $BIN serve & APP=$!; } # Vite starts it, and again after a change.
 # shellcheck disable=SC1091
 . ../wait.sh
-for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
-  wait_for $port $SSR $APP
+for port in 8000 ${LIVE_PORT:-8080} $([ "$MODE" = development ] && echo 5173 || echo 13714); do
+  wait_for $port $SSR $APP $LIVE
 done
 
 if [ "$1" = serve ]; then wait; elif [ "$MODE" = development ]; then
   node e2e/teams.mjs
+  node e2e/live.mjs
 else
   node e2e/teams.mjs
+  node e2e/live.mjs
 fi

@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 inertia-rsc = { path = "../../crates/inertia-rsc" }
-laravel-rust = { workspace = true, features = ["database-sqlite"] }
+laravel-rust = { workspace = true, features = ["database-sqlite", "reverb"] }
 serde.workspace = true
 
 [build-dependencies]

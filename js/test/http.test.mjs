@@ -45,3 +45,25 @@ test("failures are Inertia's own errors, for the visit and for the app", async (
   assert.deepEqual(seen.map(({ name }) => name), ['HttpNetworkError', 'HttpCancelledError', 'HttpResponseError']);
   remove();
 });
+
+test('some props that come after a change are asked for again, but not forever', async () => {
+  const { changedByAction } = await import('../dist/long-list.js');
+  const asked = [];
+  let meanwhile = [];
+  http.setClient({ request: async ({ url }) => (asked.push(url.replace('http://app.test', '')), meanwhile.shift()?.(), { status: 200, data: String(asked.length), headers: {} }) });
+  extendClient();
+  const go = (address) => void (globalThis.location = new URL(address, 'http://app.test'));
+  const some = async (url, ...then) => {
+    go('/teams/1');
+    asked.length = 0;
+    meanwhile = then;
+    const { data } = await http.getClient().request({ method: 'get', url: `http://app.test${url}`, headers: { 'X-Inertia': true, 'X-Inertia-Partial-Component': 'Show' } });
+    return [data, ...asked];
+  };
+  assert.deepEqual(await some('/teams/1'), ['1', '/teams/1'], 'nothing has happened');
+  assert.deepEqual(await some('/teams/1', changedByAction), ['2', '/teams/1', '/teams/1'], 'an action has changed the page');
+  assert.deepEqual(await some('/teams/1', () => go('/teams/1?rows=40')), ['2', '/teams/1', '/teams/1?rows=40'], 'the list has grown');
+  assert.deepEqual(await some('/teams/1', () => go('/')), ['1', '/teams/1'], 'the visitor has left');
+  assert.deepEqual(await some('/teams/1?only=mine', changedByAction, () => go('/teams/1?rows=40')), ['3', ...Array(3).fill('/teams/1?only=mine')], 'an address of its own stays');
+  assert.deepEqual(await some('/teams/1', ...Array(9).fill(changedByAction)), ['3', ...Array(3).fill('/teams/1')], 'actions come faster than answers');
+});

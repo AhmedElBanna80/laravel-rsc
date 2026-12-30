@@ -1,13 +1,13 @@
 // Calling a Rust function from the browser.
 
-import { router } from '@inertiajs/react';
+import { router, socketId } from '@inertiajs/react';
 
 import { ActionError, connect } from './action.js';
 import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { whenOnline } from './offline.js';
-import { acting } from './long-list.js';
+import { acting, changedByAction, changesByActions } from './long-list.js';
 import { nextOnScreen } from './on-screen.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
@@ -57,8 +57,7 @@ function bodyOf(args: unknown[]): string | FormData {
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
 type Head = { result?: unknown; redirect?: string; page?: boolean; content?: string };
 
-/** How often something was changed, and how often it was when each address was last fetched. */
-let changes = 0;
+/** How often something had been changed when each address was last fetched. */
 const fetched = new Map<string, number>();
 
 /**
@@ -66,9 +65,9 @@ const fetched = new Map<string, number>();
  * the browser's history has it, from before the change.
  */
 function outdated(): void {
-  if (changes++ > 0) return;
+  if (changedByAction() > 1) return;
   router.on('navigate', ({ detail: { page, type } }: { detail: { page: { url: string }; type?: string } }) => {
-    const now = changes;
+    const now = changesByActions();
     const isNew = () => void fetched.set(page.url, now);
     if (type !== 'history') isNew();
     // Only when it has arrived: the visitor may be gone before that.
@@ -91,6 +90,8 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
       // Not JSON: Laravel would take the arguments for the request's input.
       ...(typeof body === 'string' && { 'Content-Type': 'application/x-rsc-action' }),
       ...(version !== null && { 'X-Inertia-Version': version }),
+      // For `broadcast::event(…).to_others()`: this page is brought up to date anyway.
+      ...(socketId.resolve() && { 'X-Socket-Id': socketId.resolve()! }),
       ...(token && { 'X-XSRF-TOKEN': decodeURIComponent(token) }),
     },
     body,

@@ -99,7 +99,7 @@ pub async fn team(
             {more.map(|more| <Link href={more} whenVisible className="more">Show more tasks</Link>)}
             <h2>People</h2>
             <Suspense fallback={<p className="muted">Loading…</p>}>
-                <People team={team.id} />
+                <People team={team.id} user={user.id} may_manage={may_manage} />
             </Suspense>
             {if may_manage {
                 <MemberForm
@@ -136,13 +136,28 @@ fn Row(RowProps { task, may_change }: RowProps) -> Node {
 
 struct PeopleProps {
     team: i64,
+    user: i64,
+    may_manage: bool,
 }
 
-async fn People(PeopleProps { team }: PeopleProps) -> laravel::Result<Node> {
+async fn People(
+    PeopleProps {
+        team,
+        user,
+        may_manage,
+    }: PeopleProps,
+) -> laravel::Result<Node> {
     let people: Vec<Person> = models::people(team).await?;
     Ok(<ul className="people">
         {people.iter().map(|person| <li key={person.member}>
             {&person.name} <span className="muted">{person.role.name()}</span>
+            {if may_manage && person.user != user {
+                <form action={actions::remove_member.bind(person.member)}>
+                    <button aria-label={format!("Remove {}", person.name)}>Remove</button>
+                </form>
+            } else {
+                <></>
+            }}
         </li>)}
     </ul>)
 }

@@ -1,8 +1,10 @@
 use laravel::testing::prelude::*;
 
 use inertia_rsc::testing;
+use laravel::broadcast;
 
 use crate::actions::{self, FormState};
+use crate::live::TeamChanged;
 use crate::models::{Member, Task, Team, User};
 use crate::seeder;
 use inertia_rsc::Sealed;
@@ -17,6 +19,14 @@ fn app() -> Application {
             ("DATABASE_URL", "sqlite::memory:"),
             ("INERTIA_SSR", "false"),
             ("SESSION_DRIVER", "memory"),
+            // To allow someone to listen takes its key. Nothing answers at this address.
+            ("BROADCAST_CONNECTION", "reverb"),
+            ("REVERB_APP_ID", "teams"),
+            ("REVERB_APP_KEY", "key"),
+            ("REVERB_APP_SECRET", "secret"),
+            ("REVERB_HOST", "127.0.0.1"),
+            ("REVERB_PORT", "1"),
+            ("REVERB_SCHEME", "http"),
         ])
         .refresh_database()
         .seed_once(seeder::database)
@@ -195,4 +205,54 @@ fn the_typescript_interface_is_up_to_date() {
 #[laravel::test(app = app)]
 async fn links_lead_to_a_page(app: Application) {
     inertia_rsc::check_links!(app);
+}
+
+#[laravel::test(app = app)]
+async fn a_change_is_told_to_the_team_without_what_it_is(app: Application) {
+    let (robin, garden) = (user("Robin").await, team("Garden").await);
+    let told = broadcast::fake();
+    let add = |title: &'static str| {
+        let add = actions::add_task.bind(Sealed(garden)).bind(START);
+        testing::submit(&app, "/", add, [("title", title)]).acting_as(&robin)
+    };
+    add("").await;
+    told.assert_nothing_broadcasted();
+    add("Buy seeds").await.assert_ok();
+    told.assert_broadcasted_where::<TeamChanged>(|event| {
+        event.channels == [format!("private-teams.{garden}")]
+            && !event.payload.to_string().contains("Buy seeds")
+    });
+}
+
+#[laravel::test(app = app)]
+async fn only_an_owner_removes_someone_else(app: Application) {
+    let (robin, sam) = (user("Robin").await, user("Sam").await);
+    let garden = team("Garden").await;
+    let member = async |person: &User| Member::of(person, garden).await;
+    let (owner, editor) = (
+        member(&robin).await.unwrap().id,
+        member(&sam).await.unwrap().id,
+    );
+    let remove = |id| testing::action(&app, "/", actions::remove_member.bind(id));
+    remove(owner).acting_as(&sam).await.assert_forbidden();
+    remove(owner).acting_as(&robin).await.assert_forbidden();
+    remove(editor).acting_as(&robin).await.assert_ok();
+    assert!(member(&sam).await.is_err());
+}
+
+#[laravel::test(app = app)]
+async fn only_the_team_may_listen(app: Application) {
+    let (kim, garden, kitchen) = (
+        user("Kim").await,
+        team("Garden").await,
+        team("Kitchen").await,
+    );
+    let listen = |team: i64| {
+        let channel = format!("private-teams.{team}");
+        app.post("/broadcasting/auth")
+            .form([("socket_id", "1.1"), ("channel_name", channel.as_str())])
+    };
+    listen(garden).acting_as(&kim).await.assert_ok();
+    listen(kitchen).acting_as(&kim).await.assert_forbidden();
+    listen(garden).await.assert_forbidden();
 }

@@ -22,6 +22,8 @@ export const addTeam = /* @__PURE__ */ $serverAction<(before: FormState, form: F
 
 export const finishTask = /* @__PURE__ */ $serverAction<(id: number, done: boolean) => Promise<void>>('teams::actions::finish_task');
 
+export const removeMember = /* @__PURE__ */ $serverAction<(id: number) => Promise<void>>('teams::actions::remove_member');
+
 export const removeTask = /* @__PURE__ */ $serverAction<(id: number) => Promise<void>>('teams::actions::remove_task');
 
 export const signIn = /* @__PURE__ */ $serverAction<(before: FormState, form: FormData) => Promise<FormState>>('teams::actions::sign_in');
