@@ -26,7 +26,10 @@
     "When an app itself stops a visit after a form was sent, or the answer is a download, the form loses its state.",
     "A form in a layout around a page that fails made every later action wait for ever. A new check for a small bug found it, no review had.",
     "The first repair of that had a limit of one second, with which a form could be sent twice on a slow connection. The review found the cause and a better repair.",
-    "An editor extension that was only checked for loading had broken the indentation. It is now checked line by line, but nobody has looked at it on a screen."
+    "An editor extension that was only checked for loading had broken the indentation. It is now checked line by line, but nobody has looked at it on a screen.",
+    "Content that opens over a page had six faults that every test had passed. In most, something else had happened between a request and its answer. Reviews found them.",
+    "A test failed now and then because another one ran at the same moment. Its cause could be made to happen every time.",
+    "Rendering on another computer needed a file on this one. The test had put it there, and hid the fault."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
