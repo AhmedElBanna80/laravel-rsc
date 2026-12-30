@@ -26,13 +26,14 @@ export const withoutSlots = (all: Record<string, unknown> = {}) => Object.fromEn
 export const onlySlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) !== undefined));
 /**
  * What follows changes and has to be asked for when the page comes from the browser's history. Not an optional prop that
- * nobody has asked for, and not content with slow parts: that asks for all of itself again.
+ * nobody has asked for, and not content with slow parts: that asks for all of itself again. What is open is asked for twice
+ * then: when it is gone, only `both` in http.ts closes it.
  */
 export const livePropsOf = ({ props, liveProps = {} }: PageData): string[] =>
   Object.keys(liveProps).filter((path) => {
     // Laravel writes nested ones as `stats.count`.
     const value = props[path] ?? path.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], props);
-    return value !== undefined && !(isServerContent(value) && needsRequest(value));
+    return value !== undefined && !(slotOf(path) === undefined && isServerContent(value) && needsRequest(value));
   });
 /** The live entry of what is open, for the page that it is open in. */
 export const liveIn = (name: string, prop: string, { liveProps }: PageData): Record<string, unknown> =>

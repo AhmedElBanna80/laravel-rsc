@@ -200,7 +200,7 @@ test('what was asked for when something opens is asked for again', async (t) => 
 
 test('what follows changes is known, also inside another prop', async () => {
   const { livePropsOf } = await import('../dist/slot-state.js');
-  const props = { content: { $rsc: 1, url: '/', rows: [] }, slow: { $rsc: 1, url: '/', rows: [], open: 1 }, 'content@dialog': 2, stats: { count: 0 }, nothing: null };
+  const props = { content: { $rsc: 1, url: '/', rows: [] }, slow: { $rsc: 1, url: '/', rows: [], open: 1 }, 'content@dialog': { $rsc: 1, url: '/', rows: [], open: 1 }, stats: { count: 0 }, nothing: null };
   const liveProps = Object.fromEntries(['content', 'slow', 'content@dialog', 'stats.count', 'stats.other', 'nothing.here', 'optional'].map((name) => [name, {}]));
   assert.deepEqual(livePropsOf({ props, liveProps }), ['content', 'content@dialog', 'stats.count']);
   assert.deepEqual(livePropsOf({ props }), []);
