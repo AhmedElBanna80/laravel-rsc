@@ -24,6 +24,11 @@ let changes = 0;
 /** How often an action has brought a new version of the page, or led to another one. */
 export const changesByActions = (): number => changes;
 export const changedByAction = (): number => ++changes;
+/** How often something had been changed when each address was last fetched. */
+const fetched = new Map<string, number>();
+export const isFetched = (url: string, change: number): void => void fetched.set(url, change);
+/** Has an action changed something since then? */
+export const isOutdated = (url: string): boolean => (fetched.get(url) ?? 0) < changes;
 
 export async function acting<T>(work: Promise<T>): Promise<T> {
   const add = (by: number) => {

@@ -139,8 +139,17 @@ async function both(send: (config: Config) => Promise<Answer>, config: Config, {
     wantsBack ? send({ ...config, url: location.origin + behind, headers: { ...headers, ...(!isWhole && wantsSlot && { [ONLY]: ofBack.join(',') }) } }) : undefined,
     wantsSlot ? send({ ...config, headers: { ...forSlot, 'X-Rsc-Slot': name } }).catch(refused) : undefined,
   ]);
-  if (back && !isOf(back, behind)) return back;
-  const answer = back ?? { status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify({ component, version, encryptHistory, sharedProps, props: {}, url: here() }) };
+  await settled();
+  const unchanged = () => ({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify({ component, version, encryptHistory, sharedProps, props: {}, url: here() }) });
+  // With the whole page again, what is open closes.
+  const askForAll = () => void setTimeout(() => open.current?.url === url && router.reload());
+  if (back && !isOf(back, behind)) {
+    // Inertia would put some props of another page between the ones that are here, and leave open what is open.
+    if (isWhole || !back.headers['x-inertia']) return back;
+    askForAll();
+    return unchanged();
+  }
+  const answer = back ?? unchanged();
   // Something else has been opened meanwhile, or this was closed.
   if (open.current?.url !== url) return withOpened(answer);
   // Without an answer it stays as it is.
@@ -150,17 +159,21 @@ async function both(send: (config: Config) => Promise<Answer>, config: Config, {
   if (front && !opened) {
     // It is gone, for example because an action has deleted it. The page behind is left.
     if (isWhole) return answer;
-    // With the whole page again, it closes.
-    setTimeout(() => open.current?.url === url && router.reload());
+    askForAll();
   }
   const props = { ...page.props, ...(opened && { [`${opened.prop}@${name}`]: opened.page.props[opened.prop] }), ...(isWhole && { $slot: { name, behind } }) };
   const liveProps = { ...page.liveProps, ...(opened && liveIn(name, opened.prop, opened.page)) };
   return { ...answer, data: JSON.stringify({ ...page, url, props, liveProps }) };
 }
 
-/** Is it gone, or not for this visitor? No connection, or a server that fails, says nothing about that. */
+/** Is it gone, or not for this visitor? No connection, a server that fails, or too many requests say nothing about that. */
 function refused({ response }: { response?: Answer }): Answer | undefined {
-  return response && response.status < 500 ? response : undefined;
+  return response && response.status < 500 && ![408, 419, 429].includes(response.status) ? response : undefined;
+}
+
+/** While something opens or closes, the address is a moment ahead of what React shows. */
+async function settled(): Promise<void> {
+  for (let time = 0; time < 20 && open.current && here() !== open.current.url; time++) await new Promise((resolve) => setTimeout(resolve, 10));
 }
 
 /** Is it a page at this path? It is another one after a redirect, for example to the login page. */

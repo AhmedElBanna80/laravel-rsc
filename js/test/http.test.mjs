@@ -11,7 +11,7 @@ registerHooks({
       : next(url, context),
 });
 
-const { http } = await import('@inertiajs/react');
+const { http, router } = await import('@inertiajs/react');
 const { HttpCancelledError, HttpNetworkError, HttpResponseError } = await import('@inertiajs/core');
 const { extendClient } = await import('../dist/http.js');
 extendClient();
@@ -79,7 +79,7 @@ test('a page with another one open in it is asked for again', async (t) => {
   t.after(() => (open.current = open.page = undefined));
   let asked;
   /** What the server answers for the page and for what is open, and what the visitor does meanwhile. */
-  const ask = async ({ back = () => page('/photos', 'page'), front = () => page('/photos?id=1', 'photo'), meanwhile = () => {}, only }) => {
+  const ask = async ({ back = () => page('/photos', 'page'), front = () => page('/photos?id=1', 'photo'), meanwhile = () => {}, only, except }) => {
     asked = [];
     http.setClient({
       request: async ({ url, headers }) => {
@@ -92,7 +92,7 @@ test('a page with another one open in it is asked for again', async (t) => {
       },
     });
     extendClient();
-    const { data } = await http.getClient().request({ method: 'get', url: location.href, headers: { 'X-Inertia': true, ...(only && { 'X-Inertia-Partial-Component': 'Show', 'X-Inertia-Partial-Data': only }) } });
+    const { data } = await http.getClient().request({ method: 'get', url: location.href, headers: { 'X-Inertia': true, ...(only && { 'X-Inertia-Partial-Component': 'Show', 'X-Inertia-Partial-Data': only }), ...(except && { 'X-Inertia-Partial-Component': 'Show', 'X-Inertia-Partial-Except': except }) } });
     const { url, props, ...rest } = JSON.parse(data);
     return { url, page: props.content?.$rsc, open: props['content@dialog']?.$rsc, slot: props.$slot?.name, ...rest };
   };
@@ -131,23 +131,45 @@ test('a page with another one open in it is asked for again', async (t) => {
     }
   });
   await t.test('another page, after a redirect, has its own address', async () => {
-    for (const only of [undefined, 'content']) {
-      opened('/photos?id=1', 'old');
-      const answer = await ask({ only, back: () => page('/login', 'login') });
-      assert.deepEqual([answer.url, answer.page, answer.open], ['/login', 'login', undefined], only);
-    }
+    opened('/photos?id=1', 'old');
+    const answer = await ask({ back: () => page('/login', 'login') });
+    assert.deepEqual([answer.url, answer.page, answer.open], ['/login', 'login', undefined]);
+  });
+  await t.test('also when only some props were asked for: Inertia would leave the rest of the old page', async (t) => {
+    const reload = t.mock.method(router, 'reload', () => {});
+    opened('/photos?id=1', 'old');
+    const answer = await ask({ only: 'content', back: () => page('/login', 'login') });
+    assert.deepEqual([answer.url, answer.page], ['/photos?id=1', undefined]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(reload.mock.calls.map(({ arguments: all }) => all), [[]], 'the whole page is asked for');
+  });
+  await t.test('everything but some props: only the page behind it', async () => {
+    opened('/photos?id=1', 'old');
+    const answer = await ask({ except: 'other' });
+    assert.deepEqual([answer.url, answer.page, answer.open, asked], ['/photos?id=1', 'page', undefined, ['page /photos']]);
+  });
+  await t.test('an answer between the new address and what React shows waits for that', async () => {
+    opened('/photos?id=1', 'old');
+    const answer = await ask({ meanwhile: () => (go('/photos?id=2'), setTimeout(() => opened('/photos?id=2', 'second'), 15)) });
+    assert.deepEqual([answer.url, answer.open], ['/photos?id=2', 'second']);
   });
   await t.test('it closes when it is gone, and stays when the server fails', async () => {
-    for (const [status, left] of [[404, undefined], [403, undefined], [500, 'old'], [undefined, 'old']]) {
+    for (const [status, left] of [[404, undefined], [403, undefined], [429, 'old'], [500, 'old'], [undefined, 'old']]) {
       opened('/photos?id=1', 'old');
       const answer = await ask({ front: failing(status) });
       assert.deepEqual([answer.url, answer.page, answer.open], [left ? '/photos?id=1' : '/photos', 'page', left], String(status));
+      // After a broadcast.
+      const reload = t.mock.method(router, 'reload', () => {});
+      opened('/photos?id=1', 'old');
+      const some = await ask({ front: failing(status), only: 'content@dialog' });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.deepEqual([some.url, some.open, reload.mock.callCount()], ['/photos?id=1', left, left ? 0 : 1], `some props, ${status}`);
+      reload.mock.restore();
     }
   });
 });
 
 test('what was asked for when something opens is asked for again', async (t) => {
-  const { router } = await import('@inertiajs/react');
   const { unanswered } = await import('../dist/http.js');
   const reload = t.mock.method(router, 'reload', () => {});
   globalThis.location = new URL('http://app.test/photos');
@@ -174,4 +196,20 @@ test('what was asked for when something opens is asked for again', async (t) => 
   assert.deepEqual(await opening({ only: 'a,b' }, { only: 'b,c' }), [['a', 'b', 'c']]);
   assert.deepEqual(await opening({ only: 'a' }, {}), ['all'], 'the whole page was asked for');
   assert.deepEqual(await opening({ only: 'a', isCancelled: false }, { path: '/other' }), [], 'an answer still comes, or it was for another page');
+});
+
+test('what follows changes is known, also inside another prop', async () => {
+  const { livePropsOf } = await import('../dist/slot-state.js');
+  const props = { content: 1, 'content@dialog': 2, stats: { count: 0 }, nothing: null };
+  const liveProps = Object.fromEntries(['content', 'content@dialog', 'stats.count', 'stats.other', 'nothing.here', 'optional'].map((name) => [name, {}]));
+  assert.deepEqual(livePropsOf({ props, liveProps }), ['content', 'content@dialog', 'stats.count']);
+  assert.deepEqual(livePropsOf({ props }), []);
+});
+
+test('a page is outdated after an action, until it is fetched', async () => {
+  const { changedByAction, isFetched, isOutdated } = await import('../dist/long-list.js');
+  const now = changedByAction();
+  assert.equal(isOutdated('/a'), true);
+  isFetched('/a', now);
+  assert.equal(isOutdated('/a'), false);
 });

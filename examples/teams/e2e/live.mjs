@@ -149,14 +149,14 @@ try {
   await robins.getByRole('button', { name: 'Remove A task to look at' }).click();
   check('it closes when someone else has removed it', (await happens(panel.waitFor({ state: 'detached' }))) && (await happens(sam.waitForURL(/\/teams\/1/))), sam.url());
   check('and the page behind it is left', await happens(task(sam, 'A task to look at').waitFor({ state: 'detached' })) && (await sam.locator('.task:visible').count()) > 0);
+  await add(robin, 'After that');
+  check('which still follows changes', await happens(task(sam, 'After that').waitFor()));
   await sam.goBack();
   await sam.waitForTimeout(500);
   check('and going back does not show it again', (await panel.count()) === 0, sam.url());
   await sam.goto(`${BASE_URL}/teams/1`);
   sam.listens = false;
   await listening(sam);
-  await add(robin, 'After that');
-  check('which still follows changes', await happens(task(sam, 'After that').waitFor()));
 
   await robin.locator('main:visible').getByRole('button', { name: 'Remove Sam' }).press('Enter');
   await robin.locator('.people:visible', { hasText: 'Sam' }).waitFor({ state: 'detached' });
@@ -206,6 +206,9 @@ try {
   await robins.getByRole('button', { name: 'Remove Kim' }).press('Enter');
   await add(robin, 'Another secret');
   check('someone who has left the team does not keep a task open either', (await happens(kim.getByRole('heading', { name: 'Your teams' }).waitFor())) && (await kim.locator('.panel').count()) === 0, kim.url());
+  // Its task was removed, and Kim too. The same text comes and goes, which counts as a flicker.
+  const wrong = problems.at(-1).filter((problem) => !/flicker|status of 409|status of 404.*\/tasks\/\d+|WebSocket/.test(problem));
+  check('no errors in the console meanwhile', wrong.length === 0, wrong.join(' | ').slice(0, 900));
   await kim.context().close();
 
   // The visitor leaves while the page is asked for again: the next page has the message, once.

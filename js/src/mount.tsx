@@ -12,7 +12,8 @@ import { watchConnection } from './offline.js';
 import { forgetPages, keeping } from './pages.js';
 import { followDocument } from './rows.js';
 import { forgetShells } from './shells.js';
-import { open, type PageData } from './slot-state.js';
+import { isOutdated } from './long-list.js';
+import { livePropsOf, open, type PageData } from './slot-state.js';
 
 type Hot = { on: (event: string, listener: () => void) => void };
 // Vite looks for these very words.
@@ -51,10 +52,10 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   // Before anything else hears of it, such as actions.ts, which may ask for the page again.
   router.on('navigate', ({ detail: { page, type } }: { detail: { page: unknown; type?: string } }) => {
     open.show(page as PageData);
-    // The browser's history has what follows changes as it was, and nobody has listened since.
-    const { liveProps = {}, props: shown } = page as PageData;
-    const live = Object.keys(liveProps).filter((prop) => shown[prop] !== undefined);
-    if (type === 'history' && live.length > 0) router.reload({ only: live, preserveErrors: true });
+    // The browser's history has what follows changes as it was, and nobody has listened since. Slow parts are asked for
+    // again anyway, but not what is around them. After an action, actions.ts asks for the whole page.
+    const live = livePropsOf(page as PageData);
+    if (type === 'history' && live.length > 0 && !isOutdated((page as PageData).url)) router.reload({ only: live, preserveErrors: true });
   });
   // The dev server has built the Rust app again: see rust.ts.
   hot?.on('inertia-rsc:rust', () => {

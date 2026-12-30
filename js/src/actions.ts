@@ -7,7 +7,7 @@ import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { whenOnline } from './offline.js';
-import { acting, changedByAction, changesByActions, pageOf } from './long-list.js';
+import { acting, changedByAction, changesByActions, isFetched, isOutdated, pageOf } from './long-list.js';
 import { nextOnScreen } from './on-screen.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
@@ -58,9 +58,6 @@ function bodyOf(args: unknown[]): string | FormData {
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
 type Head = { result?: unknown; redirect?: string; state?: number; page?: boolean; content?: string };
 
-/** How often something had been changed when each address was last fetched. */
-const fetched = new Map<string, number>();
-
 /**
  * From here on, going back to a page brings its new version too. Inertia shows a page as
  * the browser's history has it, from before the change.
@@ -69,10 +66,10 @@ function outdated(): void {
   if (changedByAction() > 1) return;
   router.on('navigate', ({ detail: { page, type } }: { detail: { page: { url: string }; type?: string } }) => {
     const now = changesByActions();
-    const isNew = () => void fetched.set(page.url, now);
+    const isNew = () => isFetched(page.url, now);
     if (type !== 'history') isNew();
     // Only when it has arrived: the visitor may be gone before that.
-    else if ((fetched.get(page.url) ?? 0) < now) router.reload({ onSuccess: isNew });
+    else if (isOutdated(page.url)) router.reload({ onSuccess: isNew });
   });
 }
 

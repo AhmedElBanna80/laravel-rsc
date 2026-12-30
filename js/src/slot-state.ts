@@ -22,6 +22,9 @@ export const nameOf = (prop: string): string => (prop.includes('@') ? prop.slice
 export const withoutSlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) === undefined));
 /** Only what is open. */
 export const onlySlots = (all: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(all).filter(([key]) => slotOf(key) !== undefined));
+/** What follows changes and is there. An optional prop that nobody asked for is not. Laravel writes nested ones as `stats.count`. */
+export const livePropsOf = ({ props, liveProps = {} }: PageData): string[] =>
+  Object.keys(liveProps).filter((path) => (props[path] ?? path.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], props)) !== undefined);
 /** The live entry of what is open, for the page that it is open in. */
 export const liveIn = (name: string, prop: string, { liveProps }: PageData): Record<string, unknown> =>
   liveProps?.[prop] ? { [`${prop}@${name}`]: liveProps[prop] } : {};
