@@ -1,0 +1,6 @@
+# Made by `npm run grammar`. Zed compiles it from here.
+grammar/src/parser.c linguist-generated -diff
+grammar/src/grammar.json linguist-generated -diff
+grammar/src/node-types.json linguist-generated -diff
+grammar/src/tree_sitter/* linguist-generated
+grammar/rust.js linguist-vendored

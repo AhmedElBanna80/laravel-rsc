@@ -1,0 +1,25 @@
+{
+  "grammars": [
+    {
+      "name": "rsx",
+      "camelcase": "Rsx",
+      "scope": "source.rsx",
+      "path": ".",
+      "file-types": [
+        "rsx"
+      ],
+      "highlights": [
+        "../languages/rsx/highlights.scm"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "1.19.0",
+    "license": "MIT",
+    "description": "Rust with JSX",
+    "links": {
+      "repository": "https://github.com/AhmedElBanna80/laravel-rsc"
+    }
+  },
+  "bindings": {}
+}
