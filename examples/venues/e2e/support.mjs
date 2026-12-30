@@ -40,10 +40,16 @@ export function finish() {
   process.exit(failed ? 1 : 0);
 }
 
+/** Runs in the page: React tells with some errors only that there was one (#520), and has the real one as its cause. */
+const tellCause = () => addEventListener('error', ({ error }) => {
+  if (error?.cause) console.error(`its cause, at ${location.pathname}${location.search}, ${Math.round(performance.now())} ms after the document: ${error.cause.stack ?? error.cause}`);
+});
+
 /** Errors and warnings the page reports, and what flickers in it, collected as they happen. */
 export function watch(page, moment = 400) {
   const problems = [];
   page.addInitScript(noticeFlicker, moment).catch(() => {}); // Before the next page. The browser may be closed already.
+  page.addInitScript(tellCause).catch(() => {});
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;

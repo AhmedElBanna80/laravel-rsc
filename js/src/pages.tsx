@@ -7,6 +7,7 @@ import { Activity, cloneElement, isValidElement, useEffect, useRef, useSyncExter
 
 import { arrivedAt } from './announcer.js';
 import * as scripts from './clients.js';
+import { isOnScreen } from './on-screen.js';
 import type { Opened } from './slot-state.js';
 
 const keepPages = scripts.keepPages ?? 0;
@@ -51,6 +52,7 @@ function Same({ page: element }: { page: ReactElement }): ReactNode {
   const page = usePage();
   const { id, opened } = identity(page);
   useEffect(() => arrivedAt(page.url), [page.url]);
+  useEffect(() => isOnScreen(page), [page]);
   const before = useRef<{ id: string; opened: boolean; given: string | null; key: string | null }>(undefined);
   const stays = before.current?.id === id && (before.current.given === element.key || opened || before.current.opened);
   before.current = { id, opened, given: element.key, key: stays ? before.current!.key : element.key };
@@ -89,6 +91,7 @@ type Kept = {
 function Pages({ page: element }: { page: ReactElement }): ReactNode {
   const page = usePage();
   useEffect(() => arrivedAt(page.url), [page.url]);
+  useEffect(() => isOnScreen(page), [page]);
   const now = useSyncExternalStore(onRound, () => round, () => 0);
   const all = useRef<{ kept: Kept[]; count: number; shown: Kept | undefined; round: number }>({ kept: [], count: 0, shown: undefined, round: now }).current;
   if (all.round !== now) {
