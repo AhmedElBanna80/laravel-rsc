@@ -1,6 +1,7 @@
 //! An ordinary business app: accounts, teams, roles and forms. `models.rs` says who may do what,
 //! and both the pages and the actions ask it.
 mod actions;
+mod live;
 mod models;
 mod seeder;
 #[cfg(test)]
@@ -64,7 +65,11 @@ async fn team(
     let more = list.more(tasks.has_more_pages());
     let page = pages::team(&user, &member, &team, tasks.items(), more).await?;
     let content = rsc.render(page).await?;
-    Ok(inertia::render("Show", props! { content => content }))
+    let changes = inertia::on(&live::TeamChanged { team_id: id })?;
+    Ok(inertia::render(
+        "Show",
+        props! { content => inertia::live(content, changes) },
+    ))
 }
 
 fn configure() -> ApplicationBuilder {
@@ -78,6 +83,7 @@ fn configure() -> ApplicationBuilder {
             auth.discover(env!("CARGO_CRATE_NAME")); // The pages for signing in and for home.
         })
         .with_routing(|routing, _| {
+            routing.channels(live::channels);
             routing.web(|route: &mut Router| {
                 route
                     .middleware(RedirectIfAuthenticated)

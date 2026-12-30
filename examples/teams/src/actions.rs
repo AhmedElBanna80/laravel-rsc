@@ -9,6 +9,7 @@ use laravel::rate_limit::Limit;
 use laravel::validation::Validate;
 use serde::{Deserialize, Serialize};
 
+use crate::live;
 use crate::models::{self, Member, Role, Task, TeamPolicy, User};
 
 #[inertia_rsc::typescript]
@@ -157,6 +158,7 @@ pub async fn add_task(
                 done: false,
             })
             .await?;
+            live::changed(team).await;
             Ok(SAVED)
         }
         Err(errors) => Ok(errors.into()),
@@ -175,12 +177,17 @@ async fn task_to_change(cx: &ActionContext, id: i64) -> laravel::Result<Task> {
 #[action]
 pub async fn finish_task(cx: ActionContext, id: i64, done: bool) -> laravel::Result<()> {
     let mut task = task_to_change(&cx, id).await?;
-    update!(task { done: done }).await
+    update!(task { done: done }).await?;
+    live::changed(task.team_id).await;
+    Ok(())
 }
 
 #[action]
 pub async fn remove_task(cx: ActionContext, id: i64) -> laravel::Result<()> {
-    task_to_change(&cx, id).await?.delete().await?;
+    let task = task_to_change(&cx, id).await?;
+    let team = task.team_id;
+    task.delete().await?;
+    live::changed(team).await;
     Ok(())
 }
 
@@ -224,6 +231,20 @@ pub async fn add_member(
     if !member.found_or_created().await?.was_created() {
         return problem("This person is in the team already.");
     }
+    live::changed(team).await;
     cx.flash("message", format!("{} is in the team now.", person.name))?;
     Ok(SAVED)
+}
+
+#[action]
+pub async fn remove_member(cx: ActionContext, id: i64) -> laravel::Result<()> {
+    let Authenticated(user) = cx.extract::<Authenticated<User>>().await?;
+    let person = Member::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    let member = Member::of(&user, person.team_id).await?;
+    user.authorize(TeamPolicy::remove_member, (&member, &person))
+        .await?;
+    let team = person.team_id;
+    person.delete().await?;
+    live::changed(team).await;
+    Ok(())
 }

@@ -1,6 +1,6 @@
 // Calling a Rust function from the browser.
 
-import { router } from '@inertiajs/react';
+import { router, socketId } from '@inertiajs/react';
 
 import { ActionError, connect } from './action.js';
 import { ARGS, encode, query } from './arguments.js';
@@ -91,6 +91,8 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
       // Not JSON: Laravel would take the arguments for the request's input.
       ...(typeof body === 'string' && { 'Content-Type': 'application/x-rsc-action' }),
       ...(version !== null && { 'X-Inertia-Version': version }),
+      // For `broadcast::event(…).to_others()`: this page is brought up to date anyway.
+      ...(socketId.resolve() && { 'X-Socket-Id': socketId.resolve()! }),
       ...(token && { 'X-XSRF-TOKEN': decodeURIComponent(token) }),
     },
     body,

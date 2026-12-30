@@ -856,6 +856,36 @@ is, and the slow parts of that page.
 - See [actions.rs](examples/venues/src/actions.rs) and
   [guest_book.rsx](examples/venues/resources/rsx/guest_book.rsx).
 
+### Pages that follow changes
+
+Server content can be a [live prop](https://inertiajs.com/docs/v3/data-props/live-props) of Inertia: when Laravel broadcasts
+an event, each open page that shows the content fetches it again. What the visitor has typed stays, and after a lost
+connection the page catches up.
+
+```rust
+#[derive(Event)]
+#[event(broadcast(private = "teams.{team_id}"))]
+pub struct TeamChanged {
+    pub team_id: i64,
+}
+
+async fn show(rsc: Rsc, Params(team_id): Params<i64>) -> laravel::Result<Page> {
+    let content = rsc.render(pages::team(team_id)).await?;
+    let changes = inertia::on(&TeamChanged { team_id })?;
+    Ok(inertia::render("Team", props! { content => inertia::live(content, changes) }))
+}
+
+// For the actions. `to_others`: the page of who did it is brought up to date anyway.
+async fn changed(team_id: i64) -> laravel::Result<()> {
+    broadcast::event(TeamChanged { team_id }).to_others().await?;
+    Ok(())
+}
+```
+
+In `app.tsx`, give `createInertiaApp` the option `live: echo()`. Laravel's documentation on broadcasting has the rest: Echo,
+the websocket server, and who may listen to a channel. Send no data in the event: someone who may not see the page any more
+can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
+
 ## Caching
 
 `#[use_cache]` is Next.js's `'use cache'`, for a component or for a function that reads data.
