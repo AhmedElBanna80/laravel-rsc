@@ -10,7 +10,7 @@ pub async fn database() -> laravel::Result<()> {
         return Ok(());
     }
     let mut people = Vec::new();
-    for name in ["Robin", "Sam", "Kim"] {
+    for name in ["Robin", "Sam", "Kim", "Lee"] {
         let email = format!("{}@example.com", name.to_lowercase());
         people.push(
             create!(User {
@@ -21,7 +21,7 @@ pub async fn database() -> laravel::Result<()> {
             .await?,
         );
     }
-    let [robin, sam, kim] = &people[..] else {
+    let [robin, sam, kim, _lee] = &people[..] else {
         return Ok(());
     };
     let garden = models::new_team("Garden", robin).await?;

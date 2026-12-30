@@ -152,24 +152,36 @@ async function asksToSignIn(page: string): Promise<boolean> {
 
 async function follow(url: URL): Promise<Answer> {
   if (!/^https?:$/.test(url.protocol)) throw new Error(`A server action cannot redirect to ${url.protocol} addresses.`);
-  if (url.origin !== location.origin) {
-    location.assign(url);
-    // The browser leaves this page. If the visitor comes back and the browser
-    // had kept it as it was, load it again. Later calls do not wait for this one.
-    addEventListener('pageshow', (event) => event.persisted && location.reload());
-    return { slowParts: new Promise(() => {}) };
-  }
+  if (url.origin !== location.origin) return leaveFor(url);
   // A redirect starts the page anew, also when it leads to the same one: nothing
   // is left that waits for a value the action did not return.
   const same = url.pathname === location.pathname;
-  const { slowParts, shown } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same);
+  const { slowParts, shown, failed } = await visited((options) => router.visit(url, { preserveScroll: same, ...options }), same, true);
+  // As in Next.js: the browser itself shows what is there, if only an error. The action has done its work.
+  if (failed === 'download') {
+    location.assign(url); // This page stays.
+    return {};
+  }
+  if (failed) return leaveFor(url);
   // Before that, React would draw the form that the visitor leaves once more, with the value that the action did not return.
   await shown?.();
   forgetPages(); // The action may have signed someone in or out.
   return { slowParts };
 }
 
+function leaveFor(url: URL): Answer {
+  const onlyScrolls = url.hash !== '' && url.href.replace(/#.*/, '') === location.href.replace(/#.*/, '');
+  location.assign(url);
+  if (onlyScrolls) location.reload();
+  // If the visitor comes back and the browser had kept this page as it was, load it again. Later calls do not wait for
+  // this one.
+  addEventListener('pageshow', (event) => event.persisted && location.reload());
+  return { slowParts: new Promise(() => {}) };
+}
+
 type Page = { props: Record<string, unknown>; version: string | null };
+/** What the browser has to load itself. */
+type Failure = 'page' | 'download' | undefined;
 type Options = NonNullable<Parameters<typeof router.reload>[0]>;
 
 /**
@@ -177,16 +189,23 @@ type Options = NonNullable<Parameters<typeof router.reload>[0]>;
  * that stays: React holds back other transitions while an action is pending, so
  * waiting would keep the slow parts of a new page from appearing one by one.
  */
-function visited(visit: (options: Options) => void, stays = true): Promise<{ slowParts?: Promise<void>; ignored?: boolean; shown?: () => Promise<void> }> {
+function visited(visit: (options: Options) => void, stays = true, leaves = false): Promise<{ slowParts?: Promise<void>; ignored?: boolean; shown?: () => Promise<void>; failed?: Failure }> {
   return new Promise((resolve) => {
     let running = 0; // More than one when Inertia follows a redirect.
     let settled = false;
+    let failed: Failure;
     let shown: (() => Promise<void>) | undefined;
     let page: Page | undefined;
     let slowParts: Promise<void> | undefined;
     const settle = () => {
       settled = true;
       shown = undefined; // It can end between `onBeforeUpdate` and the page.
+    };
+    const fail = (reason: Failure) => {
+      settle();
+      if (!leaves) return;
+      failed = reason;
+      return false; // Inertia would show it in a window, or report it.
     };
     const arrived = (page: Page | undefined) => {
       settled = true;
@@ -201,10 +220,13 @@ function visited(visit: (options: Options) => void, stays = true): Promise<{ slo
       onSuccess: (page: Page) => arrived(page),
       onError: () => arrived(page), // The page has validation messages. It has arrived all the same.
       onCancel: settle,
-      onHttpException: settle,
-      onNetworkError: settle,
+      onHttpException: ({ status, headers }: { status: number; headers: Record<string, string> }) => {
+        if (headers['x-inertia']) return settle(); // The app has a page for this error.
+        return fail(status === 204 || headers['content-disposition']?.startsWith('attachment') ? 'download' : 'page');
+      },
+      onNetworkError: () => fail('page'),
       onFinish: () => {
-        if (--running === 0) resolve({ ...(slowParts && { slowParts }), ignored: !settled, ...(shown && { shown }) });
+        if (--running === 0) resolve({ ...(slowParts && { slowParts }), ignored: !settled, ...(shown && { shown }), ...(failed && { failed }) });
       },
     });
     // The app stopped it, in a listener of Inertia's `before` event.

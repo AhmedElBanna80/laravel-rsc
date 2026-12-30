@@ -888,7 +888,9 @@ Send no data in the event: someone who may not see the page any more
 can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
 
 When the visitor's own action was faster, an older answer is asked for again, not shown. A page that is open in a `<Slot>`
-does not follow changes; the page behind it does.
+does not follow changes; the page behind it does. After three requests the last answer is shown, however fast actions come.
+Inertia's `usePage().flash` is empty after such a change: a page that shows a message keeps it in its own state, as
+`examples/teams/resources/js/pages/Show.tsx` does.
 
 ## Caching
 

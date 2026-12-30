@@ -123,7 +123,11 @@ jobs:
       - run: npm ci
       - if: matrix.browser != 'chromium'
         # With the version that the checks use: each has its own builds of the browsers.
-        run: node scripts/example-packages.mjs && node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}
+        # Once it hung until the job was stopped. It takes less than a minute.
+        run: |
+          node scripts/example-packages.mjs
+          install() { timeout --kill-after=10s 5m node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}; }
+          install || install
       - run: examples/${{ matrix.app }}/run.sh
 
   # As a stranger would install it: a small app, and Laravel's own.
