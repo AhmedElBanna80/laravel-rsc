@@ -3,6 +3,7 @@ import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2
 
 const browser = await launch();
 const problems = [];
+const listening = async (page) => { for (let i = 0; i < 80 && !page.listens; i++) await page.waitForTimeout(100); };
 const visitor = async (name) => {
   const page = await (await browser.newContext({ viewport: { width: 900, height: 700 } })).newPage();
   page.setDefaultTimeout(8000);
@@ -32,7 +33,7 @@ const visitor = async (name) => {
   await page.getByLabel('Password').fill('password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.locator('.people:visible').waitFor();
-  for (let i = 0; i < 80 && !page.listens; i++) await page.waitForTimeout(100);
+  await listening(page);
   return page;
 };
 const task = (page, text) => page.locator('main:visible .task', { hasText: text });
@@ -87,10 +88,32 @@ try {
   await robin.unroute('**/teams/1*', slowly);
 
   // A message stays when someone else changes the page.
+  robin.listens = false;
+  await robin.goto(`${BASE_URL}/teams/1`); // With the first rows only.
+  await listening(robin);
   const status = robin.getByRole('status').getByText('Lee is in the team now.');
   await robin.locator('main:visible').getByLabel('Add someone by email').fill('lee@example.com');
+  // The visitor asks for more rows after the action was sent and before its answer. That changes the address.
+  const rows = (url) => new URL(url).searchParams.get('rows');
+  let ask;
+  const asked = new Promise((resolve) => (ask = resolve));
+  let from;
+  await robin.route('**/teams/1?rows=*', async (route) => {
+    if (route.request().method() === 'GET') await asked;
+    await route.fallback();
+  });
+  await robin.route('**/teams/1*add_member*', async (route) => {
+    from = rows(route.request().url());
+    const response = await route.fetch();
+    ask();
+    for (let i = 0; i < 80 && rows(robin.url()) === from; i++) await robin.waitForTimeout(100);
+    await route.fulfill({ response });
+  });
   await robin.locator('main:visible').getByRole('button', { name: 'Add person' }).click();
-  await status.waitFor();
+  await asked;
+  await buttons.getByRole('link', { name: 'Show more tasks' }).click();
+  const isSaid = await happens(status.waitFor());
+  check('what an action says is shown, also when the list has grown meanwhile', isSaid && rows(robin.url()) !== from, `${from} ${rows(robin.url())}`);
   await add(sam, 'Order compost');
   await task(robin, 'Order compost').waitFor();
   check('what an action has said stays when someone else changes the page', await status.isVisible());

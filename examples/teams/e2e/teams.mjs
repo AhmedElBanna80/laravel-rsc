@@ -18,6 +18,7 @@ try {
 
   await page.goto(`${BASE_URL}/teams/1`);
   check('a guest is asked to sign in', new URL(page.url()).pathname === '/sign-in', page.url());
+  await page.waitForFunction(isHydrated, 'form button'); // What is typed before that, React does not know.
   await signIn(page, 'robin', 'wrong');
   check('a wrong password is a message in the form', await sees('These credentials do not match our records.'));
   check('and the email is still there', (await page.getByLabel('Email').inputValue()) === 'robin@example.com');

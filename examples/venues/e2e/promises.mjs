@@ -11,7 +11,7 @@ try {
   const pieces = [];
   for await (const chunk of response.body) pieces.push({ at: performance.now() - started, text: text.decode(chunk, { stream: true }) });
   const html = pieces.map((piece) => piece.text).join('');
-  check('the page does not wait for the promise', pieces[0].at < 400 && pieces.at(-1).at > 650, `${Math.round(pieces[0].at)} and ${Math.round(pieces.at(-1).at)} ms`);
+  check('the page does not wait for the promise', pieces.at(-1).at - pieces[0].at > 400, `${Math.round(pieces[0].at)} and ${Math.round(pieces.at(-1).at)} ms`);
   check("the app's own fallback is shown, not an empty place", pieces[0].text.includes('Reading the forecast…') && !pieces[0].text.includes('Friday'));
   check('the value follows, also as HTML', html.includes('<span>Friday: 18 °C</span>'));
 

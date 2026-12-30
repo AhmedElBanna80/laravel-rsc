@@ -120,10 +120,13 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
+  let said: Record<string, unknown> | undefined;
   if (made === undefined || here() !== page || open.current) {
     // The visitor is on another page by now, or the server made none. Or this is a page that is
     // open inside another one: then both are asked for.
     abort.abort();
+    // The server gives a message once, and it was in this page.
+    if (made) said = (JSON.parse(made) as { flash?: Record<string, unknown> }).flash;
   } else {
     headers = answering(made);
     if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);
@@ -131,6 +134,7 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers && { headers }) }));
   // Inertia ignores the answer to a reload when the app has a new version.
   if (ignored) location.reload();
+  else if (said && Object.keys(said).length > 0) router.flash(said);
   return { result: head.result, slowParts };
 }
 

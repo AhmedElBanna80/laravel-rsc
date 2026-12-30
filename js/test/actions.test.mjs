@@ -121,6 +121,33 @@ test('the page that comes with the answer reaches Inertia without a request', as
   assert.equal(received.length, 1, 'an action can leave the page as it is');
 });
 
+test('what an action says is shown, also when its page came too late to be used', async (t) => {
+  t.mock.method(router, 'on', () => {});
+  t.mock.method(router, 'flushAll', () => {});
+  const happened = [];
+  t.mock.method(router, 'reload', (options) => {
+    happened.push(options.headers ? 'its page' : 'asked again');
+    options.onCancelToken();
+    options.onSuccess({ props: {}, version: null });
+    options.onFinish();
+  });
+  t.mock.method(router, 'flash', (flash) => void happened.push(flash));
+  t.after(() => void (globalThis.location = new URL('http://app.test/page')));
+  const say = async (flash) => {
+    happened.length = 0;
+    answers({ result: 1, page: true }, { props: {}, flash });
+    const { fetch } = globalThis;
+    // A long list grows while the action runs.
+    globalThis.fetch = (...args) => ((globalThis.location = new URL('http://app.test/page?rows=40')), fetch(...args));
+    globalThis.location = new URL('http://app.test/page');
+    assert.equal(await callServer('a', []), 1);
+    return [...happened];
+  };
+  assert.deepEqual(await say({ message: 'Saved' }), ['asked again', { message: 'Saved' }]);
+  assert.deepEqual(await say({}), ['asked again']);
+  assert.deepEqual(await say(undefined), ['asked again']);
+});
+
 test('a redirect to another site does not hold up later calls', async (t) => {
   t.mock.method(router, 'flushAll', () => {});
   t.mock.method(router, 'reload', () => {});
