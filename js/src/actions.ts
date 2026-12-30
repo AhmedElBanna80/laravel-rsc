@@ -132,10 +132,11 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
     headers = answering(made);
     if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);
   }
+  const left = pageOf(here());
   const onCancel = (options: Options) => () => {
     options.onCancel!(undefined as never);
     // The visitor leaves: the next page has it.
-    if (said) sayOnNextPage(said);
+    if (said) sayOnNextPage(said, left);
     said = undefined;
   };
   const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers ? { headers } : { onCancel: onCancel(options) }) }));
@@ -145,14 +146,22 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   return { result: head.result, slowParts };
 }
 
-function sayOnNextPage(flash: Record<string, unknown>): void {
-  const left = pageOf(here());
+/** `left`: the page that it was said on. */
+function sayOnNextPage(flash: Record<string, unknown>, left: string): void {
+  let isSaid = false;
   const say = () => {
+    if (isSaid) return;
+    isSaid = true;
     stops.forEach((stop) => stop());
-    router.flash(flash);
+    // Inertia is not done with the new page yet, and would report the message a second time.
+    setTimeout(() => router.flash(flash));
   };
-  // `navigate` is not for a visit that replaces the address, and `success` also for props of the page that is left.
-  const stops = [router.on('navigate', say), router.on('success', () => void (pageOf(here()) !== left && say()))];
+  const stops = [
+    // Going back: `outdated` asks for that page again, and a message from before that would be gone.
+    router.on('navigate', ({ detail: { type } }: { detail: { type?: string } }) => void (type !== 'history' && say())),
+    // `navigate` is not for a visit that replaces the address, and `success` also for props of the page that is left.
+    router.on('success', () => void (pageOf(here()) !== left && say())),
+  ];
 }
 
 /**

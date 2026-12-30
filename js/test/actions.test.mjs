@@ -168,16 +168,21 @@ test('what an action says follows a visitor who leaves', async (t) => {
   answers({ result: 1, page: true }, { props: {}, flash: { message: 'Saved' } });
   const { fetch } = globalThis;
   globalThis.fetch = (...args) => ((globalThis.location = new URL('http://app.test/page?rows=40')), fetch(...args));
-  const happens = (name) => [...listeners].forEach(([listener, event]) => event === name && listener({ detail: { page: { url: '/b' } } }));
+  const happens = async (name, type) => {
+    [...listeners].forEach(([listener, event]) => event === name && listener({ detail: { type, page: { url: '/b' } } }));
+    await new Promise((resolve) => setTimeout(resolve));
+  };
   for (const event of ['navigate', 'success']) {
     globalThis.location = new URL('http://app.test/page');
     await callServer('a', []);
-    happens('success');
+    await happens('success');
     assert.equal(flash.mock.callCount(), 0, 'not on the page that is left');
     globalThis.location = new URL('http://app.test/b');
-    happens(event);
+    await happens('navigate', 'history');
+    assert.equal(flash.mock.callCount(), 0, 'that page is asked for again');
+    await happens(event);
     assert.deepEqual(flash.mock.calls.map(({ arguments: [said] }) => said), [{ message: 'Saved' }]);
-    happens(event);
+    await happens(event);
     assert.equal(flash.mock.callCount(), 1);
     flash.mock.resetCalls();
   }
