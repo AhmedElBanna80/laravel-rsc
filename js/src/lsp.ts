@@ -216,7 +216,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
     },
     'textDocument/didSave': ({ textDocument: { uri } }) => check(uri),
     'workspace/didChangeWatchedFiles': ({ changes }) => {
-      for (const { uri } of changes) if (!uri.endsWith('.rsx') && !isBuilt(uri)) check(uri); // A saved `.rsx` file is told of as well.
+      for (const { uri } of changes) if (!uri.endsWith('.rsx')) check(uri); // A saved `.rsx` file is told of as well.
       const known = changes.filter(({ uri }) => appOf(uri) !== undefined);
       for (const analyzer of analyzers.values()) analyzer.changed(known, (uri) => texts.has(uri));
     },
@@ -259,13 +259,7 @@ export function serve(input: NodeJS.ReadableStream = process.stdin, output: Node
 const shown = (code: string) => ({ contents: { kind: 'markdown', value: `\`\`\`tsx\n${code}\n\`\`\`` } });
 const names = (all: Component[]) => [...new Map(all.map((component) => [component.name, component])).values()];
 
-/** What a build writes is no reason for another one. */
-function isBuilt(uri: string): boolean {
-  const root = appOf(uri);
-  return root !== undefined && fileURLToPath(uri).slice(root.length).includes(`${sep}target${sep}`);
-}
-
-/** The folder with the `Cargo.toml` that a file belongs to. */
+/** The folder with the `Cargo.toml` that a file belongs to. None for what a build writes: that is no reason for another one. */
 function appOf(uri: string): string | undefined {
   let parts: string[];
   try {

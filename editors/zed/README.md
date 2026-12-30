@@ -6,7 +6,7 @@ formatting. What that does is in [the README of the library](../../README.md#in-
 Tried out in Zed 1.32 on a Mac, by `npm run try`: Zed loads the language, starts the server, and tells it of files that
 change, and the server builds the app. The colours are tested without Zed. **Nobody has looked at these in Zed yet:** the
 colours on screen, closing tags, and what Zed shows of errors, completion, jumps and formatting. The other editors get
-those from the same server.
+those from the same server. A cargo `target-dir` of another name inside your app can make a build start another one.
 
 ## Install
 

@@ -17,20 +17,14 @@
 
 (function_item name: (identifier) @function)
 (function_signature_item name: (identifier) @function)
-(call_expression
-  function: [
-    (identifier) @function
-    (scoped_identifier name: (identifier) @function)
-    (field_expression field: (field_identifier) @function.method)
-  ])
-(generic_function
-  function: [
-    (identifier) @function
-    (scoped_identifier name: (identifier) @function)
-    (field_expression field: (field_identifier) @function.method)
-  ])
-((call_expression function: (identifier) @type) (#match? @type "^[A-Z]"))
-((call_expression function: (scoped_identifier name: (identifier) @type)) (#match? @type "^[A-Z]"))
+; What is called: `f()`, `a::f()`, `a.f()`, each also with `::<T>`. `Some()` and `Role::Owner()` are not functions.
+(call_expression function: (identifier) @function)
+(call_expression function: (scoped_identifier name: (identifier) @function))
+(call_expression function: (field_expression field: (field_identifier) @function.method))
+(generic_function (identifier) @function)
+(generic_function (scoped_identifier name: (identifier) @function))
+(generic_function (field_expression field: (field_identifier) @function.method))
+(call_expression function: [(identifier) @type (scoped_identifier name: (identifier) @type)] (#match? @type "^[A-Z]"))
 (macro_invocation
   macro: [
     (identifier) @function.special
