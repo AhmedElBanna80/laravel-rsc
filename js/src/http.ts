@@ -7,7 +7,7 @@ import { http } from '@inertiajs/react';
 
 import { isAddressed, throughCdn } from './cdn.js';
 import { slowPartsFrom } from './decoder.js';
-import { endedActions, isActing, pageOf, whenIdle } from './long-list.js';
+import { changesByActions, pageOf } from './long-list.js';
 import { whenOnline } from './offline.js';
 import { readLines } from './rows.js';
 import { open, type PageData } from './slot-state.js';
@@ -69,20 +69,22 @@ function isVisit({ method, headers = {}, data, params }: Config): boolean {
 const isPartial = ({ method, headers = {} }: Config): boolean => 'X-Inertia-Partial-Component' in headers && method.toLowerCase() === 'get';
 const here = () => location.pathname + location.search;
 
+/** Where actions come faster than answers, an older one is better than none. */
+const TIMES = 3;
+
 /**
  * Some props again, such as live ones. Inertia lets that run next to everything else, and shows what comes last. When an
  * action has changed the page meanwhile, or a long list has grown, the answer is of before that: it is asked for again.
  */
 async function upToDate(ask: (config: Config) => Promise<Answer>, config: Config): Promise<Answer> {
-  for (;;) {
+  for (let time = 1; ; time++) {
     const from = here();
-    const before = endedActions();
+    const before = changesByActions();
     const answer = await ask(config);
-    if (isActing()) await whenIdle();
     const now = here();
-    // The visitor has left the page, and Inertia ignores the answer.
-    if (config.signal?.aborted || pageOf(now) !== pageOf(from)) return answer;
-    if (now === from && endedActions() === before) return answer;
+    // On another page Inertia ignores the answer.
+    if (time === TIMES || config.signal?.aborted || pageOf(now) !== pageOf(from)) return answer;
+    if (now === from && changesByActions() === before) return answer;
     // The address of a list says how many rows it has.
     const { pathname, search } = new URL(config.url, location.href);
     if (pathname + search === from) config = { ...config, url: location.origin + now };

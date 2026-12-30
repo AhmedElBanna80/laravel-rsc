@@ -57,7 +57,9 @@ async fn team(
 ) -> laravel::Result<Result<Page, HttpResponse>> {
     let member = match Member::of(&user, id).await {
         // The page is open and asks for its live content again: someone took this visitor out of the team.
-        Err(_) if request.header("x-inertia-partial-component").is_some() => {
+        Err(error)
+            if error.status() == 404 && request.header("x-inertia-partial-component").is_some() =>
+        {
             return Ok(Err(inertia::location("/")?));
         }
         member => member?,

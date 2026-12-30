@@ -20,19 +20,10 @@ export function onActions(listener: () => void): () => void {
 /** Is an action changing the page? More rows that were asked for before it would come back as they were. */
 export const isActing = (): boolean => running > 0;
 
-let ended = 0;
-/** How many actions have ended. */
-export const endedActions = (): number => ended;
-/** Settles when no action is changing the page. */
-export const whenIdle = (): Promise<void> =>
-  new Promise((resolve) => {
-    if (!isActing()) return resolve();
-    const leave = onActions(() => {
-      if (isActing()) return;
-      leave();
-      resolve();
-    });
-  });
+let changes = 0;
+/** How often an action has brought a new version of the page, or led to another one. */
+export const changesByActions = (): number => changes;
+export const changedByAction = (): number => ++changes;
 
 export async function acting<T>(work: Promise<T>): Promise<T> {
   const add = (by: number) => {
@@ -43,7 +34,6 @@ export async function acting<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
   } finally {
-    ended++;
     add(-1);
   }
 }

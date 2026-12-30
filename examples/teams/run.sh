@@ -27,7 +27,7 @@ node ../../js/dist/props/cli.js props
 cargo build --quiet -p teams
 if ! grep -q '^REVERB_APP_KEY=' .env; then # A copy from before live pages. The first value of a name counts.
   { grep -v '^BROADCAST_CONNECTION=' .env; sed -n '/^BROADCAST_CONNECTION=/,$p' .env.example; } > .env.new
-  mv .env.new .env
+  cat .env.new > .env && rm .env.new # It keeps its permissions.
 fi
 LIVE_PORT=$(sed -n 's/^REVERB_SERVER_PORT=//p' .env | head -1)
 grep -q '^APP_KEY=.' .env || $BIN key:generate
