@@ -20,6 +20,7 @@ fast_image_resize = { workspace = true, optional = true }
 futures-util.workspace = true
 http-body.workspace = true
 image = { workspace = true, optional = true }
+inertia-laravel-rust.workspace = true
 inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.19.0" }
 inventory.workspace = true
 laravel-rust.workspace = true

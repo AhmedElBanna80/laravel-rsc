@@ -1753,6 +1753,7 @@ dependencies = [
  "futures-util",
  "http-body",
  "image",
+ "inertia-laravel-rust",
  "inertia-rsc-build",
  "inertia-rsc-macros",
  "inventory",

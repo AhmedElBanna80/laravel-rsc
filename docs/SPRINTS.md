@@ -198,7 +198,7 @@ The plan is after the order of [these numbers](sprints/11-plan.txt), where these
 - [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
 - [x] The team app invites people, and does not tell its owner who has an account (#7).
 - [x] Content that is open in a `<Slot>` follows changes too (#17).
-- [ ] Node may have another address (#6).
+- [x] Node may have another address (#6).
 
 ## Not in the list
 
