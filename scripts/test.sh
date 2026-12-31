@@ -24,14 +24,12 @@ LOGS=target/tests
 RESULTS=$LOGS/results.txt
 mkdir -p target
 mkdir target/tests.lock 2>/dev/null || { echo "Another run is going here. If not: rmdir target/tests.lock"; exit 2; }
-# A process and all that it has started.
-end() {
-  children=$(pgrep -P "$1")
-  kill "$1" 2>/dev/null
-  for child in $children; do end "$child"; done
-}
+# A process and all below it. The list comes first: when npm stops, what its shell has started has no parent any more.
+tree() { echo "$1"; for child in $(pgrep -P "$1"); do tree "$child"; done; }
+# When they have ended, their number can be that of another program, which this shell has not started.
+end() { [ "$(ps -o ppid= -p "$1" | tr -d ' ')" != $$ ] || kill $(tree "$1") 2>/dev/null; }
 BESIDE=
-trap '[ -z "$BESIDE" ] || end $BESIDE; rmdir target/tests.lock' EXIT
+trap '[ -z "$BESIDE" ] || end "$BESIDE"; rmdir target/tests.lock' EXIT
 trap 'exit 130' INT TERM
 rm -rf $LOGS
 mkdir -p $LOGS
