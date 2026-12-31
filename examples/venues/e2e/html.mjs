@@ -29,7 +29,7 @@ try {
   for (const [path, count] of [['/', 6], ['/compare', 2]]) {
     const { page, problems, release } = await held(path);
     const shown = page.locator('.card .rating:not(.muted)');
-    // Safari draws nothing of a page with little text until all its scripts are there, and React waits
+    // Safari draws nothing of a page with little text until all of it and its scripts are there, and React waits
     // for the first drawing. So on /compare the slow parts are not there before the scripts.
     const early = BROWSER !== 'webkit' || path === '/';
     if (early) {

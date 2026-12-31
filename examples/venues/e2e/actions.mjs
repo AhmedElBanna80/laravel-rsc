@@ -185,7 +185,7 @@ try {
     const count = await notes(page).count();
     let calls = 0;
     page.on('request', (request) => request.method() === 'POST' && calls++);
-    // Playwright's own click waits until Safari has drawn the page, and that is after its scripts.
+    // Playwright's own click waits until Safari has drawn the page: after all of it and its scripts are there.
     const button = notes(page).first().getByRole('button');
     await (BROWSER === 'webkit' ? button.dispatchEvent('click') : button.click());
     release();

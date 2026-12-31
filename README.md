@@ -501,11 +501,11 @@ async fn Answer(props: AnswerProps) -> Node {
 - **White space** is as the model writes it: `white-space: pre-line` in CSS shows its paragraphs.
 - **It is asked again** by a reload, by going back, and after an action on that page. Keep the answer when `Event::Finished`
   has the `finish_reason` `Stop`, and show that the next time: [`examples/movies/src/ask.rs`](examples/movies/src/ask.rs)
-  does. With another reason the answer was cut off. Laravel's `on_finish` does not run here, since the stream is not itself
-  the response.
+  does. With another reason the answer was cut off. Laravel's `on_finish` does not run here, since the page
+  reads the stream event by event.
 - **An error**, also in the middle, reaches the nearest `ErrorBoundary`. That replaces the text from before it too.
-- Each request costs money, so limit them with Laravel's `Throttle`, for each visitor and with `.global()` for all, and
-  the length of an answer with `max_tokens`. Do not `prefetch` a link to such a page.
+- Each request costs money, so limit them with Laravel's `Throttle`, for each visitor first, then with `.global()` for
+  all: in the other order one visitor can use up what is for everyone. `max_tokens` limits the length of an answer. Do not `prefetch` a link to such a page.
 
 ### Read once for each request
 
