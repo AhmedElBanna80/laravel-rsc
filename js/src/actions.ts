@@ -7,7 +7,7 @@ import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { whenOnline } from './offline.js';
-import { acting, changedByAction, changesByActions } from './long-list.js';
+import { acting, changedByAction, changesByActions, pageOf } from './long-list.js';
 import { nextOnScreen } from './on-screen.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
@@ -120,18 +120,48 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
+  let said: Record<string, unknown> | undefined;
   if (made === undefined || here() !== page || open.current) {
     // The visitor is on another page by now, or the server made none. Or this is a page that is
     // open inside another one: then both are asked for.
     abort.abort();
+    // The server gives a message once, and it was in this page.
+    const { flash = {} } = made ? (JSON.parse(made) as { flash?: Record<string, unknown> }) : {};
+    if (Object.keys(flash).length > 0) said = flash;
   } else {
     headers = answering(made);
     if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);
   }
-  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers && { headers }) }));
+  const left = pageOf(here());
+  const onCancel = (options: Options) => () => {
+    options.onCancel!(undefined as never);
+    // The visitor leaves: the next page has it.
+    if (said) sayOnNextPage(said, left);
+    said = undefined;
+  };
+  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers ? { headers } : { onCancel: onCancel(options) }) }));
   // Inertia ignores the answer to a reload when the app has a new version.
-  if (ignored) location.reload();
+  if (ignored) location.reload(); // A message is lost here.
+  else if (said) router.flash(said);
   return { result: head.result, slowParts };
+}
+
+/** `left`: the page that it was said on. */
+function sayOnNextPage(flash: Record<string, unknown>, left: string): void {
+  let isSaid = false;
+  const say = () => {
+    if (isSaid) return;
+    isSaid = true;
+    stops.forEach((stop) => stop());
+    // Inertia is not done with the new page yet, and would report the message a second time.
+    setTimeout(() => router.flash(flash));
+  };
+  const stops = [
+    // Going back: `outdated` asks for that page again, and a message from before that would be gone.
+    router.on('navigate', ({ detail: { type } }: { detail: { type?: string } }) => void (type !== 'history' && say())),
+    // `navigate` is not for a visit that replaces the address, and `success` also for props of the page that is left.
+    router.on('success', () => void (pageOf(here()) !== left && say())),
+  ];
 }
 
 /**

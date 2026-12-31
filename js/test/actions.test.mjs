@@ -5,6 +5,7 @@ import test from 'node:test';
 const { http, router } = await import('@inertiajs/react');
 const { ActionError, serverAction } = await import('../dist/action.js');
 const { callServer } = await import('../dist/actions.js');
+const { open } = await import('../dist/slot-state.js');
 globalThis.document = { cookie: '' }; // After Inertia's client, which expects a real one.
 globalThis.location = new URL('http://app.test/page');
 
@@ -119,6 +120,72 @@ test('the page that comes with the answer reaches Inertia without a request', as
   answers({ result: 8 });
   assert.equal(await callServer('a', []), 8);
   assert.equal(received.length, 1, 'an action can leave the page as it is');
+});
+
+test('what an action says is shown, also when its page came too late to be used', async (t) => {
+  t.mock.method(router, 'on', () => {});
+  t.mock.method(router, 'flushAll', () => {});
+  const happened = [];
+  t.mock.method(router, 'reload', (options) => {
+    happened.push(options.headers ? 'its page' : 'asked again');
+    options.onCancelToken();
+    options.onSuccess({ props: {}, version: null });
+    options.onFinish();
+  });
+  t.mock.method(router, 'flash', (flash) => void happened.push(flash));
+  t.after(() => void (globalThis.location = new URL('http://app.test/page')));
+  const say = async (flash, search = '?rows=40') => {
+    happened.length = 0;
+    answers({ result: 1, page: true }, { props: {}, flash });
+    const { fetch } = globalThis;
+    // A long list grows while the action runs.
+    globalThis.fetch = (...args) => ((globalThis.location = new URL(`http://app.test/page${search}`)), fetch(...args));
+    globalThis.location = new URL('http://app.test/page');
+    assert.equal(await callServer('a', []), 1);
+    return [...happened];
+  };
+  assert.deepEqual(await say({ message: 'Saved' }), ['asked again', { message: 'Saved' }]);
+  assert.deepEqual(await say({}), ['asked again']);
+  assert.deepEqual(await say(undefined), ['asked again']);
+  assert.deepEqual(await say({ message: 'Saved' }, ''), ['its page'], 'Inertia itself shows it');
+  // A page is open inside this one: both are asked for.
+  open.current = { name: 'dialog', behind: '/page', url: '/page' };
+  t.after(() => (open.current = undefined));
+  assert.deepEqual(await say({ message: 'Saved' }, ''), ['asked again', { message: 'Saved' }]);
+});
+
+test('what an action says follows a visitor who leaves', async (t) => {
+  const listeners = new Map();
+  t.mock.method(router, 'on', (event, listener) => (listeners.set(listener, event), () => void listeners.delete(listener)));
+  t.mock.method(router, 'flushAll', () => {});
+  const flash = t.mock.method(router, 'flash', () => {});
+  t.mock.method(router, 'reload', (options) => {
+    options.onCancelToken();
+    options.onCancel(); // The visitor has clicked a link.
+    options.onFinish();
+  });
+  t.after(() => void (globalThis.location = new URL('http://app.test/page')));
+  answers({ result: 1, page: true }, { props: {}, flash: { message: 'Saved' } });
+  const { fetch } = globalThis;
+  globalThis.fetch = (...args) => ((globalThis.location = new URL('http://app.test/page?rows=40')), fetch(...args));
+  const happens = async (name, type) => {
+    [...listeners].forEach(([listener, event]) => event === name && listener({ detail: { type, page: { url: '/b' } } }));
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  for (const event of ['navigate', 'success']) {
+    globalThis.location = new URL('http://app.test/page');
+    await callServer('a', []);
+    await happens('success');
+    assert.equal(flash.mock.callCount(), 0, 'not on the page that is left');
+    globalThis.location = new URL('http://app.test/b');
+    await happens('navigate', 'history');
+    assert.equal(flash.mock.callCount(), 0, 'that page is asked for again');
+    await happens(event);
+    assert.deepEqual(flash.mock.calls.map(({ arguments: [said] }) => said), [{ message: 'Saved' }]);
+    await happens(event);
+    assert.equal(flash.mock.callCount(), 1);
+    flash.mock.resetCalls();
+  }
 });
 
 test('a redirect to another site does not hold up later calls', async (t) => {

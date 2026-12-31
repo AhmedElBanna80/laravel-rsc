@@ -3,6 +3,7 @@ import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2
 
 const browser = await launch();
 const problems = [];
+const listening = async (page) => { for (let i = 0; i < 80 && !page.listens; i++) await page.waitForTimeout(100); };
 const visitor = async (name) => {
   const page = await (await browser.newContext({ viewport: { width: 900, height: 700 } })).newPage();
   page.setDefaultTimeout(8000);
@@ -32,7 +33,7 @@ const visitor = async (name) => {
   await page.getByLabel('Password').fill('password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.locator('.people:visible').waitFor();
-  for (let i = 0; i < 80 && !page.listens; i++) await page.waitForTimeout(100);
+  await listening(page);
   return page;
 };
 const task = (page, text) => page.locator('main:visible .task', { hasText: text });
@@ -87,10 +88,32 @@ try {
   await robin.unroute('**/teams/1*', slowly);
 
   // A message stays when someone else changes the page.
+  robin.listens = false;
+  await robin.goto(`${BASE_URL}/teams/1`); // With the first rows only.
+  await listening(robin);
   const status = robin.getByRole('status').getByText('Lee is in the team now.');
   await robin.locator('main:visible').getByLabel('Add someone by email').fill('lee@example.com');
+  // The visitor asks for more rows after the action was sent and before its answer. That changes the address.
+  const rows = (url) => new URL(url).searchParams.get('rows');
+  let ask;
+  const asked = new Promise((resolve) => (ask = resolve));
+  let from;
+  await robin.route('**/teams/1?rows=*', async (route) => {
+    if (route.request().method() === 'GET') await asked;
+    await route.fallback();
+  });
+  await robin.route('**/teams/1*add_member*', async (route) => {
+    from = rows(route.request().url());
+    const response = await route.fetch();
+    ask();
+    for (let i = 0; i < 80 && rows(robin.url()) === from; i++) await robin.waitForTimeout(100);
+    await route.fulfill({ response });
+  });
   await robin.locator('main:visible').getByRole('button', { name: 'Add person' }).click();
-  await status.waitFor();
+  await Promise.race([asked, robin.waitForTimeout(8000)]);
+  await buttons.getByRole('link', { name: 'Show more tasks' }).click();
+  const isSaid = await happens(status.waitFor());
+  check('what an action says is shown, also when the list has grown meanwhile', isSaid && rows(robin.url()) !== from, `${from} ${rows(robin.url())}`);
   await add(sam, 'Order compost');
   await task(robin, 'Order compost').waitFor();
   check('what an action has said stays when someone else changes the page', await status.isVisible());
@@ -112,6 +135,55 @@ try {
   // 409 is how Inertia is told to go to another address.
   const found = problems.flat().filter((problem) => !/status of 409|WebSocket|connection to the server at wss?:/.test(problem));
   check('no errors in the console', found.length === 0, found.join(' | ').slice(0, 900));
+
+  // The visitor leaves while the page is asked for again: the next page has the message, once.
+  // After the check above: someone who is removed and added again looks like a flicker, on every page of the team.
+  const tab = await robin.context().newPage();
+  tab.setDefaultTimeout(8000);
+  const team = tab.locator('main:visible');
+  const message = tab.getByRole('status').getByText('Lee is in the team now.');
+  for (const [how, leave] of [
+    ['with a link', () => tab.locator('.bar:visible').getByRole('link', { name: 'Teams' }).click()],
+    ['with the back button', () => tab.goBack()],
+  ]) {
+    await tab.unrouteAll({ behavior: 'ignoreErrors' });
+    await tab.goto(`${BASE_URL}/`);
+    await tab.locator('.teams:visible a').first().click();
+    await team.getByLabel('Add someone by email').waitFor();
+    await tab.waitForTimeout(300);
+    await team.getByRole('button', { name: 'Remove Lee' }).click();
+    await team.getByRole('button', { name: 'Remove Lee' }).waitFor({ state: 'detached' });
+    await tab.evaluate(() => {
+      window.saidTimes = 0;
+      document.addEventListener('inertia:flash', () => window.saidTimes++);
+    });
+    let isAnswered = false;
+    let isAskedAgain = false;
+    await tab.route('**/teams/1**', async (route) => {
+      const request = route.request();
+      if (request.method() === 'GET' && isAnswered && !request.headers()['x-rsc-shell']) {
+        isAskedAgain = true;
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      if (!request.url().includes('add_member')) return route.continue().catch(() => {});
+      const response = await route.fetch();
+      // As when the list grows.
+      await tab.evaluate(() => history.replaceState(history.state, '', '/teams/1?rows=39'));
+      isAnswered = true;
+      await route.fulfill({ response });
+    });
+    await team.getByLabel('Add someone by email').fill('lee@example.com');
+    await team.getByRole('button', { name: 'Add person' }).click();
+    for (let i = 0; i < 80 && !isAskedAgain; i++) await tab.waitForTimeout(50);
+    await leave();
+    await tab.waitForURL(`${BASE_URL}/`);
+    const isShown = await happens(message.waitFor());
+    await tab.waitForTimeout(1000);
+    const times = await tab.evaluate(() => window.saidTimes);
+    check(`and on the next page of a visitor who leaves ${how}, once`, isAskedAgain && isShown && (await message.isVisible()) && times === 1, `${isAskedAgain} ${isShown} ${times}`);
+  }
+  await tab.unrouteAll({ behavior: 'ignoreErrors' });
+  await tab.close();
 } finally {
   await browser.close();
 }

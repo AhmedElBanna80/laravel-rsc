@@ -183,6 +183,7 @@ Its plan is [milestone 1.19](https://github.com/AhmedElBanna80/laravel-rsc/miles
 - [x] Live pages: server content as a live prop. The team app shows what others change.
 - [x] Not in the plan: what the tests on GitHub and the reviews found. #13, #14, #15, #18, #19, a test helper that depended on how
       fast the database was, and an older live answer that undid an action on screen.
+- [x] Not in the plan: a message from an action that was lost when the list grew meanwhile, or a page was open in a slot (#23).
 - [ ] Build output does not fill the disk. It waits for the author.
 
 **What it taught:** a slow computer is a good tester. The first runs on GitHub found three faults of the library that a fast one had
