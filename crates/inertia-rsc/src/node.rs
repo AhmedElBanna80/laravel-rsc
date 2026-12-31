@@ -7,17 +7,20 @@
 //! the other waits for HTML. `js/src/server.tsx` answers both. Whatever goes wrong
 //! here, the browser has the rows too, and draws the slow parts itself.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 use std::time::Instant;
 
 use futures_util::stream::{self, Stream, StreamExt};
+use inertia::ssr::HttpGateway;
 use laravel::axum::body::{to_bytes, Body, HttpBody};
 use laravel::axum::http::{
     self,
     header::{CONTENT_ENCODING, CONTENT_TYPE},
 };
 use laravel::http::{client, Response};
+use laravel::inertia::Config;
 use laravel::time::ToSpan;
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value as Json};
@@ -50,7 +53,8 @@ pub(crate) fn take_mark(html: &mut String, id: &str) -> Option<Place> {
         port => Place::Own(port.strip_prefix(':')?.parse().ok()?),
     };
     html.replace_range(from..from + start.len() + length + "-->".len(), "");
-    Some(place)
+    // Elsewhere, nobody can go on with it. The browser draws the slow parts.
+    (place == Place::Shared || is_here(&base())).then_some(place)
 }
 
 /// Which of Node's addresses has the page.
@@ -122,12 +126,75 @@ async fn ask(url: &str, message: Json) -> Option<Answer> {
     }
 }
 
-/// Where Inertia's gateway sends pages, as Laravel sets it up.
+/// Inertia's own, and what [`node_at`] was given last.
+static BASE: LazyLock<RwLock<String>> =
+    LazyLock::new(|| RwLock::new("http://127.0.0.1:13714".to_owned()));
+
+fn base() -> String {
+    BASE.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Inertia's Node process is at another address than `http://127.0.0.1:13714`:
+///
+/// ```
+/// # use laravel::inertia;
+/// # struct HandleInertiaRequests;
+/// impl inertia::Middleware for HandleInertiaRequests {
+///     fn configure(&self, config: inertia::Config) -> inertia::Config {
+///         inertia_rsc::node_at(config, "http://10.0.0.5:13714")
+///     }
+/// }
+/// ```
+///
+/// It takes the place of `config.ssr(…)`: Inertia keeps to itself which address it was given, and this library sends the
+/// slow parts of a page there too. Without `INERTIA_SSR=true` it changes nothing. While Vite's dev server runs, that one is
+/// asked.
+///
+/// A Node process on another computer has the bundle there, so nothing looks for `bootstrap/ssr/app.js` on this one. There is
+/// one address for the whole app, also when it has several Inertia middlewares.
+#[must_use]
+pub fn node_at(config: Config, url: impl Into<String>) -> Config {
+    let url = url.into().trim_end_matches('/').to_owned();
+    let settings = laravel::config();
+    if !settings.inertia.ssr {
+        return config;
+    }
+    // This runs for each request.
+    if base() != url {
+        BASE.write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone_from(&url);
+    }
+    // As Laravel makes its own.
+    let gateway = HttpGateway::new()
+        .hot_file(settings.app.public_path("hot"))
+        .watch(settings.app.debug);
+    let gateway = match bundle(&url) {
+        Some(bundle) => gateway.bundle(bundle),
+        None => gateway,
+    };
+    config.ssr(gateway.url(url))
+}
+
+/// What Node runs, when that is on this computer. Without this file Inertia does not even ask Node.
+fn bundle(base: &str) -> Option<PathBuf> {
+    is_here(base).then(|| laravel::config().app.base_path.join("bootstrap/ssr/app.js"))
+}
+
+/// Is Node on this computer? The ports of its own that several processes have are only open there.
+fn is_here(base: &str) -> bool {
+    let host = base.split_once("://").map_or(base, |(_, host)| host);
+    ["127.", "localhost", "[::1]"]
+        .iter()
+        .any(|own| host.starts_with(own))
+}
+
+/// Where Inertia's gateway sends pages.
 fn address() -> String {
     let hot = laravel::config().app.public_path("hot");
     match std::fs::read_to_string(hot) {
         Ok(server) => format!("{}/__inertia_ssr", server.trim().trim_end_matches('/')),
-        Err(_) => "http://127.0.0.1:13714/render".to_owned(),
+        Err(_) => format!("{}/render", base()),
     }
 }
 
@@ -205,17 +272,16 @@ pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel:
     if html.contains("data-page=") {
         let has_html = html.contains("data-server-rendered=\"true\"");
         let is_there = async || {
-            // Without it Laravel does not even ask Node.
-            if !config.app.base_path.join("bootstrap/ssr/app.js").exists() {
+            if bundle(&base()).is_some_and(|bundle| !bundle.exists()) {
                 return false;
             }
             // The visitor waits for this one.
-            let answer = client::get(address().replace("/render", "/health"));
+            let answer = client::get(format!("{}/health", base()));
             let answer = answer.timeout(500.milliseconds()).await;
             answer.is_ok_and(|answer| answer.successful())
         };
         if WATCH.has_gone(has_html, is_there).await {
-            let error = laravel::Error::msg("Inertia's Node process does not answer at 127.0.0.1:13714, or was not built, so pages have no HTML until their scripts have run. Build it with `npm run build:ssr` and start it with `npm run ssr`.");
+            let error = laravel::Error::msg(format!("Inertia's Node process does not answer at {}, or was not built, so pages have no HTML until their scripts have run. Build it with `npm run build:ssr` and start it with `npm run ssr`. If it is at another address, say so with `inertia_rsc::node_at`.", base()));
             report::tell(&error, at);
             laravel::report(error);
         }
@@ -255,6 +321,20 @@ mod tests {
         watch.asked.store(u64::MAX, Ordering::Relaxed);
         assert!(!watch.has_gone(true, async || panic!()).await);
         assert!(watch.has_gone(false, async || false).await);
+    }
+
+    #[test]
+    fn only_node_on_this_computer_has_ports_of_its_own() {
+        for here in [
+            "http://127.0.0.1:13714",
+            "http://localhost:1",
+            "http://[::1]:1",
+        ] {
+            assert!(is_here(here), "{here}");
+        }
+        for elsewhere in ["http://10.0.0.5:13714", "http://node:13714"] {
+            assert!(!is_here(elsewhere), "{elsewhere}");
+        }
     }
 
     #[test]

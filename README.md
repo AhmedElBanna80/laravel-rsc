@@ -134,6 +134,21 @@ To do it by hand, or to check it:
 - **`ssr.tsx`:** a new file, which gives `renderPages` from `inertia-rsc/server` to Inertia's
   `createServer`. `{ host: '127.0.0.1' }` keeps other machines from asking Node for pages: Inertia's own default is
   every network. The Rust app asks for them at `127.0.0.1:13714`. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
+  For another port or computer, `inertia_rsc::node_at` tells Inertia and this library:
+
+  ```rust
+  impl inertia::Middleware for HandleInertiaRequests {
+      fn configure(&self, config: inertia::Config) -> inertia::Config {
+          inertia_rsc::node_at(config, "http://10.0.0.5:13714")
+      }
+  }
+  ```
+
+  It takes the place of `config.ssr(…)`, with options such as `except`, and there is one address for the whole app. The
+  Rust app does not need the bundle `bootstrap/ssr/app.js` then, unless the address is `localhost` or `127.0.0.1`, as for two
+  containers that share one. `createServer` takes the `host` and the `port`. Anyone who reaches that address can ask for
+  pages, so keep it in a private network. On another computer let it be one process: with `cluster: true` the slow parts have
+  no HTML before the scripts run.
 - **`AGENTS.md` and `.agents/skills`**, if your app has them, as Laravel's starter app does: a skill that sends coding agents to the
   [guide](js/agents/guide.md) of the version that is installed.
 - **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the
@@ -1144,8 +1159,8 @@ one with emoji, to `.font(…)`.
 - **`Tainted<T>`** cannot be sent: a prop, a text or a struct with one does not compile. `reveal()` gives the value.
 - **`on_request_error(|error, at| …)`** hears of each failure in a component or an action, with the route, the action
   and the id that the browser has. Call it in `booted`. It also hears, as `ErrorKind::FirstHtml`, when Inertia's Node process
-  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too. It asks at `127.0.0.1:13714`, where slow parts are sent as well, so leave
-  Node at that address.
+  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too. If Node is somewhere
+  else than at `127.0.0.1:13714`, say so with `node_at`: see "`ssr.tsx`" above.
 
 ## Limits
 

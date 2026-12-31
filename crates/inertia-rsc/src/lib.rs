@@ -101,6 +101,7 @@ pub use use_cache::CacheProps;
 pub use laravel::http::middleware::PreventRequestForgery;
 #[doc(hidden)]
 pub use laravel::inertia::middleware as inertia_middleware;
+pub use node::node_at;
 #[doc(hidden)]
 pub use ts_rs;
 #[doc(hidden)]
