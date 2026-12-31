@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use inertia_rsc::rust_rsc::{el, lazy, suspense};
 use inertia_rsc::{
-    cache_life, cache_tag, cached, connection, draft_mode, on_request_error, revalidate_path,
-    store_pages, stored_page, update_tag, use_cache, CacheLife, Consent, ErrorKind, FindCalls, Rsc,
-    RscMiddleware, StoredPages,
+    action, cache_life, cache_tag, cached, connection, draft_mode, export_pages, on_request_error,
+    revalidate_path, store_pages, stored_page, update_tag, use_cache, CacheLife, Consent,
+    ErrorKind, FindCalls, Rsc, RscMiddleware, StoredPages,
 };
 use laravel::inertia::{self, props, Page};
 use laravel::session::Session;
@@ -903,5 +903,187 @@ async fn a_page_for_another_site_is_not_for_a_cdn(app: Application) {
             assert_ne!(page.text(), own.text(), "{name}");
             assert_eq!(cache_control(&page), NOT_SHARED, "{name}");
         }
+    }
+}
+
+/// A folder of this test, which is not there yet.
+struct Folder(std::path::PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let name = format!("inertia-rsc-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&folder);
+        Self(folder)
+    }
+
+    fn read(&self, file: &str) -> String {
+        std::fs::read_to_string(self.0.join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[stored_page]
+async fn front(rsc: Rsc) -> Result<Page> {
+    Ok(show(
+        rsc.render(el("h1", (), "Front \"$h1000000\" \"/_image?"))
+            .await?,
+    ))
+}
+
+#[laravel::test(app = with_photos_only)]
+async fn pages_become_files() {
+    let app = with_photos_only_and(|route| {
+        route.get("/", front);
+        // Its function names the same addresses again.
+        route.get("/pictures/{photo}", photo);
+        route.get("/robots.txt", async || "User-agent: *");
+    });
+    let folder = Folder::new("files");
+    // One in the cache is not for a file.
+    store_pages(&app).await.unwrap();
+    let paths = export_pages(&app, &folder.0, &["/robots.txt"]).await;
+    assert_eq!(
+        paths.unwrap(),
+        ["/photos/1", "/photos/2", "/titles/één twee", "/"]
+    );
+    assert_eq!(folder.read("robots.txt"), "User-agent: *");
+    assert!(folder.read("index.html").contains("Front"));
+    for file in ["photos/1", "photos/2", "titles/één twee", "index"] {
+        assert!(folder.read(&format!("{file}.html")).contains("as_file"));
+        let visit: serde_json::Value =
+            serde_json::from_str(&folder.read(&format!("{file}.json"))).unwrap();
+        assert_eq!(visit["props"]["content"]["as_file"], true, "{file}");
+        assert!(!visit["props"]["content"]["flight"]
+            .as_str()
+            .unwrap()
+            .is_empty());
+    }
+    // And the one for a file is not in the cache.
+    let page = visit!(app, "/photos/1", "Host" => "shop.test", "X-Forwarded-Proto" => "https");
+    page.assert_header("x-rsc-stored", "hit");
+    assert!(!page.text().contains("as_file"));
+
+    let public = laravel::config().app.public_path("");
+    let inside = export_pages(&app, public.join("a/site"), &[]).await;
+    let inside = inside.unwrap_err().to_string();
+    assert!(inside.contains("is in `public`"), "{inside}");
+
+    let again = export_pages(&app, &folder.0, &[]).await.unwrap_err();
+    assert!(again.to_string().contains("has files in it"), "{again}");
+}
+
+/// All of `public` would be copied into it, and so on.
+#[cfg(unix)]
+#[laravel::test(app = with_photos_only)]
+async fn a_link_into_public_is_no_place_for_the_files() {
+    let place = Folder::new("linked");
+    let public = place.0.join("public");
+    std::fs::create_dir_all(public.join("out")).unwrap();
+    std::os::unix::fs::symlink(public.join("out"), place.0.join("link")).unwrap();
+    let app = Application::configure()
+        .for_testing(&place.0)
+        .with_env(
+            "APP_KEY",
+            "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        )
+        .create();
+    for folder in ["link", "link/site"] {
+        let inside = export_pages(&app, place.0.join(folder), &[]).await;
+        let inside = inside.unwrap_err().to_string();
+        assert!(inside.contains("is in `public`"), "{inside}");
+    }
+}
+
+#[action]
+async fn like(_cx: inertia_rsc::ActionContext) -> Result<()> {
+    Ok(())
+}
+
+#[stored_page]
+async fn only_words() -> Result<Page> {
+    let words = r#""as_file":true"#;
+    Ok(inertia::render("Plain", props! { words => words }))
+}
+
+#[stored_page]
+async fn needs_the_app(
+    rsc: Rsc,
+    list: inertia_rsc::LongList<20>,
+    request: laravel::http::Request,
+) -> Result<Page> {
+    let part = match request.path() {
+        "/waits" => suspense("who?", Greeting()),
+        "/breaks" => suspense("Loading", async {
+            Err::<inertia_rsc::Node, _>(laravel::Error::msg("the database is gone"))
+        }),
+        "/acts" => el("form", inertia_rsc::Props::new().named("action", like), ()),
+        _ => el("a", (), list.more(true)),
+    };
+    Ok(show(rsc.render(el("main", (), part)).await?))
+}
+
+#[laravel::test(app = with_photos_only)]
+async fn a_page_that_needs_the_app_does_not_become_a_file() {
+    type Routes = fn(&mut Router);
+    let pages: [(Routes, &str); 7] = [
+        (
+            |route| {
+                route.get("/waits", needs_the_app);
+            },
+            "Greeting",
+        ),
+        (
+            |route| {
+                route.get("/acts", needs_the_app);
+            },
+            "/acts cannot be a file, because it has an action",
+        ),
+        (
+            |route| {
+                route.get("/list", needs_the_app);
+            },
+            "/list cannot be a file, because a `LongList`",
+        ),
+        (
+            |route| {
+                route.get("/breaks", needs_the_app);
+            },
+            "the page /breaks was not written: a part of it failed",
+        ),
+        (
+            |route| {
+                route.get("/words", only_words);
+            },
+            "/words cannot be a file, because it has no server content",
+        ),
+        (
+            |route| {
+                route.get("/any/{one}", plain);
+            },
+            "the route /any/{one} have? Name them",
+        ),
+        (
+            |route| {
+                route.get("/fails", async || laravel::abort(500));
+            },
+            "/fails was not written: it has status 500",
+        ),
+    ];
+    for (at, (routes, expected)) in pages.into_iter().enumerate() {
+        let folder = Folder::new(&format!("needs-{at}"));
+        let others: &[&str] = if at == 6 { &["/fails"] } else { &[] };
+        let error = export_pages(&with_photos_only_and(routes), &folder.0, others).await;
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+        assert!(
+            !folder.0.exists(),
+            "nothing is written of a site that is not whole"
+        );
     }
 }

@@ -7,6 +7,7 @@ import { http, router } from '@inertiajs/react';
 
 import { isAddressed, throughCdn } from './cdn.js';
 import { slowPartsFrom } from './decoder.js';
+import { throughFiles } from './files.js';
 import { changesByActions, pageOf } from './long-list.js';
 import { whenOnline } from './offline.js';
 import { readLines } from './rows.js';
@@ -42,7 +43,8 @@ export function extendClient(): void {
         return processed({ status: 200, data: answer.page, headers: { 'x-inertia': 'true' } });
       }
       // An app's own client may do things that this one does not know of.
-      const send = (config: Config) => throughCdn(config, (config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config)));
+      const sendNow = (config: Config) => (own instanceof InertiaClient && isVisit(config) ? visit(config) : own.request(config));
+      const send = (config: Config) => throughFiles(config, addressOf, (config) => throughCdn(config, sendNow));
       const ask = async (config: Config) => {
         const slot = open.current;
         if (!isReload(config, slot?.url ?? here())) return send(config);
@@ -68,6 +70,8 @@ export function answering(page: string): Record<string, string> {
 }
 
 const processed = (response: Answer) => http.processResponse(response as never) as unknown as Promise<Answer>;
+
+const addressOf = ({ url, params }: Config): string => (params == null ? url : mergeDataIntoQueryString('get', url, params)[0]);
 
 function isVisit({ method, headers = {}, data, params }: Config): boolean {
   return method.toLowerCase() === 'get' && 'X-Inertia' in headers && !('X-Inertia-Partial-Component' in headers) && data == null && params == null;
@@ -205,8 +209,9 @@ const isContent = (value: unknown): boolean => typeof value === 'object' && valu
 
 /** One request brings the page and then its slow parts. The rest is as in Inertia's own client. */
 async function visit(config: Config): Promise<Answer> {
-  const { params, headers, signal, url: address } = (await http.processRequest(config as never)) as unknown as Config;
-  const url = params == null ? address : mergeDataIntoQueryString('get', address, params)[0];
+  const asked = (await http.processRequest(config as never)) as unknown as Config;
+  const { headers, signal } = asked;
+  const url = addressOf(asked);
   const abort = new AbortController();
   const cancel = () => abort.abort();
   signal?.addEventListener('abort', cancel);

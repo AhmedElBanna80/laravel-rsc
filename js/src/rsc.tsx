@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { startTransition, use, useEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { seen } from './cdn.js';
+import { seenFile } from './files.js';
 import * as scripts from './clients.js';
 import { decode, isDecoded, isServerContent, needsRequest, requestTree, type ServerContent, type Tree } from './decoder.js';
 import { Contain, type ErrorFallback, type ErrorInfo } from './error-boundary.js';
@@ -91,6 +92,7 @@ function Shown({ content, stays }: { content: ServerContent; stays: boolean }): 
 
   useEffect(() => {
     seen(content);
+    seenFile(content);
     warnOfWait(content);
   }, [content]);
 

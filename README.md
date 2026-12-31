@@ -1104,6 +1104,32 @@ that part and the visitor's shared props. What was on screen stays.
 and `store_pages(&app)` in a command makes them. The cache must be one that the server shares: `database` or `redis`.
 It asks for them at `APP_URL`, so that must be the address that visitors use, and in the app's own language.
 
+**As files, for a host without a server:** `export_pages` writes the same pages into a new folder, with what is in `public`.
+That is Next.js's `output: 'export'`. Write a command for it, build the scripts, and run it while Inertia's Node process runs:
+
+```rust
+#[command("site:export")]
+pub async fn export(folder: String) -> laravel::Result<()> {
+    let app = crate::configure().create(); // What `main` runs.
+    app.boot().await?;
+    inertia_rsc::export_pages(&app, &folder, &["/sitemap.xml", "/robots.txt"]).await?;
+    Ok(())
+}
+```
+
+- `/films/1` becomes `films/1.html`, and `films/1.json` for a visit by a link. The host must find `films/1.html` for the
+  address `/films/1`, as many do. The page that your app shows for an unknown address becomes `404.html`.
+- The folder must be new or empty. All of `public` is copied, also what `public/storage` leads to. A route with parameters must name its pages with `paths`.
+- **It is an error when a page needs the app:** a part calls `connection()`, or it has an action, more rows of a
+  `LongList`, or an `<Image>` without a `loader`. Also when a part fails, the page has no server content, or Node does not run. With
+  `INERTIA_SSR=false` pages have no HTML, and an `<Image>` is not noticed. A client component that asks the app for
+  something is not found out.
+- **An address with a query gives the same file.** Client components can read the query, but `/films?page=2` of your own
+  pagination shows the first page. Give each page an address, such as `/films/page/2`.
+- A link with `into` opens the page itself, and not in its `<Slot>`. One to a page that was not written loads that
+  address from the host. The site must be at the root of its host.
+- [examples/docs](examples/docs) does this, and its tests open the files in a browser. No real host was tried.
+
 **A page that must stay the same for everyone:** with `#[stored_page(static)]` it is an error when a part of it calls
 `connection()`, and the error names the part. That is Next.js's `ensureStatic`. You see it in development and in tests of the
 page (`APP_DEBUG=true`), and `store_pages` fails. In production it is only reported, and visitors get the page as usual.

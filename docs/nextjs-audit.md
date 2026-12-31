@@ -5,12 +5,12 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 123 | This library has it, or it needs nothing but this library |
+| Here | 124 | This library has it, or it needs nothing but this library |
 | Laravel | 49 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
 | Guide | 27 | A page without a feature of its own |
-| Not for us | 86 | It is about Next.js itself, its bundlers, or hosting |
+| Not for us | 85 | It is about Next.js itself, its bundlers, or hosting |
 | Missing | 0 | It would be useful here, and is not there |
 
 "Here" does not mean that it is equal in everything. The differences are in the tables below and in
@@ -23,6 +23,7 @@ What Laravel, Inertia and Vite do was read in their documentation or source, and
 | Next.js | Here |
 |---|---|
 | Nested `<Suspense>` over the stream of a model, by hand | `text_stream`, which also takes what Laravel's AI streams |
+| `output: 'export'` | `export_pages` in a command |
 
 ## Built in 1.20
 
@@ -188,7 +189,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/server-actions` | Here | `#[action]` |
 | `app/guides/server-and-client-boundary` | Here | Checked props, `children` through client components |
 | `app/guides/single-page-applications` | Inertia | That is what Inertia makes |
-| `app/guides/static-exports` | Not for us | The app needs its server |
+| `app/guides/static-exports` | Here | `export_pages`, for pages that are the same for everyone |
 | `app/guides/streaming` | Here | `<Suspense>` |
 | `app/guides/tailwind-v3-css` | Vite | Tailwind |
 | `app/guides/testing` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |

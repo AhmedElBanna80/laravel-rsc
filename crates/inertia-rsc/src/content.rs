@@ -42,6 +42,9 @@ pub struct ServerContent {
     /// The app has pages that a CDN may keep, so visits have an address of their own.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) cdn: bool,
+    /// The page is a file, and so are the answers to visits.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) as_file: bool,
     /// What Node writes where the CSP nonce goes in a script of the app. Another one in each
     /// response, or text of a visitor could become the nonce.
     #[serde(skip_serializing_if = "Option::is_none")]

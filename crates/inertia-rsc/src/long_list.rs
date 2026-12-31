@@ -5,6 +5,8 @@ use std::convert::Infallible;
 use laravel::axum::extract::{FromRequestParts, OriginalUri};
 use laravel::axum::http::request::Parts;
 
+use crate::stored::{as_file, refuses};
+
 /// In the address. The same name is in js/src/long-list.ts.
 const NAME: &str = "rows";
 
@@ -69,6 +71,12 @@ impl<const STEP: u64, const MOST: u64> LongList<STEP, MOST> {
     pub fn more(&self, there_are_more: bool) -> Option<String> {
         if !there_are_more || self.rows >= MOST {
             return None;
+        }
+        if as_file() {
+            refuses(&format!(
+                "the page {} cannot be a file, because a `LongList` in it asks this app for more rows",
+                self.path
+            ));
         }
         let rows = (self.rows + STEP).min(MOST);
         let and = if self.query.is_empty() { "" } else { "&" };
