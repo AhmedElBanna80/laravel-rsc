@@ -91,8 +91,12 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       setTimeout(() => old.kill('SIGKILL'), 300).unref();
     });
 
+  const tell = () => server.ws.send({ type: 'custom', event: CHANGED });
+
   const start = () =>
     new Promise<void>((resolve) => {
+      let runs = false;
+      let late = false;
       const direct = hasMistake && program !== undefined;
       const started = (app = run(direct ? [program!, ...options] : command, ['inherit', 'pipe', 'pipe']));
       started.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
@@ -103,10 +107,18 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       for (const [from, to] of [[started.stdout!, process.stdout], [started.stderr!, process.stderr]] as const) {
         from.on('data', (text: Buffer) => {
           to.write(text);
-          if (/running (at|on)/i.test(String(text))) resolve();
+          if (runs || !/running (at|on)/i.test(String(text))) return;
+          runs = true;
+          resolve();
+          // The page was told before, and nobody answered it.
+          if (late && started === app && !closed && !hasMistake) tell();
         });
       }
-      setTimeout(resolve, START).unref();
+      // Another app may say nothing when it runs.
+      setTimeout(() => {
+        late = true;
+        resolve();
+      }, START).unref();
     });
 
   /** A mistake was saved while the app restarted. */
@@ -148,7 +160,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       await start();
       if (first || closed || hasMistake || mine !== newest) return; // The page shows the mistake.
       logger.info(`inertia-rsc: the Rust app is new: built in ${seconds(built - began)}, started in ${seconds(Date.now() - built)}`, { timestamp: true });
-      server.ws.send({ type: 'custom', event: CHANGED });
+      tell();
     });
   };
 
