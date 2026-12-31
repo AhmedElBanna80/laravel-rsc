@@ -97,11 +97,15 @@ jobs:
       - run: npm ci
       - if: matrix.browser != 'chromium'
         # With the version that the checks use: each has its own builds of the browsers.
-        # Once it hung until the job was stopped. It takes less than a minute.
+        # Mostly it takes less than a minute, but with a slow mirror it can take many. `timeout` does not stop the apt-get that
+        # Playwright started as root, and a second one cannot start beside it. The second goes on with what was fetched.
         run: |
           node scripts/example-packages.mjs
-          install() { timeout --kill-after=10s 5m node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}; }
-          install || install
+          install() { timeout --kill-after=10s "$1" node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}; }
+          install 5m && exit
+          sudo pkill -9 -x 'apt-get|dpkg' || true
+          sudo timeout 1m dpkg --configure -a || true
+          install 12m
       - run: examples/${{ matrix.app }}/run.sh
 
   # As a stranger would install it: a small app, and Laravel's own.
