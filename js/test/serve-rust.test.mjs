@@ -48,6 +48,7 @@ for (const options of ['serve', '']) test(`one app runs, the newest that compile
   const said = [];
   const mistakes = [];
   let told = 0;
+  let last; // What the browser has heard last.
   const save = (text) => {
     writeFileSync(join(root, 'page.rsx'), text);
     watcher.emit('change', join(root, 'page.rsx'));
@@ -62,7 +63,7 @@ for (const options of ['serve', '']) test(`one app runs, the newest that compile
   writeFileSync(join(root, 'page.rsx'), 'first');
   writeFileSync(join(root, 'apps'), '');
   writeFileSync(join(root, 'options'), options);
-  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ event }) => (told += event === CHANGED) } }, options ? `cargo run -- ${options}` : 'cargo run', '');
+  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ type, event }) => (told += (last = event ?? type) === CHANGED) } }, options ? `cargo run -- ${options}` : 'cargo run', '');
   t.after(async () => {
     httpServer.emit('close');
     for (const [pid] of apps()) if (alive(Number(pid))) process.kill(Number(pid), 'SIGKILL'); // One left over would keep the test from ending.
@@ -79,12 +80,13 @@ for (const options of ['serve', '']) test(`one app runs, the newest that compile
   }
   assert.deepEqual(mistakes, []);
   // The app may be stopping, or `cargo run` may see the mistake first.
-  for (const pause of [0, 50, 100, 150, 200, 300, 350, 400, 450]) {
+  for (const pause of [0, 50, 100, 150, 200, 300, 325, 350, 375, 400, 450]) {
     save(`c${pause}`);
     await sleep(pause);
     const said = mistakes.length;
     save('mistake');
     await sleep(900);
+    assert.equal(last, 'error', `the page shows the mistake, ${pause} ms after a change`);
     assert.equal(running().length, 1, `an app runs after a mistake ${pause} ms after a change`);
     assert.ok(mistakes.length > said && mistakes.every((line) => line.includes('a mistake')), mistakes.join());
     save(`d${pause}`);

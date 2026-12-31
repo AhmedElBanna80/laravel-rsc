@@ -146,7 +146,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       // Another build may have ended meanwhile. That one starts the app: of two, one would never be stopped again.
       if (closed || building || mine !== newest) return;
       await start();
-      if (first || closed || mine !== newest) return;
+      if (first || closed || hasMistake || mine !== newest) return; // The page shows the mistake.
       logger.info(`inertia-rsc: the Rust app is new: built in ${seconds(built - began)}, started in ${seconds(Date.now() - built)}`, { timestamp: true });
       server.ws.send({ type: 'custom', event: CHANGED });
     });

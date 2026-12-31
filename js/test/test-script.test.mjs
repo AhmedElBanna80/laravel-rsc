@@ -105,7 +105,12 @@ test('records nothing when it says nothing about the commit', (t) => {
 });
 
 test('when it is stopped, the tests in the background stop too', (t) => {
-  const { status, stdout, late } = run(t, ['post'], { npm: '[ "$1" != test ] || { sleep 1; echo late >> ../late; }', cargo: '[ "$1" != clippy ] || kill -TERM $PPID' });
+  // As npm does: it stops its shell at once, and what that one has started goes on alone.
+  const npm = `[ "$1" = test ] || exit 0
+trap 'kill $!; exit' TERM
+sh -c '{ sleep 2; echo late >> ../late; } & wait' &
+wait`;
+  const { status, stdout, late } = run(t, ['post'], { npm, cargo: '[ "$1" != clippy ] || { sleep .5; kill -TERM $PPID; }' });
   assert.equal(status, 130);
   assert.equal(late, '');
   assert.doesNotMatch(stdout, /npm/);
