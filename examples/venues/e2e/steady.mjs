@@ -18,14 +18,7 @@ export function noticeFlicker(moment) {
     title = '';
     titles = [];
   };
-  /** All texts of the last frame. */
-  let last;
-  /** After going back: the texts of the page from before, and since when. It can stay for some frames. */
-  let leaving;
-  addEventListener('popstate', () => {
-    leaving = { all: last, since: performance.now() };
-    forget();
-  });
+  addEventListener('popstate', forget);
   const say = (what) => console.warn(`flicker: ${what}, at ${location.pathname}${location.search}, ${Math.round(performance.now())} ms after the document`);
 
   // The title changes between two frames too, and the tab shows it.
@@ -56,9 +49,6 @@ export function noticeFlicker(moment) {
     }
     // When something else came or went, that is why the rest moved.
     const all = [...seen.keys()].join();
-    last = all;
-    if (leaving?.all === all && now - leaving.since < 300) return;
-    leaving = undefined;
     for (const [text, parent] of seen) {
       const was = known.get(text);
       const at = parent && [parent.getBoundingClientRect()].map(({ left, top }) => `${Math.round(left + scrollX)},${Math.round(top + scrollY)}`)[0];
