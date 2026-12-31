@@ -93,9 +93,9 @@ wait
 run rsx-fmt node js/dist/props/cli.js fmt --check $RSX
 for editor in editors/*/; do
   [ -f "$editor/package.json" ] || continue
-  name=editor-$(basename "$editor")
-  run "$name-install" npm --prefix "$editor" ci --no-audit --no-fund
-  run "$name" npm --prefix "$editor" test
+  extension=editor-$(basename "$editor")
+  run "$extension-install" npm --prefix "$editor" ci --no-audit --no-fund
+  run "$extension" npm --prefix "$editor" test
 done
 for app in $EXAMPLES; do page $app env MODE=production BROWSER=chromium examples/$app/run.sh; done
 page starter tests/starter/run.sh
