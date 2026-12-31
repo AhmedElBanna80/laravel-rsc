@@ -22,7 +22,7 @@ async function held(path) {
 try {
   {
     const html = await (await fetch(BASE_URL)).text();
-    check('slow parts are in the document as HTML', html.split(RATING).length === 7, `${html.split(RATING).length - 1} of 6`);
+    check('slow parts are in the document as HTML', html.split(RATING).length === 7, `${html.split(RATING).length - 1} of 6${html.includes('data-server-rendered="true"') ? '' : ', and no HTML from Node at all'}`);
     check('each fallback comes before what replaces it', html.indexOf('Loading reviews…</p>') < html.search(RATING));
     check('nothing of the library\'s own is left in it', !html.includes('rsc-html'));
   }
