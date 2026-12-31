@@ -38,7 +38,7 @@ use crate::stored::{addresses, Site};
 /// Fails when a page needs the app: a part of it waits for the visitor with [`connection`](crate::connection), it has an
 /// action, more rows of a [`LongList`](crate::LongList), or an `<Image>` that the app makes smaller. Also when a route with
 /// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run, and when a file cannot be
-/// written. With `INERTIA_SSR=false` the pages have no HTML, and an `<Image>` is not noticed.
+/// written. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
 pub async fn export_pages(
     app: &Application,
     folder: impl AsRef<Path>,

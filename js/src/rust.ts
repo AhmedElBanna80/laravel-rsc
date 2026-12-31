@@ -64,6 +64,8 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   const { root, logger } = server.config;
   const build = buildCommand(serve);
   const command = serve.trim().split(/\s+/);
+  const dashes = command.indexOf('--');
+  const options = dashes < 0 ? [] : command.slice(dashes + 1); // For the app itself.
   let app: ChildProcess | undefined;
   let building: ChildProcess | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +94,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   const start = () =>
     new Promise<void>((resolve) => {
       const direct = hasMistake && program !== undefined;
-      const started = (app = run(direct ? [program!, ...command.slice(command.indexOf('--') + 1)] : command, ['inherit', 'pipe', 'pipe']));
+      const started = (app = run(direct ? [program!, ...options] : command, ['inherit', 'pipe', 'pipe']));
       started.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
       started.once('exit', () => {
         resolve();
@@ -120,7 +122,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
     const current = (building = run([...build, '--color', 'never', '--message-format=json-render-diagnostics'], 'pipe'));
     let output = '';
     let messages = '';
-    current.stdout!.on('data', (text: Buffer) => void (messages += String(text)));
+    current.stdout!.setEncoding('utf8').on('data', (text: string) => void (messages += text));
     current.stderr!.on('data', (text: Buffer) => void (output += String(text)));
     current.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
     current.once('close', async (code) => {

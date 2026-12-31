@@ -23,17 +23,17 @@ sleep .03
 if [ "$(cat page.rsx)" = mistake ]; then echo 'error: a mistake' >&2; exit 101; fi
 cp page.rsx built
 if [ "$1" = build ]; then echo '{"reason":"compiler-artifact","target":{"kind":["bin"]},"executable":"./app"}'; exit; fi
-exec ./app serve
+exec ./app $(cat options)
 `;
 const APP = `#!/bin/sh
-[ "$1" = serve ] || exit 1
+[ "$*" = "$(cat options)" ] || exit 1
 echo "$$ $(cat built)" >> apps
 trap 'sleep .25; exit' TERM
 echo running at
 while :; do sleep .02; done
 `;
 
-test('one app runs, the newest that compiles, whenever the second change comes', { skip: process.platform === 'win32' && 'the stand-in for cargo is a script' }, async (t) => {
+for (const options of ['serve', '']) test(`one app runs, the newest that compiles, whenever the second change comes: cargo run ${options}`, { skip: process.platform === 'win32' && 'the stand-in for cargo is a script' }, async (t) => {
   const path = process.env.PATH;
   t.after(() => (process.env.PATH = path));
   const root = mkdtempSync(join(tmpdir(), 'serve-rust-'));
@@ -61,7 +61,8 @@ test('one app runs, the newest that compiles, whenever the second change comes',
   };
   writeFileSync(join(root, 'page.rsx'), 'first');
   writeFileSync(join(root, 'apps'), '');
-  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ event }) => (told += event === CHANGED) } }, 'cargo run -- serve', '');
+  writeFileSync(join(root, 'options'), options);
+  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ event }) => (told += event === CHANGED) } }, options ? `cargo run -- ${options}` : 'cargo run', '');
   t.after(async () => {
     httpServer.emit('close');
     for (const [pid] of apps()) if (alive(Number(pid))) process.kill(Number(pid), 'SIGKILL'); // One left over would keep the test from ending.
@@ -81,13 +82,13 @@ test('one app runs, the newest that compiles, whenever the second change comes',
   for (const pause of [0, 50, 100, 150, 200, 300, 350, 400, 450]) {
     save(`c${pause}`);
     await sleep(pause);
+    const said = mistakes.length;
     save('mistake');
     await sleep(900);
     assert.equal(running().length, 1, `an app runs after a mistake ${pause} ms after a change`);
+    assert.ok(mistakes.length > said && mistakes.every((line) => line.includes('a mistake')), mistakes.join());
     save(`d${pause}`);
     await settle(`d${pause}`);
   }
-  // More when the build of the change before it already saw the mistake.
-  assert.ok(mistakes.length >= 9 && mistakes.every((line) => line.includes('a mistake')), mistakes.join());
   assert.ok(said.some((line) => /building/.test(line)), 'a build says that it has begun');
 });
