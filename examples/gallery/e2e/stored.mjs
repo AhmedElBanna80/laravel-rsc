@@ -75,10 +75,11 @@ try {
     check('also after going back and forth', await happens(page.getByText('Hello, Ann.').waitFor({ timeout: 5000 })));
   }
   {
+    await get('/stories/1', { 'X-Inertia': 'true' });
+    const inAdvance = happens(page.waitForResponse((response) => new URL(response.url()).pathname === '/stories/1' && response.request().headers()['x-rsc-shell'] !== undefined));
     await page.goto(BASE_URL + '/about');
     const link = page.getByRole('link', { name: 'The first story' });
-    await get('/stories/1', { 'X-Inertia': 'true' });
-    await page.waitForResponse((response) => response.url().endsWith('/stories/1') && response.request().headers()['x-rsc-shell'] !== undefined).catch(() => {});
+    check('a link in view is fetched in advance', await inAdvance);
     await page.waitForTimeout(300);
     const before = requests.length;
     await link.click();

@@ -19,7 +19,8 @@ try {
     page.on('request', (made) => {
       if (made.url().includes('/failures') && (!visit || made.headers()['x-inertia'])) request ??= made;
     });
-    const until = Date.now() + 8000 * SLOW;
+    // The parts fail until this moment. The check says itself when that is.
+    const until = Date.now() + 3_600_000;
     if (visit) {
       await page.goto(BASE_URL + '/');
       await page.getByRole('link', { name: 'Failures' }).click();
@@ -55,7 +56,7 @@ try {
       await alert.getByRole('button').click();
       await page.waitForTimeout(1200);
       check('trying again too early: still the failure', (await alert.count()) === 1);
-      await page.waitForTimeout(Math.max(0, until - Date.now()));
+      await page.route('**/failures?*', (route) => route.continue({ url: route.request().url().replace(`until=${until}`, 'until=0') }));
       await alert.getByRole('button').click();
       check('trying again: the part is shown', await happens(page.locator('#contained .rating').waitFor({ timeout: 5000 * SLOW })));
       check('trying again: the other content is back too', await happens(page.locator('#fallback .rating').waitFor({ timeout: 5000 * SLOW })));

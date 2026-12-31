@@ -1,5 +1,5 @@
 // A promise as a prop of a client component, as in Next.js. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from './support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, launch, seesInNext, watch } from './support.mjs';
 
 const browser = await launch();
 const URL_ = `${BASE_URL}/forecast?city=Ghent`;
@@ -39,8 +39,9 @@ try {
   const problems = watch(page);
   const days = page.locator('.forecast span');
   const shows = (wanted) => happens(page.waitForFunction((wanted) => document.querySelector('.forecast span')?.textContent === wanted, wanted));
+  const reading = await seesInNext(page, '.reading');
   await page.goto(URL_, { waitUntil: 'commit' });
-  check('the fallback is seen', await happens(page.locator('.reading').waitFor()));
+  check('the fallback is seen', await reading());
   check('then the value', await shows('Friday: 18 °C'));
   check('a server component that reads the same is shown too', (await page.locator('.warmest').textContent()) === 'At most 21 °C');
   await page.waitForFunction(hydrated('.forecast button'));

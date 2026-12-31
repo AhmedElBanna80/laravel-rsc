@@ -46,12 +46,16 @@ try {
   await main.evaluate(() => (document.querySelector('.people').here = true));
   const asked = [];
   page.on('request', (request) => asked.push(request.url().replace(/.*\?/, '')));
-  const slowly = async (route) => (await new Promise((resolve) => setTimeout(resolve, 600)), route.continue().catch(() => {}));
+  // The answer waits until this has seen that it is on its way, and has begun an action.
+  let answer;
+  const held = new Promise((resolve) => (answer = resolve));
+  const slowly = async (route) => (await held, route.continue().catch(() => {}));
   await page.route('**/teams/1?rows=40', slowly);
   await more.scrollIntoViewIfNeeded();
   check('it says that more is on its way', await happens(main.locator('.more[data-loading]').waitFor()));
   const twentieth = (await rows.nth(19).getByRole('link').textContent()).trim();
   await button(`Open ${twentieth}`).click();
+  setTimeout(answer, 300);
   check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
   await page.unroute('**/teams/1?rows=40', slowly);
   await rows.last().scrollIntoViewIfNeeded();

@@ -1,6 +1,6 @@
 // Hooks for navigation, parts that fail with a status, redirects from a component, scripts,
 // code that is loaded later, and a connection that is gone. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, launch, sees, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 async function open(path, before = () => {}) {
@@ -50,8 +50,9 @@ try {
         return transition;
       };
     });
+    const pending = await sees(page, '.pending');
     await page.getByRole('link', { name: 'Bedroom' }).click();
-    check('a link knows that its page is on its way', await happens(page.locator('.pending').waitFor({ timeout: 400 })));
+    check('a link knows that its page is on its way', await pending());
     await shows(page, '.where', 'bedroom');
     check('and when it is there', await happens(page.locator('.pending').waitFor({ state: 'detached', timeout: 2000 })));
     check('the change has the type for CSS', (await page.evaluate(() => window.__types?.join())) === 'forwards', String(await page.evaluate(() => window.__types)));
