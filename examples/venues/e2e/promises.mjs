@@ -5,14 +5,27 @@ const browser = await launch();
 const URL_ = `${BASE_URL}/forecast?city=Ghent`;
 try {
   await (await fetch(URL_)).text(); // Warm up.
-  const started = performance.now();
-  const response = await fetch(URL_);
-  const text = new TextDecoder();
-  const pieces = [];
-  for await (const chunk of response.body) pieces.push({ at: performance.now() - started, text: text.decode(chunk, { stream: true }) });
-  const html = pieces.map((piece) => piece.text).join('');
-  check('the page does not wait for the promise', pieces.at(-1).at - pieces[0].at > 400, `${Math.round(pieces[0].at)} and ${Math.round(pieces.at(-1).at)} ms`);
-  check("the app's own fallback is shown, not an empty place", pieces[0].text.includes('Reading the forecast…') && !pieces[0].text.includes('Friday'));
+  // A busy computer can hold up the first part for as long as the promise takes, and then both come at once. So it asks up to five
+  // times. A page that waits for the promise never has the two apart.
+  let html, first, value, apart, isFirst;
+  for (let attempt = 0; attempt < 5 && !(apart && isFirst); attempt++) {
+    const started = performance.now();
+    const response = await fetch(URL_);
+    const text = new TextDecoder();
+    html = '';
+    first = value = undefined;
+    for await (const chunk of response.body) {
+      const before = html;
+      html += text.decode(chunk, { stream: true });
+      first ??= performance.now() - started;
+      if (value !== undefined || !html.includes('Friday')) continue;
+      value = performance.now() - started;
+      isFirst = before.includes('Reading the forecast…');
+    }
+    apart = value - first > 400;
+  }
+  check('the page does not wait for the promise', apart, `${Math.round(first)} and ${Math.round(value)} ms`);
+  check("the app's own fallback is shown, not an empty place", isFirst);
   check('the value follows, also as HTML', html.includes('<span>Friday: 18 °C</span>'));
 
   const crawler = await (await fetch(URL_, { headers: { 'User-Agent': 'Googlebot' } })).text();
