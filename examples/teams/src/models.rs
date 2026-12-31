@@ -65,6 +65,44 @@ impl Member {
     }
 }
 
+/// Someone who was asked to join, and has not answered yet.
+#[model]
+pub struct Invitation {
+    pub id: i64,
+    pub team_id: i64,
+    pub email: String,
+    pub role: Role,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl Invitation {
+    pub const DAYS: i64 = 7;
+
+    /// The link stops working by itself, but the page behind it can be open for longer, and the middleware that checks the
+    /// link does not guard the action on that page.
+    pub async fn open(id: i64) -> laravel::Result<Option<Invitation>> {
+        Invitation::query()
+            .filter(Invitation::id.eq(id))
+            .filter(Invitation::created_at.gt(Self::oldest()))
+            .first()
+            .await
+    }
+
+    pub async fn all_open(team: i64) -> laravel::Result<Vec<Invitation>> {
+        Invitation::query()
+            .filter(Invitation::team_id.eq(team))
+            .filter(Invitation::created_at.gt(Self::oldest()))
+            .order_by(Invitation::email.asc())
+            .get()
+            .await
+    }
+
+    fn oldest() -> Timestamp {
+        laravel::now().timestamp() - (Self::DAYS * 24).hours()
+    }
+}
+
 #[model]
 pub struct Task {
     pub id: i64,

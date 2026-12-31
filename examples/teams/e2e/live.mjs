@@ -91,8 +91,8 @@ try {
   robin.listens = false;
   await robin.goto(`${BASE_URL}/teams/1`); // With the first rows only.
   await listening(robin);
-  const status = robin.getByRole('status').getByText('Lee is in the team now.');
-  await robin.locator('main:visible').getByLabel('Add someone by email').fill('lee@example.com');
+  const status = robin.getByRole('status').getByText('An invitation is on its way to lee@example.com.');
+  await robin.locator('main:visible').getByLabel('Invite someone by email').fill('lee@example.com');
   // The visitor asks for more rows after the action was sent and before its answer. That changes the address.
   const rows = (url) => new URL(url).searchParams.get('rows');
   let ask;
@@ -102,14 +102,14 @@ try {
     if (route.request().method() === 'GET') await asked;
     await route.fallback();
   });
-  await robin.route('**/teams/1*add_member*', async (route) => {
+  await robin.route('**/teams/1*invite*', async (route) => {
     from = rows(route.request().url());
     const response = await route.fetch();
     ask();
     for (let i = 0; i < 80 && rows(robin.url()) === from; i++) await robin.waitForTimeout(100);
     await route.fulfill({ response });
   });
-  await robin.locator('main:visible').getByRole('button', { name: 'Add person' }).click();
+  await robin.locator('main:visible').getByRole('button', { name: 'Invite' }).click();
   await Promise.race([asked, robin.waitForTimeout(8000)]);
   await buttons.getByRole('link', { name: 'Show more tasks' }).click();
   const isSaid = await happens(status.waitFor());
@@ -141,7 +141,7 @@ try {
   const tab = await robin.context().newPage();
   tab.setDefaultTimeout(8000);
   const team = tab.locator('main:visible');
-  const message = tab.getByRole('status').getByText('Lee is in the team now.');
+  const message = tab.getByRole('status').getByText('An invitation is on its way to lee@example.com.');
   for (const [how, leave] of [
     ['with a link', () => tab.locator('.bar:visible').getByRole('link', { name: 'Teams' }).click()],
     ['with the back button', () => tab.goBack()],
@@ -149,10 +149,10 @@ try {
     await tab.unrouteAll({ behavior: 'ignoreErrors' });
     await tab.goto(`${BASE_URL}/`);
     await tab.locator('.teams:visible a').first().click();
-    await team.getByLabel('Add someone by email').waitFor();
+    await team.getByLabel('Invite someone by email').waitFor();
     await tab.waitForTimeout(300);
-    await team.getByRole('button', { name: 'Remove Lee' }).click();
-    await team.getByRole('button', { name: 'Remove Lee' }).waitFor({ state: 'detached' });
+    await team.getByRole('button', { name: 'Withdraw lee@example.com' }).click();
+    await team.getByRole('button', { name: 'Withdraw lee@example.com' }).waitFor({ state: 'detached' });
     await tab.evaluate(() => {
       window.saidTimes = 0;
       document.addEventListener('inertia:flash', () => window.saidTimes++);
@@ -165,15 +165,15 @@ try {
         isAskedAgain = true;
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
-      if (!request.url().includes('add_member')) return route.continue().catch(() => {});
+      if (!request.url().includes('invite')) return route.continue().catch(() => {});
       const response = await route.fetch();
       // As when the list grows.
       await tab.evaluate(() => history.replaceState(history.state, '', '/teams/1?rows=39'));
       isAnswered = true;
       await route.fulfill({ response });
     });
-    await team.getByLabel('Add someone by email').fill('lee@example.com');
-    await team.getByRole('button', { name: 'Add person' }).click();
+    await team.getByLabel('Invite someone by email').fill('lee@example.com');
+    await team.getByRole('button', { name: 'Invite' }).click();
     for (let i = 0; i < 80 && !isAskedAgain; i++) await tab.waitForTimeout(50);
     await leave();
     await tab.waitForURL(`${BASE_URL}/`);

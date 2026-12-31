@@ -2,7 +2,7 @@ use inertia_rsc::{Node, Sealed};
 use laravel::auth::Authorizable;
 
 use crate::actions;
-use crate::models::{self, Member, Person, Task, Team, TeamOfUser, TeamPolicy, User};
+use crate::models::{self, Invitation, Member, Person, Task, Team, TeamOfUser, TeamPolicy, User};
 
 pub fn sign_in() -> Node {
     <main className="page narrow">
@@ -50,7 +50,7 @@ pub fn home(user: &User, teams: &[TeamOfUser]) -> Node {
             </ul>
             {if teams.is_empty() {
                 <p className="muted">
-                    You are in no team yet. Start one, or ask to be added to one.
+                    You are in no team yet. Start one, or ask for an invitation to one.
                 </p>
             } else {
                 <></>
@@ -102,8 +102,15 @@ pub async fn team(
                 <People team={team.id} user={user.id} may_manage={may_manage} />
             </Suspense>
             {if may_manage {
+                <Suspense>
+                    <Invitations team={team.id} />
+                </Suspense>
+            } else {
+                <></>
+            }}
+            {if may_manage {
                 <MemberForm
-                    save={actions::add_member.bind(Sealed(team.id))}
+                    save={actions::invite.bind(Sealed(team.id))}
                     roles={["viewer", "editor", "owner"]}
                 />
             } else {
@@ -111,6 +118,34 @@ pub async fn team(
             }}
         </main>
     </>)
+}
+
+pub fn invitation(user: &User, invitation: &Invitation, team: &Team) -> Node {
+    <>
+        <Bar user={user} />
+        <main className="page narrow">
+            <Head><title>{format!("Join {}", team.name)}</title></Head>
+            <h1>{format!("Join {}", team.name)}</h1>
+            <p>{format!(
+                "You are invited to this team as {}.",
+                invitation.role.name().to_lowercase()
+            )}</p>
+            <form action={actions::accept_invitation.bind(Sealed(invitation.id))}>
+                <button>Accept</button>
+            </form>
+        </main>
+    </>
+}
+
+pub fn no_invitation(user: &User) -> Node {
+    <>
+        <Bar user={user} />
+        <main className="page narrow">
+            <Head><title>No invitation</title></Head>
+            <h1>This invitation is over</h1>
+            <p>It was accepted or withdrawn, or there is a newer email.</p>
+        </main>
+    </>
 }
 
 struct RowProps<'a> {
@@ -158,6 +193,25 @@ async fn People(
             } else {
                 <></>
             }}
+        </li>)}
+    </ul>)
+}
+
+struct InvitationsProps {
+    team: i64,
+}
+
+/// Only an owner sees these: they are the addresses that owners have typed.
+async fn Invitations(InvitationsProps { team }: InvitationsProps) -> laravel::Result<Node> {
+    let invitations = Invitation::all_open(team).await?;
+    Ok(<ul className="invited">
+        {invitations.iter().map(|invitation| <li key={invitation.id}>
+            {&invitation.email} <span className="muted">
+                {format!("invited as {}", invitation.role.name().to_lowercase())}
+            </span>
+            <form action={actions::withdraw_invitation.bind(invitation.id)}>
+                <button aria-label={format!("Withdraw {}", invitation.email)}>Withdraw</button>
+            </form>
         </li>)}
     </ul>)
 }
