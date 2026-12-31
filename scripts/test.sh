@@ -59,7 +59,7 @@ run() { # name, command
   if "$@" > "$LOGS/$name.log" 2>&1; then result=passed; else result=FAILED; fi
   echo "$result $name $(($(date +%s) - from))s" | tee -a $RESULTS
   # Also what needed another try, though it passed: it can be the computer, or a fault that comes only sometimes.
- .*asked [0-9]+ times' "$LOGS/$name.log" | cut -c1-300
+  grep -aE 'PASS .*asked [0-9]+ times' "$LOGS/$name.log" | cut -c1-300
   [ $result = passed ] || grep -aE '^(FAIL|error|✖)' "$LOGS/$name.log" | cut -c1-300 | head -20
 }
 page() { # The same, when the servers of the last one are gone.
