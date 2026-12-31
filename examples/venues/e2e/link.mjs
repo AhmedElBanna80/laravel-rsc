@@ -29,8 +29,9 @@ try {
   }
   {
     const { page, problems, requests, link } = await open();
+    const fetched = happens(page.waitForRequest(/q=gent/, { timeout: 5000 })); // Before the pointer moves: afterwards can be too late.
     await link('Fetched in advance').hover();
-    check('prefetch: the page is fetched while the pointer rests on the link', await happens(page.waitForRequest(/q=gent/, { timeout: 2000 })));
+    check('prefetch: the page is fetched while the pointer rests on the link', await fetched);
     await page.waitForTimeout(300);
     await link('Fetched in advance').click();
     check('prefetch: it is shown, with its slow parts, without another request', (await cards(page, 1)) && (await stays(page)) && requests.join() === 'inertia', requests.join());
