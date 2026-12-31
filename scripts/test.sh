@@ -58,6 +58,8 @@ run() { # name, command
   shift
   if "$@" > "$LOGS/$name.log" 2>&1; then result=passed; else result=FAILED; fi
   echo "$result $name $(($(date +%s) - from))s" | tee -a $RESULTS
+  # Also what needed another try, though it passed: it can be the computer, or a fault that comes only sometimes.
+  grep -aE 'PASS .*asked [0-9]+ times' "$LOGS/$name.log" | cut -c1-300
   [ $result = passed ] || grep -aE '^(FAIL|error|✖)' "$LOGS/$name.log" | cut -c1-300 | head -20
 }
 page() { # The same, when the servers of the last one are gone.
@@ -93,9 +95,9 @@ wait
 run rsx-fmt node js/dist/props/cli.js fmt --check $RSX
 for editor in editors/*/; do
   [ -f "$editor/package.json" ] || continue
-  name=editor-$(basename "$editor")
-  run "$name-install" npm --prefix "$editor" ci --no-audit --no-fund
-  run "$name" npm --prefix "$editor" test
+  extension=editor-$(basename "$editor")
+  run "$extension-install" npm --prefix "$editor" ci --no-audit --no-fund
+  run "$extension" npm --prefix "$editor" test
 done
 for app in $EXAMPLES; do page $app env MODE=production BROWSER=chromium examples/$app/run.sh; done
 page starter tests/starter/run.sh

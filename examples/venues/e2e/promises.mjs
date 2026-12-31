@@ -8,7 +8,9 @@ try {
   // A busy computer can hold up the first part for as long as the promise takes, and then both come at once. So it asks up to five
   // times. A page that waits for the promise never has the two apart.
   let html, first, value, apart, isFirst;
-  for (let attempt = 0; attempt < 5 && !(apart && isFirst); attempt++) {
+  let asked = 0;
+  while (asked < 5 && !(apart && isFirst)) {
+    asked += 1;
     const started = performance.now();
     const response = await fetch(URL_);
     const text = new TextDecoder();
@@ -17,14 +19,14 @@ try {
     for await (const chunk of response.body) {
       const before = html;
       html += text.decode(chunk, { stream: true });
-      first ??= performance.now() - started;
+      if (html.includes('Reading the forecast…')) first ??= performance.now() - started;
       if (value !== undefined || !html.includes('Friday')) continue;
       value = performance.now() - started;
       isFirst = before.includes('Reading the forecast…');
     }
     apart = value - first > 400;
   }
-  check('the page does not wait for the promise', apart, `${Math.round(first)} and ${Math.round(value)} ms`);
+  check('the page does not wait for the promise', apart, `${Math.round(first)} and ${Math.round(value)} ms${asked > 1 ? `, asked ${asked} times` : ''}`);
   check("the app's own fallback is shown, not an empty place", isFirst);
   check('the value follows, also as HTML', html.includes('<span>Friday: 18 °C</span>'));
 

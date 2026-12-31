@@ -8,6 +8,7 @@ const ALLOWED = {
   'crates/inertia-rsc/tests/measure_cache.rs': 'a measurement',
   'crates/inertia-rsc/tests/measure_encoder.rs': 'a measurement',
   'js/test/analyzer-process.test.mjs': 'on Windows only: its stand-in for rust-analyzer is a script',
+  'js/test/serve-rust.test.mjs': 'on Windows only: its stand-in for cargo is a script',
   'js/test/analyzer.test.mjs': 'without rust-analyzer on the computer; CI has it, and fails there',
   'examples/venues/run.sh': 'as the next one',
   'examples/venues/e2e/hydration.mjs': 'in development: there Vite makes the HTML, and no process of Node can be stopped',
