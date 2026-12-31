@@ -34,6 +34,8 @@ serde_urlencoded.workspace = true
 takumi = { workspace = true, optional = true }
 tokio.workspace = true
 tower-service.workspace = true
+tracing.workspace = true
+tracing-core.workspace = true
 ts-rs.workspace = true
 webp = { workspace = true, optional = true }
 

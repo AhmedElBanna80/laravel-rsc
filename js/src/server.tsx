@@ -46,7 +46,7 @@ const PLACE = `<!--${randomUUID()}-->`;
 export function renderPages({ setup = ({ App, props }) => <App {...props} />, ...options }: RenderPagesOptions) {
   startAgain();
   sayWhichReact();
-  return leavingWarnings(sayingWhatFailed(async (page: Page): Promise<Rendered | undefined> => {
+  return leavingWarnings(async (page: Page): Promise<Rendered | undefined> => {
     const message = (page as unknown as { $rsc?: Message }).$rsc;
     if (message !== undefined) return answer(message);
 
@@ -83,23 +83,7 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const own = id !== undefined && !stored && cluster.isWorker ? await ownPort().then((port) => `:${port}`, () => '') : ''; // At worst another process is asked.
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}${own}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
-  }));
-}
-
-/**
- * For a page that becomes a file. Otherwise Laravel only writes the error to its log, and the page has no HTML, as with
- * `without_ssr()`. See export.rs, which looks for this mark.
- */
-function sayingWhatFailed(render: (page: Page) => Promise<Rendered | undefined>): (page: Page) => Promise<Rendered | undefined> {
-  return async (page) => {
-    try {
-      return await render(page);
-    } catch (error) {
-      if (!Object.values(page.props ?? {}).some((value) => isServerContent(value) && value.as_file)) throw error;
-      console.error(error);
-      return { head: [], body: `<!--rsc-failed:${encodeURIComponent(error instanceof Error ? error.message : String(error))}-->` };
-    }
-  };
+  });
 }
 
 /** How long a process must have worked. One that crashes at once would otherwise keep the computer busy. */

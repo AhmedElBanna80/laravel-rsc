@@ -238,12 +238,3 @@ test('without NODE_ENV=production, built scripts say so once', async () => {
     });
   assert.deepEqual(await Promise.all([run({ NODE_ENV: '' }), run({ NODE_ENV: 'production' })]), [1, 0]);
 });
-
-test('a page for a file says why it has no HTML', async (context) => {
-  context.mock.method(console, 'error', () => {});
-  const fails = renderPages({ resolve: () => () => { throw new Error('no window --> here'); } });
-  const page = pageOf({ flight: '0:"text"\n' });
-  await assert.rejects(fails(page), /no window/); // Inertia's server logs it, and the browser draws the page.
-  page.props.content.as_file = true;
-  assert.deepEqual(await fails(page), { head: [], body: '<!--rsc-failed:no%20window%20--%3E%20here-->' });
-});

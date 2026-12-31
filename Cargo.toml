@@ -27,6 +27,8 @@ fast_image_resize = { version = "6", features = ["image"] }
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 webp = { version = "0.3", default-features = false }
 tower-service = "0.3"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-core = { version = "0.1", default-features = false } # Part of tracing.
 takumi = { version = "=2.23.2", default-features = false, features = ["from-html", "image-decoding", "raster-backend", "svg-source", "woff", "woff2"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 tokio = { version = "1.44", features = ["macros", "rt", "sync", "time"] }

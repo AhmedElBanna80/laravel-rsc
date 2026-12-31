@@ -1,11 +1,11 @@
 //! Pages for a host while Node runs: one that it cannot make is an error, one that is meant to have no HTML is not. In a
 //! file of its own: the address of Node is one for each process.
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 use inertia_rsc::rust_rsc::el;
 use inertia_rsc::{export_pages, stored_page, Rsc, RscMiddleware, StoredPages};
-use laravel::axum::{self, routing};
+use laravel::axum::{self, http::StatusCode, routing};
 use laravel::inertia::{self, props, Page};
 use laravel::testing::prelude::*;
 use laravel::Result;
@@ -14,8 +14,16 @@ use serde_json::{json, Value};
 /// Where the stand-in for Node listens. Known before the app starts, because the app is told.
 static LISTENER: LazyLock<std::net::TcpListener> =
     LazyLock::new(|| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
-static FAILS: AtomicBool = AtomicBool::new(true);
+static FAILS: Mutex<Option<(&str, Failure)>> = Mutex::new(None);
 static ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[derive(Clone, Copy)]
+enum Failure {
+    /// The page threw an error.
+    Error,
+    /// It takes longer than Inertia waits.
+    Late,
+}
 
 struct Shared;
 
@@ -44,15 +52,26 @@ async fn browser_only(rsc: Rsc) -> Result<Page> {
 }
 
 /// What `js/src/server.tsx` does, without React.
-async fn render(axum::Json(page): axum::Json<Value>) -> axum::Json<Value> {
+async fn render(axum::Json(page): axum::Json<Value>) -> (StatusCode, axum::Json<Value>) {
     ASKED.lock().unwrap().push(page["component"].to_string());
-    assert_eq!(page["props"]["content"]["as_file"], true);
-    let body = if FAILS.load(Ordering::Relaxed) {
-        "<!--rsc-failed:no%20window%20--%3E%20here-->"
-    } else {
-        "<div data-server-rendered=\"true\" data-page=\"app\"><p>from Node</p></div>"
-    };
-    axum::Json(json!({ "head": [], "body": body }))
+    let failure = FAILS
+        .lock()
+        .unwrap()
+        .filter(|(name, _)| page["component"] == *name);
+    let failure = failure.map(|(_, failure)| failure);
+    match failure {
+        Some(Failure::Error) => {
+            let error = json!({ "error": "no window here", "type": "browser-api" });
+            return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(error));
+        }
+        Some(Failure::Late) => tokio::time::sleep(Duration::from_secs(7)).await,
+        None => {}
+    }
+    let body = "<div data-server-rendered=\"true\" data-page=\"app\"><p>from Node</p></div>";
+    (
+        StatusCode::OK,
+        axum::Json(json!({ "head": [], "body": body })),
+    )
 }
 
 fn app() -> Application {
@@ -72,6 +91,7 @@ fn app() -> Application {
             routing.web(|route: &mut Router| {
                 route.get("/", page);
                 route.get("/map", browser_only);
+                route.get("/plain", async || inertia::render("Plain", props! {}));
             });
         })
         .with_middleware(|middleware, _| {
@@ -95,15 +115,28 @@ async fn a_page_that_node_cannot_make_is_an_error(app: Application) {
     let serving = tokio::spawn(async move { axum::serve(listener, node).await });
 
     let folder = std::env::temp_dir().join(format!("rsc-with-node-{}", std::process::id()));
-    let error = export_pages(&app, &folder, &[]).await.unwrap_err();
-    let error = error.to_string();
+    let fails = async |name, failure, others: &[&str]| {
+        *FAILS.lock().unwrap() = Some((name, failure));
+        let error = export_pages(&app, &folder, others).await.unwrap_err();
+        assert!(!folder.exists());
+        error.to_string()
+    };
+    let error = fails("Show", Failure::Error, &[]).await;
     assert!(
-        error.contains("the page / was not written") && error.contains("no window --> here"),
+        error.contains("the page / was not written") && error.contains("HTML: no window here. "),
         "{error}"
     );
-    assert!(!folder.exists());
+    let error = fails("Show", Failure::Late, &[]).await;
+    assert!(
+        error.contains("the page / was not written") && error.contains("could not make its HTML"),
+        "{error}"
+    );
 
-    FAILS.store(false, Ordering::Relaxed);
+    // One without server content too.
+    let error = fails("Plain", Failure::Error, &["/plain"]).await;
+    assert!(error.contains("the page /plain was not"), "{error}");
+
+    *FAILS.lock().unwrap() = None;
     ASKED.lock().unwrap().clear();
     let mut written = export_pages(&app, &folder, &[]).await.unwrap();
     written.sort();

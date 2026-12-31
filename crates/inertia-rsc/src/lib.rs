@@ -32,6 +32,7 @@ mod links;
 mod long_list;
 mod middleware;
 mod node;
+mod node_failures;
 #[cfg(feature = "og")]
 mod og;
 mod once;
