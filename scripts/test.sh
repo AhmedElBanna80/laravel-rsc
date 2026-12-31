@@ -6,6 +6,7 @@
 #   scripts/test.sh [full] post   also records the result on GitHub, for the commit that was tested
 #
 # `full` needs the browsers once: node examples/venues/node_modules/playwright-core/cli.js install webkit firefox
+# The extension for Zed needs this once: rustup target add wasm32-wasip2
 # Without a screen, the test of the VS Code extension needs a virtual one: xvfb-run -a scripts/test.sh
 # The output of each test is in target/tests. It stops when the disk is almost full.
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -96,7 +97,7 @@ for editor in editors/*/; do
   name=editor-$(basename "$editor")
   run "$name-install" npm --prefix "$editor" ci --no-audit --no-fund
   run "$name" npm --prefix "$editor" test
-  [ -f "$editor/Cargo.toml" ] || continue # The one for Zed is written in Rust. It needs: rustup target add wasm32-wasip2
+  [ -f "$editor/Cargo.toml" ] || continue # The one for Zed is written in Rust.
   run "$name-fmt" cargo fmt --check --manifest-path "$editor/Cargo.toml"
   run "$name-clippy" cargo clippy -q --release --locked --target wasm32-wasip2 --manifest-path "$editor/Cargo.toml" -- -D warnings
 done

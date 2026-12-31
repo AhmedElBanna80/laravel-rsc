@@ -34,7 +34,7 @@
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
     "typed-links": {"text": "TypeScript checks that the address of a link belongs to a route of the app, from the app's own list of routes.", "state": "done"},
-    "ci": {"text": "All tests run automatically on Linux for every change, on GitHub Actions.", "state": "done"},
+    "ci": {"text": "All tests run on Linux before a release, on GitHub Actions, and on the author's computer for every change.", "state": "done"},
     "doctor": {"text": "A command that checks an installed app and names what is wrong: mismatched versions, server rendering off, a missing build, unregistered middleware.", "state": "done"},
     "editor-colours": {"text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "done"},
     "editor-errors": {"text": "Compiler errors of markup files shown in the editor at the right line.", "state": "done", "needs": ["editor-colours"]},
