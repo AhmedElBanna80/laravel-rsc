@@ -35,6 +35,7 @@ use crate::draft::draft_mode;
 use crate::files::{as_usual, decoded};
 use crate::key::key_of;
 use crate::middleware::is_crawler;
+use crate::{node, node_failures};
 
 /// What `#[stored_page]` registers.
 #[doc(hidden)]
@@ -723,6 +724,7 @@ pub(crate) async fn addresses(app: &Application) -> Result<(Vec<String>, Vec<Str
 
 /// The app, asked for pages before a visitor does.
 pub(crate) struct Site {
+    app: Application,
     router: laravel::axum::Router,
     scheme: String,
     host: String,
@@ -739,6 +741,7 @@ impl Site {
             .authority()
             .map_or_else(|| "localhost".to_owned(), ToString::to_string);
         Ok(Self {
+            app: app.clone(),
             router: app.clone().into_router(),
             scheme: site.scheme_str().unwrap_or("http").to_owned(),
             host,
@@ -764,9 +767,12 @@ impl Site {
             ..InAdvance::default()
         };
         let refused = asked.refused.clone();
-        let response = IN_ADVANCE
-            .scope(asked, call_router(self.router.clone(), request))
-            .await;
+        let answer = IN_ADVANCE.scope(asked, call_router(self.router.clone(), request));
+        let (response, failure) = if self.as_file {
+            node_failures::watch(answer).await
+        } else {
+            (answer.await, None)
+        };
         let refused = refused
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -774,8 +780,26 @@ impl Site {
         if let Some(reason) = refused {
             return Err(laravel::Error::msg(reason));
         }
+        if let Some(reason) = failure {
+            return Err(self.lacks_html(&format!("/{path}"), Some(&reason)).await);
+        }
         let (parts, body) = response.into_parts();
         Ok((parts, to_bytes(body, usize::MAX).await?))
+    }
+
+    /// The error for a page that Node should have made. `reason`: Inertia's, when it asked Node.
+    pub(crate) async fn lacks_html(&self, path: &str, reason: Option<&str>) -> laravel::Error {
+        let why = match reason {
+            Some(reason) if self.app.scope(node::is_there).await => format!(
+                "Node could not make its HTML: {reason}. If the page only works in the browser, give it `without_ssr()`"
+            ),
+            // Also when one page keeps it so busy that it does not answer.
+            _ => format!(
+                "Inertia's Node process does not answer, so it has no HTML{}. Build it with `npm run build:ssr` and start it with `npm run ssr`",
+                reason.map(|reason| format!(": {reason}")).unwrap_or_default()
+            ),
+        };
+        laravel::Error::msg(format!("the page {path} was not written: {why}"))
     }
 
     /// A stored page as a document, and as the answer to a visit.

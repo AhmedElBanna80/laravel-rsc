@@ -37,8 +37,8 @@ use crate::stored::{addresses, Site};
 ///
 /// Fails when a page needs the app: a part of it waits for the visitor with [`connection`](crate::connection), it has an
 /// action, more rows of a [`LongList`](crate::LongList), or an `<Image>` that the app makes smaller. Also when a route with
-/// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run, and when a file cannot be
-/// written. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
+/// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run or could not make it, and
+/// when a file cannot be written. What fails inside a `<Suspense>` leaves its fallback, and is only in the log of Node. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
 pub async fn export_pages(
     app: &Application,
     folder: impl AsRef<Path>,
@@ -85,14 +85,12 @@ pub async fn export_pages(
     for path in &paths {
         let (page, visit) = site.page(path).await?;
         needs_no_app(path, &page.1, &visit.1)?;
-        // One with `without_ssr()` has none on purpose.
+        // Without a bundle Inertia does not even ask Node. One with `without_ssr()` has none on purpose.
         if app.config().inertia.ssr
             && node::lacks_html(&String::from_utf8_lossy(&page.1))
             && !app.scope(node::is_there).await
         {
-            return Err(laravel::Error::msg(format!(
-                "the page {path} was not written: Inertia's Node process does not answer, so it has no HTML. Build it with `npm run build:ssr` and start it with `npm run ssr`"
-            )));
+            return Err(site.lacks_html(path, None).await);
         }
         files.push((file_of(path, "html")?, page.1));
         files.push((file_of(path, "json")?, visit.1));

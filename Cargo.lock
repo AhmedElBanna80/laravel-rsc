@@ -1766,6 +1766,8 @@ dependencies = [
  "takumi",
  "tokio",
  "tower-service",
+ "tracing",
+ "tracing-core",
  "ts-rs",
  "webp",
 ]
