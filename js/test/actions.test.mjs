@@ -269,6 +269,34 @@ test("an error page of the app's own does not load the document", async (t) => {
   assert.deepEqual(left, []);
 });
 
+test('a form that stays on screen after a redirect keeps its state', async (t) => {
+  t.mock.method(router, 'flushAll', () => {});
+  const left = [];
+  globalThis.location = Object.assign(new URL('http://app.test/page'), { assign: (url) => left.push(String(url)) });
+  const before = { errors: { text: ['Required'] } };
+  // As `useActionState` calls it, for an action with one bound argument. The server says which argument is the state.
+  const send = () => callServer('a [7]', [before, new FormData()]);
+  answers({ redirect: '/next', state: 1 });
+  // The app stops it, in a listener of Inertia's `before`.
+  const { mock } = t.mock.method(router, 'visit', () => {});
+  assert.equal(await send(), before);
+  const visits = (happens) =>
+    mock.mockImplementation((_, options) => {
+      options.onCancelToken();
+      happens(options);
+      options.onFinish();
+    });
+  visits((options) => options.onCancel());
+  assert.equal(await send(), before, 'the visitor goes elsewhere');
+  visits((options) => options.onHttpException({ status: 204, headers: {} }));
+  assert.equal(await send(), before, 'a download');
+  assert.deepEqual(left, ['http://app.test/next']);
+  visits((options) => options.onSuccess({ props: {}, version: null }));
+  assert.equal(await send(), before, 'a form in a layout');
+  answers({ redirect: '/next' });
+  assert.equal(await send(), undefined, 'no argument has the type of the answer');
+});
+
 test('a redirect to a script is refused', async () => {
   answers({ redirect: 'javascript:alert(1)' });
   await assert.rejects(callServer('a', []), /cannot redirect/);

@@ -22,8 +22,9 @@ let last: Promise<unknown> = Promise.resolve();
 export async function callServer(text: string, args: unknown[]): Promise<unknown> {
   // Now, not when its turn comes: the form may have changed by then.
   const { id, bound } = parseId(text);
-  const body = bodyOf([...bound, ...args]);
-  const call = acting(last.then(() => run(id, body)));
+  const all = [...bound, ...args];
+  const body = bodyOf(all);
+  const call = acting(last.then(() => run(id, body, all)));
   last = call.catch(() => {});
   const { result, slowParts } = await call;
   // The next call need not wait for these.
@@ -55,7 +56,7 @@ function bodyOf(args: unknown[]): string | FormData {
 
 /** The answer, once the page is up to date except for its slow parts. */
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
-type Head = { result?: unknown; redirect?: string; page?: boolean; content?: string };
+type Head = { result?: unknown; redirect?: string; state?: number; page?: boolean; content?: string };
 
 /** How often something had been changed when each address was last fetched. */
 const fetched = new Map<string, number>();
@@ -77,7 +78,7 @@ function outdated(): void {
 
 const here = () => location.pathname + location.search;
 
-async function run(id: string, body: string | FormData): Promise<Answer> {
+async function run(id: string, body: string | FormData, args: unknown[]): Promise<Answer> {
   const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
   const page = here();
   const abort = new AbortController();
@@ -117,7 +118,12 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   router.flushAll();
   forgetShells();
   outdated();
-  if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
+  if (head.redirect !== undefined) {
+    const answer = await follow(new URL(head.redirect, location.href));
+    // The form can still be there: the app stopped the visit, it was a download, or the form is in a layout. The state
+    // that it had is better than none, which a form that reads `state.errors` cannot be drawn with.
+    return { ...answer, ...(head.state !== undefined && { result: args[head.state] }) };
+  }
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
   let said: Record<string, unknown> | undefined;
@@ -193,7 +199,7 @@ async function follow(url: URL): Promise<Answer> {
     return {};
   }
   if (failed) return leaveFor(url);
-  // Before that, React would draw the form that the visitor leaves once more, with the value that the action did not return.
+  // Before that, React would draw the form that the visitor leaves once more, as if nothing had happened.
   await shown?.();
   forgetPages(); // The action may have signed someone in or out.
   return { slowParts };

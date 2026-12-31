@@ -109,3 +109,31 @@ pub async fn leave(_cx: ActionContext) -> laravel::Result<()> {
 pub async fn fail(_cx: ActionContext) -> laravel::Result<()> {
     Err(laravel::Error::msg("the pen has run dry"))
 }
+
+/// The state that `useActionState` keeps in `StepsLayout.tsx`.
+#[inertia_rsc::typescript]
+#[derive(Serialize, Deserialize)]
+pub struct StepState {
+    said: Option<String>,
+}
+
+#[derive(Deserialize, Validate)]
+#[validate(anyone)]
+struct Step {
+    say: Option<String>,
+    to: Option<u32>,
+}
+
+/// Say something, or go on to another step.
+#[action]
+pub async fn next_step(
+    _cx: ActionContext,
+    _before: StepState,
+    form: FormData,
+) -> laravel::Result<StepState> {
+    let Step { say, to } = form.validate().await?;
+    match say {
+        Some(said) if !said.is_empty() => Ok(StepState { said: Some(said) }),
+        _ => redirect(format!("/steps?at={}", to.unwrap_or(2))),
+    }
+}

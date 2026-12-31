@@ -53,7 +53,7 @@ mod typescript;
 mod use_cache;
 
 #[doc(hidden)]
-pub use actions::{action_types, run_action, ActionFn, Registered};
+pub use actions::{action_state, action_types, run_action, ActionFn, Registered};
 pub use actions::{redirect, Action, ActionContext, FieldErrors, FormData};
 pub use after::after;
 pub use cache::{cache_life, cache_tag, cached, revalidate_tag, update_tag, CacheLife};

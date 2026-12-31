@@ -3,11 +3,11 @@
 
 import { usePage } from '@inertiajs/react';
 import * as React from 'react';
-import { Activity, cloneElement, isValidElement, useEffect, useRef, useSyncExternalStore, type Context, type ReactElement, type ReactNode } from 'react';
+import { Activity, cloneElement, Component as ReactComponent, isValidElement, useEffect, useRef, useSyncExternalStore, type Context, type ReactElement, type ReactNode } from 'react';
 
 import { arrivedAt } from './announcer.js';
 import * as scripts from './clients.js';
-import { isOnScreen } from './on-screen.js';
+import { hasFailed, isOnScreen } from './on-screen.js';
 import type { Opened } from './slot-state.js';
 
 const keepPages = scripts.keepPages ?? 0;
@@ -75,9 +75,23 @@ function OnScreen(): null {
   return null;
 }
 
+/** Leaves the error to whoever is around it, as if this were not there. */
+class TellsOfFailure extends ReactComponent<{ children: ReactNode }, { failed?: { error: unknown } }> {
+  override state: { failed?: { error: unknown } } = {};
+  // Not `componentDidCatch`: that is when something else is on screen.
+  static getDerivedStateFromError(error: unknown) {
+    hasFailed();
+    return { failed: { error } };
+  }
+  override render(): ReactNode {
+    if (this.state.failed) throw this.state.failed.error;
+    return this.props.children;
+  }
+}
+
 function replace(node: ReactNode, isPage: (element: ReactElement) => boolean): ReactNode {
   if (!isValidElement<{ children?: ReactNode }>(node)) return node;
-  if (isPage(node)) return keepPages > 0 && pageContext() ? <Pages page={node} /> : <Same page={node} />;
+  if (isPage(node)) return <TellsOfFailure>{keepPages > 0 && pageContext() ? <Pages page={node} /> : <Same page={node} />}</TellsOfFailure>;
   const { children } = node.props;
   if (!Array.isArray(children)) {
     const inner = replace(children, isPage);
