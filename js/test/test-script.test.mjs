@@ -5,6 +5,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/test.sh', import.meta.url));
@@ -50,7 +51,7 @@ function run(t, args, commands = {}, prepare = () => {}) {
   prepare(repository);
   const { status, stdout } = spawnSync('sh', ['scripts/test.sh', ...args], { cwd: repository, env, encoding: 'utf8' });
   const read = (name) => { try { return readFileSync(join(at, name), 'utf8'); } catch { return ''; } };
-  return { status, stdout, recorded: read('recorded'), ran: read('ran').trim().split('\n'), late: read('late'), head: String(git('rev-parse', 'HEAD')).trim() };
+  return { status, stdout, recorded: read('recorded'), ran: read('ran').trim().split('\n'), read, head: String(git('rev-parse', 'HEAD')).trim() };
 }
 
 test('records success for the commit, when all have passed', (t) => {
@@ -104,14 +105,15 @@ test('records nothing when it says nothing about the commit', (t) => {
   }
 });
 
-test('when it is stopped, the tests in the background stop too', (t) => {
+test('when it is stopped, the tests in the background stop too', async (t) => {
   // As npm does: it stops its shell at once, and what that one has started goes on alone.
   const npm = `[ "$1" = test ] || exit 0
 trap 'kill $!; exit' TERM
 sh -c '{ sleep 2; echo late >> ../late; } & wait' &
 wait`;
-  const { status, stdout, late } = run(t, ['post'], { npm, cargo: '[ "$1" != clippy ] || { sleep .5; kill -TERM $PPID; }' });
+  const { status, stdout, read } = run(t, ['post'], { npm, cargo: '[ "$1" != clippy ] || { sleep .5; kill -TERM $PPID; }' });
   assert.equal(status, 130);
-  assert.equal(late, '');
+  await sleep(2500);
+  assert.equal(read('late'), '');
   assert.doesNotMatch(stdout, /npm/);
 });
