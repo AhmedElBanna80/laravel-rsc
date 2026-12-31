@@ -51,7 +51,7 @@
     "rate-limit": {"text": "A limit on how often a server action can be called, set on the action itself.", "state": "done"},
     "third-parties": {"text": "Ready-made components for outside scripts such as analytics and maps, which wait for consent.", "state": "done"},
     "other-browsers": {"text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "done"},
-    "version-watch": {"text": "A weekly automatic test against new versions of the framework, React and Vite.", "state": "done", "needs": ["ci"]},
+    "version-watch": {"text": "A weekly look for new versions of the framework, React and Vite, with tests against them that start by hand.", "state": "done", "needs": ["ci"]},
     "large-first-visit": {"text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "done"},
     "actions-in-editor": {"text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "done"},
     "early-text": {"text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "done"},
