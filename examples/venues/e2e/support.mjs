@@ -110,15 +110,22 @@ export const hydrated = (selector) => `(${isHydrated})(${JSON.stringify(selector
 export const happens = (promise) => promise.then(() => true, () => false);
 
 /**
- * Changes a file, and again when nothing came of it, as a person would: a Mac with many changes of files loses some.
- * `seen` gets the milliseconds that it may take. How often it saved, or 0 when it was never seen.
+ * Changes a file, and again when nothing came of it, as a person would: a Mac with many changes of files reports some very late
+ * or not at all. `seen` gets the milliseconds that it may take: longer than a build, since another change starts that again. How often it saved, or 0 when it was never seen.
  */
 export async function saveUntil(save, seen) {
-  for (let times = 1; times <= 4; times++) {
+  for (let times = 1; times <= 3; times++) {
     await save();
-    if (await seen(30_000)) return times;
+    if (await seen(60_000)) return times;
   }
   return 0;
+}
+/** Is it so within this time? Asks ten times a second, and an error means not yet. */
+export async function until(right, timeout) {
+  for (const end = Date.now() + timeout; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    if (await Promise.resolve().then(right).catch(() => false)) return true;
+  }
+  return false;
 }
 /** For the detail of a check. */
 export const saved = (times) => (times > 1 ? `saved ${times} times` : '');
