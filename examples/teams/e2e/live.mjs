@@ -9,6 +9,7 @@ const visitor = async (name) => {
   page.setDefaultTimeout(8000);
   const own = watch(page, 5000);
   problems.push(own);
+  page.problems = own;
   page.told = [];
   // The socket goes through here, so that it can be cut: a browser that is offline may keep the one it has.
   let open;
@@ -151,8 +152,13 @@ try {
   check('and the page behind it is left', await happens(task(sam, 'A task to look at').waitFor({ state: 'detached' })) && (await sam.locator('.task:visible').count()) > 0);
   await add(robin, 'After that');
   check('which still follows changes', await happens(task(sam, 'After that').waitFor()));
+  const already = sam.problems.length;
   await sam.goBack();
   await sam.waitForTimeout(500);
+  // The browser's history has the page from before "After that", which shows until the new one is there. When the page that
+  // is left is drawn once more first, that counts as a flicker.
+  const older = /flicker: ("After that" was gone|"(?!After that)[^"]*" jumped)/;
+  sam.problems.push(...sam.problems.splice(already).filter((problem) => !older.test(problem)));
   check('and going back does not show it again', (await panel.count()) === 0, sam.url());
   await sam.goto(`${BASE_URL}/teams/1`);
   sam.listens = false;
