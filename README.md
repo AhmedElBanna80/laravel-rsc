@@ -912,7 +912,8 @@ Send no data in the event: someone who may not see the page any more
 can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
 
 When the visitor's own action was faster, an older answer is asked for again, not shown. After three requests the last
-answer is shown, however fast actions come. After going back, what follows changes is asked for again too.
+answer is shown, however fast actions come. After going back, what follows changes is asked for again too, and until
+that is there the page shows what the browser's history has.
 
 A page that is open in a `<Slot>` follows its own changes, as when it is open alone: a task in the team app does. When it is
 gone, or no longer allowed, it closes, and only the page behind it is left. When the server fails or is too slow, or
