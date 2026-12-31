@@ -479,7 +479,8 @@ export default function StatsChart({ stats }: { stats: Promise<Stats> }) {
 ### An answer that is still being written
 
 `text_stream` shows a text while a language model writes it. It takes any stream of `Result<String, _>`, and
-with `inertia-rsc = { version = "…", features = ["ai"] }` in `Cargo.toml` what Laravel's AI streams:
+with `inertia-rsc = { version = "…", features = ["ai"] }` in `Cargo.toml` what Laravel's AI streams. Laravel chooses
+the model, by `AI_PROVIDER` and that provider's key in `.env`:
 
 ```rust
 use inertia_rsc::{text_stream, Node};
@@ -501,7 +502,7 @@ async fn Answer(props: AnswerProps) -> Node {
 - **It is asked again** by a reload, by going back, and after an action on that page. Keep the answer when it is finished, and
   show that the next time: [`examples/movies/src/ask.rs`](examples/movies/src/ask.rs) does. Laravel's `on_finish` does not
   run here, since the stream is not itself the response.
-- **An error**, also in the middle, reaches the nearest `ErrorBoundary`.
+- **An error**, also in the middle, reaches the nearest `ErrorBoundary`. That replaces the text from before it too.
 - Each request costs money, so limit them with Laravel's `Throttle`, and do not `prefetch` a link to such a page.
 
 ### Read once for each request
@@ -1196,7 +1197,7 @@ one with emoji, to `.font(…)`.
   Laravel Rust 0.7 has no way to answer a second request from inside the first.
 - An action can receive one `FormData`. A file must be in it.
 - Safari shows nothing of a page that is still arriving until it has more than 200 letters, without spaces. On a page
-  with less, the fallbacks and slow parts come when the whole page is there. That is so for every page that streams.
+  with less, the fallbacks and slow parts come when the whole page and its scripts are there. That is so for every page that streams.
   In development the browser's console says so for such a page.
 - Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
   send it since 2023, and only over HTTPS or to `localhost`.

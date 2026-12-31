@@ -68,7 +68,7 @@ try {
   check('leaving the page stops the model', asked[1].cut && asked[1].written < WORDS, `${asked[1].written} words`);
 
   const other = await browser.newPage();
-  problems.push(...watch(other));
+  const others = watch(other);
   await other.goto(`${BASE_URL}/ask?question=Three`, { waitUntil: 'commit' });
   await other.waitForFunction(() => /word2 /.test(document.querySelector('.answer')?.textContent));
   const early = await other.evaluate(() => document.readyState);
@@ -81,7 +81,8 @@ try {
   await page.waitForFunction(hydrated('input'));
   check('an answer that was written before is there at once', (await all()) && asked.length === 3);
 
-  check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 500));
+  const found = [...problems, ...others];
+  check('no errors or warnings', found.length === 0, found.join(' | ').slice(0, 500));
   await ask('nothing');
   check('a model that fails: the page says so, and offers to ask again', await happens(page.getByRole('alert').getByRole('button', { name: 'Try again' }).waitFor()));
 } finally {

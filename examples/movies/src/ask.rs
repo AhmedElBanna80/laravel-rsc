@@ -52,12 +52,15 @@ pub async fn answer(
     let movies = data::search("", "", Sort::Title).await?;
     let answer = Guide { movies }.prompt(question).stream();
     let key = key(question);
-    // Laravel's `on_finish` runs only for a stream that is the response.
+    // Laravel's `on_finish` does not run for a stream that is read event by event.
     Ok(answer.then(move |event| {
         let key = key.clone();
         async move {
             if let Ok(Event::Finished(answer)) = &event {
-                cache::put(&key, &answer.text, 1.hour()).await?;
+                // The visitor has the answer, also when it cannot be kept.
+                if let Err(error) = cache::put(&key, &answer.text, 1.hour()).await {
+                    laravel::report(error);
+                }
             }
             event
         }

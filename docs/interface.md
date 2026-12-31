@@ -26,7 +26,7 @@ reach it.
   Not the words of the messages
 - since 1.19: server content in `inertia::live(…)`, and the header `X-Socket-Id` that an action sends
 - since 1.20: `node_at`
-- since 1.21: `text_stream` and `StreamedText`
+- since 1.21: `text_stream` and `StreamedText`, with the feature `ai` also for the events of Laravel's AI
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again

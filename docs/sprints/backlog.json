@@ -76,7 +76,7 @@
     "agent-guide": {"text": "A short guide for AI coding agents that `init` puts in a new app, so that they write its pages and actions as the library wants them.", "state": "done"},
     "live-pages": {"text": "When data changes, by another visitor or by a job in the queue, every open page that shows it fetches its new content by itself, through the framework's broadcasts.", "state": "done"},
     "long-lists": {"text": "A long list of server components loads its next rows while the visitor scrolls, and adds them to those that are there, with the framework's own pagination.", "state": "done"},
-    "ai-answers": {"text": "The answer of a language model appears word by word in a page, from a server component, with the framework's own tools for such models.", "state": "done"},
+    "ai-answers": {"text": "The answer of a language model appears in a page while it is written, from a server component, with the framework's own tools for such models.", "state": "done"},
     "team-app": {"text": "An example app with accounts, teams, permissions and forms, to find what is missing in an ordinary business app.", "state": "done"},
     "no-silent-skip": {"text": "The full run of all tests fails when a test has skipped itself, and says which one.", "state": "done"},
     "slot-follows": {"text": "Content that is open in a dialog or panel over the page also follows changes that others make. Now only the page behind it does.", "state": "done"},
