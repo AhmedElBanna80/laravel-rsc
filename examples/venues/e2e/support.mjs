@@ -108,3 +108,17 @@ export const hydrated = (selector) => `(${isHydrated})(${JSON.stringify(selector
 
 /** True when it happens within `timeout` ms. */
 export const happens = (promise) => promise.then(() => true, () => false);
+
+/**
+ * Changes a file, and again when nothing came of it, as a person would: a Mac with many changes of files loses some.
+ * `seen` gets the milliseconds that it may take. How often it saved, or 0 when it was never seen.
+ */
+export async function saveUntil(save, seen) {
+  for (let times = 1; times <= 4; times++) {
+    await save();
+    if (await seen(30_000)) return times;
+  }
+  return 0;
+}
+/** For the detail of a check. */
+export const saved = (times) => (times > 1 ? `saved ${times} times` : '');

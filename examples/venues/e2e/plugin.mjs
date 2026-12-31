@@ -1,7 +1,7 @@
 // The Vite plugin: is a new file a client component at once, and are scripts
 // and Rust binaries that do not belong together noticed? Run with ../run.sh.
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from './support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, launch, saved, saveUntil, watch } from './support.mjs';
 
 const browser = await launch();
 const isList = (response) => decodeURIComponent(response.url()).includes('inertia-rsc:clients');
@@ -19,25 +19,44 @@ try {
 
     const file = new URL('../resources/js/components/guest-book/AddedByCheck.tsx', import.meta.url);
     const described = async () => JSON.parse(await readFile(new URL('../resources/js/client-props.json', import.meta.url), 'utf8')).components;
-    // On a busy Mac the system can report a change to a file more than 30 seconds later.
-    const again = () => page.waitForResponse((response) => isList(response), { timeout: 60_000 });
+    // The page asks for the list again. It listens before the change.
+    const listsAfter = (change, right) => {
+      let listed;
+      const save = () => {
+        listed = page.waitForResponse((response) => isList(response), { timeout: 30_000 });
+        listed.catch(() => {});
+        return change();
+      };
+      return saveUntil(save, async () => (await happens(listed)) && (await right()));
+    };
     try {
-      const added = again();
-      await writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n');
-      check('a new file is a client component without a restart', (await happens(added)) && (await lists('AddedByCheck')));
+      const added = await listsAfter(() => writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n'), () => lists('AddedByCheck'));
+      check('a new file is a client component without a restart', added > 0, saved(added));
       check('and its props are written down for Rust', (await described()).AddedByCheck?.props.length === 0);
-      await writeFile(file, 'export default function AddedByCheck({ size }: { size: number }) {\n  return size;\n}\n');
       let props;
-      for (let tries = 0; tries < 600 && !props?.length; tries++) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        props = (await described()).AddedByCheck?.props;
-      }
-      check('also when they change', props?.[0]?.name === 'size' && props[0].type.kind === 'number');
+      const changed = await saveUntil(
+        () => writeFile(file, 'export default function AddedByCheck({ size }: { size: number }) {\n  return size;\n}\n'),
+        async (timeout) => {
+          for (const end = Date.now() + timeout; Date.now() < end && !props?.length; ) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            props = (await described()).AddedByCheck?.props;
+          }
+          return props?.length > 0;
+        },
+      );
+      check('also when they change', props?.[0]?.name === 'size' && props[0].type.kind === 'number', saved(changed));
       await page.waitForFunction(hydrated('.like'));
     } finally {
-      const removed = again();
-      await rm(file, { force: true });
-      check('and a removed file is not one any more', (await happens(removed)) && !(await lists('AddedByCheck')) && !(await described()).AddedByCheck);
+      let first = true;
+      const remove = async () => {
+        // A file that is gone cannot be removed again: it comes back for a moment.
+        if (!first) await writeFile(file, 'export default function AddedByCheck() {\n  return null;\n}\n');
+        if (!first) await new Promise((resolve) => setTimeout(resolve, 1000));
+        first = false;
+        await rm(file, { force: true });
+      };
+      const removed = await listsAfter(remove, async () => !(await lists('AddedByCheck')) && !(await described()).AddedByCheck);
+      check('and a removed file is not one any more', removed > 0, saved(removed));
     }
   } else {
     // A Rust binary with other client components than the scripts.
