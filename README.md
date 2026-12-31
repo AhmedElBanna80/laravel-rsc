@@ -644,7 +644,8 @@ it with parallel and intercepting routes. The page has a place with a name, and 
 
 The handler asks `rsc.slot() == Some("modal")` and renders the photo alone, for example in a dialog. After a
 reload, or for a visitor who follows a link from elsewhere, it is `None`, and the photo has a page of its own.
-The back button closes it. See [examples/gallery](examples/gallery).
+The back button closes it. See [examples/gallery](examples/gallery), and [examples/teams](examples/teams) for content that
+follows what others change.
 
 ## Errors
 
@@ -895,8 +896,14 @@ the websocket server, who may listen to a channel, and the queue worker that sen
 Send no data in the event: someone who may not see the page any more
 can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
 
-When the visitor's own action was faster, an older answer is asked for again, not shown. A page that is open in a `<Slot>`
-does not follow changes; the page behind it does. After three requests the last answer is shown, however fast actions come.
+When the visitor's own action was faster, an older answer is asked for again, not shown. After three requests the last
+answer is shown, however fast actions come. After going back, what follows changes is asked for again too, and until
+that is there the page shows what the browser's history has.
+
+A page that is open in a `<Slot>` follows its own changes, as when it is open alone: a task in the team app does. When it is
+gone, or no longer allowed, it closes, and only the page behind it is left. When the server fails or is too slow, or
+has had too many requests, it stays as it was. `router.reload({ except: […] })` is for the page behind it only.
+
 Inertia's `usePage().flash` is empty after such a change: a page that shows a message keeps it in its own state, as
 `examples/teams/resources/js/pages/Show.tsx` does.
 

@@ -76,7 +76,7 @@
     "ai-answers": {"text": "The answer of a language model appears word by word in a page, from a server component, with the framework's own tools for such models.", "state": "open"},
     "team-app": {"text": "An example app with accounts, teams, permissions and forms, to find what is missing in an ordinary business app.", "state": "done"},
     "no-silent-skip": {"text": "The full run of all tests fails when a test has skipped itself, and says which one.", "state": "done"},
-    "slot-follows": {"text": "Content that is open in a dialog or panel over the page also follows changes that others make. Now only the page behind it does.", "state": "open"},
+    "slot-follows": {"text": "Content that is open in a dialog or panel over the page also follows changes that others make. Now only the page behind it does.", "state": "done"},
     "node-address": {"text": "The process that makes the first HTML can be on another port or computer. Now the library then says that it is gone, and sends slow parts to the wrong place.", "state": "open"},
     "team-invitations": {"text": "In the example app with teams, a person is invited by mail and is in the team only after accepting. Now whoever starts a team can add any person and learns whether an address has an account, and people copy examples.", "state": "done"},
     "signed-out-state": {"text": "A form in a layout keeps its state when it turns out that the visitor is signed out. Now it can crash.", "state": "done"}

@@ -9,6 +9,7 @@ declare module 'inertia-rsc/navigation' {
       | `/invitations/${string}`
       | `/sign-in`
       | `/sign-up`
+      | `/tasks/${string}`
       | `/teams/${string}`;
   }
 }

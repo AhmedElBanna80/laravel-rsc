@@ -69,6 +69,15 @@ async fn a_team_of_others_does_not_exist(app: Application) {
         .await
         .assert_not_found();
     let secret = task("A secret recipe").await.id;
+    app.get(format!("/tasks/{secret}"))
+        .acting_as(&robin)
+        .await
+        .assert_not_found();
+    let own = task("Water the tomatoes").await.id;
+    app.get(format!("/tasks/{own}"))
+        .acting_as(&robin)
+        .await
+        .assert_ok();
     testing::action(&app, "/", actions::remove_task.bind(secret))
         .acting_as(&robin)
         .await
