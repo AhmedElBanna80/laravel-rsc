@@ -37,8 +37,8 @@ use crate::stored::{addresses, Site};
 ///
 /// Fails when a page needs the app: a part of it waits for the visitor with [`connection`](crate::connection), it has an
 /// action, more rows of a [`LongList`](crate::LongList), or an `<Image>` that the app makes smaller. Also when a route with
-/// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run, and when a file cannot be
-/// written. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
+/// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run or could not make it, and
+/// when a file cannot be written. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
 pub async fn export_pages(
     app: &Application,
     folder: impl AsRef<Path>,
@@ -84,6 +84,7 @@ pub async fn export_pages(
     }
     for path in &paths {
         let (page, visit) = site.page(path).await?;
+        has_not_failed(path, &page.1)?;
         needs_no_app(path, &page.1, &visit.1)?;
         // One with `without_ssr()` has none on purpose.
         if app.config().inertia.ssr
@@ -105,6 +106,7 @@ pub async fn export_pages(
                 "{path} was not written: it has status {status}"
             )));
         }
+        has_not_failed(path, &body)?;
         files.push((relative(path)?, body));
     }
     let (parts, body) = site.ask("/404", None).await?;
@@ -113,6 +115,7 @@ pub async fn export_pages(
         .get(CONTENT_TYPE)
         .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
     if parts.status == StatusCode::NOT_FOUND && html {
+        has_not_failed("/404", &body)?;
         files.push((PathBuf::from("404.html"), body));
     }
 
@@ -146,6 +149,19 @@ fn relative(path: &str) -> Result<PathBuf> {
             .all(|part| matches!(part, Component::Normal(_)))
     })
     .ok_or_else(|| laravel::Error::msg(format!("the address {path} cannot be the name of a file")))
+}
+
+/// Node says it in the page when it could not make the HTML. See `sayingWhatFailed` in server.tsx.
+fn has_not_failed(path: &str, body: &[u8]) -> Result<()> {
+    let body = String::from_utf8_lossy(body);
+    let after = body.split_once("<!--rsc-failed:").map(|(_, after)| after);
+    let Some((reason, _)) = after.and_then(|after| after.split_once("-->")) else {
+        return Ok(());
+    };
+    let reason = decoded(reason).unwrap_or_else(|| reason.to_owned());
+    Err(laravel::Error::msg(format!(
+        "the page {path} was not written: Node could not make its HTML: {reason}. If the page only works in the browser, give it `without_ssr()`"
+    )))
 }
 
 /// What a page asks of the app later.

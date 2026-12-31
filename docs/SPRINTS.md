@@ -241,7 +241,7 @@ In the order of [these numbers](sprints/13-plan.txt).
 - [x] The important checks in the browser run without the code they guard, each week, and must fail then (#57). Three of the first
       eleven did not: one looked at a single moment, one passed because the stored page was fast as well, and one page was
       also brought up to date in another way.
-- [ ] The command that writes pages as files names each page whose first HTML failed (#58).
+- [x] The command that writes pages as files stops at a page whose first HTML failed, with its address and the error (#58).
 - [ ] While you develop, a change of only the markup is on screen in less than a second. First a small experiment (#59).
 - [ ] Pages as files also work in a folder of their host (#60).
 
