@@ -1,21 +1,12 @@
-# The same commands as in "Work on it" in the README. A pull request runs each app once, in Chromium. After a merge, or
-# with the label `full-tests`, everything runs: also development mode, WebKit and Firefox. The label is read when a run
-# starts: push, or run it again.
+# Everything, on GitHub's computers. Only by hand, since each run takes about 110 minutes of the plan's: before a release, with
+# `gh workflow run tests.yml --ref master`. For a pull request, `scripts/test.sh` runs the tests on your own computer.
 name: Tests
 
 on:
-  push:
-    branches: [main, master]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  # A newer push to a pull request stops the older run. Each merge has a run of its own.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,34 +14,6 @@ env:
   CHROME_PATH: /usr/bin/google-chrome
 
 jobs:
-  plan:
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      modes: ${{ steps.plan.outputs.modes }}
-      more: ${{ steps.plan.outputs.more }}
-      install: ${{ steps.plan.outputs.install }}
-    steps:
-      - id: plan
-        env:
-          NUMBER: ${{ github.event.pull_request.number }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          FULL=true
-          if [ -n "$NUMBER" ]; then FULL=$(gh pr view "$NUMBER" --json labels --jq 'any(.labels[]; .name == "full-tests")'); fi
-          if [ "$FULL" = true ]; then
-            modes='["production","development"]'
-            install='["fresh-app","starter","readme"]'
-            more=$(jq -nc '[("venues","movies","gallery","docs","teams") as $app | ("webkit","firefox") as $browser | {app: $app, mode: "production", browser: $browser}]')
-          else
-            modes='["production"]'
-            install='["starter"]'
-            more='[]'
-          fi
-          { echo "modes=$modes"; echo "install=$install"; echo "more=$more"; } >> "$GITHUB_OUTPUT"
-
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -61,7 +24,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace
+      - run: cargo test -p inertia-rsc --all-features
 
   npm:
     runs-on: ubuntu-latest
@@ -95,17 +60,26 @@ jobs:
         working-directory: editors/vscode
 
   browser:
-    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         app: [venues, movies, gallery, docs, teams]
-        mode: ${{ fromJSON(needs.plan.outputs.modes) }}
+        mode: [production, development]
         browser: [chromium]
         # The engines of Safari and Firefox.
-        include: ${{ fromJSON(needs.plan.outputs.more) }}
+        include:
+          - { app: venues, mode: production, browser: webkit }
+          - { app: movies, mode: production, browser: webkit }
+          - { app: gallery, mode: production, browser: webkit }
+          - { app: docs, mode: production, browser: webkit }
+          - { app: teams, mode: production, browser: webkit }
+          - { app: venues, mode: production, browser: firefox }
+          - { app: movies, mode: production, browser: firefox }
+          - { app: gallery, mode: production, browser: firefox }
+          - { app: docs, mode: production, browser: firefox }
+          - { app: teams, mode: production, browser: firefox }
     env:
       MODE: ${{ matrix.mode }}
       SLOW_PARTS: 3 # For a machine with two cores.
@@ -132,13 +106,12 @@ jobs:
 
   # As a stranger would install it: a small app, and Laravel's own.
   install:
-    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(needs.plan.outputs.install) }}
+        app: [fresh-app, starter, readme]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -157,7 +130,7 @@ jobs:
   # One check that stands for all of them. GitHub does not enforce it here: look at it before merging.
   passed:
     if: always()
-    needs: [plan, rust, npm, editor, browser, install]
+    needs: [rust, npm, editor, browser, install]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false
