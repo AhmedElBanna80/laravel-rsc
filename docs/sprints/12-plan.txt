@@ -1,0 +1,5 @@
+item                    value  often  lesson  protects  points  priority
+*ai-answers              0.37   0.09    0.21      0.07     2.7      1.12
+*static-export           0.29   0.27    0.16      0.06     2.9      1.08
+
+* for 8 points: ai-answers, static-export (5.7)
