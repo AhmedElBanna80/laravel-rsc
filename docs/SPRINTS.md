@@ -226,6 +226,23 @@ In the order of [these numbers](sprints/12-plan.txt).
 - [x] Three gaps in the script that runs the tests on this computer (#27).
 - [x] A mistake saved while the app restarts leaves the last good app running, when the build makes one program (#46).
 
+**What it taught:** a test that is written to fit the code proves nothing. The refusal of an `<Image>` in a page for a file looked where
+its address never is, and the test had an address written by hand, in just that place. A check in the team app passed also without
+the code it guards. Now that code is taken away once for each new check, and the check must fail.
+A wait that ends without a word hides a fault for a long time: one had waited 30 seconds in every run for a request that it could not
+recognise.
+Every repair of this sprint went through a review again, and half of them needed another one: a limit for all visitors that one could use up,
+a refusal that hit pages without a fault, a program that was started with the wrong arguments.
+
+## Sprint 14 (1.22): a change that is there at once, and checks that prove themselves
+
+In the order of [these numbers](sprints/13-plan.txt).
+
+- [ ] The important checks in the browser run once without the code they guard, and must fail then.
+- [ ] The command that writes pages as files names each page whose first HTML failed.
+- [ ] While you develop, a change of only the markup is on screen in less than a second. First a small experiment.
+- [ ] Pages as files also work in a folder of their host.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

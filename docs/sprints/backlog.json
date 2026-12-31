@@ -29,7 +29,11 @@
     "An editor extension that was only checked for loading had broken the indentation. It is now checked line by line, but nobody has looked at it on a screen.",
     "Content that opens over a page had six faults that every test had passed. In most, something else had happened between a request and its answer. Reviews found them.",
     "A test failed now and then because another one ran at the same moment. Its cause could be made to happen every time.",
-    "Rendering on another computer needed a file on this one. The test had put it there, and hid the fault."
+    "Rendering on another computer needed a file on this one. The test had put it there, and hid the fault.",
+    "A page that needs the server was refused when it was written as a file, but the check looked in the wrong place, and its test had been written to fit. Two reviews found it.",
+    "A check passed also when the code that it guards was taken away. Since then the code is taken away once for each new check.",
+    "Pages written as files were only tried with a small file server on the same computer, never with a real host.",
+    "A check waited 30 seconds for a request that it could not recognise, in every run, and said nothing."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -82,6 +86,12 @@
     "slot-follows": {"text": "Content that is open in a dialog or panel over the page also follows changes that others make. Now only the page behind it does.", "state": "done"},
     "node-address": {"text": "The process that makes the first HTML can be on another port or computer. Now the library then says that it is gone, and sends slow parts to the wrong place.", "state": "done"},
     "team-invitations": {"text": "In the example app with teams, a person is invited by mail and is in the team only after accepting. Now whoever starts a team can add any person and learns whether an address has an account, and people copy examples.", "state": "done"},
-    "signed-out-state": {"text": "A form in a layout keeps its state when it turns out that the visitor is signed out. Now it can crash.", "state": "done"}
+    "signed-out-state": {"text": "A form in a layout keeps its state when it turns out that the visitor is signed out. Now it can crash.", "state": "done"},
+    "export-folder": {"text": "A site that was written as plain files also works in a folder of its host, such as example.com/docs. Now it must be at the root.", "state": "open"},
+    "docs-online": {"text": "The documentation site is written as plain files for each release and put on a free host, where everyone can read it.", "state": "open"},
+    "export-says-html": {"text": "The command that writes pages as files names each page whose first HTML failed, instead of writing it without.", "state": "open"},
+    "quick-markup": {"text": "While you develop, a change of only the markup in a page is on screen in less than a second, without compiling the app again.", "state": "open"},
+    "upgrade": {"text": "A command that brings an app to a new version of the library: it changes the versions in all files together, and says what to change by hand.", "state": "open"},
+    "checks-prove-themselves": {"text": "Each important check in the browser is run once with the code it guards taken away, by a script, and must fail then.", "state": "open"}
   }
 }
