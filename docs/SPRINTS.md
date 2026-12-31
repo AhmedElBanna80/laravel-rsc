@@ -228,7 +228,7 @@ In the order of [these numbers](sprints/12-plan.txt).
 
 **What it taught:** a test that is written to fit the code proves nothing. The refusal of an `<Image>` in a page for a file looked where
 its address never is, and the test had an address written by hand, in just that place. A check in the team app passed also without
-the code it guards. Now that code is taken away once for each new check, and the check must fail.
+the code it guards. From now on that code is taken away once for each new check, and the check must fail (#57).
 A wait that ends without a word hides a fault for a long time: one had waited 30 seconds in every run for a request that it could not
 recognise.
 Every repair of this sprint went through a review again, and half of them needed another one: a limit for all visitors that one could use up,
@@ -238,10 +238,10 @@ a refusal that hit pages without a fault, a program that was started with the wr
 
 In the order of [these numbers](sprints/13-plan.txt).
 
-- [ ] The important checks in the browser run once without the code they guard, and must fail then.
-- [ ] The command that writes pages as files names each page whose first HTML failed.
-- [ ] While you develop, a change of only the markup is on screen in less than a second. First a small experiment.
-- [ ] Pages as files also work in a folder of their host.
+- [ ] The important checks in the browser run once without the code they guard, and must fail then (#57).
+- [ ] The command that writes pages as files names each page whose first HTML failed (#58).
+- [ ] While you develop, a change of only the markup is on screen in less than a second. First a small experiment (#59).
+- [ ] Pages as files also work in a folder of their host (#60).
 
 ## Not in the list
 

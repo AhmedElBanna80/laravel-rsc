@@ -30,8 +30,8 @@
     "Content that opens over a page had six faults that every test had passed. In most, something else had happened between a request and its answer. Reviews found them.",
     "A test failed now and then because another one ran at the same moment. Its cause could be made to happen every time.",
     "Rendering on another computer needed a file on this one. The test had put it there, and hid the fault.",
-    "A page that needs the server was refused when it was written as a file, but the check looked in the wrong place, and its test had been written to fit. Two reviews found it.",
-    "A check passed also when the code that it guards was taken away. Since then the code is taken away once for each new check.",
+    "A page that needs the server should have been refused when it was written as a file, but the check looked in the wrong place, and its test had been written to fit. Two reviews found it.",
+    "A check passed also when the code that it guards was taken away. From now on the code is taken away once for each new check.",
     "Pages written as files were only tried with a small file server on the same computer, never with a real host.",
     "A check waited 30 seconds for a request that it could not recognise, in every run, and said nothing."
   ],
