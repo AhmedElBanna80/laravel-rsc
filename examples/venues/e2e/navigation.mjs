@@ -1,6 +1,6 @@
 // The title of a page, pages fetched in advance as far as they are ready, a form that
 // navigates, raw HTML, and a number that is right before the answer. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from './support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, launch, sees, watch } from './support.mjs';
 
 const browser = await launch();
 const SLOW = Number(process.env.SLOW_PARTS ?? 1); // On a slow computer the answer takes longer too, and the page still half of that.
@@ -93,8 +93,9 @@ try {
     await page.unroute(/_rsc_action/);
     await page.route(/_rsc_action/, (route) => new Promise((resolve) => setTimeout(resolve, 300)).then(() => route.fulfill({ status: 503, json: { message: 'Not now' } })));
     const now = await count();
+    const more = await sees(page, '.like', `: ${now + 1}`);
     await page.locator('.like').click();
-    await page.waitForFunction((n) => document.querySelector('.like')?.textContent.endsWith(`: ${n}`), now + 1, { timeout: 2000 }).catch(() => {});
+    check('the new number shows before a call that fails', await more());
     check('when the call fails, the number does not stay', await happens(page.waitForFunction((n) => !document.querySelector('.like')?.textContent.endsWith(`: ${n}`), now + 1, { timeout: 3000 })));
     await page.close();
   }

@@ -108,3 +108,32 @@ export const hydrated = (selector) => `(${isHydrated})(${JSON.stringify(selector
 
 /** True when it happens within `timeout` ms. */
 export const happens = (promise) => promise.then(() => true, () => false);
+
+/** Runs in the page: remembers that something was visible, also when that was short and the computer was busy. */
+const remember = ({ selector, ending, number }) => {
+  const seen = (window.__seen ??= new Set());
+  const matching = () => [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility() && element.textContent.endsWith(ending));
+  let before = matching(); // Of the page that is left, for example.
+  new MutationObserver(() => {
+    const now = matching();
+    before = before.filter((element) => now.includes(element));
+    if (now.length > before.length) seen.add(number);
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+};
+let calls = 0;
+const wasThere = (page, number) => () => happens(page.waitForFunction((number) => window.__seen?.has(number), number));
+/**
+ * For something that comes for a short time. Call it before the click that brings it, and what it returns after that:
+ * did it come? `ending` is the end of its text.
+ */
+export async function sees(page, selector, ending = '') {
+  const number = ++calls;
+  await page.evaluate(remember, { selector, ending, number });
+  return wasThere(page, number);
+}
+/** The same for something in the next document. Call it before `goto`. */
+export async function seesInNext(page, selector, ending = '') {
+  const number = ++calls;
+  await page.addInitScript(remember, { selector, ending, number });
+  return wasThere(page, number);
+}

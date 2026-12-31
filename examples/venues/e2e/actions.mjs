@@ -1,6 +1,6 @@
 // Do Rust functions called from forms and buttons behave like Next.js's server
 // actions? Run with ../run.sh.
-import { BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, watch } from './support.mjs';
+import { BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, sees, watch } from './support.mjs';
 
 const PAGE = `${BASE_URL}/guest-book`;
 const browser = await launch();
@@ -122,14 +122,23 @@ try {
   {
     // The slow part of a page is still on its way when an action refreshes it.
     const { page, problems } = await open();
-    await page.waitForFunction(hydrated('.note-form'));
-    await page.locator('.leave button').click();
-    await page.waitForURL(`${BASE_URL}/`);
-    await page.getByRole('link', { name: 'Guest book' }).click();
-    await page.locator('.counting').waitFor();
-    await page.waitForFunction(hydrated('.like'));
-    await page.locator('.like').click();
-    check('an action while slow parts are still on their way: it is answered', await happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned)));
+    // A busy computer can be too late for the click. Then once more.
+    let early = false;
+    for (let time = 0; time < 3 && !early; time++) {
+      await page.waitForFunction(hydrated('.note-form'));
+      await page.locator('.leave button').click();
+      await page.waitForURL(`${BASE_URL}/`);
+      const counting = await sees(page, '.counting');
+      await page.getByRole('link', { name: 'Guest book' }).click();
+      if (time === 0) check('the slow part of a page has its fallback after a visit', await counting());
+      await page.waitForFunction(hydrated('.like'));
+      early = await page.evaluate(() => {
+        document.querySelector('.like').click();
+        return document.querySelector('.counting') !== null;
+      });
+    }
+    check('an action is sent while slow parts are still on their way', early);
+    check('it is answered', await happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned)));
     check('and all slow parts are shown', (await happens(page.locator('.summary').waitFor())) && (await page.locator('.counting').count()) === 0);
     check('without errors', problems.length === 0, problems.join(' | ').slice(0, 400));
   }

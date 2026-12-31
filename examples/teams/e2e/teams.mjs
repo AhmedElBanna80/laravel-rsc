@@ -46,12 +46,24 @@ try {
   await main.evaluate(() => (document.querySelector('.people').here = true));
   const asked = [];
   page.on('request', (request) => asked.push(request.url().replace(/.*\?/, '')));
-  const slowly = async (route) => (await new Promise((resolve) => setTimeout(resolve, 600)), route.continue().catch(() => {}));
+  // The server's answer is from before the action below, and arrives after the action's own page.
+  let made, answer;
+  const isMade = new Promise((resolve) => (made = resolve));
+  const held = new Promise((resolve) => (answer = resolve));
+  const slowly = async (route) => {
+    const response = await route.fetch();
+    made();
+    await held;
+    await route.fulfill({ response }).catch(() => {}); // Nobody may want it any more.
+  };
   await page.route('**/teams/1?rows=40', slowly);
   await more.scrollIntoViewIfNeeded();
   check('it says that more is on its way', await happens(main.locator('.more[data-loading]').waitFor()));
   const twentieth = (await rows.nth(19).getByRole('link').textContent()).trim();
+  await Promise.race([isMade, page.waitForTimeout(10_000)]);
   await button(`Open ${twentieth}`).click();
+  await happens(button(`Finish ${twentieth}`).waitFor()); // The action's own page is on screen.
+  answer();
   check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
   await page.unroute('**/teams/1?rows=40', slowly);
   await rows.last().scrollIntoViewIfNeeded();
