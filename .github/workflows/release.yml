@@ -1,4 +1,4 @@
-# A tag such as v1.18.0 makes a release on GitHub with the crates, the npm package and the VS Code extension, as files.
+# A tag such as v1.19.0 makes a release on GitHub with the crates, the npm package and the VS Code extension, as files.
 # It publishes nothing to crates.io, npm or the Marketplace: docs/publishing.md has those steps.
 name: Release
 

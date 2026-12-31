@@ -10,7 +10,9 @@ most gain for their size come first, until the sprint is full. The numbers of ea
 
 **A sprint is done when** its features have tests that failed first; the Rust and npm tests, all browser suites
 and `tests/starter/run.sh` pass; the README, the roadmap and the audit say what is new; and someone who did not write
-it has reviewed it. Merging to `master` is the author's decision each time, and so is publishing.
+it has reviewed it. Since sprint 11 each change is a pull request. By the author's decision of 30 December 2026 it is merged
+without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests on GitHub
+are green. Publishing stays the author's decision each time.
 
 ## Sprint 1 (1.9): a new app starts in minutes
 
@@ -166,6 +168,25 @@ An agent that has only the guide finds in five minutes what its author no longer
 read before a slow part starts) broke code that had compiled: the tests had what should change, and nothing that should stay.
 And an example is copied, so it needs limits, transactions and an answer to two requests at once, like an app. The review found
 these. One of its findings passed the first test that was written for it, also without the repair: the slow part was too fast.
+
+## Sprint 11 (1.19): on GitHub, and pages that follow changes
+
+Its plan is [milestone 1.19](https://github.com/AhmedElBanna80/laravel-rsc/milestone/1), after the order of
+[sprint 10's numbers](sprints/10-plan.txt).
+
+- [x] The tests run on GitHub: a small set for each pull request, everything after a merge.
+- [ ] A tag makes a release with the packages as files. The tag of this version is the first to try it.
+- [x] Live pages: server content as a live prop. The team app shows what others change.
+- [x] Not in the plan: what the tests on GitHub and the reviews found. #13, #14, #15, #18, #19, a test helper that depended on how
+      fast the database was, and an older live answer that undid an action on screen.
+- [ ] Build output does not fill the disk. It waits for the author.
+
+**What it taught:** a slow computer is a good tester. The first runs on GitHub found three faults of the library that a fast one had
+not shown, and they looked like noise at first: a photo that flickered, an error that React repaired by itself, and a test helper
+that sometimes missed the fallback.
+Repeating a test ninety times, with the real cause printed, found in fourteen minutes what reading had not.
+Of the repairs in this sprint, most had a mistake of their own that the next review found: a wait that could last for ever,
+a loop without a limit, a message that never went away. A repair needs a review as much as a feature does.
 
 ## Not in the list
 

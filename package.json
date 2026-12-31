@@ -1,6 +1,6 @@
 {
   "name": "inertia-rsc",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "private": true,
   "license": "MIT",
   "description": "React server components written in Rust, inside Inertia pages of a Laravel Rust app",
