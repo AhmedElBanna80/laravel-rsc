@@ -162,7 +162,10 @@ pub fn invitation(user: &User, invitation: &Invitation, team: &Team) -> Node {
         <main className="page narrow">
             <Head><title>{format!("Join {}", team.name)}</title></Head>
             <h1>{format!("Join {}", team.name)}</h1>
-            <p>{format!("You are invited to this team as {}.", invitation.role.name().to_lowercase())}</p>
+            <p>{format!(
+                "You are invited to this team as {}.",
+                invitation.role.name().to_lowercase()
+            )}</p>
             <form action={actions::accept_invitation.bind(Sealed(invitation.id))}>
                 <button>Accept</button>
             </form>

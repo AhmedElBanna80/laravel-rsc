@@ -1,6 +1,6 @@
 // The page in a real browser. With the app's folder as argument it also changes the `.rsx` file.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { check, finish, happens, hydrated, launch, saved, saveUntil, watch } from '../../examples/venues/e2e/support.mjs';
+import { check, finish, happens, hydrated, launch, watch } from '../../examples/venues/e2e/support.mjs';
 
 const [, , app] = process.argv;
 console.log(app ? '\nIn development' : '\nIn production');
@@ -20,9 +20,8 @@ try {
 
   if (app) {
     const file = `${app}/resources/rsx/venue.rsx`;
-    const changed = readFileSync(file, 'utf8').replace('212 reviews', '213 reviews');
-    const times = await saveUntil(() => writeFileSync(file, changed), (timeout) => happens(page.getByText('213 reviews').waitFor({ timeout })));
-    check('a change to the .rsx file is shown', times > 0, saved(times));
+    writeFileSync(file, readFileSync(file, 'utf8').replace('212 reviews', '213 reviews'));
+    check('a change to the .rsx file is shown', await happens(page.getByText('213 reviews').waitFor({ timeout: 60_000 })));
     check('and what was clicked stays', await page.getByText('♥ Kasteel').isVisible());
   }
 
