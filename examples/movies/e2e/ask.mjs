@@ -18,11 +18,12 @@ const model = createServer(async (request, response) => {
   response.on('close', () => (answer.cut = !response.writableEnded));
   response.writeHead(200, { 'Content-Type': 'text/event-stream' });
   const say = (delta, finish_reason = null) => response.write(`data: ${JSON.stringify({ id: '1', object: 'chat.completion.chunk', model: 'test', choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
-  while (answer.written < WORDS && !answer.cut) {
+  const words = question === 'Short' ? 3 : WORDS;
+  while (answer.written < words && !answer.cut) {
     say({ content: `word${++answer.written} ` });
     await new Promise((done) => setTimeout(done, 100));
   }
-  say({}, 'stop');
+  say({}, words === WORDS ? 'stop' : 'length');
   response.end('data: [DONE]\n\n');
 });
 await new Promise((done) => model.listen(Number(new URL(process.env.OLLAMA_URL).port), '127.0.0.1', done));
@@ -80,6 +81,13 @@ try {
   await page.goto(`${BASE_URL}/ask?question=One`);
   await page.waitForFunction(hydrated('input'));
   check('an answer that was written before is there at once', (await all()) && asked.length === 3);
+
+  for (let time = 0; time < 2; time++) {
+    await page.goto(`${BASE_URL}/ask?question=Short`);
+    await page.waitForFunction(hydrated('input'));
+    await page.waitForFunction(() => /word3 /.test(document.querySelector('.answer')?.textContent));
+  }
+  check('an answer that the model could not end is not kept', asked.length === 5, `asked ${asked.length} times`);
 
   const found = [...problems, ...others];
   check('no errors or warnings', found.length === 0, found.join(' | ').slice(0, 500));

@@ -73,9 +73,10 @@ fn configure() -> ApplicationBuilder {
             routing.web(|route: &mut Router| {
                 route.get("/", movies);
                 route.get("/movies/{id}", movie);
-                // Each question costs time or money.
+                // Each question costs time or money: a limit for each visitor, and one for all of them.
                 route
                     .get("/ask", ask)
+                    .middleware(Throttle::per_day(2_000).bucket("ask-all").global())
                     .middleware(Throttle::per_minute(20).bucket("ask"));
             });
         })

@@ -116,8 +116,9 @@ impl Texts {
                     break;
                 }
             }
-            // For a stream that never makes anyone wait.
+            // For a stream that never makes anyone wait. The page is sent once something in it waits.
             if Instant::now() > until + PACE {
+                tokio::task::yield_now().await;
                 break;
             }
         }
@@ -175,7 +176,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
-    use futures_util::stream;
+    use futures_util::{stream, FutureExt};
 
     use super::*;
     use crate::rust_rsc::render;
@@ -269,15 +270,11 @@ mod tests {
     async fn a_stream_that_never_waits_is_shown_too() {
         let texts = stream::repeat_with(|| Ok::<_, RenderError>("on ".to_owned()));
         let mut rows = render(text_stream(texts));
-        let first = tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let row = rows.next().await.unwrap();
-                if String::from_utf8_lossy(row.as_ref()).contains("on on") {
-                    break;
-                }
-            }
-        });
-        first.await.unwrap();
+        // As `Rsc::render` does: what is ready belongs to the first piece.
+        let first = std::iter::from_fn(|| rows.next().now_or_never());
+        assert!(first.take(10).count() < 10, "the page is never sent");
+        let row = rows.next().await.unwrap();
+        assert!(String::from_utf8_lossy(row.as_ref()).contains("on on"));
     }
 
     #[cfg(feature = "ai")]
