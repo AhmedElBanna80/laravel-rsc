@@ -12,9 +12,7 @@ most gain for their size come first, until the sprint is full. The numbers of ea
 and `tests/starter/run.sh` pass; the README, the roadmap and the audit say what is new; and someone who did not write
 it has reviewed it. Since sprint 11 each change is a pull request. By the author's decision of 30 December 2026 it is merged
 without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests
-have passed for it. Since 31 December 2026 those run on the author's computer, with `scripts/test.sh`, because GitHub's minutes
-were used up; a change needs the small set, the last one of a version needs
-`scripts/test.sh full`, and everything runs on GitHub once before a release. Publishing stays the author's decision each time.
+have passed for it. GitHub runs all of them for each pull request and after each merge. Publishing stays the author's decision each time.
 
 ## Sprint 1 (1.9): a new app starts in minutes
 
@@ -176,9 +174,8 @@ these. One of its findings passed the first test that was written for it, also w
 Its plan is [milestone 1.19](https://github.com/AhmedElBanna80/laravel-rsc/milestone/1), after the order of
 [sprint 10's numbers](sprints/10-plan.txt).
 
-- [x] The tests run on GitHub: a small set for each pull request, everything after a merge. Two days of that used up the month's
-      minutes, so now they run there only before a release (#26). **This version itself is tested on macOS only so far:** GitHub ran
-      the tests of its parts on Linux, and not of the last commits.
+- [x] The tests run on GitHub, on Linux: everything for each pull request, and again after a merge. In between, two days had used
+      up the month's minutes, and they ran on the author's computer (#26). The repository is public now, so they cost nothing.
 - [x] Also not in the plan, from the first full runs on a busy Mac: Vite compares files when asked to, also on macOS (#47), and checks
       that depended on how busy the computer was (#25, #29, #40, #42).
 - [ ] A tag makes a release with the packages as files. The tag of this version is the first to try it.
@@ -200,8 +197,6 @@ a loop without a limit, a message that never went away. A repair needs a review 
 ## Sprint 12 (1.20): what the reviews left
 
 The plan is after the order of [these numbers](sprints/11-plan.txt), where these come before static export (#3) and the answers of a language model (#2).
-
-**Tested on macOS only so far:** GitHub's minutes are used up, and it runs everything once before the release.
 
 - [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
 - [x] The team app invites people, and does not tell its owner who has an account (#7).

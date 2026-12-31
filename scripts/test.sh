@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the tests on this computer, one browser run at a time: they share port 8000.
 #
-#   scripts/test.sh               what a pull request needs: about 10 minutes
+#   scripts/test.sh               before you push: about 10 minutes
 #   scripts/test.sh full          also development mode, WebKit, Firefox and the packages in new apps: about 30 minutes
 #   scripts/test.sh [full] post   also records the result on GitHub, for the commit that was tested
 #
