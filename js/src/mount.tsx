@@ -75,7 +75,7 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   const streams = contents.some((content) => content.open !== undefined);
   if (scripts.dev && streams) {
     const letters = el.innerText.replace(/\s/g, '').length;
-    if (letters <= SAFARI_DRAWS_AFTER) console.info(`inertia-rsc: Safari shows nothing of this page until its scripts have loaded, because it starts with only ${letters} letters. With more than ${SAFARI_DRAWS_AFTER} it shows the page and its fallbacks at once.`);
+    if (letters <= SAFARI_DRAWS_AFTER) console.info(`inertia-rsc: Safari shows nothing of this page until all of it has arrived and its scripts have loaded, because it starts with only ${letters} letters. With more than ${SAFARI_DRAWS_AFTER} it shows the page and its fallbacks at once.`);
   }
   hydrateRoot(el, app, streams ? { onRecoverableError } : {});
 }

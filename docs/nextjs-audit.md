@@ -18,6 +18,12 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 part of a stored page comes with a second request, and a shell is fetched for each address.
 What Laravel, Inertia and Vite do was read in their documentation or source, and mostly not tested here.
 
+## Built in 1.21
+
+| Next.js | Here |
+|---|---|
+| Nested `<Suspense>` over the stream of a model, by hand | `text_stream`, which also takes what Laravel's AI streams |
+
 ## Built in 1.20
 
 | Next.js | Here |

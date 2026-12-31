@@ -476,6 +476,37 @@ export default function StatsChart({ stats }: { stats: Promise<Stats> }) {
 - Only a prop itself can be a promise, not a field of an object or an item of a list.
 - Without a `<Suspense>` around it the page waits for the value.
 
+### An answer that is still being written
+
+`text_stream` shows a text while a language model writes it. It takes any stream of `Result<String, _>`, and
+with `inertia-rsc = { version = "…", features = ["ai"] }` in `Cargo.toml` what Laravel's AI streams. Laravel chooses
+the model, by `AI_PROVIDER` and that provider's key in `.env`:
+
+```rust
+use inertia_rsc::{text_stream, Node};
+use laravel::ai;
+
+struct AnswerProps { question: String }
+
+async fn Answer(props: AnswerProps) -> Node {
+    let answer = ai::agent("You know about castles.").prompt(props.question).stream();
+    <p className="answer">{text_stream(answer)}</p>
+}
+```
+
+- **In a `<Suspense>`:** its fallback shows until the first word is there. Then the text grows about three times a second,
+  as often as React shows new parts. A first visit gets it in its HTML, and the rest of the page works meanwhile.
+- **Leaving stops the model:** closing the tab, or going to another page after a visit. A first visit is one document,
+  and that goes on until the tab closes or loads another document.
+- **White space** is as the model writes it: `white-space: pre-line` in CSS shows its paragraphs.
+- **It is asked again** by a reload, by going back, and after an action on that page. Keep the answer when `Event::Finished`
+  has the `finish_reason` `Stop`, and show that the next time: [`examples/movies/src/ask.rs`](examples/movies/src/ask.rs)
+  does. With another reason the answer was cut off. Laravel's `on_finish` does not run here, since the page
+  reads the stream event by event.
+- **An error**, also in the middle, reaches the nearest `ErrorBoundary`. That replaces the text from before it too.
+- Each request costs money, so limit them with Laravel's `Throttle`, for each visitor first, then with `.global()` for
+  all: in the other order one visitor can use up what is for everyone. `max_tokens` limits the length of an answer. Do not `prefetch` a link to such a page.
+
 ### Read once for each request
 
 When several components need the same data, `#[once_per_request]` reads it once, like
@@ -1168,7 +1199,7 @@ one with emoji, to `.font(…)`.
   Laravel Rust 0.7 has no way to answer a second request from inside the first.
 - An action can receive one `FormData`. A file must be in it.
 - Safari shows nothing of a page that is still arriving until it has more than 200 letters, without spaces. On a page
-  with less, the fallbacks and slow parts come once the scripts have loaded. That is so for every page that streams.
+  with less, the fallbacks and slow parts come when the whole page and its scripts are there. That is so for every page that streams.
   In development the browser's console says so for such a page.
 - Without JavaScript, a call is accepted only with the `Sec-Fetch-Site` header. Browsers
   send it since 2023, and only over HTTPS or to `localhost`.

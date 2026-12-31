@@ -70,7 +70,9 @@ try {
 
   await page.reload();
   await page.waitForFunction(hydrated('a, button'));
-  check('loaded again, it is a page of its own', (await page.locator('.photo-page h2').textContent()) === 'Dunes' && (await dialog.count()) === 0);
+  const own = (await happens(page.locator('.photo-page h2', { hasText: 'Dunes' }).waitFor())) && (await dialog.count()) === 0;
+  // Once it was not, and nothing said what was there instead.
+  check('loaded again, it is a page of its own', own, own ? '' : `${page.url()} ${await page.evaluate(() => document.body.innerText.slice(0, 200))}`);
   await page.getByRole('link', { name: 'All photos' }).click();
   await caption('Harbour').waitFor();
 

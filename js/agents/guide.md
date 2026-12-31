@@ -219,6 +219,19 @@ The next rows come while the visitor scrolls. In the handler, with Laravel's pag
 - Give the markup `list.more(tasks.has_more_pages())`, an `Option<String>`, and write after the rows:
   `{more.map(|more| <Link href={more} whenVisible>Show more</Link>)}`
 
+## Answers of a language model
+
+An answer is shown while it is written: `{text_stream(agent.prompt(question).stream())}` in an async
+component inside a `<Suspense>`, with the feature `ai` of `inertia-rsc`. Put a client component with an `ErrorBoundary` around
+it: an error in the middle takes the whole answer away.
+
+- A reload, going back and an action on that page ask the model again. Keep the answer when `Event::Finished` passes through
+  the stream with the `finish_reason` `Stop`: with another one it was cut off. `on_finish` does not run here.
+- Closing the tab stops the model, and so does leaving a page that came with a visit. A first visit goes on until its document
+  is closed.
+- Put a `Throttle` on the route, and after it one with `.global()`, in this order: otherwise one visitor uses up what is for
+  everyone. Give the agent a `max_tokens`, and links to the page no `prefetch`.
+
 ## Actions
 
 - **Anyone can call an action with any arguments**, also when no page shows it. Check in each action who asks and what they

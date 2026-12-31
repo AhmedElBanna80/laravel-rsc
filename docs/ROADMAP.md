@@ -40,6 +40,7 @@ the design.
 | **1.18** (new) | An example with accounts, teams and permissions, and what it needed: sign-in errors as messages, the page that was asked for, flash messages, sessions that have ended; lists that grow while the visitor scrolls; a guide for coding agents, which `init` adds | the authentication guide, `AGENTS.md` of `create-next-app` | **Built** |
 | **1.19** (new) | Pages that follow changes: server content as a live prop; an action that redirects ends when the next page is on screen or has failed, and the browser loads one that cannot be fetched; going back never shows for a moment what was left; the tests on GitHub, and releases as files (not tried yet) | loading the document when a page cannot be fetched | **Built** |
 | **1.20** (new) | What is open in a `<Slot>` follows changes, and closes when it is gone; what follows changes is new after going back; Node at another address (not tried with another computer yet); a form in a layout keeps its state when the visitor turns out to be signed out; the team app invites people by email; an extension for Zed (not seen on screen yet) | | **Built** |
+| **1.21** (new) | The answer of a language model is shown while it is written, and closing the tab stops it, as does leaving after a visit | nested `<Suspense>` over the stream of a model | In progress |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.

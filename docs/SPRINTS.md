@@ -218,7 +218,8 @@ A test can hide what it is about: the one for another address had put the file o
 
 In the order of [these numbers](sprints/12-plan.txt).
 
-- [ ] The answer of a language model appears word by word in a page (#2).
+- [x] The answer of a language model appears in a page while it is written (#2), about three times a second: that is React's own pace.
+      With Laravel's fake, and with a stand-in for a model server; not tried with a real model.
 - [ ] A command writes pages that are the same for everyone as plain files (#3).
 
 ## Not in the list
