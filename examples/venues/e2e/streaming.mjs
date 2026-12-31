@@ -120,9 +120,9 @@ const groups = {
 
     // A refresh that fails leaves the page as it is.
     await alterVisits(page, BASE_URL + '/compare', ([first]) => [first, '']);
+    const reported = happens(page.waitForEvent('pageerror', { timeout: 5000 })); // Before the click: afterwards can be too late.
     await page.getByRole('button', { name: 'Refresh' }).click();
-    const reported = await happens(page.waitForEvent('pageerror', { timeout: 3000 }));
-    check('a refresh that fails is reported, and what is on screen stays', reported && (await page.locator(REVIEWS).count()) === 2 && (await page.locator('.error').count()) === 0);
+    check('a refresh that fails is reported, and what is on screen stays', (await reported) && (await page.locator(REVIEWS).count()) === 2 && (await page.locator('.error').count()) === 0);
     await page.unroute(BASE_URL + '/compare');
     problems.length = 0;
 
