@@ -1193,6 +1193,7 @@ one with emoji, to `.font(…)`.
 
 ```sh
 examples/venues/run.sh                          # real browser, built scripts; run this first
+scripts/test.sh                                 # what a pull request needs, about 10 minutes; `full` for everything
 cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
@@ -1208,9 +1209,10 @@ tests/compare/run.sh                            # the same page in Next.js, on N
 ```
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
-pull requests. One runs the tests of Rust, npm and the editor's extension, each example in Chromium, and Laravel's starter
-app. With the label `full-tests`, and after a merge, also development mode, WebKit, Firefox, a new app from the
-packages, and the commands of this README. `measure` and `tests/compare` run only by hand.
+pull requests. For one, `scripts/test.sh` runs the tests of Rust, npm and the editor's extension, each example in Chromium, and Laravel's
+starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
+this README. With `post` it records the result on GitHub, for the commit it tested. GitHub's own computers run everything
+before a release, started by hand. `measure` and `tests/compare` run only by hand too.
 
 ## Licence
 
