@@ -1,10 +1,11 @@
 // Takes a piece of the library away, runs the browser checks of an app, and wants the check for that piece to fail. One that
-// still passes proves nothing: it would not notice a fault either.
+// still passes proves nothing: it would not notice a fault either. They also run with the whole library, where they must
+// pass: one that always fails proves nothing either.
 //
-//   node scripts/checks-can-fail.mjs            all of them: about 15 minutes, on port 8000
+//   node scripts/checks-can-fail.mjs            all of them: about 25 minutes, on port 8000
 //   node scripts/checks-can-fail.mjs teams      those whose app or check has this word
 //
-// It changes the files here and puts them back, so commit your own changes first.
+// It changes the files here and puts them back, so commit your own changes first and make no others meanwhile.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -109,14 +110,52 @@ export const PIECES = [
 
 const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
 
-/** Its output. In a group of its own, so that a stop of this script reaches the servers too. */
+let running;
+/** Its output. In a group of its own, so that a stop of this script can end the servers too. */
 function run({ app, suites }) {
   return new Promise((resolve) => {
-    const child = spawn(`examples/${app}/run.sh`, { cwd: ROOT, env: { ...process.env, MODE: 'production', BROWSER: 'chromium', ...(suites && { SUITES: suites }) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = running = spawn(`examples/${app}/run.sh`, { cwd: ROOT, env: { ...process.env, MODE: 'production', BROWSER: 'chromium', ...(suites && { SUITES: suites }) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (output += text));
-    child.on('close', () => resolve(output));
+    child.on('close', () => {
+      running = undefined;
+      resolve(output);
+    });
   });
+}
+
+/** The line of the check in what an app said. */
+const lineOf = (output, { check }) => output.split('\n').find((line) => /^(PASS|FAIL) /.test(line) && line.slice(6).startsWith(check));
+
+let restore = () => {};
+/** What the app says without this piece. */
+async function runWithout(piece) {
+  const file = join(ROOT, piece.file);
+  const text = readFileSync(file, 'utf8');
+  if (text.split(piece.from).length !== 2) throw new Error(`${piece.file} does not have this exactly once any more: ${piece.from.trim()}`);
+  const without = text.replace(piece.from, () => piece.to);
+  restore = () => {
+    restore = () => {};
+    if (readFileSync(file, 'utf8') === without) return writeFileSync(file, text);
+    console.log(`${piece.file} was changed meanwhile, so it still lacks ${piece.without}. Put this back: ${piece.from.trim()}`);
+  };
+  writeFileSync(file, without);
+  try {
+    return await run(piece);
+  } finally {
+    restore();
+  }
+}
+
+function stopWell() {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => {
+      restore();
+      if (running) process.kill(-running.pid, 'SIGTERM');
+      console.log('Stopped. What was built may lack a piece: use the `run.sh` of an example before you start it in another way.');
+      process.exit(130);
+    });
+  }
 }
 
 async function main(word = '') {
@@ -124,33 +163,26 @@ async function main(word = '') {
   mkdirSync(LOGS, { recursive: true });
   const chosen = PIECES.filter(({ app, check }) => `${app} ${check}`.includes(word));
   if (chosen.length === 0) throw new Error(`No app or check has the word ${word}.`);
+  stopWell();
   let proofs = 0;
-  for (const [at, piece] of chosen.entries()) {
-    const file = join(ROOT, piece.file);
-    const text = readFileSync(file, 'utf8');
-    if (text.split(piece.from).length !== 2) {
-      console.log(`FAIL  ${piece.file} does not have this exactly once any more: ${piece.from.trim()}`);
-      continue;
+  // The whole library comes last for each group, so that this is what stays built.
+  const groups = Map.groupBy(chosen, ({ app, suites = '' }) => `${app} ${suites}`.trim());
+  for (const [name, pieces] of groups) {
+    const log = (number, output) => writeFileSync(join(LOGS, `${name} ${number}.log`), output);
+    const outputs = [];
+    for (const piece of pieces) {
+      outputs.push(await runWithout(piece));
+      log(outputs.length, outputs.at(-1));
     }
-    const restore = () => writeFileSync(file, text);
-    const stop = () => (restore(), process.exit(130));
-    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, stop);
-    let output;
-    try {
-      writeFileSync(file, text.replace(piece.from, () => piece.to));
-      output = await run(piece);
-    } finally {
-      restore();
-      for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, stop);
+    const whole = await run(pieces[0]);
+    log('whole', whole);
+    for (const [at, piece] of pieces.entries()) {
+      const [before, mine] = [lineOf(whole, piece), lineOf(outputs[at], piece)];
+      const why = !before?.startsWith('PASS') ? 'it does not pass with the whole library either' : !mine ? 'it did not run' : mine.startsWith('PASS') ? 'it still passes' : '';
+      if (!why) proofs++;
+      const more = why && `: ${why}, see "target/checks-can-fail/${name} ${before?.startsWith('PASS') ? at + 1 : 'whole'}.log"`;
+      console.log(`${why ? 'FAIL' : 'PASS'}  without ${piece.without}: "${piece.check}"${more}  (${piece.app})`);
     }
-    writeFileSync(join(LOGS, `${at + 1}.log`), output);
-    const said = output.split('\n').filter((line) => /^(PASS|FAIL) /.test(line));
-    const failed = said.filter((line) => line.startsWith('FAIL'));
-    const mine = said.find((line) => line.slice(6).startsWith(piece.check));
-    const noticed = mine?.startsWith('FAIL') ?? false;
-    if (noticed) proofs++;
-    const why = noticed ? '' : mine ? ': it still passes' : `: it did not run, see target/checks-can-fail/${at + 1}.log`;
-    console.log(`${noticed ? 'PASS' : 'FAIL'}  without ${piece.without}: "${piece.check}"${why}  (${piece.app}, ${failed.length} of ${said.length} failed)`);
   }
   console.log(`\n${proofs} of ${chosen.length} checks can fail`);
   process.exitCode = proofs === chosen.length ? 0 : 1;
