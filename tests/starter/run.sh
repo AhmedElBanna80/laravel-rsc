@@ -58,7 +58,7 @@ kill $APP; pkill -P $SSR 2>/dev/null || true; kill $SSR 2>/dev/null || true
 wait $APP $SSR 2>/dev/null || true
 
 # macOS also reports files that were written before Vite started, such as `.env`. Vite then starts
-# again in the middle of a check. Comparing the files does not have that.
+# again in the middle of a check. And a busy Mac reports some changes never. Comparing the files has neither.
 if [ "$(uname)" = Darwin ]; then export CHOKIDAR_USEPOLLING=1; fi
 node_modules/.bin/vp dev > dev.log 2>&1 & DEV=$! # Not with npx: stopping that leaves Vite running.
 ready 5173

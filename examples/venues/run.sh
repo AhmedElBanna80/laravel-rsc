@@ -30,7 +30,8 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 if [ "$MODE" = development ]; then
   export SKIP_NODE_DOWN=1
   export LARAVEL_BYPASS_ENV_CHECK=1 # Laravel's plugin does not start this server in CI.
-  node ../settled.mjs
+  # A busy Mac reports changes of files late or not at all. Then Vite compares them itself.
+  if [ "$(uname)" = Darwin ]; then export CHOKIDAR_USEPOLLING=1; fi
   node_modules/.bin/vite & SSR=$! # Not with npx: stopping that leaves Vite running.
 else
   rm -f public/hot
