@@ -79,8 +79,9 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       order: 'post', // After laravel-vite-plugin has set the app's entry files.
       handler: ({ build, optimizeDeps }, { command, isSsrBuild }) => ({
         ...(isSsrBuild && !namesEntry(build) ? { build: { rolldownOptions: { output: { entryFileNames: 'app.js' } } } } : {}),
-        // Cargo writes thousands of files there.
-        server: { watch: { ignored: ['**/target/**'] } },
+        // Cargo writes thousands of files there. On macOS the watcher chooses the system's reports before it reads this
+        // variable, and then it has no effect.
+        server: { watch: { ignored: ['**/target/**'], ...(/^(|0|false)$/i.test(process.env.CHOKIDAR_USEPOLLING ?? '') ? {} : { usePolling: true }) } },
         // A linked package has a node_modules of its own. Two Reacts do not work.
         resolve: { dedupe: ['react', 'react-dom', 'react-server-dom-webpack', '@inertiajs/react', '@inertiajs/core'] },
         optimizeDeps: {
