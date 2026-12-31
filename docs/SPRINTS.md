@@ -11,8 +11,10 @@ most gain for their size come first, until the sprint is full. The numbers of ea
 **A sprint is done when** its features have tests that failed first; the Rust and npm tests, all browser suites
 and `tests/starter/run.sh` pass; the README, the roadmap and the audit say what is new; and someone who did not write
 it has reviewed it. Since sprint 11 each change is a pull request. By the author's decision of 30 December 2026 it is merged
-without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests on GitHub
-are green. Publishing stays the author's decision each time.
+without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests
+have passed for it. Since 31 December 2026 those run on the author's computer, with `scripts/test.sh`, because GitHub's minutes
+were used up; a change needs the small set, the last one of a version needs
+`scripts/test.sh full`, and everything runs on GitHub once before a release. Publishing stays the author's decision each time.
 
 ## Sprint 1 (1.9): a new app starts in minutes
 
@@ -174,7 +176,9 @@ these. One of its findings passed the first test that was written for it, also w
 Its plan is [milestone 1.19](https://github.com/AhmedElBanna80/laravel-rsc/milestone/1), after the order of
 [sprint 10's numbers](sprints/10-plan.txt).
 
-- [x] The tests run on GitHub: a small set for each pull request, everything after a merge.
+- [x] The tests run on GitHub: a small set for each pull request, everything after a merge. Two days of that used up the month's
+      minutes, so now they run there only before a release (#26). **This version itself is tested on macOS only so far:** GitHub ran
+      the tests of its parts on Linux, and not of the last commits.
 - [ ] A tag makes a release with the packages as files. The tag of this version is the first to try it.
 - [x] Live pages: server content as a live prop. The team app shows what others change.
 - [x] Not in the plan: what the tests on GitHub and the reviews found. #13, #14, #15, #18, #19, a test helper that depended on how
