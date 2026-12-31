@@ -92,7 +92,7 @@ test('records nothing when it says nothing about the commit', (t) => {
     ['changes before', {}, (repository) => writeFileSync(join(repository, 'new'), '')],
     ['not pushed', { gh: 'exit 1' }],
     ['another run', {}, (repository) => mkdirSync(join(repository, 'target/tests.lock'), { recursive: true })],
-    ['nothing installed', { npm: '[ "$1" != ci ]' }],
+    ['nothing installed', { npm: '[ "$3" != ci ]' }],
   ]) {
     const { status, recorded } = run(t, ['post'], commands, prepare);
     assert.notEqual(status, 0, why);

@@ -61,6 +61,7 @@ run() { # name, command
   [ $result = passed ] || grep -E '^(FAIL|error|✖)' "$LOGS/$name.log" | cut -c1-300 | head -20
 }
 page() { # The same, when the servers of the last one are gone.
+  [ -s $LOGS/stopped ] && return
   tries=0
   while for port in 8000 5173 8085 13714; do nc -z localhost $port 2>/dev/null && break; done; do
     tries=$((tries + 1))
@@ -76,7 +77,10 @@ RSX="examples/venues/resources/rsx examples/movies/resources/rsx examples/galler
   examples/docs/resources/rsx/site.rsx"
 
 # As the lock files say, or the result is for something else than the commit.
-npm ci --no-audit --no-fund > $LOGS/install.log 2>&1 || { echo "npm ci failed: $LOGS/install.log"; exit 1; }
+for folder in . examples/*/; do
+  [ $folder = . ] || [ -f "$folder/package-lock.json" ] || continue
+  npm --prefix $folder ci --no-audit --no-fund >> $LOGS/install.log 2>&1 || { echo "npm ci failed in $folder: $LOGS/install.log"; exit 1; }
+done
 run fmt cargo fmt --check
 # Beside the Rust tests: it needs little of the processor, and no port. It is counted here, since a shell of its own runs it.
 ASKED=$((ASKED + 1))
