@@ -24,7 +24,14 @@ LOGS=target/tests
 RESULTS=$LOGS/results.txt
 mkdir -p target
 mkdir target/tests.lock 2>/dev/null || { echo "Another run is going here. If not: rmdir target/tests.lock"; exit 2; }
-trap 'rmdir target/tests.lock' EXIT
+# A process and all that it has started.
+end() {
+  children=$(pgrep -P "$1")
+  kill "$1" 2>/dev/null
+  for child in $children; do end "$child"; done
+}
+BESIDE=
+trap '[ -z "$BESIDE" ] || end $BESIDE; rmdir target/tests.lock' EXIT
 trap 'exit 130' INT TERM
 rm -rf $LOGS
 mkdir -p $LOGS
@@ -32,7 +39,9 @@ mkdir -p $LOGS
 STARTED=$(date +%s)
 
 # Is what lies here the commit, and does GitHub have it?
-unchanged() { [ "$(git rev-parse HEAD)" = "$COMMIT" ] && changes=$(git status --porcelain) && [ -z "$changes" ]; }
+moves() { git reflog | wc -l; } # Also to another commit and back.
+MOVES=$(moves)
+unchanged() { [ "$(git rev-parse HEAD)" = "$COMMIT" ] && [ "$(moves)" = "$MOVES" ] && changes=$(git status --porcelain) && [ -z "$changes" ]; }
 if [ "$POST" ]; then
   unchanged || { echo "Commit your changes first: the result is for a commit."; exit 2; }
   gh api "repos/{owner}/{repo}/commits/$COMMIT" --silent 2>/dev/null || { echo "Push $COMMIT first."; exit 2; }
@@ -54,6 +63,9 @@ ready() {
 }
 run() { # name, command
   ASKED=$((ASKED + 1))
+  result_of "$@"
+}
+result_of() {
   ready || return
   name=$1 from=$(date +%s)
   shift
@@ -64,6 +76,7 @@ run() { # name, command
   [ $result = passed ] || grep -aE '^(FAIL|error|✖)' "$LOGS/$name.log" | cut -c1-300 | head -20
 }
 page() { # The same, when the servers of the last one are gone.
+  ASKED=$((ASKED + 1))
   [ -s $LOGS/stopped ] && return
   tries=0
   while for port in 8000 5173 8085 13714; do nc -z localhost $port 2>/dev/null && break; done; do
@@ -71,7 +84,7 @@ page() { # The same, when the servers of the last one are gone.
     if [ $tries -gt 100 ]; then stop "something else listens on port $port" | tee $LOGS/stopped; return; fi
     sleep .3
   done
-  run "$@"
+  result_of "$@"
 }
 
 EXAMPLES="venues movies gallery docs teams"
@@ -87,12 +100,14 @@ done
 run fmt cargo fmt --check
 # Beside the Rust tests: it needs little of the processor, and no port. It is counted here, since a shell of its own runs it.
 ASKED=$((ASKED + 1))
-run npm env CI=1 npm test & # `CI`: a missing rust-analyzer fails instead of being skipped.
+result_of npm env CI=1 npm test & # `CI`: a missing rust-analyzer fails instead of being skipped.
+BESIDE=$!
 run clippy cargo clippy -q --workspace --all-targets -- -D warnings
 run clippy-features cargo clippy -q --workspace --all-targets --all-features -- -D warnings
 run rust cargo test -q --workspace
 run features cargo test -q -p inertia-rsc --all-features
 wait
+BESIDE=
 run rsx-fmt node js/dist/props/cli.js fmt --check $RSX
 for editor in editors/*/; do
   [ -f "$editor/package.json" ] || continue
