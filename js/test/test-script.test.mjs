@@ -58,6 +58,7 @@ test('records success for the commit, when all have passed', (t) => {
   assert.equal(status, 0, stdout);
   assert.match(recorded, new RegExp(`statuses/${head} .*state=success`));
   assert.match(recorded, /quick/);
+  assert.match(stdout, /passed editor-vscode-install .*\npassed editor-vscode \d/);
   assert.equal(ran.length, 6);
   assert.ok(ran.slice(0, 5).every((line) => line.endsWith('production chromium')), 'not what the shell had set');
 });
