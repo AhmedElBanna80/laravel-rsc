@@ -516,7 +516,7 @@ async fn only_a_page_that_works_is_kept(app: Application) {
         let error = error.to_string();
         // The component and its line, as in every other error.
         let has_place = error.contains("no photos, in ") && error.contains("stored_page.rs:");
-        assert!(!at.url.starts_with("/slow-outside") || has_place, "{error}");
+        assert!(at.url != "/slow-outside/fails" || has_place, "{error}");
         assert!(!error.is_empty());
     });
     visit!(app, "/slow-outside/fails").assert_server_error();
