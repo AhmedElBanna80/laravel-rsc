@@ -34,7 +34,7 @@
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
     "typed-links": {"text": "TypeScript checks that the address of a link belongs to a route of the app, from the app's own list of routes.", "state": "done"},
-    "ci": {"text": "All tests run on Linux before a release, on GitHub Actions, and on the author's computer for every change.", "state": "done"},
+    "ci": {"text": "All tests run on Linux for every change, on GitHub Actions.", "state": "done"},
     "doctor": {"text": "A command that checks an installed app and names what is wrong: mismatched versions, server rendering off, a missing build, unregistered middleware.", "state": "done"},
     "editor-colours": {"text": "Syntax colours and closing tags for the markup files in VS Code.", "state": "done"},
     "editor-errors": {"text": "Compiler errors of markup files shown in the editor at the right line.", "state": "done", "needs": ["editor-colours"]},
@@ -51,7 +51,7 @@
     "rate-limit": {"text": "A limit on how often a server action can be called, set on the action itself.", "state": "done"},
     "third-parties": {"text": "Ready-made components for outside scripts such as analytics and maps, which wait for consent.", "state": "done"},
     "other-browsers": {"text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "done"},
-    "version-watch": {"text": "A weekly look for new versions of the framework, React and Vite, with tests against them that start by hand.", "state": "done", "needs": ["ci"]},
+    "version-watch": {"text": "A weekly look for new versions of the framework, React and Vite, with tests against them.", "state": "done", "needs": ["ci"]},
     "large-first-visit": {"text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "done"},
     "actions-in-editor": {"text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "done"},
     "early-text": {"text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "done"},

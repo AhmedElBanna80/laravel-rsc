@@ -174,9 +174,8 @@ these. One of its findings passed the first test that was written for it, also w
 Its plan is [milestone 1.19](https://github.com/AhmedElBanna80/laravel-rsc/milestone/1), after the order of
 [sprint 10's numbers](sprints/10-plan.txt).
 
-- [x] The tests run on GitHub: a small set for each pull request, everything after a merge. Two days of that used up the month's
-      minutes, so now they run there only before a release (#26). **This version itself is tested on macOS only so far:** GitHub ran
-      the tests of its parts on Linux, and not of the last commits.
+- [x] The tests run on GitHub, on Linux: everything for each pull request, and again after a merge. In between, two days had used
+      up the month's minutes, and they ran on the author's computer (#26). The repository is public now, so they cost nothing.
 - [x] Also not in the plan, from the first full runs on a busy Mac: Vite compares files when asked to, also on macOS (#47), and checks
       that depended on how busy the computer was (#25, #29, #40, #42).
 - [ ] A tag makes a release with the packages as files. The tag of this version is the first to try it.
@@ -198,8 +197,6 @@ a loop without a limit, a message that never went away. A repair needs a review 
 ## Sprint 12 (1.20): what the reviews left
 
 The plan is after the order of [these numbers](sprints/11-plan.txt), where these come before static export (#3) and the answers of a language model (#2).
-
-**Tested on macOS only so far:** GitHub's minutes are used up, and it runs everything once before the release.
 
 - [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
 - [x] The team app invites people, and does not tell its owner who has an account (#7).

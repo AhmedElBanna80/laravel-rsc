@@ -34,7 +34,7 @@ jobs:
       - name: Everything has passed for this commit
         run: |
           passed=$(gh run list --workflow tests.yml --commit "$GITHUB_SHA" --status success --json event --jq 'map(select(.event != "pull_request")) | length')
-          test "$passed" -gt 0 || { echo "::error::The tests have not passed on GitHub for $GITHUB_SHA. They start with each merge. When they have passed, run this again."; exit 1; }
+          test "$passed" -gt 0 || { echo "::error::The tests have not passed on GitHub for $GITHUB_SHA. They start by themselves for the newest commit of a push to master, or with: gh workflow run tests.yml --ref master. When they have passed, run this again."; exit 1; }
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v7

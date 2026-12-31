@@ -22,6 +22,7 @@ jobs:
 
   newest:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       CHROME_PATH: /usr/bin/google-chrome
     steps:
@@ -30,6 +31,7 @@ jobs:
         with:
           node-version: 24
       - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup component add rustfmt rust-analyzer rust-src # For the npm tests.
       - run: cargo update
       - run: cargo test --workspace
       - run: npm update

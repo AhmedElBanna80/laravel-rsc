@@ -8,7 +8,7 @@ These steps are left to the author, because they cannot be undone or are a choic
    folder, because only what is in there is packed. The copied files of rust-rsc are under
    MIT OR Apache-2.0, so MIT covers them too; their notices stay with them:
    `crates/inertia-rsc/src/rust_rsc/LICENSE-*` and `js/LICENSE-rust-rsc`.
-2. **Create the public repository**, and name it in `repository` in `Cargo.toml`
+2. **Name the public repository** in `repository` in `Cargo.toml`
    (`[workspace.package]`, and `repository.workspace = true` in the three crates) and in
    `package.json`.
 3. **Check that the names are free:** `inertia-rsc`, `inertia-rsc-build` and

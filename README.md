@@ -1195,7 +1195,7 @@ one with emoji, to `.font(…)`.
 
 ```sh
 examples/venues/run.sh                          # real browser, built scripts; run this first
-scripts/test.sh                                 # what a pull request needs, about 10 minutes; `full` for everything
+scripts/test.sh                                 # before you push, about 10 minutes; `full` for everything
 cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
