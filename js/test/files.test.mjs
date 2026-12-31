@@ -47,6 +47,15 @@ test('without a file, or with one of newer scripts, the browser loads the addres
   assert.deepEqual(assigned, ['/a?at=0', '/a?at=1', '/a?at=2', '/a?at=3']);
 });
 
+test('what should open in a slot opens as a page, because a file has all of it', async () => {
+  const slot = { 'X-Rsc-Slot': 'modal' };
+  const never = () => assert.fail('it is not asked for');
+  void send(never)(visit('/photos/1', slot));
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(assigned.pop(), '/photos/1');
+  await assert.rejects(send(never)(visit('/photos/1', { ...slot, Purpose: 'prefetch' })), /in advance/);
+});
+
 test('a visit that was cancelled, or has no connection, fails as with a server', async () => {
   const lost = new Error('Network error');
   await assert.rejects(send(() => Promise.reject(lost))(visit('/a')), lost);

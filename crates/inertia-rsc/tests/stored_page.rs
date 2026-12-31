@@ -979,15 +979,15 @@ async fn like(_cx: inertia_rsc::ActionContext) -> Result<()> {
 }
 
 #[stored_page]
-async fn needs_the_app(rsc: Rsc, request: laravel::http::Request) -> Result<Page> {
+async fn needs_the_app(
+    rsc: Rsc,
+    list: inertia_rsc::LongList<20>,
+    request: laravel::http::Request,
+) -> Result<Page> {
     let part = match request.path() {
         "/waits" => suspense("who?", Greeting()),
         "/acts" => el("form", inertia_rsc::Props::new().named("action", like), ()),
-        _ => el(
-            "img",
-            inertia_rsc::Props::new().named("src", "/_image?url=a.jpg"),
-            (),
-        ),
+        _ => el("a", (), list.more(true)),
     };
     Ok(show(rsc.render(el("main", (), part)).await?))
 }
@@ -995,7 +995,7 @@ async fn needs_the_app(rsc: Rsc, request: laravel::http::Request) -> Result<Page
 #[laravel::test(app = with_photos_only)]
 async fn a_page_that_needs_the_app_does_not_become_a_file() {
     type Routes = fn(&mut Router);
-    let pages: [(Routes, &str); 4] = [
+    let pages: [(Routes, &str); 5] = [
         (
             |route| {
                 route.get("/waits", needs_the_app);
@@ -1010,9 +1010,15 @@ async fn a_page_that_needs_the_app_does_not_become_a_file() {
         ),
         (
             |route| {
-                route.get("/image", needs_the_app);
+                route.get("/list", needs_the_app);
             },
-            "`<Image>`",
+            "/list cannot be a file, because a `LongList`",
+        ),
+        (
+            |route| {
+                route.get("/any/{one}", plain);
+            },
+            "the route /any/{one} have? Name them",
         ),
         (
             |route| {
@@ -1023,7 +1029,7 @@ async fn a_page_that_needs_the_app_does_not_become_a_file() {
     ];
     for (at, (routes, expected)) in pages.into_iter().enumerate() {
         let folder = Folder::new(&format!("needs-{at}"));
-        let others: &[&str] = if at == 3 { &["/fails"] } else { &[] };
+        let others: &[&str] = if at == 4 { &["/fails"] } else { &[] };
         let error = export_pages(&with_photos_only_and(routes), &folder.0, others).await;
         let error = error.unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");

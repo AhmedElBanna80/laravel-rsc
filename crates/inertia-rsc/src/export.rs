@@ -9,7 +9,7 @@ use serde_json::Value as Json;
 
 use crate::files::decoded;
 use crate::render::FIRST_FUNCTION;
-use crate::stored::{addresses, Answered, Site};
+use crate::stored::{addresses, Site};
 
 /// Writes the pages of `#[stored_page]` into `folder`, which must be new or empty, with the files of `public`. Any host
 /// that gives files can then show the site. Returns the addresses of the pages.
@@ -19,7 +19,7 @@ use crate::stored::{addresses, Answered, Site};
 /// link. `others` are more addresses, such as `/sitemap.xml`. The page that the app has for an address that does not exist
 /// becomes `404.html`.
 ///
-/// Build the scripts first, and let Inertia's Node process run, or the pages have no HTML. Links start at the root of the
+/// Build the scripts first, and let Inertia's Node process run. Links start at the root of the
 /// host: a site at `https://example.com/docs/` is not possible.
 ///
 /// ```ignore
@@ -35,7 +35,9 @@ use crate::stored::{addresses, Answered, Site};
 /// # Errors
 ///
 /// Fails when a page needs the app: a part of it waits for the visitor with [`connection`](crate::connection), it has an
-/// action, or an `<Image>` that the app makes smaller. Also when a page fails, and when a file cannot be written.
+/// action, more rows of a [`LongList`](crate::LongList), or an `<Image>` that the app makes smaller. Also when a route with
+/// parameters does not name its pages with `paths`, when a page fails or got no HTML from Node, and when a file cannot be
+/// written. With `INERTIA_SSR=false` the pages have no HTML, and an `<Image>` is not noticed.
 pub async fn export_pages(
     app: &Application,
     folder: impl AsRef<Path>,
@@ -58,10 +60,15 @@ pub async fn export_pages(
     // All of them first: without the last one, there is no site.
     let site = Site::of(app, true)?;
     let mut files = Vec::new();
-    let paths = addresses(app).await?;
+    let (paths, unknown) = addresses(app).await?;
+    if let Some(route) = unknown.first() {
+        return Err(laravel::Error::msg(format!(
+            "which pages does the route {route} have? Name them with `#[stored_page(paths = …)]`"
+        )));
+    }
     for path in &paths {
         let (page, visit) = site.page(path).await?;
-        needs_no_app(path, &visit)?;
+        needs_no_app(path, &page.1, &visit.1)?;
         files.push((file_of(path, "html")?, page.1));
         files.push((file_of(path, "json")?, visit.1));
     }
@@ -117,23 +124,22 @@ fn relative(path: &str) -> Result<PathBuf> {
 }
 
 /// What a page asks of the app later.
-fn needs_no_app(path: &str, (_, visit): &Answered) -> Result<()> {
+fn needs_no_app(path: &str, html: &[u8], visit: &[u8]) -> Result<()> {
     let page: Json = serde_json::from_slice(visit)?;
     let props = page["props"].as_object().into_iter().flatten();
-    for flight in props.filter_map(|(_, value)| value["flight"].as_str()) {
-        // `/_image` is in images.rs, which not every app has.
-        let needs = if has(flight, &format!("\"$h{FIRST_FUNCTION:x}\"")) {
-            "an action"
-        } else if has(flight, "\"/_image?") {
-            "an `<Image>` that this app makes smaller. Give it a `loader`, or use `<img>`"
-        } else {
-            continue;
-        };
-        return Err(laravel::Error::msg(format!(
-            "the page {path} cannot be a file, because it has {needs}"
-        )));
-    }
-    Ok(())
+    let mut flights = props.filter_map(|(_, value)| value["flight"].as_str());
+    let needs = if flights.any(|flight| has(flight, &format!("\"$h{FIRST_FUNCTION:x}\""))) {
+        "an action"
+    } else if String::from_utf8_lossy(html).contains("=\"/_image?") {
+        // `<Image>` is a client component, so its addresses are only in the HTML. A `"` in a text is `&quot;` there. The
+        // address is that of image.tsx.
+        "an `<Image>` that this app makes smaller. Give it a `loader`, or use `<img>`"
+    } else {
+        return Ok(());
+    };
+    Err(laravel::Error::msg(format!(
+        "the page {path} cannot be a file, because it has {needs}"
+    )))
 }
 
 /// Is there a string that starts with this? In a text about it, the quote has a `\` before it.
@@ -159,4 +165,19 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_no_app;
+
+    #[test]
+    fn a_picture_that_the_app_makes_is_found_in_the_html() {
+        let visit = br#"{"props":{"content":{"flight":""}}}"#;
+        let html = br#"<img srcSet="/_image?url=%2Fa.jpg&amp;w=640&amp;q=75 1x"/>"#;
+        let error = needs_no_app("/a", html, visit).unwrap_err().to_string();
+        assert!(error.contains("`<Image>`"), "{error}");
+        let text = br#"<code>src=&quot;/_image?url=a&quot;</code>"#;
+        needs_no_app("/a", text, visit).unwrap();
+    }
 }

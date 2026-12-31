@@ -169,7 +169,7 @@ struct InAdvance {
 }
 
 /// Is the page made in advance? Then who asked is told why it will not do.
-fn refuses(reason: &str) -> bool {
+pub(crate) fn refuses(reason: &str) -> bool {
     let tell = |asked: &InAdvance| {
         *asked.refused.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason.to_owned());
     };
@@ -556,6 +556,12 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
     if parts.status != StatusCode::OK || page.failed.load(Ordering::Relaxed) || without_node {
         cache::do_not_keep();
     }
+    if without_node && parts.status == StatusCode::OK && as_file() {
+        refuses(&format!(
+            "the page {} was not written: Inertia's Node process made no HTML for it. Does it run, with the built scripts?",
+            page.url
+        ));
+    }
     let nonce = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
     let place = laravel::str::random(32);
     let hide = |text: &str| match &nonce {
@@ -686,7 +692,7 @@ impl Kept {
 /// Fails when a page is not a page, for example because its handler fails, or when a function
 /// for `paths` fails.
 pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
-    let paths = addresses(app).await?;
+    let (paths, _) = addresses(app).await?;
     let site = Site::of(app, false)?;
     for path in &paths {
         site.page(path).await?;
@@ -694,9 +700,9 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
     Ok(paths)
 }
 
-/// The addresses of the pages that can be made in advance.
-pub(crate) async fn addresses(app: &Application) -> Result<Vec<String>> {
-    let mut paths = Vec::new();
+/// The addresses of the pages that can be made in advance, and the routes that do not say theirs.
+pub(crate) async fn addresses(app: &Application) -> Result<(Vec<String>, Vec<String>)> {
+    let (mut paths, mut unknown) = (Vec::new(), Vec::new());
     for route in app.routes().iter() {
         let Some(handler) = handlers().get(&route.handler) else {
             continue;
@@ -704,13 +710,13 @@ pub(crate) async fn addresses(app: &Application) -> Result<Vec<String>> {
         match handler.paths {
             Some(of) => paths.extend(app.scope(async || of().await).await?),
             None if !route.uri.contains('{') => paths.push(route.uri.clone()),
-            None => {} // Each is stored when someone first asks for it.
+            None => unknown.push(route.uri.clone()), // Each is stored when someone first asks for it.
         }
     }
     // Two routes can have the same handler, which then names all its pages twice.
     let mut seen = HashSet::new();
     paths.retain(|path| seen.insert(path.clone()));
-    Ok(paths)
+    Ok((paths, unknown))
 }
 
 /// The app, asked for pages before a visitor does.

@@ -22,7 +22,7 @@ export function fileFor({ method, url, headers = {} }: Config, here = location.h
   return `${origin}${path === '' ? '/index' : path}.json`;
 }
 
-/** Sends a visit. `whole` gives its address with the fields of a form. Where there is no file for it, the browser loads the address, and the host says what is there. */
+/** Sends a visit. A file is a whole page, so what should open in a `<Slot>` opens as a page. `whole` gives its address with the fields of a form. Where there is no file for it, the browser loads the address, and the host says what is there. */
 export async function throughFiles<C extends Config, A extends Answer>(config: C, whole: (config: C) => string, send: (config: C) => Promise<A>): Promise<A> {
   const file = fileFor(config);
   if (file === undefined) return send(config);
@@ -30,7 +30,7 @@ export async function throughFiles<C extends Config, A extends Answer>(config: C
   const url = whole(config);
   let answer: A | undefined;
   try {
-    answer = await send({ ...config, url: file });
+    if (!('X-Rsc-Slot' in headers)) answer = await send({ ...config, url: file });
   } catch (error) {
     // Without a connection, or when the visitor went elsewhere, it is as with the app.
     if ((error as { response?: unknown }).response === undefined) throw error;

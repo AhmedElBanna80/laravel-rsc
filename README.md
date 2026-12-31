@@ -1119,9 +1119,14 @@ pub async fn export(folder: String) -> laravel::Result<()> {
 
 - `/films/1` becomes `films/1.html`, and `films/1.json` for a visit by a link. The host must find `films/1.html` for the
   address `/films/1`, as many do. The page that your app shows for an unknown address becomes `404.html`.
-- It is an error when a page needs the app: a part calls `connection()`, or it has an action or an `<Image>` without a
-  `loader`. A client component that asks the app for something is not found out.
-- A link to a page that was not written loads that address from the host. The site must be at the root of its host.
+- The folder must be new or empty. A route with parameters must name its pages with `paths`.
+- **It is an error when a page needs the app:** a part calls `connection()`, or it has an action, more rows of a
+  `LongList`, or an `<Image>` without a `loader`. Also when Node made no HTML. A client component that asks the app for
+  something is not found out.
+- **An address with a query gives the same file.** Client components can read the query, but `/films?page=2` of your own
+  pagination shows the first page. Give each page an address, such as `/films/page/2`.
+- A link with `into` opens the page itself, and not in its `<Slot>`. One to a page that was not written loads that
+  address from the host. The site must be at the root of its host.
 - [examples/docs](examples/docs) does this, and its tests open the files in a browser. No real host was tried.
 
 **A page that must stay the same for everyone:** with `#[stored_page(static)]` it is an error when a part of it calls
