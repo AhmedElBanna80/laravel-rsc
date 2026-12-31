@@ -2,6 +2,7 @@
 //! and both the pages and the actions ask it.
 mod actions;
 mod live;
+mod mail;
 mod models;
 mod seeder;
 #[cfg(test)]
@@ -13,11 +14,12 @@ use std::process::ExitCode;
 use inertia_rsc::{LongList, Rsc};
 use laravel::auth::{Authenticate, Authenticated, RedirectIfAuthenticated};
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::ValidateSignature;
 use laravel::inertia::{self, props, HttpResponse, Page};
 use laravel::model;
 use laravel::prelude::*;
 
-use models::{Member, Task, User};
+use models::{Invitation, Member, Task, User};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -79,6 +81,46 @@ async fn team(
     Ok(Ok(inertia::render("Show", props! { content => content })))
 }
 
+/// A task alone. On the page of its team it opens in the `<Slot>` there, and follows changes like the page behind it.
+async fn task(
+    rsc: Rsc,
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<Page> {
+    let task = Task::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    Member::of(&user, task.team_id).await?;
+    let author = User::find(task.user_id).await?;
+    let content = if rsc.slot() == Some("task") {
+        rsc.render(pages::task_panel(&task, author.as_ref()))
+            .await?
+    } else {
+        rsc.render(pages::task(&user, &task, author.as_ref()))
+            .await?
+    };
+    let changes = inertia::on(&live::TeamChanged {
+        team_id: task.team_id,
+    })?;
+    let content = inertia::live(content, changes);
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+/// The link in an email leads here: see `mail.rs`.
+pub async fn invitation(
+    rsc: Rsc,
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<Page> {
+    let page = match Invitation::open(id).await? {
+        Some(invitation) => {
+            let team = models::team(invitation.team_id).await?;
+            pages::invitation(&user, &invitation, &team)
+        }
+        None => pages::no_invitation(&user),
+    };
+    let content = rsc.render(page).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
 fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
@@ -101,6 +143,10 @@ fn configure() -> ApplicationBuilder {
                 route.middleware(Authenticate).group(|route: &mut Router| {
                     route.get("/", home);
                     route.get("/teams/{team}", team);
+                    route.get("/tasks/{task}", task);
+                    route
+                        .get("/invitations/{invitation}", invitation)
+                        .middleware(ValidateSignature);
                 });
             });
         })

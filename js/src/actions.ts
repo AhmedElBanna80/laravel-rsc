@@ -7,7 +7,7 @@ import { ARGS, encode, query } from './arguments.js';
 import { slowPartsArrived, slowPartsFrom } from './decoder.js';
 import { answering } from './http.js';
 import { whenOnline } from './offline.js';
-import { acting, changedByAction, changesByActions } from './long-list.js';
+import { acting, changedByAction, changesByActions, isFetched, isOutdated, pageOf } from './long-list.js';
 import { nextOnScreen } from './on-screen.js';
 import { forgetPages } from './pages.js';
 import { parseId } from './registry.js';
@@ -22,8 +22,9 @@ let last: Promise<unknown> = Promise.resolve();
 export async function callServer(text: string, args: unknown[]): Promise<unknown> {
   // Now, not when its turn comes: the form may have changed by then.
   const { id, bound } = parseId(text);
-  const body = bodyOf([...bound, ...args]);
-  const call = acting(last.then(() => run(id, body)));
+  const all = [...bound, ...args];
+  const body = bodyOf(all);
+  const call = acting(last.then(() => run(id, body, all)));
   last = call.catch(() => {});
   const { result, slowParts } = await call;
   // The next call need not wait for these.
@@ -55,10 +56,7 @@ function bodyOf(args: unknown[]): string | FormData {
 
 /** The answer, once the page is up to date except for its slow parts. */
 type Answer = { result?: unknown; slowParts?: Promise<void> | undefined };
-type Head = { result?: unknown; redirect?: string; page?: boolean; content?: string };
-
-/** How often something had been changed when each address was last fetched. */
-const fetched = new Map<string, number>();
+type Head = { result?: unknown; redirect?: string; state?: number; page?: boolean; content?: string };
 
 /**
  * From here on, going back to a page brings its new version too. Inertia shows a page as
@@ -68,16 +66,16 @@ function outdated(): void {
   if (changedByAction() > 1) return;
   router.on('navigate', ({ detail: { page, type } }: { detail: { page: { url: string }; type?: string } }) => {
     const now = changesByActions();
-    const isNew = () => void fetched.set(page.url, now);
+    const isNew = () => isFetched(page.url, now);
     if (type !== 'history') isNew();
     // Only when it has arrived: the visitor may be gone before that.
-    else if ((fetched.get(page.url) ?? 0) < now) router.reload({ onSuccess: isNew });
+    else if (isOutdated(page.url)) router.reload({ onSuccess: isNew });
   });
 }
 
 const here = () => location.pathname + location.search;
 
-async function run(id: string, body: string | FormData): Promise<Answer> {
+async function run(id: string, body: string | FormData, args: unknown[]): Promise<Answer> {
   const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
   const page = here();
   const abort = new AbortController();
@@ -101,7 +99,11 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   );
   if (!response.ok) {
     const { message, errors } = (await response.json().catch(() => null)) ?? {};
-    if (response.status === 401 && (await asksToSignIn(page))) return {};
+    if (response.status === 401 && (await asksToSignIn(page))) {
+      // The form can still be there, in a layout around the sign-in page too. This answer need not be from this package, so it
+      // does not say where the state is. React sends it before what the form has.
+      return { result: args.at(-1) instanceof FormData ? args.at(-2) : undefined };
+    }
     throw new ActionError(message || `The server action failed (status ${response.status}).`, response.status, errors);
   }
   if (!response.headers.has('X-Rsc-Action') || !response.body) {
@@ -117,21 +119,56 @@ async function run(id: string, body: string | FormData): Promise<Answer> {
   router.flushAll();
   forgetShells();
   outdated();
-  if (head.redirect !== undefined) return follow(new URL(head.redirect, location.href));
+  if (head.redirect !== undefined) {
+    const answer = await follow(new URL(head.redirect, location.href));
+    // The form can still be there: the app stopped the visit, it was a download, or the form is in a layout. The state
+    // that it had is better than none, which a form that reads `state.errors` cannot be drawn with.
+    return { ...answer, ...(head.state !== undefined && { result: args[head.state] }) };
+  }
   const made = head.page ? await next() : undefined;
   let headers: Record<string, string> | undefined;
+  let said: Record<string, unknown> | undefined;
   if (made === undefined || here() !== page || open.current) {
     // The visitor is on another page by now, or the server made none. Or this is a page that is
     // open inside another one: then both are asked for.
     abort.abort();
+    // The server gives a message once, and it was in this page.
+    const { flash = {} } = made ? (JSON.parse(made) as { flash?: Record<string, unknown> }) : {};
+    if (Object.keys(flash).length > 0) said = flash;
   } else {
     headers = answering(made);
     if (head.content !== undefined) slowPartsFrom(lines, head.content, abort);
   }
-  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers && { headers }) }));
+  const left = pageOf(here());
+  const onCancel = (options: Options) => () => {
+    options.onCancel!(undefined as never);
+    // The visitor leaves: the next page has it.
+    if (said) sayOnNextPage(said, left);
+    said = undefined;
+  };
+  const { slowParts, ignored } = await visited((options) => router.reload({ ...options, ...(headers ? { headers } : { onCancel: onCancel(options) }) }));
   // Inertia ignores the answer to a reload when the app has a new version.
-  if (ignored) location.reload();
+  if (ignored) location.reload(); // A message is lost here.
+  else if (said) router.flash(said);
   return { result: head.result, slowParts };
+}
+
+/** `left`: the page that it was said on. */
+function sayOnNextPage(flash: Record<string, unknown>, left: string): void {
+  let isSaid = false;
+  const say = () => {
+    if (isSaid) return;
+    isSaid = true;
+    stops.forEach((stop) => stop());
+    // Inertia is not done with the new page yet, and would report the message a second time.
+    setTimeout(() => router.flash(flash));
+  };
+  const stops = [
+    // Going back: `outdated` asks for that page again, and a message from before that would be gone.
+    router.on('navigate', ({ detail: { type } }: { detail: { type?: string } }) => void (type !== 'history' && say())),
+    // `navigate` is not for a visit that replaces the address, and `success` also for props of the page that is left.
+    router.on('success', () => void (pageOf(here()) !== left && say())),
+  ];
 }
 
 /**
@@ -163,7 +200,7 @@ async function follow(url: URL): Promise<Answer> {
     return {};
   }
   if (failed) return leaveFor(url);
-  // Before that, React would draw the form that the visitor leaves once more, with the value that the action did not return.
+  // Before that, React would draw the form that the visitor leaves once more, as if nothing had happened.
   await shown?.();
   forgetPages(); // The action may have signed someone in or out.
   return { slowParts };

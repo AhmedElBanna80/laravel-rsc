@@ -6,8 +6,10 @@ declare module 'inertia-rsc/navigation' {
   interface Addresses {
     path:
       | `/`
+      | `/invitations/${string}`
       | `/sign-in`
       | `/sign-up`
+      | `/tasks/${string}`
       | `/teams/${string}`;
   }
 }

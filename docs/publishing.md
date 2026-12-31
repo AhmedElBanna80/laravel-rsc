@@ -20,9 +20,9 @@ These steps are left to the author, because they cannot be undone or are a choic
 6. **Run everything once more:** `cargo test --workspace`, `npm test`,
    `examples/venues/run.sh` in both modes, `tests/fresh-app/run.sh`, `tests/starter/run.sh`. Then commit and tag:
    cargo does not publish changes that are not committed.
-   A pushed tag `v1.19.0` makes a release on GitHub with the crates, the npm package and the editor's extension as files
+   A pushed tag `v1.20.0` makes a release on GitHub with the crates, the npm package and the editor's extension as files
    (`.github/workflows/release.yml`). It publishes nothing. The tag must be the version in `Cargo.toml`, `package.json` and
-   `editors/vscode/package.json` (the test of `editors/zed` compares its own), on a commit of `master` for which `Tests` has passed on GitHub: push the commit, wait for
-   them, then push the tag. If it was too early, run the release again.
+   `editors/vscode/package.json` (the test of `editors/zed` compares its own), on a commit of `master` for which `Tests` has passed on GitHub: push the commit, start
+   them with `gh workflow run tests.yml --ref master`, wait, then push the tag. If it was too early, run the release again.
 7. **Publish:** `cargo publish -p inertia-rsc-macros -p inertia-rsc-build -p inertia-rsc`,
    then `npm publish`. A version can be withdrawn afterwards, not replaced.

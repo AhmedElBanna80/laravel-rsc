@@ -215,6 +215,72 @@ try {
     check('without JavaScript: an action can redirect', await happens(page.waitForURL(`${BASE_URL}/`)));
     await context.close();
   }
+
+  {
+    // The form is in a layout, so it is still there after a redirect, whatever becomes of the next page.
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const thrown = [];
+    page.on('pageerror', (error) => thrown.push(error.message));
+    await page.goto(`${BASE_URL}/steps`);
+    await page.waitForFunction(hydrated('.steps'));
+    const send = async (text) => {
+      await page.getByLabel('Say').fill(text);
+      await page.getByRole('button', { name: 'Next' }).click();
+      return Date.now();
+    };
+    const says = (text) => happens(page.locator('.steps output', { hasText: text }).waitFor());
+    await send('Hello');
+    check('a form in a layout has its state', await says('Hello'));
+    await page.evaluate(() => {
+      window.stop = (event) => (event.detail.visit.url.search === '?at=2' && ((window.stopped = true), event.preventDefault()));
+      document.addEventListener('inertia:before', window.stop);
+    });
+    await send('');
+    await page.waitForFunction(() => window.stopped);
+    await page.waitForTimeout(300); // Long enough to lose it.
+    check('which stays when the app stops the visit after a redirect', await says('Hello'), thrown.join(' | '));
+    await send('Again');
+    check('and the form keeps working', await says('Again'), thrown.join(' | '));
+    await page.evaluate(() => document.removeEventListener('inertia:before', window.stop));
+    const sent = await send('');
+    const fails = await happens(page.locator('.failed').waitFor());
+    const took = Date.now() - sent;
+    check('a layout contains the failure of the next page, at once', fails && took < 5000, `${page.url()} after ${took} ms`);
+    check('and its form keeps its state', await says('Again'), thrown.join(' | '));
+    await send('Still here');
+    check('and an action after that works', await says('Still here'), thrown.join(' | '));
+    await page.goto(`${BASE_URL}/steps`);
+    await page.waitForFunction(hydrated('.steps'));
+    await page.getByRole('button', { name: 'To the third' }).click();
+    await page.waitForURL('**/steps?at=3');
+    await page.waitForTimeout(1200); // It takes two seconds.
+    const waits = await page.evaluate(() => [document.querySelector('.steps button').disabled, document.querySelector('h1').textContent].join());
+    check('the form cannot be sent again while a slow page is on its way', waits === 'true,Step 1', waits);
+    check('which then comes', (await happens(page.getByRole('heading', { name: 'Step 3, at last' }).waitFor())) && (await happens(page.waitForFunction(() => !document.querySelector('.steps button').disabled))));
+    const again = Date.now();
+    await page.getByRole('button', { name: 'To the fourth' }).click();
+    const contained = await happens(page.getByText('This part is closed.').waitFor());
+    check('a part of the next page that fails does not hold it back', contained && Date.now() - again < 5000, `${Date.now() - again} ms`);
+
+    // Signed out in another tab: Laravel refuses the action, and the page itself leads to signing in, in the same layout.
+    await page.goto(`${BASE_URL}/steps`);
+    await page.waitForFunction(hydrated('.steps'));
+    await send('Before');
+    await says('Before');
+    thrown.length = 0;
+    await page.route('**/steps*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'POST') return route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } });
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), url: '/steps?at=5', props: { at: 5, errors: {} } } });
+    });
+    await send('');
+    check('signing in can be in the same layout', await happens(page.getByRole('heading', { name: 'Step 5' }).waitFor()));
+    await page.waitForTimeout(300); // Long enough to lose it.
+    check('where the form keeps its state too', (await says('Before')) && thrown.length === 0, thrown.join(' | '));
+    await page.close();
+  }
 } catch (error) {
   check('ran to the end', false, error.message.split('\n')[0]);
 } finally {

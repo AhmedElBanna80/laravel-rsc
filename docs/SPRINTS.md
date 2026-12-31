@@ -11,8 +11,10 @@ most gain for their size come first, until the sprint is full. The numbers of ea
 **A sprint is done when** its features have tests that failed first; the Rust and npm tests, all browser suites
 and `tests/starter/run.sh` pass; the README, the roadmap and the audit say what is new; and someone who did not write
 it has reviewed it. Since sprint 11 each change is a pull request. By the author's decision of 30 December 2026 it is merged
-without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests on GitHub
-are green. Publishing stays the author's decision each time.
+without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests
+have passed for it. Since 31 December 2026 those run on the author's computer, with `scripts/test.sh`, because GitHub's minutes
+were used up; a change needs the small set, the last one of a version needs
+`scripts/test.sh full`, and everything runs on GitHub once before a release. Publishing stays the author's decision each time.
 
 ## Sprint 1 (1.9): a new app starts in minutes
 
@@ -174,11 +176,16 @@ these. One of its findings passed the first test that was written for it, also w
 Its plan is [milestone 1.19](https://github.com/AhmedElBanna80/laravel-rsc/milestone/1), after the order of
 [sprint 10's numbers](sprints/10-plan.txt).
 
-- [x] The tests run on GitHub: a small set for each pull request, everything after a merge.
+- [x] The tests run on GitHub: a small set for each pull request, everything after a merge. Two days of that used up the month's
+      minutes, so now they run there only before a release (#26). **This version itself is tested on macOS only so far:** GitHub ran
+      the tests of its parts on Linux, and not of the last commits.
 - [ ] A tag makes a release with the packages as files. The tag of this version is the first to try it.
 - [x] Live pages: server content as a live prop. The team app shows what others change.
 - [x] Not in the plan: what the tests on GitHub and the reviews found. #13, #14, #15, #18, #19, a test helper that depended on how
       fast the database was, and an older live answer that undid an action on screen.
+- [x] Not in the plan: a message from an action that was lost when the list grew meanwhile, or a page was open in a slot (#23).
+- [x] Not in the plan: a form that is still there after its action redirected lost its state, and when the next page failed
+      inside a layout with that form, no action ended any more (#21).
 - [ ] Build output does not fill the disk. It waits for the author.
 
 **What it taught:** a slow computer is a good tester. The first runs on GitHub found three faults of the library that a fast one had
@@ -187,6 +194,36 @@ that sometimes missed the fallback.
 Repeating a test ninety times, with the real cause printed, found in fourteen minutes what reading had not.
 Of the repairs in this sprint, most had a mistake of their own that the next review found: a wait that could last for ever,
 a loop without a limit, a message that never went away. A repair needs a review as much as a feature does.
+
+## Sprint 12 (1.20): what the reviews left
+
+The plan is after the order of [these numbers](sprints/11-plan.txt), where these come before static export (#3) and the answers of a language model (#2).
+
+**Tested on macOS only so far:** GitHub's minutes are used up, and it runs everything once before the release.
+
+- [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
+- [x] The team app invites people, and does not tell its owner who has an account (#7).
+- [x] Content that is open in a `<Slot>` follows changes too (#17).
+- [x] Node may have another address (#6). Not tried with another computer yet.
+- [ ] An extension for Zed (#1). It is built and its parts are tested; nobody has looked at it in Zed yet.
+- [x] Not in the plan: a test that failed when another one ran at the same moment (#25), and one that clicked before
+      React was ready (#29).
+
+**What it taught:** a page inside another page has twice as many moments at which something can go wrong. The review of "follows changes
+too" found six faults in what every test had passed, most of the same kind: something else had happened between a question and its
+answer. The checks now make that happen on purpose. Three more rounds found faults in the repairs, and one of them came from the
+review's own advice.
+Two failures looked like chance. In Firefox a list grew between press and release, and the click hit another line; and a stored page's
+test heard the errors of its neighbour. Once the cause was known, the second could be made to happen every time.
+Only the full run found that an example in the README had no place in the check that compiles them.
+A test can hide what it is about: the one for another address had put the file on this computer that the other one needs.
+
+## Sprint 13 (1.21): answers that take long, and hosts without a server
+
+In the order of [these numbers](sprints/12-plan.txt).
+
+- [ ] The answer of a language model appears word by word in a page (#2).
+- [ ] A command writes pages that are the same for everyone as plain files (#3).
 
 ## Not in the list
 

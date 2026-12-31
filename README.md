@@ -134,6 +134,21 @@ To do it by hand, or to check it:
 - **`ssr.tsx`:** a new file, which gives `renderPages` from `inertia-rsc/server` to Inertia's
   `createServer`. `{ host: '127.0.0.1' }` keeps other machines from asking Node for pages: Inertia's own default is
   every network. The Rust app asks for them at `127.0.0.1:13714`. Options of `app.tsx` that change the HTML, such as `title`, belong in both.
+  For another port or computer, `inertia_rsc::node_at` tells Inertia and this library:
+
+  ```rust
+  impl inertia::Middleware for HandleInertiaRequests {
+      fn configure(&self, config: inertia::Config) -> inertia::Config {
+          inertia_rsc::node_at(config, "http://10.0.0.5:13714")
+      }
+  }
+  ```
+
+  It takes the place of `config.ssr(…)`, with options such as `except`, and there is one address for the whole app. The
+  Rust app does not need the bundle `bootstrap/ssr/app.js` then, unless the address is `localhost` or `127.0.0.1`, as for two
+  containers that share one. `createServer` takes the `host` and the `port`. Anyone who reaches that address can ask for
+  pages, so keep it in a private network. On another computer let it be one process: with `cluster: true` the slow parts have
+  no HTML before the scripts run.
 - **`AGENTS.md` and `.agents/skills`**, if your app has them, as Laravel's starter app does: a skill that sends coding agents to the
   [guide](js/agents/guide.md) of the version that is installed.
 - **`.env` and `.env.example`:** `INERTIA_SSR=true`. Without it the first visit has no HTML until the
@@ -642,7 +657,8 @@ it with parallel and intercepting routes. The page has a place with a name, and 
 
 The handler asks `rsc.slot() == Some("modal")` and renders the photo alone, for example in a dialog. After a
 reload, or for a visitor who follows a link from elsewhere, it is `None`, and the photo has a page of its own.
-The back button closes it. See [examples/gallery](examples/gallery).
+The back button closes it. See [examples/gallery](examples/gallery), and [examples/teams](examples/teams) for content that
+follows what others change.
 
 ## Errors
 
@@ -836,11 +852,17 @@ is, and the slow parts of that page.
   [NoteForm.tsx](examples/venues/resources/js/components/guest-book/NoteForm.tsx) does. This needs
   Inertia's Node process. Buttons with `onClick` need JavaScript.
 - `return inertia_rsc::redirect("/")` goes to another page. It starts that page anew,
-  also when it is the same one. Return a value to keep what the visitor typed. It also takes a `Redirect` of Laravel, without its `with`:
+  also when it is the same one. Return a value to keep what the visitor typed. A form that is still there after a redirect,
+  because it is in a layout, the address was a download, or your app stopped the visit, keeps the state that it had, also
+  its messages. For that, the state in Rust has the very type that the
+  action returns: with an `Option<State>` for a `State`, it becomes `undefined`. When a part of the next page fails there, use this library's
+  `ErrorBoundary` or `catchError` around it: with one of your own, the page can come ten seconds late. It also takes a `Redirect` of Laravel, without its `with`:
   `cx.flash("message", "Saved.")?` is for the next page. It is in Inertia's `usePage().flash`. Laravel's own `inertia::flash`
   does not work in an action.
 - When the visitor is signed out by now, an action that needs a user makes the page load again. One for users sends them to
   your sign-in page, and from there back. On one for everyone, the action fails with `error.status` 401.
+  A form in a layout that the sign-in page has too keeps its state. `useActionState` without a form gets `undefined` there.
+  Do not take what a direct call returns then for a success: with a `FormData` it can be the argument before that.
 - An action that fails is logged by Laravel. For a form, or a call inside a transition,
   `errorFallback` takes the place of the content, unless your component catches the
   error. A call straight from `onClick` must catch it itself, as in React.
@@ -887,8 +909,13 @@ the websocket server, who may listen to a channel, and the queue worker that sen
 Send no data in the event: someone who may not see the page any more
 can still be listening, but the page itself asks again who is looking. `examples/teams` does all of this in `src/live.rs`.
 
-When the visitor's own action was faster, an older answer is asked for again, not shown. A page that is open in a `<Slot>`
-does not follow changes; the page behind it does. After three requests the last answer is shown, however fast actions come.
+When the visitor's own action was faster, an older answer is asked for again, not shown. After three requests the last
+answer is shown, however fast actions come. After going back, what follows changes is asked for again too.
+
+A page that is open in a `<Slot>` follows its own changes, as when it is open alone: a task in the team app does. When it is
+gone, or no longer allowed, it closes, and only the page behind it is left. When the server fails or is too slow, or
+has had too many requests, it stays as it was. `router.reload({ except: […] })` is for the page behind it only.
+
 Inertia's `usePage().flash` is empty after such a change: a page that shows a message keeps it in its own state, as
 `examples/teams/resources/js/pages/Show.tsx` does.
 
@@ -1129,8 +1156,8 @@ one with emoji, to `.font(…)`.
 - **`Tainted<T>`** cannot be sent: a prop, a text or a struct with one does not compile. `reveal()` gives the value.
 - **`on_request_error(|error, at| …)`** hears of each failure in a component or an action, with the route, the action
   and the id that the browser has. Call it in `booted`. It also hears, as `ErrorKind::FirstHtml`, when Inertia's Node process
-  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too. It asks at `127.0.0.1:13714`, where slow parts are sent as well, so leave
-  Node at that address.
+  does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too. If Node is somewhere
+  else than at `127.0.0.1:13714`, say so with `node_at`: see "`ssr.tsx`" above.
 
 ## Limits
 
@@ -1166,6 +1193,7 @@ one with emoji, to `.font(…)`.
 
 ```sh
 examples/venues/run.sh                          # real browser, built scripts; run this first
+scripts/test.sh                                 # what a pull request needs, about 10 minutes; `full` for everything
 cargo test --workspace                          # Rust
 npm test                                        # the npm package
 MODE=development examples/venues/run.sh         # real browser, Vite's dev server
@@ -1181,9 +1209,10 @@ tests/compare/run.sh                            # the same page in Next.js, on N
 ```
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
-pull requests. One runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium, and Laravel's starter
-app. With the label `full-tests`, and after a merge, also development mode, WebKit, Firefox, a new app from the
-packages, and the commands of this README. `measure` and `tests/compare` run only by hand.
+pull requests. For one, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
+and Laravel's starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
+this README. With `post` it records the result on GitHub, for the commit it tested. GitHub's own computers run everything
+before a release, started by hand. `measure` and `tests/compare` run only by hand too.
 
 ## Licence
 

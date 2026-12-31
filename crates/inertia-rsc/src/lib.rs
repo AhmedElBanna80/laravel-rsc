@@ -53,7 +53,7 @@ mod typescript;
 mod use_cache;
 
 #[doc(hidden)]
-pub use actions::{action_types, run_action, ActionFn, Registered};
+pub use actions::{action_state, action_types, run_action, ActionFn, Registered};
 pub use actions::{redirect, Action, ActionContext, FieldErrors, FormData};
 pub use after::after;
 pub use cache::{cache_life, cache_tag, cached, revalidate_tag, update_tag, CacheLife};
@@ -101,6 +101,7 @@ pub use use_cache::CacheProps;
 pub use laravel::http::middleware::PreventRequestForgery;
 #[doc(hidden)]
 pub use laravel::inertia::middleware as inertia_middleware;
+pub use node::node_at;
 #[doc(hidden)]
 pub use ts_rs;
 #[doc(hidden)]

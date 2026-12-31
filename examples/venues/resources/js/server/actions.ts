@@ -12,6 +12,11 @@ export type FieldErrors = { [key in string]: Array<string> };
  */
 export type NoteState = { errors: FieldErrors | null, };
 
+/**
+ * The state that `useActionState` keeps in `StepsLayout.tsx`.
+ */
+export type StepState = { said: string | null, };
+
 /** Write in the guest book. */
 export const addNote = /* @__PURE__ */ $serverAction<(before: NoteState, form: FormData) => Promise<NoteState>>('venues::actions::add_note');
 
@@ -21,6 +26,9 @@ export const leave = /* @__PURE__ */ $serverAction<() => Promise<void>>('venues:
 
 /** Returns the new number of likes. */
 export const like = /* @__PURE__ */ $serverAction<(by: number) => Promise<number>>('venues::actions::like');
+
+/** Say something, or go on to another step. */
+export const nextStep = /* @__PURE__ */ $serverAction<(before: StepState, form: FormData) => Promise<StepState>>('venues::actions::next_step');
 
 /**
  * Anyone may remove any note: this guest book has no users. In an app that has

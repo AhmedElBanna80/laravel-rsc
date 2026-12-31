@@ -619,6 +619,15 @@ async fn an_action_can_redirect(app: Application) {
 }
 
 #[laravel::test(app = debug_app)]
+async fn a_redirect_says_which_argument_is_the_state_of_the_form(app: Application) {
+    let args = json!([{ "said": null }, { "$form": 0 }]);
+    let args = args.to_string();
+    let call = from_script(app.post(address("/calls", "next_step")));
+    let Answer { head, .. } = answer(&multipart(call, &[("$args", args.as_str())]).await);
+    assert_eq!(head, json!({ "redirect": "/steps?at=2", "state": 0 }));
+}
+
+#[laravel::test(app = debug_app)]
 async fn an_action_knows_the_signed_in_user(app: Application) {
     call(&app, "who_am_i", json!([]))
         .await

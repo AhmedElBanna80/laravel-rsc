@@ -1,0 +1,9 @@
+item                    value  often  lesson  protects  points  priority
+*signed-out-state        0.49   0.32    0.66      0.36     2.0      2.96
+*team-invitations        0.44   0.27    0.36      0.57     2.5      2.35
+*slot-follows            0.38   0.30    0.32      0.11     2.3      1.72
+*node-address            0.44   0.18    0.28      0.11     2.5      1.56
+ static-export           0.30   0.31    0.18      0.07     3.0      1.17
+ ai-answers              0.40   0.08    0.18      0.07     2.6      1.14
+
+* for 8 points: signed-out-state, team-invitations, slot-follows, node-address (9.2)

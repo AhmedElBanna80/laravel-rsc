@@ -23,7 +23,13 @@
     "No example uses what people choose the framework for: broadcasts to open pages, jobs in a queue, lists in pages, accounts with permissions, and its tools for language models.",
     "The automatic tests run on slow computers now, and found three faults that a fast one had not shown. They looked like noise at first.",
     "Most repairs had a mistake of their own that the next review found: a wait that could last for ever, a loop without a limit, a message that never went away.",
-    "When an app itself stops a visit after a form was sent, or the answer is a download, the form loses its state."
+    "When an app itself stops a visit after a form was sent, or the answer is a download, the form loses its state.",
+    "A form in a layout around a page that fails made every later action wait for ever. A new check for a small bug found it, no review had.",
+    "The first repair of that had a limit of one second, with which a form could be sent twice on a slow connection. The review found the cause and a better repair.",
+    "An editor extension that was only checked for loading had broken the indentation. It is now checked line by line, but nobody has looked at it on a screen.",
+    "Content that opens over a page had six faults that every test had passed. In most, something else had happened between a request and its answer. Reviews found them.",
+    "A test failed now and then because another one ran at the same moment. Its cause could be made to happen every time.",
+    "Rendering on another computer needed a file on this one. The test had put it there, and hid the fault."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -45,7 +51,7 @@
     "rate-limit": {"text": "A limit on how often a server action can be called, set on the action itself.", "state": "done"},
     "third-parties": {"text": "Ready-made components for outside scripts such as analytics and maps, which wait for consent.", "state": "done"},
     "other-browsers": {"text": "Run the browser tests in Safari's and Firefox's engines as well as Chrome's.", "state": "done"},
-    "version-watch": {"text": "A weekly automatic test against new versions of the framework, React and Vite.", "state": "done", "needs": ["ci"]},
+    "version-watch": {"text": "A weekly look for new versions of the framework, React and Vite, with tests against them that start by hand.", "state": "done", "needs": ["ci"]},
     "large-first-visit": {"text": "Several processes that make the first HTML, so that large pages use every core of the server.", "state": "done"},
     "actions-in-editor": {"text": "Mistakes in the objects of an action are shown in the editor too, not only by a build.", "state": "done"},
     "early-text": {"text": "The library warns in development when Safari would show nothing of a page until its scripts have loaded.", "state": "done"},
@@ -61,7 +67,7 @@
     "action-tests": {"text": "A helper to call a server action in a normal Rust test as its component does, and to see its result, its validation errors and which stored parts it made old.", "state": "done"},
     "consent-server": {"text": "The server knows what a visitor has agreed to, so that a page is right in its first HTML and nothing appears or jumps later.", "state": "done"},
     "stored-guard": {"text": "While you develop, a page that is stored for everyone fails with a clear message when its code reads something of one visitor, such as the session, a cookie or the user.", "state": "done"},
-    "zed-extension": {"text": "An extension for the Zed editor with colours and the language server, tried out in Zed.", "state": "open"},
+    "zed-extension": {"text": "An extension for the Zed editor with colours and the language server. It is made, and waits for someone who looks at it in Zed.", "state": "waiting"},
     "markdown-headings": {"text": "Headings in Markdown pages get an id, a page can list its headings, and a link to another Markdown file leads to its page or stops the build.", "state": "done"},
     "code-colours": {"text": "Code in Markdown pages gets its colours when the app is built, without a script in the browser.", "state": "done"},
     "node-watch": {"text": "A process for the first HTML that crashes is started again, and the app reports it when the first HTML is missing.", "state": "done"},
@@ -72,6 +78,10 @@
     "long-lists": {"text": "A long list of server components loads its next rows while the visitor scrolls, and adds them to those that are there, with the framework's own pagination.", "state": "done"},
     "ai-answers": {"text": "The answer of a language model appears word by word in a page, from a server component, with the framework's own tools for such models.", "state": "open"},
     "team-app": {"text": "An example app with accounts, teams, permissions and forms, to find what is missing in an ordinary business app.", "state": "done"},
-    "no-silent-skip": {"text": "The full run of all tests fails when a test has skipped itself, and says which one.", "state": "done"}
+    "no-silent-skip": {"text": "The full run of all tests fails when a test has skipped itself, and says which one.", "state": "done"},
+    "slot-follows": {"text": "Content that is open in a dialog or panel over the page also follows changes that others make. Now only the page behind it does.", "state": "done"},
+    "node-address": {"text": "The process that makes the first HTML can be on another port or computer. Now the library then says that it is gone, and sends slow parts to the wrong place.", "state": "done"},
+    "team-invitations": {"text": "In the example app with teams, a person is invited by mail and is in the team only after accepting. Now whoever starts a team can add any person and learns whether an address has an account, and people copy examples.", "state": "done"},
+    "signed-out-state": {"text": "A form in a layout keeps its state when it turns out that the visitor is signed out. Now it can crash.", "state": "done"}
   }
 }

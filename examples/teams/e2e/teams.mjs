@@ -1,5 +1,6 @@
 // The team app in a real browser: signing in, roles, forms, and all of it without JavaScript.
 import { BASE_URL, check, finish, happens, isHydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { linkFor } from './mail.mjs';
 
 const browser = await launch();
 const signIn = async (page, name, password = 'password') => {
@@ -18,6 +19,7 @@ try {
 
   await page.goto(`${BASE_URL}/teams/1`);
   check('a guest is asked to sign in', new URL(page.url()).pathname === '/sign-in', page.url());
+  await page.waitForFunction(isHydrated, 'form button'); // What is typed before that, React does not know.
   await signIn(page, 'robin', 'wrong');
   check('a wrong password is a message in the form', await sees('These credentials do not match our records.'));
   check('and the email is still there', (await page.getByLabel('Email').inputValue()) === 'robin@example.com');
@@ -48,7 +50,7 @@ try {
   await page.route('**/teams/1?rows=40', slowly);
   await more.scrollIntoViewIfNeeded();
   check('it says that more is on its way', await happens(main.locator('.more[data-loading]').waitFor()));
-  const twentieth = (await rows.nth(19).locator('span').first().textContent()).trim();
+  const twentieth = (await rows.nth(19).getByRole('link').textContent()).trim();
   await button(`Open ${twentieth}`).click();
   check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
   await page.unroute('**/teams/1?rows=40', slowly);
@@ -57,7 +59,7 @@ try {
   check('each step asks once', asked.filter((query) => query === 'rows=60').length === 1, asked.join());
   check('the rest of the page stayed as it was', await main.evaluate(() => document.querySelector('.people')?.here === true));
   check('the address has it, and the back button leaves the list', page.url().endsWith('?rows=60') && (await page.evaluate(() => history.length)) === steps, page.url());
-  const lastOne = (await rows.last().locator('span').first().textContent()).trim();
+  const lastOne = (await rows.last().getByRole('link').textContent()).trim();
   await rows.last().scrollIntoViewIfNeeded();
   const at = await page.evaluate(() => scrollY);
   await button(`Open ${lastOne}`).click();
@@ -91,7 +93,7 @@ try {
   problems.splice(0, problems.length, ...problems.filter((problem) => !/status of 401/.test(problem)));
   await signIn(page, 'sam');
   check('and then back to the page', await happens(page.waitForURL('**/teams/1?rows=60')), page.url());
-  check('an editor changes only their own tasks', (await happens(button(/^Remove /).first().waitFor())) && (await button(/^Remove /).count()) === 1 && (await button('Add person').count()) === 0);
+  check('an editor changes only their own tasks', (await happens(button(/^Remove /).first().waitFor())) && (await button(/^Remove /).count()) === 1 && (await button('Invite').count()) === 0);
   check('no errors in the console', problems.length === 0, problems.join(' | '));
   await context.close();
 
@@ -171,11 +173,40 @@ try {
   await owner.getByLabel('Name of the team').fill('Library');
   await owner.getByRole('button', { name: 'Start' }).click();
   await owner.getByRole('heading', { name: 'Library' }).waitFor();
-  await owner.getByLabel('Add someone by email').fill('kim@example.com');
-  await owner.getByRole('button', { name: 'Add person' }).click();
-  check('a message says what an action has done', await happens(owner.getByRole('status').getByText('Kim is in the team now.').waitFor()));
-  check('and the person is on the list', await happens(owner.locator('.people:visible', { hasText: 'Kim' }).waitFor()));
-  check('which goes away by itself', await happens(owner.getByRole('status').getByText('Kim is in the team now.').waitFor({ state: 'detached', timeout: 15_000 })));
+  const invite = async (email) => {
+    await owner.getByLabel('Invite someone by email').fill(email);
+    await owner.getByRole('button', { name: 'Invite' }).click();
+    return owner.getByRole('status').getByText(`An invitation is on its way to ${email}.`);
+  };
+  const said = await invite('kim@example.com');
+  check('a message says what an action has done', await happens(said.waitFor()));
+  check('and the invitation is on a list', await happens(owner.locator('.invited:visible', { hasText: 'kim@example.com' }).waitFor()));
+  check('the message goes away by itself', await happens(said.waitFor({ state: 'detached', timeout: 15_000 })));
+
+  // The link in the email leads to signing in, and from there back to the invitation.
+  const kim = await (await browser.newContext()).newPage();
+  kim.setDefaultTimeout(8000);
+  await kim.goto(await linkFor('kim@example.com'));
+  await signIn(kim, 'kim');
+  const join = kim.locator('main:visible').getByRole('heading', { name: 'Join Library' });
+  check('the link in an email leads to the invitation', await happens(join.waitFor()), kim.url());
+  check('and nobody is in the team before accepting', (await owner.locator('.people:visible', { hasText: 'Kim' }).count()) === 0);
+  await kim.locator('main:visible').getByRole('button', { name: 'Accept' }).click();
+  check('who accepts is in the team', await happens(kim.locator('.people:visible', { hasText: 'Kim' }).waitFor()), kim.url());
+  check('which the owner sees at once', await happens(owner.locator('.people:visible', { hasText: 'Kim' }).waitFor()) && await happens(owner.locator('.invited:visible li').waitFor({ state: 'detached' })));
+  await kim.context().close();
+
+  // Without an account it is the same way.
+  await (await invite('mia@example.com')).waitFor();
+  const mia = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  mia.setDefaultTimeout(8000);
+  await mia.goto(await linkFor('mia@example.com'));
+  await mia.getByRole('link', { name: 'Sign up' }).click();
+  for (const [label, value] of [['Name', 'Mia'], ['Email', 'mia@example.com'], ['Password', 'long enough'], ['Password again', 'long enough']]) await mia.getByLabel(label, { exact: true }).fill(value);
+  await mia.getByRole('button', { name: 'Sign up' }).click();
+  await mia.getByRole('button', { name: 'Accept' }).click();
+  check('without JavaScript: a new person signs up and accepts', await happens(mia.getByRole('heading', { name: 'Library' }).waitFor()) && await mia.getByText('Mia').first().isVisible(), mia.url());
+  await mia.context().close();
   await owner.context().close();
 
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
@@ -187,12 +218,9 @@ try {
   check('without JavaScript: signing in leads back', await happens(plain.waitForURL('**/teams/1')), plain.url());
   await plain.getByRole('link', { name: 'Show more tasks' }).click();
   check('without JavaScript: a click shows more rows', await happens(plain.waitForURL('**/teams/1?rows=40')) && (await plain.locator('.task').count()) === 40, plain.url());
-  await plain.getByLabel('Add someone by email').fill('nobody@example.com');
-  await plain.getByRole('button', { name: 'Add person' }).click();
-  check("without JavaScript: the action's own message is there", await happens(plain.getByText('Nobody has an account with this address.').waitFor()));
-  await plain.getByLabel('Add someone by email').fill('ada@example.com');
-  await plain.getByRole('button', { name: 'Add person' }).click();
-  check('without JavaScript: a message says what was done', await happens(plain.getByText('Ada is in the team now.').waitFor()));
+  await plain.getByLabel('Invite someone by email').fill('ada@example.com');
+  await plain.getByRole('button', { name: 'Invite' }).click();
+  check('without JavaScript: a message says what was done', await happens(plain.getByText('An invitation is on its way to ada@example.com.').waitFor()));
 } finally {
   await browser.close();
 }

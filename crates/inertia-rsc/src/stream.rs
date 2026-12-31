@@ -99,9 +99,8 @@ pub(crate) async fn after_html(
     let place = format!(" nonce=\"{id}\"");
     let attribute = nonce_attribute(nonce.as_deref());
     let goes_on = node::take_mark(&mut html, id);
-    if goes_on.is_some() {
-        html = html.replace(&place, &attribute);
-    }
+    // Also when it cannot go on: the scripts are there.
+    html = html.replace(&place, &attribute);
     let (page, end) = html.split_at(html.rfind("</body>").unwrap_or(html.len()));
 
     let page = scripts_last(page);

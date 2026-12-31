@@ -12,8 +12,9 @@ label { display: grid; gap: 0.25rem; }
 input, select, button { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
 button { cursor: pointer; }
 button:disabled { opacity: 0.6; }
-.teams, .tasks, .people { list-style: none; padding: 0; }
+.teams, .tasks, .people, .invited { list-style: none; padding: 0; }
 .teams li, .task { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
 .done > span:first-child { color: #666; text-decoration: line-through; }
 .buttons { display: flex; gap: 0.5rem; }
 .message { margin: 0; padding: 0.5rem 1rem; background: #e7f5e9; }
+.panel { padding: 0.5rem 1rem; border: 1px solid #ccc; border-radius: 0.4rem; }

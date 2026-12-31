@@ -57,7 +57,8 @@ export function watch(page, moment = 400) {
     if (message.text().includes('Layout was forced before the page was fully loaded')) return;
     // At once, to see between which checks it was.
     if (message.text().startsWith('flicker:')) info('noticed', message.text());
-    const at = problems.push(`console ${message.type()}: ${message.text()}`) - 1;
+    const of = message.text().startsWith('Failed to load resource') ? ` ${message.location().url}` : '';
+    const at = problems.push(`console ${message.type()}: ${message.text()}${of}`) - 1;
     // Playwright does not have the text of an error in Firefox.
     if (/^(Error|JSHandle@\w+)$/.test(message.text())) message.args()[0]?.evaluate((value) => String(value)).then((text) => (problems[at] += `: ${text}`), (reason) => (problems[at] += `: ${reason}`));
   });

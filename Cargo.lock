@@ -1746,13 +1746,14 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc"
-version = "1.19.0"
+version = "1.20.0"
 dependencies = [
  "bytes",
  "fast_image_resize",
  "futures-util",
  "http-body",
  "image",
+ "inertia-laravel-rust",
  "inertia-rsc-build",
  "inertia-rsc-macros",
  "inventory",
@@ -1771,7 +1772,7 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc-build"
-version = "1.19.0"
+version = "1.20.0"
 dependencies = [
  "pulldown-cmark",
  "serde",
@@ -1780,7 +1781,7 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc-macros"
-version = "1.19.0"
+version = "1.20.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3162,7 +3163,7 @@ dependencies = [
 
 [[package]]
 name = "prop-cases"
-version = "1.19.0"
+version = "1.20.0"
 dependencies = [
  "futures-util",
  "inertia-rsc",

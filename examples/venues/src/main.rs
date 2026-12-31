@@ -102,6 +102,16 @@ struct City {
     city: String,
 }
 
+#[derive(serde::Deserialize)]
+struct Steps {
+    at: Option<u32>,
+}
+
+/// In the browser the second step fails, the third is slow and a part of the fourth fails, inside a layout with a form.
+async fn steps_page(Query(Steps { at }): Query<Steps>) -> Page {
+    inertia::render("Steps", props! { at => at.unwrap_or(1) })
+}
+
 async fn forecast_page(rsc: Rsc, Query(City { city }): Query<City>) -> laravel::Result<Page> {
     let content = rsc.render(forecast::page(city)).await?;
     Ok(inertia::render("Forecasts", props! { content => content }))
@@ -132,6 +142,7 @@ fn web(route: &mut Router) {
     route.get("/measure/inertia", measure::inertia);
     route.get("/guest-book", guest_book_page);
     route.get("/failures", failures_page);
+    route.get("/steps", steps_page);
     route.get("/forecast", forecast_page);
     route.get("/deferred-content", deferred_content);
     #[cfg(test)]
