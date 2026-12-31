@@ -229,7 +229,8 @@ it: an error in the middle takes the whole answer away.
   the stream with the `finish_reason` `Stop`: with another one it was cut off. `on_finish` does not run here.
 - Closing the tab stops the model, and so does leaving a page that came with a visit. A first visit goes on until its document
   is closed.
-- Put a `Throttle` on the route, one with `.global()` too, a `max_tokens` on the agent, and no `prefetch` on links to it.
+- Put a `Throttle` on the route, and after it one with `.global()`, in this order: otherwise one visitor uses up what is for
+  everyone. Give the agent a `max_tokens`, and links to the page no `prefetch`.
 
 ## Actions
 

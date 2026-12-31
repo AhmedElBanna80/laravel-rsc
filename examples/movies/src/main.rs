@@ -16,6 +16,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::Throttle;
 use laravel::inertia::{self, props, Page};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -63,6 +64,9 @@ async fn ask(rsc: Rsc, Query(asked): Query<Question>) -> laravel::Result<Page> {
     Ok(inertia::render("Show", props! { content => content }))
 }
 
+/// Of all visitors, on one day.
+const QUESTIONS: u32 = 2_000;
+
 fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
@@ -73,11 +77,16 @@ fn configure() -> ApplicationBuilder {
             routing.web(|route: &mut Router| {
                 route.get("/", movies);
                 route.get("/movies/{id}", movie);
-                // Each question costs time or money: a limit for each visitor, and one for all of them.
+                // A question costs time or money: limits for each visitor, and one for all of them. That one comes last, so
+                // that what the others refuse does not count for everyone.
                 route
                     .get("/ask", ask)
-                    .middleware(Throttle::per_day(2_000).bucket("ask-all").global())
-                    .middleware(Throttle::per_minute(20).bucket("ask"));
+                    .middleware(
+                        Throttle::per_minute(20)
+                            .and(Limit::per_day(200))
+                            .bucket("ask"),
+                    )
+                    .middleware(Throttle::per_day(QUESTIONS).bucket("ask-all").global());
             });
         })
         .with_middleware(|middleware, _| {

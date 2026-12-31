@@ -222,6 +222,16 @@ async fn a_question_is_answered_from_the_movies_and_asked_once(app: Application)
 }
 
 #[laravel::test(app = app)]
+async fn one_visitor_cannot_use_up_the_questions_of_all(app: Application) {
+    for _ in 0..crate::QUESTIONS {
+        app.get("/ask").with_ip([203, 0, 113, 7]).await;
+    }
+    let again = app.get("/ask").with_ip([203, 0, 113, 7]).await;
+    again.assert_too_many_requests();
+    app.get("/ask").with_ip([203, 0, 113, 8]).await.assert_ok();
+}
+
+#[laravel::test(app = app)]
 async fn a_question_is_not_longer_than_it_may_be(app: Application) {
     let model = Guide::fake().reply("Heat.").prevent_stray_prompts();
     let long = "é".repeat(LONGEST + 1);
