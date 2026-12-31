@@ -43,6 +43,7 @@ $BIN reverb:start & LIVE=$!
 
 if [ "$MODE" = development ]; then
   export LARAVEL_BYPASS_ENV_CHECK=1 # Laravel's plugin does not start this server in CI.
+  node ../settled.mjs
   node_modules/.bin/vite & SSR=$!
 else
   rm -f public/hot
