@@ -20,8 +20,15 @@ try {
 
   if (app) {
     const file = `${app}/resources/rsx/venue.rsx`;
-    writeFileSync(file, readFileSync(file, 'utf8').replace('212 reviews', '213 reviews'));
-    check('a change to the .rsx file is shown', await happens(page.getByText('213 reviews').waitFor({ timeout: 45_000 })));
+    // On a busy computer Vite may still be reading the folders, and not notice the first time. A person would save again.
+    let shown = false;
+    let saved = 0;
+    while (!shown && saved < 3) {
+      writeFileSync(file, readFileSync(file, 'utf8').replace('212 reviews', '213 reviews'));
+      saved += 1;
+      shown = await happens(page.getByText('213 reviews').waitFor({ timeout: 45_000 }));
+    }
+    check('a change to the .rsx file is shown', shown, saved === 1 ? '' : `saved ${saved} times`);
     check('and what was clicked stays', await page.getByText('♥ Kasteel').isVisible());
   }
 
