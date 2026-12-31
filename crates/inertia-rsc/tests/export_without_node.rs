@@ -52,7 +52,7 @@ async fn a_page_without_html_does_not_become_a_file(app: Application) {
     let error = export_pages(&app, &folder, &[]).await.unwrap_err();
     let error = error.to_string();
     assert!(
-        error.contains("the page / was not written") && error.contains("made no HTML"),
+        error.contains("the page / was not written") && error.contains("does not answer"),
         "{error}"
     );
     assert!(!folder.exists());

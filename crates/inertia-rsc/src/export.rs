@@ -8,6 +8,7 @@ use laravel::{Application, Result};
 use serde_json::Value as Json;
 
 use crate::files::decoded;
+use crate::node;
 use crate::render::FIRST_FUNCTION;
 use crate::stored::{addresses, Site};
 
@@ -36,7 +37,7 @@ use crate::stored::{addresses, Site};
 ///
 /// Fails when a page needs the app: a part of it waits for the visitor with [`connection`](crate::connection), it has an
 /// action, more rows of a [`LongList`](crate::LongList), or an `<Image>` that the app makes smaller. Also when a route with
-/// parameters does not name its pages with `paths`, when a page fails or got no HTML from Node, and when a file cannot be
+/// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run, and when a file cannot be
 /// written. With `INERTIA_SSR=false` the pages have no HTML, and an `<Image>` is not noticed.
 pub async fn export_pages(
     app: &Application,
@@ -53,13 +54,15 @@ pub async fn export_pages(
     }
     let public = app.config().app.public_path("");
     // Links can lead there too.
-    let real = |folder: &Path| {
-        folder
-            .canonicalize()
-            .or_else(|_| std::path::absolute(folder))
-    };
-    let is_public = |folder: &Path| real(folder).ok() == real(&public).ok();
-    if std::path::absolute(folder)?.ancestors().any(is_public) {
+    let named = std::path::absolute(folder)?;
+    let real = named
+        .ancestors()
+        .find_map(|above| above.canonicalize().ok());
+    let mut above = named
+        .ancestors()
+        .chain(real.iter().flat_map(|real| real.ancestors()));
+    let real_public = public.canonicalize().ok();
+    if above.any(|folder| folder == public || Some(folder) == real_public.as_deref()) {
         return Err(laravel::Error::msg(format!(
             "the folder {} is in `public`, which is copied into it. Choose another place",
             folder.display()
@@ -82,6 +85,15 @@ pub async fn export_pages(
     for path in &paths {
         let (page, visit) = site.page(path).await?;
         needs_no_app(path, &page.1, &visit.1)?;
+        // One with `without_ssr()` has none on purpose.
+        if app.config().inertia.ssr
+            && node::lacks_html(&String::from_utf8_lossy(&page.1))
+            && !app.scope(node::is_there).await
+        {
+            return Err(laravel::Error::msg(format!(
+                "the page {path} was not written: Inertia's Node process does not answer, so it has no HTML. Build it with `npm run build:ssr` and start it with `npm run ssr`"
+            )));
+        }
         files.push((file_of(path, "html")?, page.1));
         files.push((file_of(path, "json")?, visit.1));
     }
@@ -138,6 +150,12 @@ fn relative(path: &str) -> Result<PathBuf> {
 
 /// What a page asks of the app later.
 fn needs_no_app(path: &str, html: &[u8], visit: &[u8]) -> Result<()> {
+    // The browser learns from the content that the links on this page lead to files.
+    if !String::from_utf8_lossy(visit).contains("\"as_file\":true") {
+        return Err(laravel::Error::msg(format!(
+            "the page {path} cannot be a file, because it has no server content: links on it would ask the app for pages"
+        )));
+    }
     let page: Json = serde_json::from_slice(visit)?;
     let props = page["props"].as_object().into_iter().flatten();
     let mut flights = props.filter_map(|(_, value)| value["flight"].as_str());
@@ -186,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_picture_that_the_app_makes_is_found_in_the_html() {
-        let visit = br#"{"props":{"content":{"flight":""}}}"#;
+        let visit = br#"{"props":{"content":{"flight":"","as_file":true}}}"#;
         let html = br#"<img srcSet="/_image?url=%2Fa.jpg&amp;w=640&amp;q=75 1x"/>"#;
         let error = needs_no_app("/a", html, visit).unwrap_err().to_string();
         assert!(error.contains("`<Image>`"), "{error}");

@@ -563,11 +563,6 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
             "the page {} was not written: a part of it failed",
             page.url
         ));
-    } else if without_node && parts.status == StatusCode::OK && as_file() {
-        refuses(&format!(
-            "the page {} was not written: Inertia's Node process made no HTML for it. Does it run, with the built scripts?",
-            page.url
-        ));
     }
     let nonce = laravel::view::csp_nonce().filter(|nonce| !nonce.is_empty());
     let place = laravel::str::random(32);

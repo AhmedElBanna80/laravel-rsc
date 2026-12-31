@@ -250,6 +250,21 @@ impl Watch {
     }
 }
 
+/// Is it a page of Inertia that Node did not make?
+pub(crate) fn lacks_html(page: &str) -> bool {
+    page.contains("data-page=") && !page.contains("data-server-rendered=\"true\"")
+}
+
+pub(crate) async fn is_there() -> bool {
+    if bundle(&base()).is_some_and(|bundle| !bundle.exists()) {
+        return false;
+    }
+    // A visitor may wait for this one.
+    let answer = client::get(format!("{}/health", base()));
+    let answer = answer.timeout(500.milliseconds()).await;
+    answer.is_ok_and(|answer| answer.successful())
+}
+
 /// Reports it when Node has stopped to make the HTML of first visits.
 pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel::Result<Response> {
     let config = laravel::config();
@@ -270,16 +285,7 @@ pub(crate) async fn watch(response: Response, at: &RequestError<'_>) -> laravel:
     let body = to_bytes(body, usize::MAX).await?;
     let html = std::str::from_utf8(&body).unwrap_or_default();
     if html.contains("data-page=") {
-        let has_html = html.contains("data-server-rendered=\"true\"");
-        let is_there = async || {
-            if bundle(&base()).is_some_and(|bundle| !bundle.exists()) {
-                return false;
-            }
-            // The visitor waits for this one.
-            let answer = client::get(format!("{}/health", base()));
-            let answer = answer.timeout(500.milliseconds()).await;
-            answer.is_ok_and(|answer| answer.successful())
-        };
+        let has_html = !lacks_html(html);
         if WATCH.has_gone(has_html, is_there).await {
             let error = laravel::Error::msg(format!("Inertia's Node process does not answer at {}, or was not built, so pages have no HTML until their scripts have run. Build it with `npm run build:ssr` and start it with `npm run ssr`. If it is at another address, say so with `inertia_rsc::node_at`.", base()));
             report::tell(&error, at);

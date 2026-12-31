@@ -978,9 +978,37 @@ async fn pages_become_files() {
     assert!(again.to_string().contains("has files in it"), "{again}");
 }
 
+/// All of `public` would be copied into it, and so on.
+#[cfg(unix)]
+#[laravel::test(app = with_photos_only)]
+async fn a_link_into_public_is_no_place_for_the_files() {
+    let place = Folder::new("linked");
+    let public = place.0.join("public");
+    std::fs::create_dir_all(public.join("out")).unwrap();
+    std::os::unix::fs::symlink(public.join("out"), place.0.join("link")).unwrap();
+    let app = Application::configure()
+        .for_testing(&place.0)
+        .with_env(
+            "APP_KEY",
+            "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        )
+        .create();
+    for folder in ["link", "link/site"] {
+        let inside = export_pages(&app, place.0.join(folder), &[]).await;
+        let inside = inside.unwrap_err().to_string();
+        assert!(inside.contains("is in `public`"), "{inside}");
+    }
+}
+
 #[action]
 async fn like(_cx: inertia_rsc::ActionContext) -> Result<()> {
     Ok(())
+}
+
+#[stored_page]
+async fn only_words() -> Result<Page> {
+    let words = r#""as_file":true"#;
+    Ok(inertia::render("Plain", props! { words => words }))
 }
 
 #[stored_page]
@@ -1003,7 +1031,7 @@ async fn needs_the_app(
 #[laravel::test(app = with_photos_only)]
 async fn a_page_that_needs_the_app_does_not_become_a_file() {
     type Routes = fn(&mut Router);
-    let pages: [(Routes, &str); 6] = [
+    let pages: [(Routes, &str); 7] = [
         (
             |route| {
                 route.get("/waits", needs_the_app);
@@ -1030,6 +1058,12 @@ async fn a_page_that_needs_the_app_does_not_become_a_file() {
         ),
         (
             |route| {
+                route.get("/words", only_words);
+            },
+            "/words cannot be a file, because it has no server content",
+        ),
+        (
+            |route| {
                 route.get("/any/{one}", plain);
             },
             "the route /any/{one} have? Name them",
@@ -1043,7 +1077,7 @@ async fn a_page_that_needs_the_app_does_not_become_a_file() {
     ];
     for (at, (routes, expected)) in pages.into_iter().enumerate() {
         let folder = Folder::new(&format!("needs-{at}"));
-        let others: &[&str] = if at == 5 { &["/fails"] } else { &[] };
+        let others: &[&str] = if at == 6 { &["/fails"] } else { &[] };
         let error = export_pages(&with_photos_only_and(routes), &folder.0, others).await;
         let error = error.unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
