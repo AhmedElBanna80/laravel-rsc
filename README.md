@@ -1211,10 +1211,9 @@ tests/compare/run.sh                            # the same page in Next.js, on N
 ```
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
-pull requests. For one, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
+pull requests. GitHub runs everything for each, and again after the merge. On your own computer, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
 and Laravel's starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
-this README. With `post` it records the result on GitHub, for the commit it tested. GitHub's own computers run everything
-before a release, started by hand. `measure` and `tests/compare` run only by hand too.
+this README. With `post` it records the result on GitHub, for the commit it tested. `measure` and `tests/compare` run only by hand too.
 
 ## Licence
 

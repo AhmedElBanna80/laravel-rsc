@@ -12,9 +12,7 @@ most gain for their size come first, until the sprint is full. The numbers of ea
 and `tests/starter/run.sh` pass; the README, the roadmap and the audit say what is new; and someone who did not write
 it has reviewed it. Since sprint 11 each change is a pull request. By the author's decision of 30 December 2026 it is merged
 without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests
-have passed for it. Since 31 December 2026 those run on the author's computer, with `scripts/test.sh`, because GitHub's minutes
-were used up; a change needs the small set, the last one of a version needs
-`scripts/test.sh full`, and everything runs on GitHub once before a release. Publishing stays the author's decision each time.
+have passed for it. GitHub runs all of them for each pull request and after each merge. Publishing stays the author's decision each time.
 
 ## Sprint 1 (1.9): a new app starts in minutes
 

@@ -1,12 +1,20 @@
-# Everything, on GitHub's computers. Only by hand, since each run takes about 110 minutes of the plan's: before a release, with
-# `gh workflow run tests.yml --ref master`. For a pull request, `scripts/test.sh` runs the tests on your own computer.
+# Everything, on GitHub's computers: for each pull request, and again after a merge. `scripts/test.sh` runs the same tests
+# on your own computer.
 name: Tests
 
 on:
+  push:
+    branches: [master]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  # A newer push to a pull request stops the older run. Each merge has a run of its own.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -115,11 +123,15 @@ jobs:
       - run: npm ci
       - if: matrix.browser != 'chromium'
         # With the version that the checks use: each has its own builds of the browsers.
-        # Once it hung until the job was stopped. It takes less than a minute.
+        # Twice it hung. It takes less than a minute. `timeout` does not stop the apt-get that Playwright started as root, and
+        # a second one cannot start beside it.
         run: |
           node scripts/example-packages.mjs
           install() { timeout --kill-after=10s 5m node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}; }
-          install || install
+          install && exit
+          sudo killall -q -9 apt-get dpkg || true
+          sudo dpkg --configure -a
+          install
       - run: examples/${{ matrix.app }}/run.sh
 
   # As a stranger would install it: a small app, and Laravel's own.
