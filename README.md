@@ -1122,7 +1122,7 @@ pub async fn export(folder: String) -> laravel::Result<()> {
 - The folder must be new or empty. All of `public` is copied, also what `public/storage` leads to. A route with parameters must name its pages with `paths`.
 - **It is an error when a page needs the app:** a part calls `connection()`, or it has an action, more rows of a
   `LongList`, or an `<Image>` without a `loader`. Also when a part fails, the page has no server content, or Node does not run. With
-  `INERTIA_SSR=false` pages have no HTML, and an `<Image>` is not noticed. A client component that asks the app for
+  `INERTIA_SSR=false` or `without_ssr()` pages have no HTML, and an `<Image>` is not noticed. A client component that asks the app for
   something is not found out.
 - **An address with a query gives the same file.** Client components can read the query, but `/films?page=2` of your own
   pagination shows the first page. Give each page an address, such as `/films/page/2`.

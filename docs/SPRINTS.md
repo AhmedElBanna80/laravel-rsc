@@ -222,6 +222,8 @@ In the order of [these numbers](sprints/12-plan.txt).
       With Laravel's fake, and with a stand-in for a model server; not tried with a real model.
 - [x] A command writes pages that are the same for everyone as plain files (#3). Opened in a browser from a small file
       server; not tried with a real host.
+- [x] Browser checks record what is there for a short time, instead of being in time for it (#41).
+- [x] A mistake saved while the app restarts leaves the last good app running (#46).
 
 ## Not in the list
 
