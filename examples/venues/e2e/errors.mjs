@@ -1,6 +1,6 @@
 // Slow parts that fail, contained by the app or by <Rsc>, and server content
 // inside Inertia's <Deferred>. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, launch, watch } from './support.mjs';
+import { BASE_URL, check, finish, happens, launch, sees, seesInNext, watch } from './support.mjs';
 
 const DEVELOPMENT = process.env.MODE === 'development';
 const SECRET = 'hunter2';
@@ -69,11 +69,16 @@ try {
     const how = visit ? 'navigation' : 'first visit';
     const page = await browser.newPage();
     const problems = watch(page);
+    let fallback;
     if (visit) {
       await page.goto(BASE_URL + '/');
+      fallback = await sees(page, 'p', 'Loading the venue…');
       await page.getByRole('link', { name: 'Deferred' }).click();
-    } else await page.goto(BASE_URL + '/deferred-content');
-    check(`<Deferred>, ${how}: its fallback comes first`, await happens(page.getByText('Loading the venue…').waitFor({ timeout: 3000 * SLOW })));
+    } else {
+      fallback = await seesInNext(page, 'p', 'Loading the venue…');
+      await page.goto(BASE_URL + '/deferred-content');
+    }
+    check(`<Deferred>, ${how}: its fallback comes first`, await fallback());
     check(`<Deferred>, ${how}: then all of the content`, await happens(page.locator('#venue .rating:not(.muted)').waitFor({ timeout: 5000 * SLOW })));
     const favorite = page.locator('#venue .favorite');
     const before = await favorite.innerText();
