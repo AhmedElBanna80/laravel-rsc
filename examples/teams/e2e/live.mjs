@@ -4,6 +4,12 @@ import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2
 const browser = await launch();
 const problems = [];
 const listening = async (page) => { for (let i = 0; i < 80 && !page.listens; i++) await page.waitForTimeout(100); };
+/** Firefox says that a page could not subscribe when it is left before that has ended. */
+const goTo = async (page, path) => {
+  await listening(page);
+  page.listens = false;
+  await page.goto(BASE_URL + path);
+};
 const visitor = async (name) => {
   const page = await (await browser.newContext({ viewport: { width: 900, height: 700 } })).newPage();
   page.setDefaultTimeout(8000);
@@ -90,8 +96,7 @@ try {
   await robin.unroute('**/teams/1*', slowly);
 
   // A message stays when someone else changes the page.
-  robin.listens = false;
-  await robin.goto(`${BASE_URL}/teams/1`); // With the first rows only.
+  await goTo(robin, '/teams/1'); // With the first rows only.
   await listening(robin);
   const status = robin.getByRole('status').getByText('An invitation is on its way to lee@example.com.');
   await robin.locator('main:visible').getByLabel('Invite someone by email').fill('lee@example.com');
@@ -160,8 +165,7 @@ try {
   const older = /flicker: ("After that" was gone|"(?!After that)[^"]*" jumped)/;
   sam.problems.push(...sam.problems.splice(already).filter((problem) => !older.test(problem)));
   check('and going back does not show it again', (await panel.count()) === 0, sam.url());
-  await sam.goto(`${BASE_URL}/teams/1`);
-  sam.listens = false;
+  await goTo(sam, '/teams/1');
   await listening(sam);
 
   await robin.locator('main:visible').getByRole('button', { name: 'Remove Sam' }).press('Enter');
@@ -193,19 +197,20 @@ try {
   await kim.getByRole('heading', { name: 'Your teams' }).waitFor();
   await robins.getByRole('button', { name: 'Open A task to look at' }).click();
   await robins.getByRole('button', { name: 'Finish A task to look at' }).waitFor();
+  kim.listens = false;
   await kim.goBack();
   check('a page that follows changes has them after coming back to it', (await happens(done.waitFor({ state: 'detached' }))) && (await happens(looksAt.waitFor())));
   // The page of the task alone has no slow parts, which would be asked for anyway.
-  await kim.goto(`${BASE_URL}${await looksAt.getAttribute('href')}`);
+  await goTo(kim, await looksAt.getAttribute('href'));
   await kims.getByText('Open', { exact: true }).waitFor();
   await kim.locator('.bar:visible').getByRole('link', { name: 'Teams' }).click();
   await kim.getByRole('heading', { name: 'Your teams' }).waitFor();
   await robins.getByRole('button', { name: 'Finish A task to look at' }).click();
   await robins.getByRole('button', { name: 'Open A task to look at' }).waitFor();
+  kim.listens = false;
   await kim.goBack();
   check('also a page without slow parts', await happens(kims.getByText('Done', { exact: true }).waitFor()));
-  await kim.goto(`${BASE_URL}/teams/1`);
-  kim.listens = false;
+  await goTo(kim, '/teams/1');
   await listening(kim);
 
   // Something is opened while the page has a change on its way.
