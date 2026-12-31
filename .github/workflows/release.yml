@@ -33,8 +33,8 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master
       - name: Everything has passed for this commit
         run: |
-          passed=$(gh run list --workflow tests.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)
-          test "$passed" -gt 0 || { echo "::error::Wait until the tests on master have passed for $GITHUB_SHA, and run this again."; exit 1; }
+          passed=$(gh run list --workflow tests.yml --commit "$GITHUB_SHA" --event workflow_dispatch --status success --json databaseId --jq length)
+          test "$passed" -gt 0 || { echo "::error::Run the tests on GitHub for $GITHUB_SHA with: gh workflow run tests.yml --ref master. When they have passed, run this again."; exit 1; }
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v7
