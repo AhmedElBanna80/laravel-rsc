@@ -1,5 +1,6 @@
 # Each week: is there a version of Laravel Rust, Inertia, React or Vite that this library does not
-# accept, and what is new in Next.js? It also runs the tests with the newest ones that it does accept.
+# accept, and what is new in Next.js? It also runs the tests with the newest ones that it does accept, and looks
+# whether the browser checks still fail without the code that they guard.
 name: New versions
 
 on:
@@ -40,6 +41,25 @@ jobs:
       - run: npm install --save-exact @inertiajs/react@3 @inertiajs/vite@3 vite@8
         working-directory: examples/movies
       - run: examples/movies/run.sh
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [venues, movies, gallery, docs, teams]
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+      SLOW_PARTS: 3 # For a machine with two cores.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: npm ci
+      - run: node scripts/checks-can-fail.mjs ${{ matrix.app }}
 
   nextjs:
     runs-on: ubuntu-latest
