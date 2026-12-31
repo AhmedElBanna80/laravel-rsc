@@ -48,6 +48,16 @@ export function firstError(output: string, root: string): string {
     .trim();
 }
 
+/** The program that `cargo build` made, from its messages. `undefined` when there are several: only `cargo run` knows which. */
+export function programIn(messages: string): string | undefined {
+  const made = messages.split('\n').flatMap((line) => {
+    if (!line.includes('"compiler-artifact"')) return [];
+    const { target, executable } = JSON.parse(line) as { target: { kind: string[] }; executable: string | null };
+    return executable && target.kind.includes('bin') ? [executable] : [];
+  });
+  return made.length === 1 ? made[0] : undefined;
+}
+
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export function serveRust(server: ViteDevServer, serve: string, props: string): void {
@@ -60,13 +70,19 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   let again = false;
   let newest = 0; // How many builds have succeeded.
   let closed = false;
+  let stopping = false;
+  // `cargo run` builds too, so it starts nothing while the files have a mistake. Then the program of the last good build
+  // runs, without what Cargo's own settings give to `cargo run`.
+  let program: string | undefined;
+  let hasMistake = false;
+  const isRunning = () => app !== undefined && app.exitCode === null && app.signalCode === null;
 
   const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio });
 
   const stop = () =>
     new Promise<void>((resolve) => {
-      if (!app || app.exitCode !== null || app.signalCode !== null) return resolve();
-      const old = app;
+      if (!isRunning()) return resolve();
+      const old = app!;
       old.once('exit', () => resolve());
       old.kill();
       // It waits for open connections, and you wait for the change.
@@ -75,9 +91,13 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
 
   const start = () =>
     new Promise<void>((resolve) => {
-      const started = (app = run(command, ['inherit', 'pipe', 'pipe']));
+      const direct = hasMistake && program !== undefined;
+      const started = (app = run(direct ? [program!, ...command.slice(command.indexOf('--') + 1)] : command, ['inherit', 'pipe', 'pipe']));
       started.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
-      started.once('exit', () => resolve());
+      started.once('exit', () => {
+        resolve();
+        if (!direct) startAfterMistake();
+      });
       for (const [from, to] of [[started.stdout!, process.stdout], [started.stderr!, process.stderr]] as const) {
         from.on('data', (text: Buffer) => {
           to.write(text);
@@ -87,28 +107,40 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       setTimeout(resolve, START).unref();
     });
 
+  /** A mistake was saved while the app restarted. */
+  const startAfterMistake = () => {
+    if (hasMistake && program !== undefined && !closed && !stopping && !building && !isRunning()) void start();
+  };
+
   const rebuild = () => {
     building?.kill(); // Its files are out of date.
     const began = Date.now();
     if (again) logger.info('inertia-rsc: building the Rust app', { timestamp: true });
     again = true;
-    const current = (building = run([...build, '--color', 'never'], 'pipe'));
+    const current = (building = run([...build, '--color', 'never', '--message-format=json-render-diagnostics'], 'pipe'));
     let output = '';
+    let messages = '';
+    current.stdout!.on('data', (text: Buffer) => void (messages += String(text)));
     current.stderr!.on('data', (text: Buffer) => void (output += String(text)));
     current.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
     current.once('close', async (code) => {
       if (closed || building !== current) return;
       building = undefined;
-      if (code !== 0) {
+      hasMistake = code !== 0;
+      if (hasMistake) {
         const message = firstError(output, root);
         logger.error(`inertia-rsc: the Rust app does not compile\n${message}`);
         server.ws.send({ type: 'error', err: { message, stack: '', plugin: 'inertia-rsc' } });
+        startAfterMistake();
         return;
       }
       const first = app === undefined;
       const built = Date.now();
       const mine = ++newest;
+      program = programIn(messages);
+      stopping = true;
       await stop();
+      stopping = false;
       // Another build may have ended meanwhile. That one starts the app: of two, one would never be stopped again.
       if (closed || building || mine !== newest) return;
       await start();

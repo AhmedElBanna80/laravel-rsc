@@ -17,26 +17,36 @@ const alive = (pid) => {
   }
 };
 
-// `build` is quick. The app takes 250 ms to stop, and says which version of the file it was built from.
+// `build` is quick, and `run` builds too. The app takes 250 ms to stop, and says which version of the file it was built from.
 const CARGO = `#!/bin/sh
-if [ "$1" = build ]; then sleep .03; exec cp page.rsx built; fi
+sleep .03
+if [ "$(cat page.rsx)" = mistake ]; then echo 'error: a mistake' >&2; exit 101; fi
+cp page.rsx built
+if [ "$1" = build ]; then echo '{"reason":"compiler-artifact","target":{"kind":["bin"]},"executable":"./app"}'; exit; fi
+exec ./app serve
+`;
+const APP = `#!/bin/sh
+[ "$1" = serve ] || exit 1
 echo "$$ $(cat built)" >> apps
 trap 'sleep .25; exit' TERM
 echo running at
 while :; do sleep .02; done
 `;
 
-test('one app runs, the newest, whenever the second change comes', { skip: process.platform === 'win32' && 'the stand-in for cargo is a script' }, async (t) => {
+test('one app runs, the newest that compiles, whenever the second change comes', { skip: process.platform === 'win32' && 'the stand-in for cargo is a script' }, async (t) => {
   const path = process.env.PATH;
   t.after(() => (process.env.PATH = path));
   const root = mkdtempSync(join(tmpdir(), 'serve-rust-'));
-  writeFileSync(join(root, 'cargo'), CARGO);
-  chmodSync(join(root, 'cargo'), 0o755);
+  for (const [name, text] of [['cargo', CARGO], ['app', APP]]) {
+    writeFileSync(join(root, name), text);
+    chmodSync(join(root, name), 0o755);
+  }
   process.env.PATH = `${root}${delimiter}${path}`;
 
   const watcher = new EventEmitter();
   const httpServer = new EventEmitter();
   const said = [];
+  const mistakes = [];
   let told = 0;
   const save = (text) => {
     writeFileSync(join(root, 'page.rsx'), text);
@@ -51,7 +61,7 @@ test('one app runs, the newest, whenever the second change comes', { skip: proce
   };
   writeFileSync(join(root, 'page.rsx'), 'first');
   writeFileSync(join(root, 'apps'), '');
-  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: assert.fail } }, watcher, httpServer, ws: { send: ({ event }) => (told += event === CHANGED) } }, 'cargo run -- serve', '');
+  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ event }) => (told += event === CHANGED) } }, 'cargo run -- serve', '');
   t.after(async () => {
     httpServer.emit('close');
     for (const [pid] of apps()) if (alive(Number(pid))) process.kill(Number(pid), 'SIGKILL'); // One left over would keep the test from ending.
@@ -66,5 +76,17 @@ test('one app runs, the newest, whenever the second change comes', { skip: proce
     await settle(`b${pause}`);
     assert.ok(told > before, `the page hears of a change ${pause} ms after another`);
   }
+  assert.deepEqual(mistakes, []);
+  // The app may be stopping, or `cargo run` may see the mistake first.
+  for (const pause of [0, 50, 100, 150, 200, 300, 350, 400, 450]) {
+    save(`c${pause}`);
+    await sleep(pause);
+    save('mistake');
+    await sleep(900);
+    assert.equal(running().length, 1, `an app runs after a mistake ${pause} ms after a change`);
+    save(`d${pause}`);
+    await settle(`d${pause}`);
+  }
+  assert.ok(mistakes.length === 9 && mistakes.every((line) => line.includes('a mistake')), mistakes.join());
   assert.ok(said.some((line) => /building/.test(line)), 'a build says that it has begun');
 });
