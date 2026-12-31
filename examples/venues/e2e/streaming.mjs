@@ -6,7 +6,11 @@ const browser = await launch();
 const FALLBACKS = '.availability > p, .rating.muted';
 const SLOW = Number(process.env.SLOW_PARTS ?? 1); // The slow parts take this many times longer.
 const REVIEWS = '.rating:not(.muted)';
-const loaded = (page) => page.waitForFunction(([slow, done]) => !document.querySelector(slow) && document.querySelector(done), [FALLBACKS, REVIEWS]);
+// The slow parts are there, and React has taken over: a click before that loads a page the ordinary way.
+const loaded = async (page) => {
+  await page.waitForFunction(([slow, done]) => !document.querySelector(slow) && document.querySelector(done), [FALLBACKS, REVIEWS]);
+  await page.waitForFunction(hydrated('.topbar'));
+};
 
 async function open(path, prepare = async () => {}) {
   const page = await (await browser.newContext()).newPage();
