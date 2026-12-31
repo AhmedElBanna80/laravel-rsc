@@ -14,6 +14,9 @@ bootstrap/ssr/
 node-compile-cache/
 .DS_Store
 
+# Made by js/test/addresses.test.mjs, for a moment.
+js/test/.addresses-*/
+
 # Built by the npm "prepare" script.
 js/dist/
 
