@@ -1,6 +1,6 @@
 // Does <Suspense> in an .rsx file behave as in Next.js? Fallbacks at once, then
 // each slow part when it is ready. Run with ../run.sh.
-import { alterVisits, APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, visitPlainly, watch } from './support.mjs';
+import { alterVisits, APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, isHydrated, launch, visitPlainly, watch } from './support.mjs';
 
 const browser = await launch();
 const FALLBACKS = '.availability > p, .rating.muted';
@@ -9,7 +9,7 @@ const REVIEWS = '.rating:not(.muted)';
 // The slow parts are there, and React has taken over: a click before that loads a page the ordinary way.
 const loaded = async (page) => {
   await page.waitForFunction(([slow, done]) => !document.querySelector(slow) && document.querySelector(done), [FALLBACKS, REVIEWS]);
-  await page.waitForFunction(hydrated('.topbar'));
+  await page.waitForFunction(isHydrated, '.topbar'); // Not as text: the policy of /compare forbids that.
 };
 
 async function open(path, prepare = async () => {}) {
