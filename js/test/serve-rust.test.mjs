@@ -1,0 +1,70 @@
+// The Vite plugin's `serve` with a cargo that builds nothing: which app runs after changes that come together?
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { CHANGED, serveRust } from '../dist/rust.js';
+
+const alive = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+// `build` is quick. The app takes 250 ms to stop, and says which version of the file it was built from.
+const CARGO = `#!/bin/sh
+if [ "$1" = build ]; then sleep .03; exec cp page.rsx built; fi
+echo "$$ $(cat built)" >> apps
+trap 'sleep .25; exit' TERM
+echo running at
+while :; do sleep .02; done
+`;
+
+test('one app runs, the newest, whenever the second change comes', { skip: process.platform === 'win32' && 'the stand-in for cargo is a script' }, async (t) => {
+  const path = process.env.PATH;
+  t.after(() => (process.env.PATH = path));
+  const root = mkdtempSync(join(tmpdir(), 'serve-rust-'));
+  writeFileSync(join(root, 'cargo'), CARGO);
+  chmodSync(join(root, 'cargo'), 0o755);
+  process.env.PATH = `${root}${delimiter}${path}`;
+
+  const watcher = new EventEmitter();
+  const httpServer = new EventEmitter();
+  const said = [];
+  let told = 0;
+  const save = (text) => {
+    writeFileSync(join(root, 'page.rsx'), text);
+    watcher.emit('change', join(root, 'page.rsx'));
+  };
+  const apps = () => readFileSync(join(root, 'apps'), 'utf8').trim().split('\n').map((line) => line.split(' '));
+  const running = () => apps().filter(([pid]) => alive(Number(pid))).map(([, version]) => version);
+  const settle = async (version) => {
+    for (const end = Date.now() + 10_000; Date.now() < end; await sleep(20)) if (String(running()) === version) break;
+    await sleep(500); // Is another one started after it?
+    assert.deepEqual(running(), [version]);
+  };
+  writeFileSync(join(root, 'page.rsx'), 'first');
+  writeFileSync(join(root, 'apps'), '');
+  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: assert.fail } }, watcher, httpServer, ws: { send: ({ event }) => (told += event === CHANGED) } }, 'cargo run -- serve', '');
+  t.after(async () => {
+    httpServer.emit('close');
+    for (const [pid] of apps()) if (alive(Number(pid))) process.kill(Number(pid), 'SIGKILL'); // One left over would keep the test from ending.
+    rmSync(root, { recursive: true, force: true });
+  });
+  await settle('first');
+  for (const pause of [0, 50, 100, 125, 150, 175, 200, 250, 350]) {
+    const before = told;
+    save(`a${pause}`);
+    await sleep(pause);
+    save(`b${pause}`);
+    await settle(`b${pause}`);
+    assert.ok(told > before, `the page hears of a change ${pause} ms after another`);
+  }
+  assert.ok(said.some((line) => /building/.test(line)), 'a build says that it has begun');
+});

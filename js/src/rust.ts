@@ -57,6 +57,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   let app: ChildProcess | undefined;
   let building: ChildProcess | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
+  let newest = 0; // How many builds have succeeded.
   let closed = false;
 
   const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio });
@@ -88,6 +89,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   const rebuild = () => {
     building?.kill(); // Its files are out of date.
     const began = Date.now();
+    if (app) logger.info('inertia-rsc: building the Rust app', { timestamp: true });
     const current = (building = run([...build, '--color', 'never'], 'pipe'));
     let output = '';
     current.stderr!.on('data', (text: Buffer) => void (output += String(text)));
@@ -103,10 +105,12 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       }
       const first = app === undefined;
       const built = Date.now();
+      const mine = ++newest;
       await stop();
-      if (closed || building) return;
+      // Another build may have ended meanwhile. That one starts the app: of two, one would never be stopped again.
+      if (closed || building || mine !== newest) return;
       await start();
-      if (first || closed) return;
+      if (first || closed || mine !== newest) return;
       logger.info(`inertia-rsc: the Rust app is new: built in ${seconds(built - began)}, started in ${seconds(Date.now() - built)}`, { timestamp: true });
       server.ws.send({ type: 'custom', event: CHANGED });
     });
