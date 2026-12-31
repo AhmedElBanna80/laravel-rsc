@@ -57,6 +57,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   let app: ChildProcess | undefined;
   let building: ChildProcess | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
+  let again = false;
   let newest = 0; // How many builds have succeeded.
   let closed = false;
 
@@ -89,7 +90,8 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   const rebuild = () => {
     building?.kill(); // Its files are out of date.
     const began = Date.now();
-    if (app) logger.info('inertia-rsc: building the Rust app', { timestamp: true });
+    if (again) logger.info('inertia-rsc: building the Rust app', { timestamp: true });
+    again = true;
     const current = (building = run([...build, '--color', 'never'], 'pipe'));
     let output = '';
     current.stderr!.on('data', (text: Buffer) => void (output += String(text)));
