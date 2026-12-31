@@ -1,6 +1,6 @@
 // Slow parts that fail, contained by the app or by <Rsc>, and server content
 // inside Inertia's <Deferred>. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, launch, sees, seesInNext, watch } from './support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, launch, sees, seesInNext, watch } from './support.mjs';
 
 const DEVELOPMENT = process.env.MODE === 'development';
 const SECRET = 'hunter2';
@@ -23,6 +23,7 @@ try {
     const until = Date.now() + 3_600_000;
     if (visit) {
       await page.goto(BASE_URL + '/');
+      await page.waitForFunction(hydrated('a')); // Before that, a click loads a document.
       await page.getByRole('link', { name: 'Failures' }).click();
     } else {
       const response = await page.goto(`${BASE_URL}/failures?until=${until}`);
@@ -56,7 +57,11 @@ try {
       await alert.getByRole('button').click();
       await page.waitForTimeout(1200);
       check('trying again too early: still the failure', (await alert.count()) === 1);
-      await page.route('**/failures?*', (route) => route.continue({ url: route.request().url().replace(`until=${until}`, 'until=0') }));
+      await page.route('**/failures?*', async (route) => {
+        const response = await route.fetch({ url: route.request().url().replace(`until=${until}`, 'until=0') });
+        // For the browser it is the same address, as when time has passed.
+        await route.fulfill({ response, body: (await response.text()).replaceAll('until=0', `until=${until}`) });
+      });
       await alert.getByRole('button').click();
       check('trying again: the part is shown', await happens(page.locator('#contained .rating').waitFor({ timeout: 5000 * SLOW })));
       check('trying again: the other content is back too', await happens(page.locator('#fallback .rating').waitFor({ timeout: 5000 * SLOW })));
@@ -72,6 +77,7 @@ try {
     let fallback;
     if (visit) {
       await page.goto(BASE_URL + '/');
+      await page.waitForFunction(hydrated('a')); // Before that, a click loads a document.
       fallback = await sees(page, 'p', 'Loading the venue…');
       await page.getByRole('link', { name: 'Deferred' }).click();
     } else {
