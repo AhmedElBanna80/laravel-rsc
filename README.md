@@ -186,6 +186,8 @@ line in your `.rsx` file, until it is repaired.
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
   build about a third faster.
 - The old server gets a third of a second to finish what it is doing. Then it is stopped.
+- A change that is not noticed: a Mac on which many files change reports some late or never. Start Vite with
+  `CHOKIDAR_USEPOLLING=1`, and it compares the files itself.
 
 **Where the time goes.** While Vite's dev server runs, record a page in the Performance panel of Chrome's developer tools.
 The track "Server Components" has each async component, when it started and how long it took, as in Next.js. Cached ones
