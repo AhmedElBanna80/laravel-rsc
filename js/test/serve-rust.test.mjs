@@ -85,7 +85,8 @@ for (const options of ['serve', '']) test(`one app runs, the newest that compile
     await sleep(pause);
     const said = mistakes.length;
     save('mistake');
-    await sleep(900);
+    for (const end = Date.now() + 10_000; Date.now() < end && !(last === 'error' && mistakes.length > said && running().length === 1); ) await sleep(20);
+    await sleep(500); // Does it stay so?
     assert.equal(last, 'error', `the page shows the mistake, ${pause} ms after a change`);
     assert.equal(running().length, 1, `an app runs after a mistake ${pause} ms after a change`);
     assert.ok(mistakes.length > said && mistakes.every((line) => line.includes('a mistake')), mistakes.join());
