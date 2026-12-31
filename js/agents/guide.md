@@ -226,10 +226,10 @@ component inside a `<Suspense>`, with the feature `ai` of `inertia-rsc`. Put a c
 it: an error in the middle takes the whole answer away.
 
 - A reload, going back and an action on that page ask the model again. Keep the answer when `Event::Finished` passes through
-  the stream; `on_finish` does not run here.
+  the stream with the `finish_reason` `Stop`: with another one it was cut off. `on_finish` does not run here.
 - Closing the tab stops the model, and so does leaving a page that came with a visit. A first visit goes on until its document
   is closed.
-- Put a `Throttle` on the route, and no `prefetch` on links to it.
+- Put a `Throttle` on the route, one with `.global()` too, a `max_tokens` on the agent, and no `prefetch` on links to it.
 
 ## Actions
 

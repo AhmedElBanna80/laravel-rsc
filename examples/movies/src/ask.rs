@@ -1,9 +1,9 @@
 //! Questions about the movies, answered by a language model with Laravel's AI.
 //!
 //! An answer is shown while the model writes it, and kept for an hour: then the same question, or going back to it, does not
-//! ask again. When the visitor leaves before the end, the request to the model stops, and nothing is kept.
+//! ask again. An answer that the model could not end is not kept. When the visitor leaves before the end, the request to the model stops, and nothing is kept.
 use futures_util::stream::{Stream, StreamExt};
-use laravel::ai::{Agent, Event};
+use laravel::ai::{Agent, Event, FinishReason};
 use laravel::cache;
 use laravel::prelude::*;
 
@@ -50,17 +50,20 @@ pub async fn answer(
     question: &str,
 ) -> laravel::Result<impl Stream<Item = laravel::Result<Event>> + Send + use<>> {
     let movies = data::search("", "", Sort::Title).await?;
-    let answer = Guide { movies }.prompt(question).stream();
+    let answer = Guide { movies }.prompt(question).max_tokens(1_000).stream();
     let key = key(question);
     // Laravel's `on_finish` does not run for a stream that is read event by event.
     Ok(answer.then(move |event| {
         let key = key.clone();
         async move {
-            if let Ok(Event::Finished(answer)) = &event {
-                // The visitor has the answer, also when it cannot be kept.
-                if let Err(error) = cache::put(&key, &answer.text, 1.hour()).await {
-                    laravel::report(error);
+            match &event {
+                Ok(Event::Finished(answer)) if answer.finish_reason == FinishReason::Stop => {
+                    // The visitor has the answer, also when it cannot be kept.
+                    if let Err(error) = cache::put(&key, &answer.text, 1.hour()).await {
+                        laravel::report(error);
+                    }
                 }
+                _ => {} // Still being written, or cut off.
             }
             event
         }

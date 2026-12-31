@@ -499,11 +499,13 @@ async fn Answer(props: AnswerProps) -> Node {
 - **Leaving stops the model:** closing the tab, or going to another page after a visit. A first visit is one document,
   and that goes on until the tab closes or loads another document.
 - **White space** is as the model writes it: `white-space: pre-line` in CSS shows its paragraphs.
-- **It is asked again** by a reload, by going back, and after an action on that page. Keep the answer when it is finished, and
-  show that the next time: [`examples/movies/src/ask.rs`](examples/movies/src/ask.rs) does. Laravel's `on_finish` does not
-  run here, since the stream is not itself the response.
+- **It is asked again** by a reload, by going back, and after an action on that page. Keep the answer when `Event::Finished`
+  has the `finish_reason` `Stop`, and show that the next time: [`examples/movies/src/ask.rs`](examples/movies/src/ask.rs)
+  does. With another reason the answer was cut off. Laravel's `on_finish` does not run here, since the stream is not itself
+  the response.
 - **An error**, also in the middle, reaches the nearest `ErrorBoundary`. That replaces the text from before it too.
-- Each request costs money, so limit them with Laravel's `Throttle`, and do not `prefetch` a link to such a page.
+- Each request costs money, so limit them with Laravel's `Throttle`, for each visitor and with `.global()` for all, and
+  the length of an answer with `max_tokens`. Do not `prefetch` a link to such a page.
 
 ### Read once for each request
 
