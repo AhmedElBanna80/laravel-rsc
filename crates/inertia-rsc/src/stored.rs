@@ -553,10 +553,17 @@ async fn make(request: Request, next: Next) -> Result<Kept> {
         .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
     // Without Node the page is made in the browser. The next visitor may have more luck.
     let without_node = html && !body.contains(crate::node::STORED) && laravel::config().inertia.ssr;
-    if parts.status != StatusCode::OK || page.failed.load(Ordering::Relaxed) || without_node {
+    let failed = page.failed.load(Ordering::Relaxed);
+    if parts.status != StatusCode::OK || failed || without_node {
         cache::do_not_keep();
     }
-    if without_node && parts.status == StatusCode::OK && as_file() {
+    if failed && as_file() {
+        // The reason has been reported.
+        refuses(&format!(
+            "the page {} was not written: a part of it failed",
+            page.url
+        ));
+    } else if without_node && parts.status == StatusCode::OK && as_file() {
         refuses(&format!(
             "the page {} was not written: Inertia's Node process made no HTML for it. Does it run, with the built scripts?",
             page.url

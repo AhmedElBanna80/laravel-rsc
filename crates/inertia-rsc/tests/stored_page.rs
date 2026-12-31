@@ -969,6 +969,11 @@ async fn pages_become_files() {
     page.assert_header("x-rsc-stored", "hit");
     assert!(!page.text().contains("as_file"));
 
+    let public = laravel::config().app.public_path("");
+    let inside = export_pages(&app, public.join("a/site"), &[]).await;
+    let inside = inside.unwrap_err().to_string();
+    assert!(inside.contains("is in `public`"), "{inside}");
+
     let again = export_pages(&app, &folder.0, &[]).await.unwrap_err();
     assert!(again.to_string().contains("has files in it"), "{again}");
 }
@@ -986,6 +991,9 @@ async fn needs_the_app(
 ) -> Result<Page> {
     let part = match request.path() {
         "/waits" => suspense("who?", Greeting()),
+        "/breaks" => suspense("Loading", async {
+            Err::<inertia_rsc::Node, _>(laravel::Error::msg("the database is gone"))
+        }),
         "/acts" => el("form", inertia_rsc::Props::new().named("action", like), ()),
         _ => el("a", (), list.more(true)),
     };
@@ -995,7 +1003,7 @@ async fn needs_the_app(
 #[laravel::test(app = with_photos_only)]
 async fn a_page_that_needs_the_app_does_not_become_a_file() {
     type Routes = fn(&mut Router);
-    let pages: [(Routes, &str); 5] = [
+    let pages: [(Routes, &str); 6] = [
         (
             |route| {
                 route.get("/waits", needs_the_app);
@@ -1016,6 +1024,12 @@ async fn a_page_that_needs_the_app_does_not_become_a_file() {
         ),
         (
             |route| {
+                route.get("/breaks", needs_the_app);
+            },
+            "the page /breaks was not written: a part of it failed",
+        ),
+        (
+            |route| {
                 route.get("/any/{one}", plain);
             },
             "the route /any/{one} have? Name them",
@@ -1029,7 +1043,7 @@ async fn a_page_that_needs_the_app_does_not_become_a_file() {
     ];
     for (at, (routes, expected)) in pages.into_iter().enumerate() {
         let folder = Folder::new(&format!("needs-{at}"));
-        let others: &[&str] = if at == 4 { &["/fails"] } else { &[] };
+        let others: &[&str] = if at == 5 { &["/fails"] } else { &[] };
         let error = export_pages(&with_photos_only_and(routes), &folder.0, others).await;
         let error = error.unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");

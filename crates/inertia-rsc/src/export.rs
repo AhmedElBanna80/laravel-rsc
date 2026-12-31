@@ -52,6 +52,19 @@ pub async fn export_pages(
         )));
     }
     let public = app.config().app.public_path("");
+    // Links can lead there too.
+    let real = |folder: &Path| {
+        folder
+            .canonicalize()
+            .or_else(|_| std::path::absolute(folder))
+    };
+    let is_public = |folder: &Path| real(folder).ok() == real(&public).ok();
+    if std::path::absolute(folder)?.ancestors().any(is_public) {
+        return Err(laravel::Error::msg(format!(
+            "the folder {} is in `public`, which is copied into it. Choose another place",
+            folder.display()
+        )));
+    }
     if public.join("hot").exists() {
         return Err(laravel::Error::msg(
             "Vite's dev server runs, or did not end well (`public/hot` is there). Pages for a host need the built scripts",

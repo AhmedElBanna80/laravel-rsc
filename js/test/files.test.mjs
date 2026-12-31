@@ -7,6 +7,8 @@ globalThis.location = Object.assign(new URL('http://site.test/'), { assign: (url
 const { fileFor, seenFile, throughFiles } = await import('../dist/files.js');
 const visit = (url, more = {}) => ({ method: 'get', url, headers: { 'X-Inertia': true, 'X-Inertia-Version': 'v1', ...more } });
 const page = (more = {}) => JSON.stringify({ component: 'Show', props: {}, url: '/films/1', version: 'v1', ...more });
+/** Inertia loads this address when the visitor clicks. */
+const elsewhere = (url) => ({ status: 409, data: '', headers: { 'x-inertia-location': url } });
 const send = (answer) => (config) => throughFiles(config, ({ url }) => url, answer);
 
 test('nothing changes in an app that has a server', async () => {
@@ -42,7 +44,7 @@ test('without a file, or with one of newer scripts, the browser loads the addres
   for (const [at, answer] of answers.entries()) {
     const settled = await Promise.race([send(answer)(visit(`/a?at=${at}`)).then(() => true), new Promise((done) => setTimeout(done, 20, false))]);
     assert.equal(settled, false);
-    await assert.rejects(send(answer)(visit('/b', { Purpose: 'prefetch' })));
+    assert.deepEqual(await send(answer)(visit('/b', { Purpose: 'prefetch' })), elsewhere('/b'));
   }
   assert.deepEqual(assigned, ['/a?at=0', '/a?at=1', '/a?at=2', '/a?at=3']);
 });
@@ -53,7 +55,7 @@ test('what should open in a slot opens as a page, because a file has all of it',
   void send(never)(visit('/photos/1', slot));
   await new Promise((done) => setTimeout(done, 5));
   assert.equal(assigned.pop(), '/photos/1');
-  await assert.rejects(send(never)(visit('/photos/1', { ...slot, Purpose: 'prefetch' })), /in advance/);
+  assert.deepEqual(await send(never)(visit('/photos/1', { ...slot, Purpose: 'prefetch' })), elsewhere('/photos/1'));
 });
 
 test('a visit that was cancelled, or has no connection, fails as with a server', async () => {

@@ -19,7 +19,7 @@ pub fn chapter(at: usize) -> Node {
                 {before.map(|chapter| <Link href={chapter.address()} rel="prev">
                     {"← "}{chapter.title}
                 </Link>)}
-                {after.map(|chapter| <Link href={chapter.address()} rel="next">
+                {after.map(|chapter| <Link href={chapter.address()} rel="next" prefetch>
                     {chapter.title}{" →"}
                 </Link>)}
             </nav>

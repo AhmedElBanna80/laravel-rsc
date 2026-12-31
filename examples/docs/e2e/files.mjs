@@ -8,9 +8,10 @@ import { check, finish, happens, hydrated, launch, watch } from '../../venues/e2
 const folder = process.argv[2];
 const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.xml': 'application/xml', '.txt': 'text/plain' };
 /** As GitHub Pages and others do: `/set-up` is the file `set-up.html`, and what is not there is `404.html`. */
+let hidden;
 const host = createServer(({ method, url }, response) => {
   const path = decodeURIComponent(new URL(url, 'http://host').pathname);
-  const file = [path, `${path}.html`, join(path, 'index.html')].map((name) => join(folder, name)).find((name) => existsSync(name) && statSync(name).isFile());
+  const file = [path, `${path}.html`, join(path, 'index.html')].map((name) => join(folder, name)).find((name) => path !== hidden && existsSync(name) && statSync(name).isFile());
   if (method !== 'GET') return void response.writeHead(405).end();
   const shown = file ?? join(folder, '404.html');
   response.writeHead(file ? 200 : 404, { 'Content-Type': KINDS[extname(shown)] ?? 'application/octet-stream' }).end(readFileSync(shown));
@@ -46,6 +47,19 @@ try {
   await page.reload();
   check('and be loaded again', (await title('Set up')) && new URL(page.url()).pathname === '/set-up', page.url());
   check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 600));
+
+  // Its first click, after the browser asked for it in advance and got nothing.
+  await page.goto(origin);
+  await page.waitForFunction(hydrated('a'));
+  const next = page.locator('.next [rel=next]');
+  hidden = `${await next.getAttribute('href')}.json`;
+  const nothing = page.waitForResponse((response) => new URL(response.url()).pathname === hidden && response.status() === 404);
+  await next.hover();
+  await nothing;
+  await page.waitForTimeout(200);
+  const before = documents;
+  await next.click();
+  check('a page without a file for visits is loaded by the browser, at the first click', (await title(chapters[1])) && documents === before + 1, page.url());
 
   await page.waitForFunction(hydrated('a'));
   await page.getByRole('searchbox').fill('neovim');

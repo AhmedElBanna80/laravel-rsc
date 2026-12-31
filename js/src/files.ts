@@ -23,12 +23,12 @@ export function fileFor({ method, url, headers = {} }: Config, here = location.h
 }
 
 /** Sends a visit. A file is a whole page, so what should open in a `<Slot>` opens as a page. `whole` gives its address with the fields of a form. Where there is no file for it, the browser loads the address, and the host says what is there. */
-export async function throughFiles<C extends Config, A extends Answer>(config: C, whole: (config: C) => string, send: (config: C) => Promise<A>): Promise<A> {
+export async function throughFiles<C extends Config>(config: C, whole: (config: C) => string, send: (config: C) => Promise<Answer>): Promise<Answer> {
   const file = fileFor(config);
   if (file === undefined) return send(config);
   const { headers = {} } = config;
   const url = whole(config);
-  let answer: A | undefined;
+  let answer: Answer | undefined;
   try {
     if (!('X-Rsc-Slot' in headers)) answer = await send({ ...config, url: file });
   } catch (error) {
@@ -42,7 +42,8 @@ export async function throughFiles<C extends Config, A extends Answer>(config: C
     const { search } = new URL(url, location.href);
     return { ...answer, data: JSON.stringify({ ...page, url: page.url + search }), headers: { ...answer.headers, 'x-inertia': 'true' } };
   }
-  if (headers.Purpose === 'prefetch') throw new Error(`There is no page for ${url} that can be fetched in advance.`);
+  // The click that follows gets this answer, and Inertia then loads the address.
+  if (headers.Purpose === 'prefetch') return { status: 409, data: '', headers: { 'x-inertia-location': url } };
   location.assign(url);
   return new Promise(() => {}); // The document replaces this page.
 }
