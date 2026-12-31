@@ -2,6 +2,7 @@
 // compiler wrote for such mistakes.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -90,6 +91,7 @@ after(() => {
 });
 const waiting = new Map();
 const told = [];
+const requests = [];
 let hears = () => {};
 let rest = Buffer.alloc(0);
 server.stdout.on('data', (data) => {
@@ -102,6 +104,7 @@ server.stdout.on('data', (data) => {
     const message = JSON.parse(rest.toString('utf8', head + 4, head + 4 + length));
     rest = rest.subarray(head + 4 + length);
     if (message.id === undefined) (told.push(message), hears());
+    else if (message.method) requests.push(message);
     else waiting.get(message.id)(message);
   }
 });
@@ -136,6 +139,27 @@ test('it says what it can do', async () => {
   assert.equal((await ask('textDocument/unknown', {})).error.code, -32601);
 });
 
+test('it asks to be told of files that change', async () => {
+  await write({ method: 'initialized', params: {} });
+  assert.equal((await ask('textDocument/unknown', {})).error.code, -32601);
+  assert.deepEqual(requests, [], 'not of an editor that cannot');
+  const able = spawn(process.execPath, server.spawnargs.slice(1), { stdio: ['pipe', 'pipe', 'inherit'] });
+  let text = '';
+  able.stdout.setEncoding('utf8').on('data', (data) => (text += data));
+  const say = (message) => able.stdin.write(`Content-Length: ${Buffer.byteLength(JSON.stringify(message))}\r\n\r\n${JSON.stringify(message)}`);
+  say({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { capabilities: { workspace: { didChangeWatchedFiles: { dynamicRegistration: true } } } } });
+  say({ jsonrpc: '2.0', method: 'initialized', params: {} });
+  while (!text.includes('client/registerCapability')) await once(able.stdout, 'data');
+  const { id, params } = JSON.parse(/\{[^\r]*registerCapability[^\r]*\}/.exec(text)[0]);
+  assert.deepEqual(params.registrations[0].registerOptions.watchers, ['**/*.rs', '**/*.rsx', '**/Cargo.toml', '**/client-props.json'].map((globPattern) => ({ globPattern })));
+  text = '';
+  say({ jsonrpc: '2.0', id, result: null });
+  say({ jsonrpc: '2.0', id: 2, method: 'shutdown' });
+  while (!text.includes('"id":2')) await once(able.stdout, 'data');
+  assert.ok(!text.includes('error'), text); // The editor's answer is not a question.
+  able.kill();
+});
+
 test("the compiler's errors are at their place in the markup", async () => {
   await write({ method: 'textDocument/didOpen', params: { textDocument: { uri, text: PAGE } } });
   const { diagnostics, uri: of } = await marks();
@@ -155,6 +179,9 @@ test('a mistake that the compiler of the markup finds, and then none', async () 
   const [{ range, message }] = (await marks()).diagnostics;
   assert.deepEqual([range.start, range.end, message], [{ line: 13, character: 9 }, { line: 13, character: 14 }, '<Badge> has no prop `x`']);
   put('fine', '');
+  await write({ method: 'workspace/didChangeWatchedFiles', params: { changes: [{ uri: pathToFileURL(join(root, 'target/debug/build/x/out/pages.rs')).href, type: 2 }] } });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.deepEqual(told, [], 'what a build writes starts another build');
   await write({ method: 'workspace/didChangeWatchedFiles', params: { changes: [{ uri: pathToFileURL(join(root, 'src/parts.rs')).href, type: 2 }] } });
   assert.deepEqual((await marks()).diagnostics, []);
 });

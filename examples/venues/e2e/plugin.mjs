@@ -19,7 +19,7 @@ try {
 
     const file = new URL('../resources/js/components/guest-book/AddedByCheck.tsx', import.meta.url);
     const described = async () => JSON.parse(await readFile(new URL('../resources/js/client-props.json', import.meta.url), 'utf8')).components;
-    // On a busy Mac the system can report a change to a file more than 30 seconds later.
+    // Vite compares the files here (`CHOKIDAR_USEPOLLING` in run.sh). The wait is for a busy computer.
     const again = () => page.waitForResponse((response) => isList(response), { timeout: 60_000 });
     try {
       const added = again();

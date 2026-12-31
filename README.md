@@ -288,7 +288,7 @@ place in the `.rsx` file, props while you type, and a jump from `<Card` to its f
 
 Your editor's "format" works in these files too.
 
-For Neovim and Helix, [take the settings from here](editors/README.md). Other editors can start the same language server, for files that end in `.rsx`: `npx inertia-rsc lsp`, over
+For Zed, [install its extension](editors/zed/README.md). For Neovim and Helix, [take the settings from here](editors/README.md). Other editors can start the same language server, for files that end in `.rsx`: `npx inertia-rsc lsp`, over
 stdin and stdout. It builds the app when a file is saved, with `cargo build`, or with the command in
 `initializationOptions.build`. With the command that your dev server uses nothing is built twice.
 
@@ -1212,8 +1212,8 @@ tests/compare/run.sh                            # the same page in Next.js, on N
 ```
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
-pull requests. For one, `scripts/test.sh` runs the tests of Rust, npm and the editor's extension, each example in Chromium, and Laravel's
-starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
+pull requests. For one, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
+and Laravel's starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
 this README. With `post` it records the result on GitHub, for the commit it tested. GitHub's own computers run everything
 before a release, started by hand. `measure` and `tests/compare` run only by hand too.
 

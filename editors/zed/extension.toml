@@ -1,0 +1,18 @@
+id = "inertia-rsc"
+name = "RSX for Laravel Rust"
+description = "Colours, errors, completion and closing tags for the .rsx files of inertia-rsc."
+version = "1.20.0"
+schema_version = 1
+authors = ["inertia-rsc"]
+repository = "https://github.com/AhmedElBanna80/laravel-rsc"
+
+[language_servers.inertia-rsc]
+name = "inertia-rsc"
+languages = ["RSX"]
+language_ids = { RSX = "rsx" }
+
+# `rev` is a commit that has the grammar as it is here. test/check.mjs compares them.
+[grammars.rsx]
+repository = "https://github.com/AhmedElBanna80/laravel-rsc"
+rev = "c09e1c0795e5f8a0146f3393f837bc628ea8767b"
+path = "editors/zed/grammar"
