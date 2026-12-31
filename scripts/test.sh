@@ -58,7 +58,7 @@ run() { # name, command
   shift
   if "$@" > "$LOGS/$name.log" 2>&1; then result=passed; else result=FAILED; fi
   echo "$result $name $(($(date +%s) - from))s" | tee -a $RESULTS
-  [ $result = passed ] || grep -E '^(FAIL|error|✖)' "$LOGS/$name.log" | cut -c1-300 | head -20
+  [ $result = passed ] || grep -aE '^(FAIL|error|✖)' "$LOGS/$name.log" | cut -c1-300 | head -20
 }
 page() { # The same, when the servers of the last one are gone.
   [ -s $LOGS/stopped ] && return
