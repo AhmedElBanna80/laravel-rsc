@@ -14,7 +14,8 @@ use tracing_core::span::Current;
 /// The module of Inertia's gateway to Node. It logs nothing but failures.
 const GATEWAY: &str = "inertia::ssr";
 
-/// The result of `work`, and what Inertia said meanwhile about HTML that it did not get.
+/// The result of `work`, and what Inertia said meanwhile about HTML that it did not get. Not what happens in a task that
+/// `work` spawns: Inertia asks Node in the request itself.
 pub(crate) async fn watch<T>(work: impl Future<Output = T>) -> (T, Option<String>) {
     let heard = Arc::new(Mutex::new(None));
     let listener = Listener {

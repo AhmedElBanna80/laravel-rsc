@@ -793,7 +793,11 @@ impl Site {
             Some(reason) if self.app.scope(node::is_there).await => format!(
                 "Node could not make its HTML: {reason}. If the page only works in the browser, give it `without_ssr()`"
             ),
-            _ => "Inertia's Node process does not answer, so it has no HTML. Build it with `npm run build:ssr` and start it with `npm run ssr`".to_owned(),
+            // Also when one page keeps it so busy that it does not answer.
+            _ => format!(
+                "Inertia's Node process does not answer, so it has no HTML{}. Build it with `npm run build:ssr` and start it with `npm run ssr`",
+                reason.map(|reason| format!(": {reason}")).unwrap_or_default()
+            ),
         };
         laravel::Error::msg(format!("the page {path} was not written: {why}"))
     }
