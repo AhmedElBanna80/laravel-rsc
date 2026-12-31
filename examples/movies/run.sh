@@ -30,6 +30,7 @@ grep -q '^APP_KEY=.' .env || $BIN key:generate
 if [ "$1" != serve ]; then
   WORK=$(mktemp -d)
   export DATABASE_URL="sqlite://$WORK/movies.sqlite?mode=rwc&journal_mode=wal"
+  export AI_PROVIDER=ollama OLLAMA_MODEL=test OLLAMA_URL=http://127.0.0.1:11435/v1 # e2e/ask.mjs plays the model.
 fi
 trap 'kill $SSR $APP 2>/dev/null || true; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
 $BIN migrate --force
@@ -54,7 +55,7 @@ for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
 done
 
 if [ "$1" = serve ]; then wait; elif [ "$MODE" = development ]; then
-  node e2e/movies.mjs && node e2e/pages.mjs && node e2e/development.mjs
+  node e2e/movies.mjs && node e2e/pages.mjs && node e2e/ask.mjs && node e2e/development.mjs
 else
-  node e2e/movies.mjs && node e2e/pages.mjs
+  node e2e/movies.mjs && node e2e/pages.mjs && node e2e/ask.mjs
 fi

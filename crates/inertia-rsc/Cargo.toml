@@ -9,6 +9,8 @@ publish.workspace = true
 readme = "../../README.md"
 
 [features]
+# `text_stream` takes the answers of Laravel's AI.
+ai = ["laravel-rust/ai"]
 # `<Image>`: pictures of the right size and format, made when they are first asked for.
 images = ["dep:fast_image_resize", "dep:image", "dep:webp"]
 # `ImageResponse`: a picture from markup, for links that are shared.
@@ -34,6 +36,9 @@ tokio.workspace = true
 tower-service.workspace = true
 ts-rs.workspace = true
 webp = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 # Never built. It makes cargo choose the same version of the compiler of `.rsx` files,
 # whose output only this version understands.

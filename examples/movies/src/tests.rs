@@ -2,10 +2,12 @@ use laravel::db;
 use laravel::testing::prelude::*;
 
 use inertia_rsc::testing;
+use laravel::ai::Agent;
 
 use crate::actions::{self, ReviewState};
+use crate::ask::{Guide, LONGEST};
 use crate::data::{self, Score, Sort};
-use crate::seeder;
+use crate::{pages, seeder};
 
 fn app() -> Application {
     with_cache("memory")
@@ -201,4 +203,30 @@ async fn a_review_needs_a_name_and_a_text(app: Application) {
 async fn an_answer_of_an_action_that_failed(app: Application) {
     let missing = actions::rate.bind(999_999).bind(Some(Score::Like));
     let _ = testing::answer(&testing::action(&app, "/", missing).await);
+}
+
+#[laravel::test(app = app)]
+async fn a_question_is_answered_from_the_movies_and_asked_once(app: Application) {
+    let model = Guide::fake()
+        .reply("Heat, of course.")
+        .prevent_stray_prompts();
+    app.get("/ask").await.assert_ok();
+    model.assert_not_prompted();
+
+    for _ in 0..2 {
+        let answer = testing::show(pages::ask("What should I see?".into())).await;
+        answer.unwrap().assert_see("Heat, of course.");
+    }
+    model.assert_prompted_times(1);
+    model.assert_prompted(|prompt| prompt.text() == "What should I see?");
+}
+
+#[laravel::test(app = app)]
+async fn a_question_is_not_longer_than_it_may_be(app: Application) {
+    let model = Guide::fake().reply("Heat.").prevent_stray_prompts();
+    let long = "é".repeat(LONGEST + 1);
+    app.get(format!("/ask?question=%20{long}"))
+        .await
+        .assert_ok();
+    model.assert_prompted(|prompt| prompt.text() == "é".repeat(LONGEST));
 }

@@ -6,6 +6,7 @@ declare module 'inertia-rsc/navigation' {
   interface Addresses {
     path:
       | `/`
+      | `/ask`
       | `/movies/${string}`;
   }
 }

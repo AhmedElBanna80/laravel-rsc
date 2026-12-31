@@ -219,6 +219,13 @@ The next rows come while the visitor scrolls. In the handler, with Laravel's pag
 - Give the markup `list.more(tasks.has_more_pages())`, an `Option<String>`, and write after the rows:
   `{more.map(|more| <Link href={more} whenVisible>Show more</Link>)}`
 
+The answer of a language model is shown while it is written: `{text_stream(agent.prompt(question).stream())}` in an async
+component inside a `<Suspense>`, with the feature `ai` of `inertia-rsc`.
+
+- A reload, going back and an action on that page ask the model again. Keep the answer when `Event::Finished` passes through
+  the stream; `on_finish` does not run here.
+- Put a `Throttle` on the route, and no `prefetch` on links to it.
+
 ## Actions
 
 - **Anyone can call an action with any arguments**, also when no page shows it. Check in each action who asks and what they

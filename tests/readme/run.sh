@@ -24,9 +24,9 @@ cd "$WORK/app"
 node "$HERE/place.mjs" commands 'npm install' | sed "s| inertia-rsc\$| $(echo "$WORK"/packed/inertia-rsc-*.tgz)|" > setup.sh
 quiet sh -e setup.sh
 node "$HERE/place.mjs" "$WORK/app"
-# The features that the README names for pictures.
-sed -i.bak 's/^inertia-rsc = "\(.*\)"$/inertia-rsc = { version = "\1", features = ["images", "og"] }/' Cargo.toml
-grep -q '"images", "og"' Cargo.toml
+# The features that the README names.
+sed -i.bak 's/^inertia-rsc = "\(.*\)"$/inertia-rsc = { version = "\1", features = ["ai", "images", "og"] }/' Cargo.toml
+grep -q '"ai", "images", "og"' Cargo.toml
 sed -e 's/^SESSION_DRIVER=.*/SESSION_DRIVER=cookie/' -e 's/^CACHE_STORE=.*/CACHE_STORE=memory/' .env.example > .env
 
 # The starter's tests want Postgres. Those of the README ask nothing of a database.

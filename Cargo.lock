@@ -2866,6 +2866,7 @@ dependencies = [
 name = "movies"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "inertia-rsc",
  "inertia-rsc-build",
  "laravel-rust",

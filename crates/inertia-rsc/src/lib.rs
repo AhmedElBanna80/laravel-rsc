@@ -49,6 +49,7 @@ mod stream;
 mod style;
 mod tainted;
 pub mod testing;
+mod text_stream;
 mod typescript;
 mod use_cache;
 
@@ -93,6 +94,9 @@ pub use stored::{connection, revalidate_path, store_pages, Connection};
 pub use stored::{stored_page as run_stored_page, StoredHandler, StoredPages};
 pub use style::style;
 pub use tainted::Tainted;
+#[doc(hidden)]
+pub use text_stream::Part as StreamedPart;
+pub use text_stream::{text_stream, StreamedText};
 #[doc(hidden)]
 pub use use_cache::CacheCall;
 pub use use_cache::CacheProps;

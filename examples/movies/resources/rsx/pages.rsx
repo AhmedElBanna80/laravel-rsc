@@ -1,6 +1,7 @@
-use inertia_rsc::{cache_life, cache_tag, use_cache, CacheLife, Node};
+use inertia_rsc::{cache_life, cache_tag, text_stream, use_cache, CacheLife, Node};
 
 use crate::actions::{add_review, rate};
+use crate::ask::{self, LONGEST};
 use crate::data::{self, Movie, Score, Sort};
 use crate::Search;
 
@@ -9,6 +10,7 @@ pub fn movies(search: &Search, genres: &[String], found: &[Movie]) -> Node {
     <main className="page">
         <Head><title>Movies</title></Head>
         <h1>Movies</h1>
+        <p><Link href="/ask">Ask about the movies</Link></p>
         <SearchBox query={&search.q} genre={genre} sort={sort_name(search.sort)} />
         <nav className="genres" aria-label="Genres">
             <Genre name="" label="All" search={search} />
@@ -209,4 +211,54 @@ async fn Reviews(props: ReviewsProps) -> laravel::Result<Node> {
             )}</p>
         </li>)}
     </ul>)
+}
+
+pub fn ask(question: String) -> Node {
+    <main className="page">
+        <Head>
+            <title>Ask about the movies</title>
+            <meta name="robots" content="noindex" />
+        </Head>
+        <p><Link href="/">← All movies</Link></p>
+        <h1>Ask about the movies</h1>
+        // Safari draws a page that is still arriving once it has 200 letters.
+        <p>
+            Describe your evening, your company or a film that you loved, and a language model suggests what to
+            watch. It knows only the movies of this site, with their year and summary, and nothing about you. It
+            can be wrong: the page of a movie has what other visitors think of it.
+        </p>
+        <Form action="/ask" className="search">
+            <input
+                type="search"
+                name="question"
+                aria-label="Question"
+                placeholder="What should I see on a rainy day?"
+                maxLength={LONGEST}
+                defaultValue={&question}
+                required
+            />
+            <button>Ask</button>
+        </Form>
+        {if question.is_empty() {
+            <></>
+        } else {
+            <NoAnswer key={&question}>
+                <Suspense fallback={<p className="muted">Thinking…</p>}>
+                    <Answer question={question} />
+                </Suspense>
+            </NoAnswer>
+        }}
+    </main>
+}
+
+struct AnswerProps {
+    question: String,
+}
+
+async fn Answer(AnswerProps { question }: AnswerProps) -> laravel::Result<Node> {
+    if let Some(answer) = ask::known(&question).await? {
+        return Ok(<p className="answer">{answer}</p>);
+    }
+    let answer = ask::answer(&question).await?;
+    Ok(<p className="answer">{text_stream(answer)}</p>)
 }

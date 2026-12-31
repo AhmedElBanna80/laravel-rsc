@@ -6,8 +6,9 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-inertia-rsc = { path = "../../crates/inertia-rsc" }
-laravel-rust = { workspace = true, features = ["database-sqlite"] }
+futures-util.workspace = true
+inertia-rsc = { path = "../../crates/inertia-rsc", features = ["ai"] }
+laravel-rust = { workspace = true, features = ["ai", "database-sqlite"] }
 serde.workspace = true
 
 [build-dependencies]

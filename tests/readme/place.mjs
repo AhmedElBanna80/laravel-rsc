@@ -56,6 +56,7 @@ fn middleware() -> ApplicationBuilder { Application::configure()
   // Files, links and attributes. Slow parts.
   '<Head>': { file: rsx('head'), before: 'use inertia_rsc::Node;\nuse crate::readme::data::Movie;\n\npub fn head(movie: &Movie) -> Node {', after: '}' },
   '<Suspense fallback={<p>Loading reviews…</p>}>': { file: rsx('slow'), before: `${REVIEWS}\npub fn slow(venue: i64) -> Node {`, after: '}' },
+  'use inertia_rsc::{text_stream, Node};': { file: rsx('answer') },
   'pub fn dashboard(team: Team) -> Node {': { file: rsx('promise'), before: 'use inertia_rsc::Node;\nuse crate::readme::data::{self, Team};\n' },
   'export default function StatsChart({ stats }: { stats: Promise<Stats> }) {': {
     file: `${COMPONENTS}/StatsChart.tsx`,

@@ -1,6 +1,7 @@
 //! A small movie site: search, genres, reviews, and two ratings, like and like very much.
 //! `data.rs` and `pages.rsx` show how data and components are cached.
 mod actions;
+mod ask;
 mod data;
 mod seeder;
 #[cfg(test)]
@@ -12,6 +13,7 @@ use std::process::ExitCode;
 use inertia_rsc::Rsc;
 use laravel::axum::extract::Query;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::Throttle;
 use laravel::inertia::{self, props, Page};
 use laravel::prelude::*;
 
@@ -49,6 +51,18 @@ async fn movie(rsc: Rsc, session: Session, Params(id): Params<i64>) -> laravel::
     Ok(inertia::render("Show", props! { content => content }))
 }
 
+#[derive(serde::Deserialize)]
+struct Question {
+    #[serde(default)]
+    question: String,
+}
+
+async fn ask(rsc: Rsc, Query(asked): Query<Question>) -> laravel::Result<Page> {
+    let question: String = asked.question.trim().chars().take(ask::LONGEST).collect();
+    let content = rsc.render(pages::ask(question)).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
 fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
@@ -59,6 +73,10 @@ fn configure() -> ApplicationBuilder {
             routing.web(|route: &mut Router| {
                 route.get("/", movies);
                 route.get("/movies/{id}", movie);
+                // Each question costs time or money.
+                route
+                    .get("/ask", ask)
+                    .middleware(Throttle::per_minute(20).bucket("ask"));
             });
         })
         .with_middleware(|middleware, _| {

@@ -29,3 +29,5 @@ button:disabled { opacity: .6; cursor: wait; }
 .review-form button { justify-self: start; }
 .reviews { list-style: none; padding: 0; }
 .reviews li { border-top: 1px solid var(--line); padding: .6rem 0; }
+/* A model writes paragraphs as empty lines. */
+.answer { white-space: pre-line; max-width: 40rem; margin-top: 1.5rem; }
