@@ -257,6 +257,8 @@ it: an error in the middle takes the whole answer away.
   for the fallback needs a cache of its own.
 - `#[stored_page]` on a handler keeps a whole page, made as for a guest. A part that depends on the visitor is in a
   `<Suspense>` and starts with `connection().await`. Without that everyone sees a guest's.
+- `export_pages` in a command writes those pages as files, for a host without a server. They can have no action, no
+  `connection()`, and no `<Image>` without a `loader`.
 - `#[once_per_request]` reads once for all components of one request. Prefer it to `#[laravel::once]`.
 - Do not cache before it is slow.
 

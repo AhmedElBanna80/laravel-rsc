@@ -4,6 +4,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 
 import { setVersion } from './actions.js';
 import { seen } from './cdn.js';
+import { seenFile } from './files.js';
 import * as scripts from './clients.js';
 import { decodeDocument, isServerContent } from './decoder.js';
 import { holdingHead } from './head.js';
@@ -41,6 +42,7 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   contents.forEach(seen);
+  contents.forEach(seenFile);
   extendClient();
   if (scripts.offline) watchConnection();
   // It may have signed someone in or out.

@@ -1,5 +1,6 @@
 //! The documentation of this library, made with it. The texts are the README and the guides in `docs`.
 mod chapters;
+mod export;
 mod search;
 inertia_rsc::rsx_mod!(site);
 #[cfg(test)]
@@ -71,6 +72,10 @@ fn configure() -> ApplicationBuilder {
                 route.get("/sitemap.xml", sitemap);
                 route.get("/robots.txt", robots);
             });
+        })
+        // Laravel finds the commands of a crate with the name `app` itself.
+        .with_commands(|commands, _| {
+            commands.discover(env!("CARGO_CRATE_NAME"));
         })
         .with_middleware(|middleware, _| {
             inertia_rsc::install!(middleware, inertia = HandleInertiaRequests);

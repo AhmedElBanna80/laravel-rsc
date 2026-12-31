@@ -7,7 +7,7 @@
 //!
 //! What comes after [`connection`] is left out. The browser shows the page with fallbacks there,
 //! and at once asks for the visitor's own page, which has those parts.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::{Ipv4Addr, SocketAddr};
@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::Poll;
 
+use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use laravel::axum::body::{to_bytes, Body};
 use laravel::axum::extract::{ConnectInfo, FromRequestParts};
@@ -124,11 +125,16 @@ impl StoredPage {
                 part => format!("`{part}`"),
             })
             .collect();
-        if !self.is_static || parts.is_empty() {
+        if !(self.is_static || as_file()) || parts.is_empty() {
             return Ok(None);
         }
+        let must_be = if as_file() {
+            "is to be a file"
+        } else {
+            "is `#[stored_page(static)]`"
+        };
         let reason = format!(
-            "the page {} is `#[stored_page(static)]`, but {} in it waits for the visitor: `connection()`, or a `#[use_cache(private)]` function, was called",
+            "the page {} {must_be}, but {} in it waits for the visitor: `connection()`, or a `#[use_cache(private)]` function, was called",
             self.url,
             parts.join(" and ")
         );
@@ -147,18 +153,32 @@ impl StoredPage {
 
 tokio::task_local! {
     static STORED: Arc<StoredPage>;
-    /// Pages are being made before anyone asks. It hears why one of them is not static.
-    static STRICT: Arc<Mutex<Option<String>>>;
+    /// Pages are being made before anyone asks.
+    static IN_ADVANCE: InAdvance;
     /// Set when this part turns out to wait for a visitor.
     static WAITS: Arc<AtomicBool>;
 }
 
-/// Does `store_pages` ask? Then it is told that the page is not static.
+/// `store_pages` or `export_pages` asks for a page.
+#[derive(Clone, Default)]
+struct InAdvance {
+    /// Why the page will not do.
+    refused: Arc<Mutex<Option<String>>>,
+    /// The page becomes a file, so nothing in it can wait for a visitor or ask this app.
+    as_file: bool,
+}
+
+/// Is the page made in advance? Then who asked is told why it will not do.
 fn refuses(reason: &str) -> bool {
-    let tell = |told: &Arc<Mutex<_>>| {
-        *told.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason.to_owned());
+    let tell = |asked: &InAdvance| {
+        *asked.refused.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason.to_owned());
     };
-    STRICT.try_with(tell).is_ok()
+    IN_ADVANCE.try_with(tell).is_ok()
+}
+
+/// Will the page be a file on a host without this app?
+pub(crate) fn as_file() -> bool {
+    IN_ADVANCE.try_with(|asked| asked.as_file).unwrap_or(false)
 }
 
 /// Runs a part of a page, which has this name. `None`: it is not for a page that is being stored.
@@ -481,8 +501,9 @@ async fn serve(place: Place, request: Request, next: Next) -> Result<(Response, 
         seen.store(true, Ordering::Relaxed);
         make(request, next).await
     };
-    // The scripts change all the time while Vite's dev server runs.
-    let (kept, left) = if laravel::view::vite_react_refresh().as_str().is_empty() {
+    // The scripts change all the time while Vite's dev server runs. And a page for a file is another one.
+    let keeps = laravel::view::vite_react_refresh().as_str().is_empty() && !as_file();
+    let (kept, left) = if keeps {
         find_or_make_until(place, make).await?
     } else {
         (only_make(&place, make).await?, None)
@@ -665,6 +686,16 @@ impl Kept {
 /// Fails when a page is not a page, for example because its handler fails, or when a function
 /// for `paths` fails.
 pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
+    let paths = addresses(app).await?;
+    let site = Site::of(app, false)?;
+    for path in &paths {
+        site.page(path).await?;
+    }
+    Ok(paths)
+}
+
+/// The addresses of the pages that can be made in advance.
+pub(crate) async fn addresses(app: &Application) -> Result<Vec<String>> {
     let mut paths = Vec::new();
     for route in app.routes().iter() {
         let Some(handler) = handlers().get(&route.handler) else {
@@ -676,63 +707,95 @@ pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
             None => {} // Each is stored when someone first asks for it.
         }
     }
-    let site: Uri = app.config().app.url.parse()?;
-    let host = site
-        .authority()
-        .map_or_else(|| "localhost".to_owned(), ToString::to_string);
-    let scheme = site.scheme_str().unwrap_or("http");
-    let router = app.clone().into_router();
-    for path in &paths {
-        let ask = |version: Option<HeaderValue>| {
-            // The scheme is in the address. No proxy sends this, so Laravel would not believe
-            // a header.
-            let address = format!(
-                "{scheme}://{host}/{}",
-                as_usual(path.trim_start_matches('/'))
-            );
-            let mut request = http::Request::get(address).header(header::HOST, &host);
-            if let Some(version) = version {
-                request = request
-                    .header("x-inertia", "true")
-                    .header("x-inertia-version", version);
-            }
-            let router = router.clone();
-            async move {
-                let request = request.body(Body::empty())?;
-                let told = Arc::new(Mutex::new(None));
-                let response = STRICT
-                    .scope(told.clone(), call_router(router, request))
-                    .await;
-                let told = told.lock().unwrap_or_else(PoisonError::into_inner).take();
-                if let Some(reason) = told {
-                    return Err(laravel::Error::msg(reason));
-                }
-                let (parts, body) = response.into_parts();
-                to_bytes(body, usize::MAX).await?;
-                Ok::<_, laravel::Error>(parts)
-            }
-        };
-        let page = ask(None).await?;
-        if page.status != StatusCode::OK {
-            let status = page.status;
-            return Err(laravel::Error::msg(format!(
-                "the page {path} was not stored: it has status {status}"
-            )));
-        }
-        if !page.headers.contains_key(STORED_HEADER) {
-            return Err(laravel::Error::msg(format!(
-                "the page {path} was not stored: `paths` gives addresses without a query"
-            )));
-        }
-        // For visits. Inertia tells which version it wants.
-        let answer = ask(Some(HeaderValue::from_static("?"))).await?;
-        if answer.status == StatusCode::CONFLICT {
-            if let Some(version) = answer.headers.get("x-inertia-version") {
-                ask(Some(version.clone())).await?;
-            }
-        }
-    }
+    // Two routes can have the same handler, which then names all its pages twice.
+    let mut seen = HashSet::new();
+    paths.retain(|path| seen.insert(path.clone()));
     Ok(paths)
+}
+
+/// The app, asked for pages before a visitor does.
+pub(crate) struct Site {
+    router: laravel::axum::Router,
+    scheme: String,
+    host: String,
+    as_file: bool,
+}
+
+/// What it answered.
+pub(crate) type Answered = (http::response::Parts, Bytes);
+
+impl Site {
+    pub(crate) fn of(app: &Application, as_file: bool) -> Result<Self> {
+        let site: Uri = app.config().app.url.parse()?;
+        let host = site
+            .authority()
+            .map_or_else(|| "localhost".to_owned(), ToString::to_string);
+        Ok(Self {
+            router: app.clone().into_router(),
+            scheme: site.scheme_str().unwrap_or("http").to_owned(),
+            host,
+            as_file,
+        })
+    }
+
+    /// `version`: for a visit, the one that Inertia wants to hear.
+    pub(crate) async fn ask(&self, path: &str, version: Option<HeaderValue>) -> Result<Answered> {
+        // The scheme is in the address. No proxy sends this, so Laravel would not believe
+        // a header.
+        let path = as_usual(path.trim_start_matches('/'));
+        let address = format!("{}://{}/{path}", self.scheme, self.host);
+        let mut request = http::Request::get(address).header(header::HOST, &self.host);
+        if let Some(version) = version {
+            request = request
+                .header("x-inertia", "true")
+                .header("x-inertia-version", version);
+        }
+        let request = request.body(Body::empty())?;
+        let asked = InAdvance {
+            as_file: self.as_file,
+            ..InAdvance::default()
+        };
+        let refused = asked.refused.clone();
+        let response = IN_ADVANCE
+            .scope(asked, call_router(self.router.clone(), request))
+            .await;
+        let refused = refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(reason) = refused {
+            return Err(laravel::Error::msg(reason));
+        }
+        let (parts, body) = response.into_parts();
+        Ok((parts, to_bytes(body, usize::MAX).await?))
+    }
+
+    /// A stored page as a document, and as the answer to a visit.
+    pub(crate) async fn page(&self, path: &str) -> Result<(Answered, Answered)> {
+        let page = self.ask(path, None).await?;
+        let (made, status) = (
+            if self.as_file { "written" } else { "stored" },
+            page.0.status,
+        );
+        if status != StatusCode::OK {
+            return Err(laravel::Error::msg(format!(
+                "the page {path} was not {made}: it has status {status}"
+            )));
+        }
+        if !page.0.headers.contains_key(STORED_HEADER) {
+            return Err(laravel::Error::msg(format!(
+                "the page {path} was not {made}: `paths` gives addresses without a query"
+            )));
+        }
+        // Inertia tells which version it wants.
+        let mut visit = self.ask(path, Some(HeaderValue::from_static("?"))).await?;
+        if visit.0.status == StatusCode::CONFLICT {
+            if let Some(version) = visit.0.headers.get("x-inertia-version") {
+                visit = self.ask(path, Some(version.clone())).await?;
+            }
+        }
+        Ok((page, visit))
+    }
 }
 
 async fn call_router(

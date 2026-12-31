@@ -71,7 +71,7 @@
     "markdown-headings": {"text": "Headings in Markdown pages get an id, a page can list its headings, and a link to another Markdown file leads to its page or stops the build.", "state": "done"},
     "code-colours": {"text": "Code in Markdown pages gets its colours when the app is built, without a script in the browser.", "state": "done"},
     "node-watch": {"text": "A process for the first HTML that crashes is started again, and the app reports it when the first HTML is missing.", "state": "done"},
-    "static-export": {"text": "A command writes pages that are the same for everyone as plain files, for a host without a server.", "state": "open"},
+    "static-export": {"text": "A command writes pages that are the same for everyone as plain files, for a host without a server.", "state": "done"},
     "errors-with-source": {"text": "An error of a component while you develop shows the line of the markup file on the page, with the components around it.", "state": "done"},
     "agent-guide": {"text": "A short guide for AI coding agents that `init` puts in a new app, so that they write its pages and actions as the library wants them.", "state": "done"},
     "live-pages": {"text": "When data changes, by another visitor or by a job in the queue, every open page that shows it fetches its new content by itself, through the framework's broadcasts.", "state": "done"},

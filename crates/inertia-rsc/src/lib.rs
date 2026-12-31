@@ -22,6 +22,7 @@ mod cdn;
 mod consent;
 mod content;
 mod draft;
+mod export;
 mod files;
 mod head;
 #[cfg(feature = "images")]
@@ -66,6 +67,7 @@ pub use consent::Consent;
 pub use content::ServerContent;
 use content::Waited;
 pub use draft::{draft_mode, DraftMode};
+pub use export::export_pages;
 #[cfg(feature = "images")]
 pub use images::{picture, Images, Picture};
 pub use inertia_rsc_macros::{

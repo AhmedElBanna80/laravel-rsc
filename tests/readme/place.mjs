@@ -99,6 +99,8 @@ use crate::readme::list_rows as posts;
   '// resources/js/components/ReviewsError.tsx': { file: `${COMPONENTS}/ReviewsError.tsx` },
   '// an .rsx file': { file: rsx('errors'), before: `${REVIEWS}\npub fn errors(venue: i64) -> Node {`, after: '}' },
 
+  '#[command("site:export")]': { file: 'src/readme/export.rs', before: 'use laravel::console::command;\n' },
+
   // Server actions.
   '// src/notes.rs': {
     file: 'src/notes.rs',
@@ -232,6 +234,7 @@ mod accounts;
 #[cfg(test)]
 mod links;
 pub mod data;
+mod export;
 mod list;
 mod live;
 mod node;

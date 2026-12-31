@@ -118,6 +118,7 @@ impl Rsc {
             id: open.then(|| prepared.id.clone()),
             waited: None,
             cdn: crate::stored::is_any_for_a_cdn(),
+            as_file: crate::stored::as_file(),
             nonce: prepared.place_of_nonce(),
         };
         let mut node = node.into_node();
@@ -363,16 +364,18 @@ pub(crate) const FRAGMENT: &str = "inertia-rsc:fragment";
 
 /// Completes rust-rsc's output with what rust-rsc cannot write. One for each
 /// piece of content, because it numbers rows.
+/// Far above the numbers rust-rsc gives to rows.
+pub(crate) const FIRST_FUNCTION: u32 = 0x100_0000;
+
 #[derive(Debug)]
 pub(crate) struct Writer {
-    /// Far above the numbers rust-rsc gives to rows.
     next_row: u32,
 }
 
 impl Writer {
     pub(crate) fn new() -> Self {
         Self {
-            next_row: 0x100_0000,
+            next_row: FIRST_FUNCTION,
         }
     }
 
