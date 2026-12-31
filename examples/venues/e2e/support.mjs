@@ -45,6 +45,16 @@ const tellCause = () => addEventListener('error', ({ error }) => {
   if (error?.cause) console.error(`its cause, at ${location.pathname}${location.search}, ${Math.round(performance.now())} ms after the document: ${error.cause.stack ?? error.cause}`);
 });
 
+/** Runs in the page. */
+const inWords = (value) => {
+  if (typeof value !== 'object' || value === null || value instanceof Error) return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value); // It contains itself.
+  }
+};
+
 /** Errors and warnings the page reports, and what flickers in it, collected as they happen. */
 export function watch(page, moment = 400) {
   const problems = [];
@@ -59,8 +69,8 @@ export function watch(page, moment = 400) {
     if (message.text().startsWith('flicker:')) info('noticed', message.text());
     const of = message.text().startsWith('Failed to load resource') ? ` ${message.location().url}` : '';
     const at = problems.push(`console ${message.type()}: ${message.text()}${of}`) - 1;
-    // Playwright does not have the text of an error in Firefox.
-    if (/^(Error|JSHandle@\w+)$/.test(message.text())) message.args()[0]?.evaluate((value) => String(value)).then((text) => (problems[at] += `: ${text}`), (reason) => (problems[at] += `: ${reason}`));
+    // Playwright does not have the text of an error or an object in Firefox.
+    if (/^Error$|JSHandle@\w+/.test(message.text())) Promise.all(message.args().map((value) => value.evaluate(inWords))).then((words) => (problems[at] += `: ${words.join(' ')}`), (reason) => (problems[at] += `: ${reason}`));
   });
   return problems;
 }
