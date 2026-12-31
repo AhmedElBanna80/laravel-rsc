@@ -14,5 +14,5 @@ language_ids = { RSX = "rsx" }
 # `rev` is a commit that has the grammar as it is here. test/check.mjs compares them.
 [grammars.rsx]
 repository = "https://github.com/AhmedElBanna80/laravel-rsc"
-rev = "b80608e5c9a899b062c0b5a0afa75c419e36177a"
+rev = "c09e1c0795e5f8a0146f3393f837bc628ea8767b"
 path = "editors/zed/grammar"
