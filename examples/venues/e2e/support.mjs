@@ -141,7 +141,13 @@ export async function sees(page, selector, ending = '') {
   await page.evaluate(remember, { selector, ending, number });
   return wasThere(page, number);
 }
-/** The same for something in the next document. Call it before `goto`. */
+/** For something that must not come: what it returns tells at once whether it has come so far. */
+export async function watchesFor(page, selector) {
+  const number = ++calls;
+  await page.evaluate(remember, { selector, ending: '', number });
+  return () => page.evaluate((number) => window.__seen.has(number), number);
+}
+/** `sees` for something in the next document. Call it before `goto`. */
 export async function seesInNext(page, selector, ending = '') {
   const number = ++calls;
   await page.addInitScript(remember, { selector, ending, number });

@@ -82,10 +82,18 @@ try {
     check('a link in view is fetched in advance', await inAdvance);
     await page.waitForTimeout(300);
     const before = requests.length;
+    // The visit itself takes a second, so what is there before that was fetched in advance.
+    const slowly = async (route) => {
+      if (route.request().headers()['x-rsc-shell'] === undefined) await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    };
+    const first = (url) => url.pathname === '/stories/1';
+    await page.route(first, slowly);
     await link.click();
-    check('a prefetched one is there at once', await happens(page.getByText('Photo 1 was taken').waitFor({ timeout: 300 })));
+    check('a prefetched one is there at once', await happens(page.getByText('Photo 1 was taken').waitFor({ timeout: 700 })));
     check('its visitor’s part follows', await happens(page.getByText('Hello, Ann.').waitFor({ timeout: 5000 })));
     check('with one request', requests.slice(before).join() === 'inertia', requests.slice(before).join());
+    await page.unroute(first, slowly);
   }
   {
     const about = async () => made(await (await page.goto(BASE_URL + '/about')).text());

@@ -1,5 +1,5 @@
 // The team app in a real browser: signing in, roles, forms, and all of it without JavaScript.
-import { BASE_URL, check, finish, happens, isHydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, isHydrated, launch, watch, watchesFor } from '../../venues/e2e/support.mjs';
 import { linkFor } from './mail.mjs';
 
 const browser = await launch();
@@ -38,6 +38,21 @@ try {
   await button('Remove Buy seeds').click();
   check('and removed', await happens(main.locator('.task', { hasText: 'Buy seeds' }).waitFor({ state: 'detached' })));
 
+  // The list of teams has no slow parts and nothing live: only the action itself makes it old.
+  await page.locator('.bar:visible a').first().click();
+  await page.getByRole('heading', { name: 'Your teams' }).waitFor();
+  const team = main.locator('.teams li', { has: page.locator('a[href="/teams/1"]') });
+  const open = Number(/(\d+) open/.exec(await team.textContent())[1]);
+  await team.getByRole('link').click();
+  await main.getByLabel('New task').fill('Buy seeds');
+  await button('Add').first().click();
+  await main.locator('.task', { hasText: 'Buy seeds' }).waitFor();
+  await page.goBack();
+  check('back after an action: a page without slow parts has the change', await happens(team.getByText(`${open + 1} open`).waitFor()), await team.textContent());
+  await page.goForward();
+  await button('Remove Buy seeds').click();
+  await main.locator('.task', { hasText: 'Buy seeds' }).waitFor({ state: 'detached' });
+
   // The next rows come while scrolling. This one asks slowly, and an action comes in between.
   const rows = main.locator('.task');
   const more = main.getByRole('link', { name: 'Show more tasks' });
@@ -63,8 +78,9 @@ try {
   await Promise.race([isMade, page.waitForTimeout(10_000)]);
   await button(`Open ${twentieth}`).click();
   await happens(button(`Finish ${twentieth}`).waitFor()); // The action's own page is on screen.
+  const undone = await watchesFor(page, `[aria-label="Open ${twentieth}"]`); // Also when a newer answer soon corrects it.
   answer();
-  check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
+  check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && !(await undone()) && await button(`Finish ${twentieth}`).isVisible());
   await page.unroute('**/teams/1?rows=40', slowly);
   await rows.last().scrollIntoViewIfNeeded();
   check('and the rest while scrolling on, until there is no more', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length === 45)) && await happens(more.waitFor({ state: 'detached' })), String(await rows.count()));
