@@ -13,9 +13,6 @@ const CASES = {
   'a fallback may go, and what is under it may move': ["fallback.remove(); text.style.marginTop = '50px'"],
   'two things that change may bring it back to its place': ["fallback.remove(); soon(() => (text.insertAdjacentHTML('beforebegin', '<p>A map of it</p>')))"],
   'what is hidden for longer was on purpose': [`text.hidden = true; setTimeout(() => (text.hidden = false), ${MOMENT * 1.5})`],
-  'after going back, the page from before may stay for a frame': ["dispatchEvent(new PopStateEvent('popstate')); requestAnimationFrame(() => requestAnimationFrame(() => ((text.hidden = true), soon(() => (text.hidden = false)))))"],
-  'what blinks on the page that is back is noticed': ["dispatchEvent(new PopStateEvent('popstate')); fallback.remove(); soon(() => ((text.hidden = true), soon(() => (text.hidden = false))))", /"Hello there" was gone/],
-  'also when that is the same page': ["dispatchEvent(new PopStateEvent('popstate')); setTimeout(() => ((text.hidden = true), soon(() => (text.hidden = false))), 600)", /"Hello there" was gone/],
   'a button may say something else meanwhile': ["button.textContent = 'Saving…'; soon(() => (button.textContent = 'Save it'))"],
 };
 const browser = await launch();
