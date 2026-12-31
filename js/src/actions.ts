@@ -102,7 +102,11 @@ async function run(id: string, body: string | FormData, args: unknown[]): Promis
   );
   if (!response.ok) {
     const { message, errors } = (await response.json().catch(() => null)) ?? {};
-    if (response.status === 401 && (await asksToSignIn(page))) return {};
+    if (response.status === 401 && (await asksToSignIn(page))) {
+      // The form can still be there, in a layout around the sign-in page too. This answer need not be from this package, so it
+      // does not say where the state is. React sends it before what the form has.
+      return { result: args.at(-1) instanceof FormData ? args.at(-2) : undefined };
+    }
     throw new ActionError(message || `The server action failed (status ${response.status}).`, response.status, errors);
   }
   if (!response.headers.has('X-Rsc-Action') || !response.body) {

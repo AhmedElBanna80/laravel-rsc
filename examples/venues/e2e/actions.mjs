@@ -262,6 +262,23 @@ try {
     await page.getByRole('button', { name: 'To the fourth' }).click();
     const contained = await happens(page.getByText('This part is closed.').waitFor());
     check('a part of the next page that fails does not hold it back', contained && Date.now() - again < 5000, `${Date.now() - again} ms`);
+
+    // Signed out in another tab: Laravel refuses the action, and the page itself leads to signing in, in the same layout.
+    await page.goto(`${BASE_URL}/steps`);
+    await page.waitForFunction(hydrated('.steps'));
+    await send('Before');
+    await says('Before');
+    thrown.length = 0;
+    await page.route('**/steps*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'POST') return route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } });
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), url: '/steps?at=5', props: { at: 5, errors: {} } } });
+    });
+    await send('');
+    check('signing in can be in the same layout', await happens(page.getByRole('heading', { name: 'Step 5' }).waitFor()));
+    await page.waitForTimeout(300); // Long enough to lose it.
+    check('where the form keeps its state too', (await says('Before')) && thrown.length === 0, thrown.join(' | '));
     await page.close();
   }
 } catch (error) {

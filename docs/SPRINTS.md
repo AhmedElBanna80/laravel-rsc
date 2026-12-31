@@ -197,9 +197,9 @@ a loop without a limit, a message that never went away. A repair needs a review 
 
 ## Sprint 12 (1.20): what the reviews left
 
-The plan is after the order of [these numbers](sprints/11-plan.txt), where bugs come before the two features.
+The plan is after the order of [these numbers](sprints/11-plan.txt), where these come before static export (#3) and the answers of a language model (#2).
 
-- [ ] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
+- [x] A form in a layout keeps its state when the visitor turns out to be signed out (#24).
 - [ ] The team app invites people, and does not tell who has an account (#7).
 - [ ] Content that is open in a `<Slot>` follows changes too (#17).
 - [ ] Node may have another address (#6).
