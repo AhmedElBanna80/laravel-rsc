@@ -13,7 +13,8 @@ and `tests/starter/run.sh` pass; the README, the roadmap and the audit say what 
 it has reviewed it. Since sprint 11 each change is a pull request. By the author's decision of 30 December 2026 it is merged
 without asking when a reviewer of the code and one of the specification have approved its last commit, and the tests
 have passed for it. Since 31 December 2026 those run on the author's computer, with `scripts/test.sh`, because GitHub's minutes
-were used up; everything runs on GitHub once before a release. Publishing stays the author's decision each time.
+were used up; a change needs the small set, the last one of a version needs
+`scripts/test.sh full`, and everything runs on GitHub once before a release. Publishing stays the author's decision each time.
 
 ## Sprint 1 (1.9): a new app starts in minutes
 
