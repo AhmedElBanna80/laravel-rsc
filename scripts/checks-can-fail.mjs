@@ -1,4 +1,4 @@
-// Takes a piece of the library away, runs the browser checks of an app, and wants the check for that piece to fail. One that
+// Takes a piece of the library, or of an example, away, runs the browser checks of an app, and wants the check for that piece to fail. One that
 // still passes proves nothing: it would not notice a fault either. They also run with the whole library, where they must
 // pass: one that always fails proves nothing either.
 //
@@ -171,7 +171,7 @@ async function main(word = '') {
     const log = (number, output) => writeFileSync(join(LOGS, `${name} ${number}.log`), output);
     const outputs = [];
     for (const piece of pieces) {
-      outputs.push(await runWithout(piece));
+      outputs.push(await runWithout(piece).catch((error) => String(error)));
       log(outputs.length, outputs.at(-1));
     }
     const whole = await run(pieces[0]);

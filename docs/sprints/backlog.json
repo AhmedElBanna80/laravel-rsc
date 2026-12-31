@@ -92,6 +92,6 @@
     "export-says-html": {"text": "The command that writes pages as files names each page whose first HTML failed, instead of writing it without.", "state": "open"},
     "quick-markup": {"text": "While you develop, a change of only the markup in a page is on screen in less than a second, without compiling the app again.", "state": "open"},
     "upgrade": {"text": "A command that brings an app to a new version of the library: it changes the versions in all files together, and says what to change by hand.", "state": "open"},
-    "checks-prove-themselves": {"text": "Each important check in the browser is run once with the code it guards taken away, by a script, and must fail then.", "state": "open"}
+    "checks-prove-themselves": {"text": "Each important check in the browser is run once with the code it guards taken away, by a script, and must fail then.", "state": "done"}
   }
 }
