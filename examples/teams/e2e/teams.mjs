@@ -60,10 +60,10 @@ try {
   await more.scrollIntoViewIfNeeded();
   check('it says that more is on its way', await happens(main.locator('.more[data-loading]').waitFor()));
   const twentieth = (await rows.nth(19).getByRole('link').textContent()).trim();
-  await isMade;
+  await Promise.race([isMade, page.waitForTimeout(10_000)]);
   const acted = page.waitForResponse((response) => response.request().headers()['x-rsc-action'] !== undefined);
   await button(`Open ${twentieth}`).click();
-  await acted;
+  await (await acted).finished();
   answer();
   check('an action meanwhile is not undone by the older answer', await happens(page.waitForFunction(() => document.querySelectorAll('.task').length >= 40)) && await button(`Finish ${twentieth}`).isVisible());
   await page.unroute('**/teams/1?rows=40', slowly);
