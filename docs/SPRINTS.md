@@ -351,7 +351,8 @@ order of the tables.
 In the order of [these numbers](sprints/17-plan.txt). What "done" means is in each issue.
 
 - [x] The commands of the guide are tried from a registry on the same computer, with two versions of the packages (#111): the real 1.19.0, and
-      the newest. npm and cargo find them as they will find published ones. Nothing had to be repaired.
+      the newest. npm and cargo fetch them from a server, as they will fetch published ones, but cargo is told
+      that it stands for crates.io. Nothing had to be repaired.
 - [ ] How the library does in an app with hundreds of components is measured, and what it makes slow is repaired (#112).
 - [ ] A guide builds a small app in short steps, and a test follows each (#113).
 

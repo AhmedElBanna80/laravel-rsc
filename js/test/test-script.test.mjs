@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/test.sh', import.meta.url));
 const APPS = ['venues', 'movies', 'gallery', 'docs', 'teams'].map((app) => `examples/${app}/run.sh`);
-const INSTALLS = ['starter', 'fresh-app', 'readme'].map((app) => `tests/${app}/run.sh`);
+const INSTALLS = ['starter', 'fresh-app', 'readme', 'registry'].map((app) => `tests/${app}/run.sh`);
 
 // Runs it in a repository of its own. `commands` replaces some that do nothing, or a file of the repository.
 function run(t, args, commands = {}, prepare = () => {}) {

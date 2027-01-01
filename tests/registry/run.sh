@@ -11,17 +11,23 @@ ROOT=$(cd ../.. && pwd)
 OLD=1.19.0
 WORK=$(mktemp -d)
 trap 'if [ -n "$SSR" ]; then pkill -P $SSR 2>/dev/null || true; fi; kill $REGISTRY $SSR $APP 2>/dev/null || true; rm -rf "$WORK"' EXIT
+trap 'exit 130' INT TERM
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
 for PORT in 8000 13714; do if nc -z localhost $PORT 2>/dev/null; then echo "Port $PORT is in use."; exit 1; fi; done
 quiet() { "$@" > "$WORK/step.log" 2>&1 || { echo "FAIL  $*"; grep -A12 -E '^error|panicked' "$WORK/step.log" | head -80 || true; tail -30 "$WORK/step.log"; exit 1; }; }
 fail() { echo "FAIL  $1"; shift; "$@"; exit 1; }
 
 # Both versions, each packed by its own script.
-git -C "$ROOT" rev-parse -q --verify "v$OLD^{commit}" > /dev/null || git -C "$ROOT" fetch -q --depth 1 origin tag "v$OLD"
+git -C "$ROOT" rev-parse -q --verify "v$OLD^{commit}" > /dev/null || {
+  # With `--depth`, a whole copy of the repository would lose its history.
+  if [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = true ]; then DEPTH='--depth 1'; fi
+  git -C "$ROOT" fetch -q $DEPTH origin tag "v$OLD"
+}
 mkdir -p "$WORK/old-source" "$WORK/old/archives" "$WORK/new/archives"
 git -C "$ROOT" archive "v$OLD" | tar xf - -C "$WORK/old-source"
 git -C "$WORK/old-source" init -q # The script asks git for its files.
 ln -s "$ROOT/node_modules" "$WORK/old-source/node_modules"
+quiet cargo fetch --locked --manifest-path "$WORK/old-source/Cargo.toml" # Packing works without the network.
 quiet "$WORK/old-source/tests/pack.sh" "$WORK/old"
 cp "$WORK"/old-source/target/fresh-app/package/*.crate "$WORK/old/archives"
 rm -rf "$WORK/old-source"
@@ -53,6 +59,7 @@ versions() { grep -hoE '^inertia-rsc(-build)? = .*"=?[0-9.]+"' Cargo.toml | grep
 node "$ROOT/tests/readme/place.mjs" commands 'inertia-rsc init' | sed "s/ inertia-rsc\$/ inertia-rsc@$OLD/" > "$WORK/setup.sh"
 grep -q "inertia-rsc@$OLD" "$WORK/setup.sh" || fail 'the README installs in another way' cat "$WORK/setup.sh"
 quiet sh -e "$WORK/setup.sh"
+if grep -A9 'Left to you' "$WORK/step.log"; then fail "init of $OLD leaves something" true; fi
 [ "$(versions $OLD)" = 2 ] || fail "init of $OLD" cat Cargo.toml
 quiet npx inertia-rsc make page Venue
 cp -R "$ROOT/tests/starter/page/." .
@@ -68,7 +75,8 @@ sh -e "$WORK/upgrade.sh" > "$WORK/upgrade.log" 2>&1 || fail 'upgrade' cat "$WORK
 [ "$(versions "$NEW")" = 2 ] || fail 'the crates' cat "$WORK/upgrade.log"
 [ "$(node -p 'require("./node_modules/inertia-rsc/package.json").version')" = "$NEW" ] || fail 'the npm package is not installed' cat "$WORK/upgrade.log"
 grep -q '^  - 1\.24\.0: ' "$WORK/upgrade.log" && ! grep -q '^  - 1\.16\.0: ' "$WORK/upgrade.log" || fail 'what to change by hand' cat "$WORK/upgrade.log"
-if grep -A9 'Left to you' "$WORK/upgrade.log"; then fail 'something is left' true; fi
+# The text for coding agents may have changed since.
+if sed -n '/^Left to you/,/^$/p' "$WORK/upgrade.log" | grep '^  - ' | grep -v 'SKILL.md, for coding agents'; then fail 'something is left' true; fi
 echo "PASS  \`upgrade\` installs $NEW"
 
 # What it names as next.
@@ -85,5 +93,5 @@ NODE_ENV=production npm run --silent ssr > ssr.log 2>&1 & SSR=$!
 wait_for 8000 $SSR $APP
 wait_for 13714 $SSR $APP
 quiet npx inertia-rsc doctor --url http://localhost:8000/venue
-echo 'PASS  doctor finds nothing'
+echo 'PASS  doctor finds nothing wrong'
 node "$ROOT/tests/starter/check.mjs"
