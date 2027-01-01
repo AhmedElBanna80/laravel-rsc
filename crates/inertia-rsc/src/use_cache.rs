@@ -186,7 +186,7 @@ impl CacheCall {
 /// Another program makes other content, so it does not use what an older one has stored.
 pub(crate) fn build() -> u64 {
     static BUILD: OnceLock<u64> = OnceLock::new();
-    *BUILD.get_or_init(|| {
+    let build = *BUILD.get_or_init(|| {
         // On Linux this is the running program, also after a deploy has replaced the file.
         let running = std::path::PathBuf::from("/proc/self/exe");
         let path = Some(running)
@@ -207,7 +207,9 @@ pub(crate) fn build() -> u64 {
             laravel::str::random(20).hash(&mut hasher);
         }
         hasher.finish()
-    })
+    });
+    // While you develop, its texts can change without a build.
+    build ^ crate::quick_texts::version()
 }
 
 /// The functions with `#[use_cache]` that were called, by [`function_of`].

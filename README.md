@@ -197,7 +197,13 @@ line in your `.rsx` file, until it is repaired.
 
 - Start only Vite then, not the app. The command must start with `cargo run`; its options are used
   for the build too.
-- A change to markup in the movie app is on the page after about 3.6 seconds, half of it for
+- **A change of only a text or a plain attribute, such as `className`, is on the page in 0.1 to 0.4 seconds**, before the app is built
+  again. Vite gives the new text to the running app, and the build follows as always. Only a debug build can do this: a release
+  build has its texts in the program. It works for what is written in the markup of an `.rsx` or Markdown file, and not for a text
+  in Rust code, such as `{format!("…")}`, or for what a client component is given, whose type is checked. While a change of Rust code is
+  still being built, a new text is shown with the old code for a moment. A `build.rs` that is slow, or that makes something else without
+  cargo, turns this off, and Vite says so. Not tried on Windows.
+- Any other change in the movie app is on the page after about 4 seconds, half of it for
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
   build about a third faster.
 - The old server gets a third of a second to finish what it is doing. Then it is stopped.
