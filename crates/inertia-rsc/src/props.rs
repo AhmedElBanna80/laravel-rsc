@@ -237,6 +237,61 @@ where
     }
 }
 
+// For `unchecked!`, which calls on a `&mut &mut Slot`. Method lookup tries that as it is, then a reference to it, and then
+// what it refers to. So the order is `ViaInto`, `ViaSerialize`, `ViaAnything`.
+pub trait ViaInto {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T: Into<Value>> ViaInto for &mut crate::Slot<T> {
+    fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
+        self.0.take().expect("used once").into()
+    }
+}
+pub trait ViaSerialize {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T: Serialize> ViaSerialize for &mut &mut crate::Slot<T> {
+    /// # Panics
+    ///
+    /// Panics for a struct: with a check, the browser gets only the fields that the component declares, and here they are
+    /// not known.
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value {
+        match crate::actions::to_json(&self.0.take().expect("used once")) {
+            Ok(value) if !has_object(&value) => Value::from(value),
+            Ok(_) => cannot_be_sent(component, prop),
+            Err(error) => {
+                panic!("prop `{prop}` of <{component}> cannot be sent: {error}")
+            }
+        }
+    }
+}
+pub trait ViaAnything {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T> ViaAnything for crate::Slot<T> {
+    /// # Panics
+    ///
+    /// Always: this is no value that can be sent.
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value {
+        cannot_be_sent(component, prop)
+    }
+}
+
+fn has_object(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(_) => true,
+        serde_json::Value::Array(items) => items.iter().any(has_object),
+        _ => false,
+    }
+}
+
+fn cannot_be_sent(component: &str, prop: &str) -> ! {
+    panic!(
+        "prop `{prop}` of <{component}> cannot be sent while the component's file has a TypeScript error, because it is \
+         not known which fields the browser may have. Fix the file and run `npx inertia-rsc props`"
+    )
+}
+
 /// A text from a fixed set. One that is written in the `.rsx` file was checked
 /// by the build, and the names of an enum by [`knows`](crate::shapes::knows). This checks the others, in debug builds.
 ///
@@ -380,4 +435,59 @@ functions! {
     [A: P, B: Q, C: R, D: S, E: T];
     [A: P, B: Q, C: R, D: S, E: T] X0;
     [A: P, B: Q, C: R, D: S, E: T, F: U];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Value;
+    use crate::rust_rsc::Node;
+
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "lowercase")]
+    enum Mood {
+        Info,
+    }
+    #[derive(serde::Serialize)]
+    struct Account {
+        secret: u8,
+    }
+    struct NotSerializable;
+
+    /// What a page sends while the component's file has a TypeScript error.
+    #[test]
+    fn values_that_are_not_checked() {
+        let text = |value: &Value| matches!(value, Value::String(text) if text == "info");
+        assert!(text(&crate::unchecked!("Badge", "tone", Mood::Info)));
+        assert!(text(&crate::unchecked!("Badge", "tone", &Mood::Info)));
+        assert!(text(&crate::unchecked!("Badge", "tone", Some(Mood::Info))));
+        assert!(text(&crate::unchecked!("Badge", "tone", "info")));
+        let list = crate::unchecked!("Badge", "tones", vec![Mood::Info]);
+        assert!(matches!(&list, Value::Array(items) if text(&items[0])));
+        assert!(matches!(
+            crate::unchecked!("Badge", "count", 3),
+            Value::Int(3)
+        ));
+        // Not by way of JSON, which has no elements.
+        let node = crate::unchecked!("Badge", "icon", Node::Empty);
+        assert!(!matches!(node, Value::String(_) | Value::Object(_)));
+    }
+
+    /// Checked, only the fields that the component declares are sent. So no field is sent when they are not known.
+    #[test]
+    fn a_struct_is_not_sent_unchecked() {
+        let message = |made: fn() -> Value| {
+            let stopped = std::panic::catch_unwind(made).expect_err("it is not sent");
+            *stopped.downcast::<String>().unwrap()
+        };
+        for message in [
+            message(|| crate::unchecked!("Card", "account", Account { secret: 1 })),
+            message(|| crate::unchecked!("Card", "account", vec![Account { secret: 1 }])),
+            message(|| crate::unchecked!("Card", "account", NotSerializable)),
+        ] {
+            assert!(
+                message.starts_with("prop `account` of <Card> cannot be sent while"),
+                "{message}"
+            );
+        }
+    }
 }

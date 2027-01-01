@@ -396,6 +396,12 @@ impl<'a> Emitter<'a> {
                 Some(prop) if checked || matches!(prop.absent().0, Ty::Promise { .. }) => {
                     self.checked_value(prop, a)?;
                 }
+                // Its type is not known for sure, so any value compiles.
+                _ if matches!(a.value, AttrValue::Expr(_)) => {
+                    self.put(&format!("{RT}::unchecked!({name:?}, {:?}, ", a.name));
+                    self.value(a)?;
+                    self.put(")");
+                }
                 _ => self.value(a)?,
             }
             self.put(")");

@@ -296,6 +296,18 @@ macro_rules! later {
     }};
 }
 
+/// A prop of a component whose file has a TypeScript error: any value compiles, so that the Rust that the file waits for can
+/// be written. What is no value of a prop by itself is written as JSON, and a struct stops the page.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! unchecked {
+    ($component:literal, $prop:literal, $e:expr) => {{
+        #[allow(unused_imports)]
+        use $crate::props::{ViaAnything as _, ViaInto as _, ViaSerialize as _};
+        (&mut &mut $crate::Slot(Some($e))).rsx_unchecked($component, $prop)
+    }};
+}
+
 /// The only child of a `<Suspense>`: a `Result`, or anything `child!` accepts.
 #[doc(hidden)]
 #[macro_export]

@@ -80,6 +80,20 @@ fn objects_of_actions() {
     all_reported("build", "wrong_actions", 13);
 }
 
+/// An action can be written after the component that imports it, whatever the page gives to that component.
+#[test]
+fn a_component_with_a_typescript_error_stops_no_build() {
+    let build = Command::new(env!("CARGO"))
+        .args(["build", "-p", "prop-cases", "--color", "never"])
+        .env("PROP_CASES", "unchecked")
+        .output()
+        .unwrap();
+    let output = String::from_utf8(build.stderr).unwrap();
+    assert!(build.status.success(), "{output}");
+    let warning = "what <VenueMap> is given is not checked, because of an error in its file";
+    assert!(output.contains(warning), "{output}");
+}
+
 fn all_reported(command: &str, folder: &str, expected_cases: usize) {
     let file = format!("resources/{folder}/pages.rsx");
     let source = fs::read_to_string(fixture().join(file)).unwrap();
