@@ -84,7 +84,7 @@ pub(crate) fn html(
             if done || stopped.load(Ordering::Relaxed) {
                 return None;
             }
-            let answer = ask(&url, json!({ "id": id, "wait": true })).await?;
+            let answer = ask(&url, json!({ "id": id, "wait": true }), &stopped).await?;
             let done = answer.head.iter().any(|line| line == DONE);
             Some((answer.body, done))
         }
@@ -108,30 +108,35 @@ async fn bring(
             .filter_map(|row| RawValue::from_string(row).ok())
             .collect();
         let message = json!({ "id": id, "rows": ready, "end": !open });
-        if ask(&url, message).await.is_none() {
-            stopped.store(true, Ordering::Relaxed);
+        if ask(&url, message, &stopped).await.is_none() {
             return;
         }
     }
 }
 
-async fn ask(url: &str, message: Json) -> Option<Answer> {
+/// When it fails, it sets `stopped`. The first to do so says it in the log.
+async fn ask(url: &str, message: Json, stopped: &AtomicBool) -> Option<Answer> {
     // The rest makes it look like a page to Inertia's server, for its error messages.
     let page = json!({ "component": "slow parts", "props": {}, "url": "", "$rsc": message });
     // Node answers a request that waits after ten seconds at most.
     let response = client::post(url).timeout(20.seconds()).json(page).await;
-    match response {
-        Ok(response) if response.successful() => response.json().ok(),
-        // Node has made the page just now, so this is not because nobody started it. The browser draws the slow parts.
-        Ok(response) => {
-            tracing::warn!(url, status = %response.status(), "Node did not go on with the slow parts of a page");
-            None
-        }
-        Err(error) => {
-            tracing::warn!(url, %error, "Node did not go on with the slow parts of a page");
-            None
-        }
+    let reason = match response {
+        Ok(response) if response.successful() => match response.json() {
+            Ok(answer) => return Some(answer),
+            Err(error) => error.to_string(),
+        },
+        Ok(response) => format!("status {}", response.status()),
+        Err(error) => error.to_string(),
+    };
+    // Node has made the page just now, so this is not because nobody started it. The browser draws the slow parts.
+    if !stopped.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            url,
+            reason,
+            "Node did not go on with the slow parts of a page"
+        );
     }
+    None
 }
 
 /// Inertia's own, and what [`node_at`] was given last.
@@ -335,6 +340,66 @@ mod tests {
         watch.asked.store(u64::MAX, Ordering::Relaxed);
         assert!(!watch.has_gone(true, async || panic!()).await);
         assert!(watch.has_gone(false, async || false).await);
+    }
+
+    /// Counts the warnings of its thread.
+    struct Warnings(Arc<AtomicU64>);
+
+    impl tracing::Subscriber for Warnings {
+        fn enabled(&self, about: &tracing::Metadata<'_>) -> bool {
+            *about.level() == tracing::Level::WARN && about.target().starts_with("inertia_rsc")
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, _: &tracing::Event<'_>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    /// How many warnings there are for a page when Node gives this answer to each request.
+    async fn warnings_for(answer: &'static str) -> u64 {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let node = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = node.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = node.accept().await {
+                let _ = socket.read(&mut [0; 4096]).await;
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        let count = Arc::new(AtomicU64::new(0));
+        let _heard = tracing::subscriber::set_default(Warnings(count.clone()));
+        let (rows, ready) = tokio::sync::mpsc::unbounded_channel();
+        rows.send("[]".to_owned()).unwrap();
+        drop(rows);
+        let html: Vec<String> = html("a".into(), &Place::Own(port), ready).collect().await;
+        assert!(html.is_empty(), "{html:?}");
+        count.load(Ordering::Relaxed)
+    }
+
+    /// The framework's HTTP client works only in an app.
+    fn app() -> laravel::testing::prelude::Application {
+        laravel::testing::prelude::Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .create()
+    }
+
+    #[laravel::test(app = app)]
+    async fn a_page_without_its_slow_parts_is_in_the_log_once() {
+        for answer in [
+            "",
+            "HTTP/1.1 500 No\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nno",
+        ] {
+            assert_eq!(warnings_for(answer).await, 1, "{answer:?}");
+        }
+        let whole = "HTTP/1.1 200 OK\r\ncontent-length: 27\r\nconnection: close\r\n\r\n{\"head\":[\"done\"],\"body\":\"\"}";
+        assert_eq!(warnings_for(whole).await, 0);
     }
 
     #[test]

@@ -207,6 +207,7 @@ test('Node does not close a connection that Rust may still use', async (t) => {
   ask();
   await pause(500);
   assert.equal(isClosed, false);
+  assert.ok(server.keepAliveTimeout > 90_000, 'longer than reqwest, which Rust uses');
   ask();
   await pause(100);
   assert.equal(answers.split('HTTP/1.1 200').length, 3);

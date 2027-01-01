@@ -89,7 +89,7 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
 }
 
 /** Rust keeps a connection that is idle for 90 seconds, and Node only for 5. What Rust sends in the moment in which Node closes it
- * is lost: then a page has no HTML, or none for its slow parts. So Node closes it after Rust. */
+ * is lost: then a page has no HTML, or none for its slow parts. So a connection that had a request is closed by Rust. */
 const IDLE = 95_000;
 
 /** Inertia makes the server and keeps it to itself. Node tells of it with each request, before the answer. */
