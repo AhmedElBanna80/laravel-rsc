@@ -35,8 +35,13 @@ test('only changed texts are given, and only when nothing else has changed', { s
 
   save({ 'pages 1': ['a', 'new'], 'other 1': ['c'] });
   assert.equal(await texts.give(), false, 'nothing was built yet');
-  texts.hasBuilt(script(root, 'app', program).join('\n'));
-  assert.equal(await texts.give(), false, 'the running app is not from that build');
+  const built = () => texts.hasBuilt(script(root, 'app', program).join('\n'));
+  built();
+  texts.starts();
+  assert.equal(await texts.give(), false, 'without cargo it makes something else');
+  save({ 'pages 1': ['a', 'b'], 'other 1': ['c'] });
+  built();
+  save({ 'pages 1': ['a', 'new'], 'other 1': ['c'] });
   texts.starts();
   assert.equal(await texts.give(), true);
   assert.deepEqual(given(), { 'pages 1': { 1: 'new' } });
@@ -52,5 +57,12 @@ test('only changed texts are given, and only when nothing else has changed', { s
   assert.equal(await texts.give(), false, 'the file has a mistake');
   texts.starts();
   assert.equal(existsSync(texts.file), false, 'a new app has its own');
+
+  // One that needs long is tried once.
+  writeFileSync(program, '#!/bin/sh\necho x >> tries\nexec sleep 5\n');
+  built();
+  built();
+  assert.equal(await texts.give(), false);
+  assert.equal(readFileSync(join(root, 'tries'), 'utf8'), 'x\n');
   texts.end();
 });

@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 type Texts = Record<string, string[]>;
 
 /** A `build.rs` can do more than compile `.rsx` files. One that takes longer is not run here again. */
-const TOO_LONG = 2_000;
+const TOO_LONG = 1_000;
 /** The app looks for new texts again after 10 ms. */
 const SEEN = 15;
 
@@ -42,6 +42,7 @@ export class QuickTexts {
   /** The app is told where this is. */
   readonly file = join(this.#work, 'texts.json');
   #program: string | undefined;
+  #isSlow = false;
   /** What the newest build has, and what the running app has. */
   #built: Texts | undefined;
   #running: Texts | undefined;
@@ -52,8 +53,18 @@ export class QuickTexts {
 
   hasBuilt(messages: string): void {
     const script = buildScriptIn(messages, this.#root);
-    this.#program = script?.program;
     this.#built = script && readTexts(script.out);
+    this.#program = this.#built && script!.program;
+    // Without cargo it may make something else, for example with a version in a text, or need very long.
+    if (JSON.stringify(this.#compile()) !== JSON.stringify(this.#built)) this.#program = undefined;
+  }
+
+  /** What the files have now. */
+  #compile(): Texts | undefined {
+    if (this.#program === undefined || this.#isSlow) return undefined;
+    const { status, error } = spawnSync(this.#program, { cwd: this.#root, env: { ...process.env, OUT_DIR: this.#work, PROFILE: 'debug', CARGO_MANIFEST_DIR: this.#root }, stdio: 'ignore', timeout: TOO_LONG });
+    this.#isSlow = error !== undefined;
+    return status === 0 ? readTexts(this.#work) : undefined;
   }
 
   /** From here on the app has the texts of its build. */
@@ -65,10 +76,8 @@ export class QuickTexts {
   /** Could the running app be given what has changed? Then it has it when this is done. */
   async give(): Promise<boolean> {
     const running = this.#running;
-    if (this.#program === undefined || running === undefined) return false;
-    const { status, error } = spawnSync(this.#program, { cwd: this.#root, env: { ...process.env, OUT_DIR: this.#work, PROFILE: 'debug', CARGO_MANIFEST_DIR: this.#root }, stdio: 'ignore', timeout: TOO_LONG });
-    if (error) this.#program = undefined;
-    const texts = status === 0 ? readTexts(this.#work) : undefined;
+    if (running === undefined) return false;
+    const texts = this.#compile();
     if (texts === undefined || !isSame(texts, running)) return false;
     const changed = Object.entries(texts).flatMap(([module, now]) => {
       const entries = now.flatMap((text, number) => (text === running[module]![number] ? [] : [[number, text] as const]));

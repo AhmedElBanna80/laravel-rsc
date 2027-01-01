@@ -201,7 +201,10 @@ impl Compiler {
             _ => fs::create_dir_all(&out_dir)?,
         }
         // Cargo says `release` for each profile that is made from that one.
-        let quick = env::var("PROFILE").is_ok_and(|profile| profile == "debug");
+        let is_debug = env::var("PROFILE").is_ok_and(|profile| profile == "debug");
+        // So that this repository tests what a release build gets.
+        println!("cargo:rerun-if-env-changed=INERTIA_RSC_QUICK");
+        let quick = is_debug && env::var("INERTIA_RSC_QUICK").as_deref() != Ok("false");
         let mut texts = BTreeMap::new();
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
         for path in files(&self.source_dir, &["rsx", "mdx"])? {
@@ -230,7 +233,8 @@ impl Compiler {
                 };
                 source = mdx::to_rsx(&source, wishes).map_err(failed)?;
             }
-            let code = if quick {
+            // The emitter marks the places of texts with this character.
+            let code = if quick && !source.contains('\0') {
                 let name = module.to_string_lossy();
                 let made = compile_quick(&source, &clients, &name).map_err(failed)?;
                 texts.insert(made.module, made.texts);

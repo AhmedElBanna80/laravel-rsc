@@ -115,7 +115,8 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
         from.on('data', (text: Buffer) => {
           to.write(text);
           if (runs || !/running (at|on)/i.test(String(text))) return;
-          runs = isReady = true;
+          runs = true;
+          if (started === app) isReady = true;
           resolve();
           // The page was told before, and nobody answered it.
           if (late && started === app && !closed && !hasMistake) tell();
@@ -180,10 +181,11 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
     // An editor may write several files.
     soon = setTimeout(async () => {
       const began = performance.now();
-      const given = onlyMarkup && isReady && isRunning() ? quick.give() : undefined;
+      const given = onlyMarkup && isReady && isRunning() ? quick.give().catch(() => false) : undefined; // Such as a full disk. The build follows.
       onlyMarkup = true;
       rebuild();
-      if (!(await given) || closed || !isReady) return;
+      // The browser takes the message about a mistake away when it is told.
+      if (!(await given) || closed || !isReady || hasMistake) return;
       tell();
       logger.info(`inertia-rsc: new texts are on the page after ${Math.round(performance.now() - began)} ms, and the build follows`, { timestamp: true });
     }, 30);

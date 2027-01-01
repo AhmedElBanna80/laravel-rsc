@@ -1,5 +1,5 @@
 //! While you develop, a text in an `.rsx` file is on the page before the app is built again: Vite writes the new ones into a
-//! file, see quick-texts.ts. Only a debug build calls this; in a release build the texts are in the program.
+//! file, see quick-texts.ts. In a release build the texts are in the program, and no file is read.
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -9,7 +9,10 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::rust_rsc::{known, text, Node};
 
 /// Vite sets it for the app that it starts.
-static FILE: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("INERTIA_RSC_TEXTS").ok());
+static FILE: LazyLock<Option<String>> = LazyLock::new(|| {
+    let file = std::env::var("INERTIA_RSC_TEXTS").ok();
+    file.filter(|_| cfg!(debug_assertions))
+});
 
 /// A page can have thousands of texts. Vite waits longer than this before it tells the browser.
 const LOOK_AGAIN: Duration = Duration::from_millis(10);

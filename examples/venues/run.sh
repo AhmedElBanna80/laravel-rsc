@@ -9,6 +9,7 @@
 set -e
 cd "$(dirname "$0")"
 MODE=${MODE:-production}
+[ "$MODE" = development ] || export INERTIA_RSC_QUICK=false # The markup is compiled as for a release.
 BIN=../../target/debug/venues
 PROFILE=
 case "$1" in measure | compare) BIN=../../target/release/venues PROFILE=--release ;; esac

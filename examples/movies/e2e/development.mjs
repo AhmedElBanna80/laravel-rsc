@@ -39,7 +39,7 @@ try {
   check('the build follows, and the page stays', (await shows('.best h2', 'Most loved')) && (await page.evaluate(() => window.__same === true)) && statSync(program).mtimeMs !== built);
 
   const began = Date.now();
-  save(HEADING, '<h1>Films</h1>');
+  save(HEADING, '<h1><b>Films</b></h1>');
   check('a change to markup shows by itself', await title('Films'), `${((Date.now() - began) / 1000).toFixed(1)} s`);
   const kept = async () => (await page.evaluate(() => window.__same === true)) && (await page.getByRole('searchbox').inputValue()) === 'heat';
   check('what was typed is still there, on the same document', await kept());
@@ -48,7 +48,7 @@ try {
   const reported = await happens(overlay.waitFor({ timeout: 60_000 }));
   const message = reported ? await overlay.evaluate((element) => element.shadowRoot.querySelector('.message-body').textContent) : '';
   check('an error from the compiler is on the page', message.includes('films') && message.includes('resources/rsx/pages.rsx:'), message.slice(0, 200).replaceAll('\n', ' '));
-  save('<h1>Movies</h1>', '<h1>Cinema</h1>');
+  save('<h1>Movies</h1>', '<h1><b>Cinema</b></h1>');
   check('and goes away when it is repaired', (await title('Cinema')) && (await happens(overlay.waitFor({ state: 'detached', timeout: 5000 }))));
   check('with everything else as it was', await kept());
 } finally {
