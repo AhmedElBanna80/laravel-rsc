@@ -52,11 +52,18 @@ test('what each EGM.md names is in the code', () => {
 test('the names shared by Rust and the npm package are checked on both sides', () => {
   const rows = read('js/src/EGM.md').split('### Names shared with Rust')[1].split('\n## ')[0].split('\n').filter((line) => line.startsWith('| ')).slice(2);
   assert.ok(rows.length > 20, `${rows.length} rows`);
+  const wrong = [];
   for (const row of rows) {
-    const [, here, inRust] = row.split(' | ');
-    assert.match(here, /^[\w-]+\.tsx?:`/, row);
+    const [shared, here, inRust] = row.split(' | ');
+    assert.match(here, /^[\w/-]+\.tsx?:`/, row);
     assert.match(inRust, /^[\w./-]+\.rs:`/, row);
+    for (const side of [here, inRust]) {
+      // Headers are written in small letters in Rust, and a `.` in a regular expression as `\\.`.
+      const code = [...side.matchAll(/([\w./-]+\.\w+):`/g)].map(([, file]) => read(placeOf('js/src/EGM.md', file))).join('\n').replaceAll('\\.', '.').toLowerCase();
+      wrong.push(...quoted(shared).filter((name) => !hasWord(code, name.split('…')[0].toLowerCase())).map((name) => `${name} is not in ${side}`));
+    }
   }
+  assert.deepEqual(wrong, []);
 });
 
 test('the files that an EGM.md names are there', () => {
@@ -83,6 +90,7 @@ test('the public names of the npm package are those in its EGM.md', () => {
       ...[...code.matchAll(/^export default (\w+);/gm)].map(([, name]) => name),
       ...[...code.matchAll(/^export (?:type )?\{([^}]*)\}/gm)].flatMap(([, list]) => list.split(',').map((name) => name.trim().split(' as ').at(-1).replace(/^type /, '')).filter(Boolean)),
     ]);
+    assert.doesNotMatch(code, /^export (\*|let|enum|abstract|declare|namespace)/m, `${file}: this test does not read such an export`);
     const said = new Set(quoted(names));
     assert.deepEqual([...said].filter((name) => !exported.has(name)), [], `${file} does not export these`);
     // "The props of the four components" stands for some.

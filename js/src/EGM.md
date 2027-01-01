@@ -57,7 +57,7 @@ The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imag
 
 ### Names shared with Rust
 
-Change these on both sides, in one commit. The Rust files are in `crates/inertia-rsc/src`, unless the crate is named.
+This is the only list. Change these on both sides, in one commit. The Rust files are in `crates/inertia-rsc/src`, unless the crate is named.
 
 | Name | Here | In Rust |
 | --- | --- | --- |
@@ -67,20 +67,25 @@ Change these on both sides, in one commit. The Rust files are in `crates/inertia
 | `X-Rsc-Slot`, `X-Rsc-Shell`, `X-Rsc-Own`, `X-Rsc-Stored` | slots.tsx:`openIn`, shells.ts:`load`, `OWN`, cdn.ts:`throughCdn` | middleware.rs:`x-rsc-slot`, `x-rsc-shell`, stored.rs:`OWN`, `STORED_HEADER` |
 | `X-Rsc-Action`, `_rsc_action`, `_rsc_args`, `$args`, `$form` | actions.ts:`run`, `bodyOf`, action.ts:`formFields`, arguments.ts:`query`, `ARGS` | call.rs:`x-rsc-action`, `ACTION`, `ARGS`, `ARGS_FIELD`, actions.rs:`MARK` |
 | An action in the content: its id, a space, and the bound arguments as JSON | registry.ts:`parseId` | actions.rs:`row` |
-| The first line of an answer to an action | actions.ts:`run` | stream.rs:`answer` |
-| `rsx/texts.json` | quick-texts.ts:`readTexts` | inertia-rsc-build/src/lib.rs:`texts.json` |
+| The first line of an answer to an action, with `result`, `redirect`, `state`, `page` and `content` | actions.ts:`run` | stream.rs:`answer`, `with_page`, middleware.rs:`answer` |
+| `texts.json`, in the folder `rsx` | quick-texts.ts:`readTexts` | inertia-rsc-build/src/lib.rs:`texts.json` |
 | `__rsc`, the rows in the document | rows.ts:`followDocument` | stream.rs:`after_html` |
 | `<!--rsc-html:…-->`, `done`, and the message in `$rsc` | server.tsx:`renderPages`, `DONE`, `Message` | node.rs:`STORED`, `take_mark`, `DONE`, `ask` |
 | The id of the content as the `nonce` of a script, until Rust puts the real one there | server-inserted.ts:`NoncePlace`, server.tsx:`nonce` | middleware.rs:`place_of_nonce`, `with_nonce`, stream.rs:`nonce_attribute` |
-| Digests `REDIRECT-…` and `HTTP-404-…` | error-boundary.tsx:`REDIRECT`, `statusOf` | render.rs:`REDIRECT`, `HTTP` |
+| `Script` with `beforeInteractive`, which needs that nonce | script.tsx:`Script` | render.rs:`beforeInteractive` |
+| Node waits 10 seconds, and Rust 20 for Node. Rust must wait longer | server.tsx:`WAIT` | node.rs:`ask` |
+| Digests `REDIRECT-…` and `HTTP-…`, where the status follows | error-boundary.tsx:`REDIRECT`, `statusOf` | render.rs:`REDIRECT`, `HTTP` |
 | `_rsc` in the address, for a CDN | cdn.ts:`addressed` | call.rs:`VISIT` |
 | `rows` in the address | long-list.ts:`ROWS` | long_list.rs:`NAME` |
-| The files of an exported site: `/films/1.json` for `/films/1`, and `index.json` | files.ts:`fileFor` | export.rs:`file_of` |
+| The files of an exported site: `films/1.json` for the page /films/1, and `index` for the first page | files.ts:`fileFor` | export.rs:`file_of` |
 | `inertia-rsc-files`, the mark in an exported `404.html` | mount.tsx:`inertia-rsc-files` | export.rs:`knows_files` |
 | `/_image`, and the allowed widths | image.tsx:`optimized`, `SMALL`, `DEVICES` | images.rs:`PATH`, `WIDTHS` |
 | Cookie `rsc_consent` | third-parties.tsx:`COOKIE` | consent.rs:`NAME` |
-| `INERTIA_RSC_TEXTS` | rust.ts:`INERTIA_RSC_TEXTS` | quick_texts.rs:`INERTIA_RSC_TEXTS` |
+| `INERTIA_RSC_TEXTS`, a file with the changed texts by module and number | rust.ts:`serveRust`, quick-texts.ts:`give` | quick_texts.rs:`FILE`, `Texts` |
 | What the generated TypeScript imports and extends | action.ts:`serverAction`, navigation.ts:`Addresses` | typescript.rs:`HEAD`, links.rs:`declaration` |
+| `app-routes.d.ts`, in the folder `server` | props/reader.ts:`ADDRESSES` | links.rs:`FILE`, typescript.rs:`FOLDER` |
+| `client-props.json`: its format, and the hash of a file, which is FNV-1a without the `\r` of a line end | props/reader.ts:`describe` | inertia-rsc-build/src/manifest.rs:`parse`, `file_hash`, inertia-rsc-build/src/lib.rs:`client_components` |
+| Compiled files in `rsx`, and a syntax error as path:line:column: message | editor.ts:`COMPILED`, `problems`, rust.ts:`firstError` | inertia-rsc-build/src/lib.rs:`run_to`, `Error` |
 | Built-in components and the props of `Link` | registry.ts:`builtIn`, link.tsx:`LinkProps` | inertia-rsc-build/src/manifest.rs:`BUILT_IN` |
 | What is a tag | rust-view.ts:`isTag` | inertia-rsc-build/src/parse.rs:`jsx_ahead` |
 
@@ -178,7 +183,8 @@ Change these on both sides, in one commit. The Rust files are in `crates/inertia
 
 - `renderPages` keeps unfinished pages in memory until Rust has fetched them, or a time limit ends. [server.tsx:`Rendering`]
 - With Inertia's `cluster: true`, a process that crashed is started again, if one has ever listened. After 10 in a row that stop
-  before they listen, no other is started, and Node ends with code 1 when the last process has stopped. A process with an unfinished page listens on a
+  before they listen, the last of these is not replaced, and Node ends with code 1 when no process is left. One that had
+  listened is still replaced. A process with an unfinished page listens on a
   free port of `127.0.0.1`. [server.tsx:`startAgain`, `ownPort`]
 
 **On the developer's computer**

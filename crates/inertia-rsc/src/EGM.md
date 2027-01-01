@@ -177,24 +177,8 @@ These are public but hidden. A change needs the same change in the compiler or t
 
 ### Shared with the npm package
 
-Change these together with `js/src`:
-
-- The version of the content format, in `$rsc`. [render.rs: `FORMAT`; content.rs: `ServerContent`]
-- The headers `x-rsc-...`, and the names in the address, `_rsc_action`, `_rsc_args` and `_rsc`.
-  [middleware.rs: `Kind`; stored.rs: `OWN`; call.rs: `ACTION`, `ARGS`, `VISIT`]
-- The marks that Node leaves in the HTML, and the messages to it. [node.rs: `STORED`, `take_mark`, `ask`]
-- The address and the widths of `<Image>`. [images.rs: `PATH`, `WIDTHS`]
-- The name `rows` of a long list, and the cookie of the consent. [long_list.rs: `LongList`; consent.rs: `Consent`]
-- The queue `__rsc` and its rows, where `null` ends a piece. [stream.rs: `after_html`, `labelled`]
-- The fields `$args` and `$form` of a call. [call.rs: `ARGS_FIELD`; actions.rs: `MARK`]
-- The meta tag `inertia-rsc-files` in an exported `404.html`. [export.rs: `knows_files`]
-- The names of exported files: `films/1.json` for a visit to `/films/1`, and `index.json`. [export.rs: `file_of`]
-- An action in the content: its id, a space, and the bound arguments as JSON. [actions.rs: `row`]
-- The id of the content, which Node writes as the `nonce` of its scripts. Without exactly this text the real nonce is missing, and a
-  content security policy stops the scripts. [middleware.rs: `place_of_nonce`, `with_nonce`; stream.rs: `nonce_attribute`]
-- What the generated TypeScript imports from `inertia-rsc/action`, and extends in `inertia-rsc/navigation`.
-  [typescript.rs: `HEAD`; links.rs: `declaration`]
-- The digests of errors, `REDIRECT-...` and `HTTP-...`. [render.rs: `REDIRECT`, `HTTP`]
+Headers, names in the address, formats and file names that the npm package knows too are changed on both sides in one commit. All of
+them are in the table "Names shared with Rust" of [js/src/EGM.md](../../../js/src/EGM.md), and a test looks for them in both.
 
 ## Side Effects
 

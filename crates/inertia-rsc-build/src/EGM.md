@@ -106,9 +106,8 @@ The steps for one file:
 
 ### Shared with the npm package
 
-- The format of `client-props.json` is number 1. Change it in both, in `js/src/props/reader.ts` too. [manifest.rs: `parse`]
-- The hash of a file is FNV-1a without the `\r` of a line end, as in `reader.ts`. [manifest.rs: `file_hash`]
-- `BUILT_IN` has the props of the components in the npm package. Change both together. [manifest.rs: `BUILT_IN`]
+Headers, names in the address, formats and file names that the npm package knows too are changed on both sides in one commit. All of
+them are in the table "Names shared with Rust" of [js/src/EGM.md](../../../js/src/EGM.md), and a test looks for them in both.
 
 ## Side Effects
 
