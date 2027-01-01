@@ -1,0 +1,14 @@
+# What `/egm:egm-bootstrap` leaves out: an EGM.md describes the library itself, not its proofs, examples and tests.
+poc/
+prototype-inertia-ssr/
+prototype-prop-check/
+examples/
+docs/
+tests/
+js/test/
+js/dist/
+editors/vscode/test/
+editors/zed/test/
+editors/zed/grammar/
+target/
+node_modules/

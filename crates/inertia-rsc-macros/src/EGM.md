@@ -1,0 +1,66 @@
+# Source of inertia-rsc-macros
+
+## Overview
+
+The attributes of the crate `inertia-rsc`. Each one takes a function or a type of the app, and writes code that calls
+`::inertia_rsc`. `lib.rs` has the macros, and `shape.rs` the JSON shape of a type for `#[typescript]`.
+
+Apps never use this crate by its own name: the code it writes needs `inertia_rsc`. The contract of what it calls is in
+the [source of inertia-rsc](../../inertia-rsc/src/EGM.md).
+
+## Interface
+
+| Macro | Options | What it makes |
+|---|---|---|
+| `#[action]` | none | A constant of type `Action<fn(...) -> ...>`, with the name of the function |
+| `#[typescript]` | none | The same type, with `ts_rs::TS` and its JSON shape |
+| `#[use_cache]` | `private`, `store = "..."` | An `async fn` that looks in the cache first |
+| `#[once_per_request]` | none | A `fn` that returns a future. The work is shared in the request |
+| `#[stored_page]` | `paths = function`, `static`, `cdn` | The handler, and its entry in the list of stored pages |
+| `#[derive(CacheProps)]` | none | `CacheProps` for a struct with fields of type `Node` |
+
+[lib.rs: `action`, `typescript`, `use_cache`, `once_per_request`, `stored_page`, `cache_props`]
+
+Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
+
+## Invariants
+
+- What a macro refuses is a `syn::Error`, which becomes a compile error, and no panic. [lib.rs: `action`, `use_cache`]
+- `#[action]` needs an `async fn` with a first argument and a return type, without generics. It does not check the types
+  itself. The trait `ActionFn` does that, also for the limit of six arguments. [lib.rs: `expand`]
+- `#[use_cache]`, `#[once_per_request]` and `#[stored_page]` refuse a function that is not async, generics, `self`, and an
+  argument that is a reference and not `'static`. A reference inside another type is not seen. They keep the function inside, with the name `make`. [lib.rs: `wrap`]
+- `#[use_cache]` needs a return type. [lib.rs: `expand_cached`]
+- `#[use_cache]` refuses calls that read the request, such as `context::get(...)`. `REQUEST_HELPERS` is the list.
+  [lib.rs: `REQUEST_HELPERS`, `refuse_request_helpers`]
+  - With `private`, the helpers of the visitor are allowed: `context::{get, all, has}` and `session::{csrf_token, csrf_field}`.
+  - The check sees only calls in the function itself, written with the module. An imported `get()` is not seen. The crate
+    `inertia-rsc` looks at the result as well.
+- `#[stored_page]` refuses arguments of one visitor, by the name of the type, also in an `Option`. An alias is not seen.
+  [lib.rs: `OF_A_VISITOR`, `last_name`]
+- `#[once_per_request]` makes a `fn` and not an `async fn`: the place of the call decides which values it shares, and not the
+  place of the `await`. [lib.rs: `expand_once`]
+- `#[derive(CacheProps)]` refuses enums and unions. The key has all fields, in order. [lib.rs: `cache_props`]
+
+### Shapes
+
+- A shape that is not known for sure is `Any`, and is not compared. An option of serde or ts-rs that `shape.rs` does not know
+  gives `Any` too, and no error. [shape.rs: `known`, `Options`]
+- Known shapes: a struct with named fields, a struct around one value, and an enum with only plain variants.
+  [shape.rs: `known`]
+- Shapes are compared six objects deep. Each depth has its own implementation. [shape.rs: `of`]
+- All eight cases of `rename_all` follow serde. `rename` wins. [shape.rs: `Case`]
+
+## Side Effects
+
+- The macros read and write no files.
+- `#[action]` registers a `Registered`, and `#[stored_page]` a `StoredHandler`, with `inventory`. So they work without a list in
+  the app. [lib.rs: `expand`, `expand_stored`]
+- `#[derive(CacheProps)]` also writes `::laravel::Result`. So the app needs the crate `laravel` under that name.
+  [lib.rs: `cache_props`]
+
+## Verification
+
+- Run: `cargo test -p inertia-rsc-macros`
+- The tests of what the macros make are in the other crates: `cargo test -p inertia-rsc`, and
+  `cargo test -p inertia-rsc-build` for the shapes.

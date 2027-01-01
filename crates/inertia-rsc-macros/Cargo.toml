@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+exclude = ["EGM.md"] # For work on the crate, not for its users.
 
 [lib]
 proc-macro = true
