@@ -44,7 +44,7 @@ Put these in one folder. No `.rsx` file, no Rust and no `npm` are needed there, 
 | `resources/views/` | the same | The HTML around each page |
 | `bootstrap/ssr/` | the same | The file for Node. Your program also looks whether it is there |
 | `lang/` | the same | Only when your app is translated |
-| | `storage/` | An empty folder that your program can write to |
+| | `storage/` | A folder that your program can write to, with an empty folder `app` in it: a SQLite database is usually there |
 
 ## Settings
 
@@ -85,7 +85,7 @@ WantedBy=multi-user.target
 ```
 
 The other one is `my-app-node.service`. It is the same, except for two lines: `ExecStart=/usr/bin/node bootstrap/ssr/app.js`, and
-`Environment=NODE_ENV=production` below it. `systemctl enable --now my-app my-app-node` starts both.
+`Environment=NODE_ENV=production` below it. `systemctl enable --now my-app my-app-node` starts both. We have not tried these two files on a server.
 
 ### HTTPS
 
@@ -118,7 +118,7 @@ own: only there can it go on with the slow parts of a page.
 ## Is it working?
 
 - **Your program** answers `200` at `/up`, when `with_routing` in `src/app.rs` has `.health("/up")`, as in Laravel's starter app. It does so for
-  every host, so a load balancer can ask by IP address. It says nothing about Node.
+  every host, so a load balancer can ask by IP address. It says nothing about Node or the database.
 - **Node** answers at `http://127.0.0.1:13714/health`, from the server itself.
 - **Both:** `npx inertia-rsc doctor --url https://example.com/` on your own computer says whether that page comes with HTML.
 
@@ -181,15 +181,21 @@ To try it on your own computer, `APP_URL` is `http://localhost:8000`.
    docker exec my-app-2 node -e "fetch('http://127.0.0.1:13714/health').then(({ status }) => console.log(status))"
    ```
 
-4. Send new visitors to it: change the port in the server for HTTPS.
+4. Send new visitors to it: change the port in the server for HTTPS, and let it read its settings again, with `nginx -t && systemctl reload nginx`.
 5. Stop the old one with `SIGTERM`. It finishes the requests that it has, for up to 20 seconds (`SERVER_SHUTDOWN_TIMEOUT`). Give it longer
    than that before you force it: `docker stop` waits only 10 seconds unless you say `-t 30`.
 
 To go back, start the old image again and send visitors to it.
 
-**On one server by hand**, both versions want the same two ports. Copy the new files into a folder beside the old one, with the same `.env`, and
-run the migrations there. Then stop both services, give the new folder the name of the old one, and start them. Nobody is answered for that moment.
-Keep the old folder: to go back, change the names again. What the app has written to `storage/` must come along.
+**On one server by hand**, both versions want the same two ports, so nobody is answered for some seconds:
+
+1. Copy the new files to the server, into a folder of their own.
+2. Stop both services.
+3. In the app's folder, move the program, `public/`, `resources/`, `bootstrap/` and `lang/` away, and the new ones in. `.env` and `storage/` stay
+   where they are, with what your app has written.
+4. Run `./my-app migrate --force`, and start both services.
+
+To go back, do the same with the files that you moved away. What the migrations have changed stays changed, here and with containers.
 
 **Pages that are open meanwhile** keep working. When the scripts have changed, their next visit loads the page in full, and what was typed there is
 lost. A component in `lazy` that such a page has not shown yet cannot be loaded, because its file is gone with the old version.
