@@ -60,6 +60,13 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: npm ci
       - run: node scripts/checks-can-fail.mjs ${{ matrix.app }}
+      # Above, only one of its checks counts. Here each does, and it loads three times as many pages as by hand.
+      - if: matrix.app == 'venues' && !cancelled()
+        run: examples/venues/run.sh
+        env:
+          SUITES: loads
+          LOADS_SECONDS: 180
+          SLOW_PARTS: 1
 
   nextjs:
     runs-on: ubuntu-latest

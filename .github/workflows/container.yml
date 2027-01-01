@@ -11,6 +11,8 @@ on:
       - 'tsconfig.json'
       - 'examples/gallery/**'
       - 'examples/venues/e2e/support.mjs'
+      - 'examples/venues/package*.json'
+      - 'examples/*/Cargo.toml'
       - 'tests/starter/**'
       - 'tests/pack.sh'
       - 'Cargo.toml'

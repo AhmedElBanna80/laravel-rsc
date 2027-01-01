@@ -70,7 +70,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 | The first line of an answer to an action, which has `X-Rsc-Action` too, with `result`, `redirect`, `state`, `page` and `content` | actions.ts:`run` | stream.rs:`ACTION`, `answer`, `with_page`, middleware.rs:`answer` |
 | `texts.json`, in the folder `rsx` | quick-texts.ts:`readTexts` | inertia-rsc-build/src/lib.rs:`texts.json` |
 | `__rsc`, the rows in the document | rows.ts:`followDocument` | stream.rs:`after_html` |
-| `<!--rsc-html:…-->`, `done`, and the message in `$rsc` | server.tsx:`renderPages`, `DONE`, `Message` | node.rs:`STORED`, `take_mark`, `DONE`, `ask` |
+| `<!--rsc-html:…-->`, `done`, `gone`, and the message in `$rsc` | server.tsx:`renderPages`, `DONE`, `GONE`, `Message` | node.rs:`STORED`, `take_mark`, `DONE`, `GONE`, `ask` |
 | The id of the content as the `nonce` of a script, until Rust puts the real one there. The text must be the same to the letter, or a content security policy stops the scripts | server-inserted.ts:`NoncePlace`, server.tsx:`nonce` | middleware.rs:`place_of_nonce`, `with_nonce`, stream.rs:`nonce_attribute` |
 | `Script` with `beforeInteractive`, which needs that nonce | script.tsx:`Script` | render.rs:`beforeInteractive` |
 | Node waits 10 seconds, and Rust 20 for Node. Rust must wait longer | server.tsx:`WAIT` | node.rs:`ask` |

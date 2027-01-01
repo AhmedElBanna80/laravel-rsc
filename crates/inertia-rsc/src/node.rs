@@ -37,6 +37,8 @@ struct Answer {
 }
 
 const DONE: &str = "done";
+/// With [`DONE`], when this process does not know the page, for example because it was started again.
+const GONE: &str = "gone";
 
 /// What Node adds to the HTML of a page when it can go on with it.
 /// Node leaves it in a page that will be stored: it has rendered this one.
@@ -85,7 +87,11 @@ pub(crate) fn html(
                 return None;
             }
             let answer = ask(&url, json!({ "id": id, "wait": true }), &stopped).await?;
-            let done = answer.head.iter().any(|line| line == DONE);
+            let says = |word| answer.head.iter().any(|line| line == word);
+            if says(GONE) {
+                lost(&url, "Node does not know this page", &stopped);
+            }
+            let done = says(DONE);
             Some((answer.body, done))
         }
     });
@@ -114,7 +120,7 @@ async fn bring(
     }
 }
 
-/// When it fails, it sets `stopped`. The first to do so says it in the log.
+/// When it fails, it sets `stopped`: see [`lost`].
 async fn ask(url: &str, message: Json, stopped: &AtomicBool) -> Option<Answer> {
     // The rest makes it look like a page to Inertia's server, for its error messages.
     let page = json!({ "component": "slow parts", "props": {}, "url": "", "$rsc": message });
@@ -128,7 +134,12 @@ async fn ask(url: &str, message: Json, stopped: &AtomicBool) -> Option<Answer> {
         Ok(response) => format!("status {}", response.status()),
         Err(error) => error.to_string(),
     };
-    // Node has made the page just now, so this is not because nobody started it. The browser draws the slow parts.
+    lost(url, &reason, stopped);
+    None
+}
+
+/// Node has made the page just now, so this is not because nobody started it. The browser draws the slow parts.
+fn lost(url: &str, reason: &str, stopped: &AtomicBool) {
     if !stopped.swap(true, Ordering::Relaxed) {
         tracing::warn!(
             url,
@@ -136,7 +147,6 @@ async fn ask(url: &str, message: Json, stopped: &AtomicBool) -> Option<Answer> {
             "Node did not go on with the slow parts of a page"
         );
     }
-    None
 }
 
 /// Inertia's own, and what [`node_at`] was given last.
@@ -400,6 +410,9 @@ mod tests {
         }
         let whole = "HTTP/1.1 200 OK\r\ncontent-length: 27\r\nconnection: close\r\n\r\n{\"head\":[\"done\"],\"body\":\"\"}";
         assert_eq!(warnings_for(whole).await, 0);
+        // Started again between the page and its slow parts.
+        let gone = "HTTP/1.1 200 OK\r\ncontent-length: 34\r\nconnection: close\r\n\r\n{\"head\":[\"done\",\"gone\"],\"body\":\"\"}";
+        assert_eq!(warnings_for(gone).await, 1);
     }
 
     #[test]

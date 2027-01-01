@@ -16,7 +16,7 @@ WORKDIR /src/$APP
 RUN npm ci --no-audit --no-fund
 RUN npm run build:ssr
 # Only what the program reads while it runs.
-RUN mkdir -p /app/storage /app/resources /app/bootstrap \
+RUN mkdir -p /app/storage/app /app/resources /app/bootstrap \
   && mv public /app/public && mv resources/views /app/resources/views && mv bootstrap/ssr /app/bootstrap/ssr \
   && if [ -d lang ]; then mv lang /app/lang; fi
 

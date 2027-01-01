@@ -2,7 +2,7 @@
 // still passes proves nothing: it would not notice a fault either. They also run with the whole library, where they must
 // pass: one that always fails proves nothing either.
 //
-//   node scripts/checks-can-fail.mjs            all of them: about 15 minutes on a fast Mac, on port 8000
+//   node scripts/checks-can-fail.mjs            all of them: about 20 minutes on a fast Mac, on port 8000
 //   node scripts/checks-can-fail.mjs teams      those whose app or check has this word
 //
 // It changes the files here and puts them back, so commit your own changes first and make no others meanwhile.
@@ -172,6 +172,15 @@ export const PIECES = [
     suites: 'cdn',
     check: 'the CDN never gives one visitor what is for another',
   },
+  {
+    without: 'keeping idle connections longer than Rust does',
+    file: 'js/src/server.tsx',
+    from: '  stayConnected();\n  sayWhichReact',
+    to: '  sayWhichReact',
+    app: 'venues',
+    suites: 'loads',
+    check: 'also when Node closes its connections soon',
+  },
 ];
 
 const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
@@ -179,8 +188,9 @@ const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' 
 let running;
 /** Its output. In a group of its own, so that a stop of this script can end the servers too. */
 function run({ app, suites }) {
+  // `loads` measures no time in a browser, and with slower parts it sees fewer pages.
   return new Promise((resolve) => {
-    const child = running = spawn(`examples/${app}/run.sh`, { cwd: ROOT, env: { ...process.env, MODE: 'production', BROWSER: 'chromium', ...(suites && { SUITES: suites }) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = running = spawn(`examples/${app}/run.sh`, { cwd: ROOT, env: { ...process.env, MODE: 'production', BROWSER: 'chromium', ...(suites && { SUITES: suites }), ...(suites === 'loads' && { SLOW_PARTS: '1' }) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (output += text));
     child.on('close', () => {

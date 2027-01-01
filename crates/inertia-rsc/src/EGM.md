@@ -201,7 +201,8 @@ in backticks. When you find one that is missing there, add it.
   [images.rs: `store`, `tidy`; export.rs: `export`]
 - **Source files of the app**: in a local debug build, the first request writes `resources/js/server/*.ts`, and removes those of
   modules that have no actions any more. When the files are out of date, the test macros write them too, and then fail. With `CI` set they only fail. [middleware.rs: `handle`; typescript.rs: `write`, `apply_or_tell`; links.rs: `FILE`]
-- **Log**: one warning for each page whose slow parts Node does not go on with, when a request for them fails. [node.rs: `ask`]
+- **Log**: one warning for each page whose slow parts Node does not go on with, when a request for them fails or
+  Node does not know the page. [node.rs: `lost`]
 - **Network**: requests to Node, and to the sites of pictures. [node.rs: `ask`; files.rs: `fetch`]
 - **Cookies**: `rsc_draft` is written and read, and `rsc_consent` is read. [draft.rs: `write`, `read`; consent.rs: `read`]
 - **Whole process**: the address of Node, the crawlers, the hooks for errors and the hook for the CDN. They hold for all requests.

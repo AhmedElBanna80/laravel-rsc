@@ -4,6 +4,7 @@
 #   ./run.sh                    built scripts, Inertia's Node process
 #   MODE=development ./run.sh   Vite's dev server
 #   ./run.sh serve              only start the servers, on http://localhost:8000
+#   SUITES=loads ./run.sh       load pages some thousand times, also while Node is killed
 #   ./run.sh measure            compare with an ordinary Inertia page, optimized build
 #   tests/compare/run.sh        compare with Next.js: runs this with `compare`
 set -e
@@ -42,6 +43,7 @@ else
 fi
 trap 'kill $SSR $APP 2>/dev/null || true' EXIT
 $BIN serve & APP=$!
+export APP_PID=$APP # `loads` looks at its memory.
 # shellcheck disable=SC1091
 . ../wait.sh
 for port in 8000 $([ "$MODE" = development ] && echo 5173 || echo 13714); do
