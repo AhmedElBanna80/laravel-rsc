@@ -37,43 +37,51 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
 ### Actions
 
 - `Action` is a function as a prop. `bind` fixes its next argument. [actions.rs: `Action`, `bind`]
-- `ActionContext` has `extract`, `limit`, `flash`, `clear_history` and `skip_refresh`. [actions.rs: `ActionContext`]
-- `FormData` has `get`, `get_all`, `validate` and `check`. [actions.rs: `FormData`]
-- `FieldErrors` has the messages for a form, with `with` and `catch`. [actions.rs: `FieldErrors`]
+- `ActionContext` has `extract`, `limit`, `flash`, `clear_history` and `skip_refresh`. [actions.rs: `extract`, `limit`, `flash`,
+  `clear_history`, `skip_refresh`, `ActionContext`]
+- `FormData` has `get`, `get_all`, `validate` and `check`. [actions.rs: `get`, `get_all`, `validate`, `check`, `FormData`]
+- `FieldErrors` has the messages for a form, with `with` and `catch`. [actions.rs: `with`, `catch`, `FieldErrors`]
 - `redirect` leaves an action or a component. [actions.rs: `redirect`]
 - `Sealed` is a bound argument that the visitor can neither read nor change. [sealed.rs: `Sealed`]
 - `is_action` tells middleware that a request is a call. [call.rs: `is_action`]
 
 ### Caches
 
-- `cached`, `cache_tag`, `cache_life`, `CacheLife`, `update_tag` and `revalidate_tag` work with data. [cache.rs: `cached`]
+- `cached`, `cache_tag`, `cache_life`, `CacheLife`, `update_tag` and `revalidate_tag` work with data. [cache.rs: `cache_tag`, `cache_life`,
+  `CacheLife`, `update_tag`, `revalidate_tag`, `cached`]
 - `CacheProps` is what an argument of a `#[use_cache]` function implements. [use_cache.rs: `CacheProps`]
-- `connection`, `Connection`, `revalidate_path` and `store_pages` work with stored pages. [stored.rs: `store_pages`]
+- `connection`, `Connection`, `revalidate_path` and `store_pages` work with stored pages. [stored.rs: `connection`, `Connection`,
+  `revalidate_path`, `store_pages`]
 - `on_expire` tells a CDN what has changed. [cdn.rs: `on_expire`]
 - `draft_mode` and `DraftMode` show an editor the site without anything stored. [draft.rs: `draft_mode`, `DraftMode`]
 
 ### The site
 
 - `export_pages` and `export_pages_under` write the site as files. [export.rs: `export_pages`, `export_pages_under`]
-- `Sitemap`, `SitemapUrl`, `SitemapIndex`, `RobotsTxt` and `WebManifest` are answers of a handler. [site.rs: `Sitemap`]
-- Feature `images`: `Images` has the route `GET /_image`. `picture` reads a file in `public`, as `Picture`. [images.rs: `Images`, `picture`]
+- `Sitemap`, `SitemapUrl`, `SitemapIndex`, `RobotsTxt` and `WebManifest` are answers of a handler. [site.rs: `SitemapUrl`, `SitemapIndex`,
+  `RobotsTxt`, `WebManifest`, `Sitemap`]
+- Feature `images`: `Images` has the route `GET /_image`. `picture` reads a file in `public`, as `Picture`. [images.rs: `Picture`,
+  `Images`, `picture`]
 - Feature `og`: `ImageResponse` draws a node as a PNG. [og.rs: `ImageResponse`]
 
 ### Other
 
 - `after` runs work after the response. `Consent` has the visitor's answers about cookies. `Tainted` holds a value that cannot be
   serialized. [after.rs: `after`; consent.rs: `Consent`; tainted.rs: `Tainted`]
-- `on_request_error`, `RequestError` and `ErrorKind` are for a service that collects errors. [report.rs: `on_request_error`]
+- `on_request_error`, `RequestError` and `ErrorKind` are for a service that collects errors. [report.rs: `RequestError`, `ErrorKind`,
+  `on_request_error`]
 - `node_at` is for a Node process at another address. `CRAWLERS` has the words that tell a crawler.
   [node.rs: `node_at`; middleware.rs: `CRAWLERS`]
 - From the macros crate: `action`, `once_per_request`, `stored_page`, `typescript`, `use_cache` and the derive `CacheProps`.
-  [lib.rs: `inertia_rsc_macros`]
-- Macros: `install!`, `rsx_mod!`, and for tests `check_typescript!` and `check_links!`. [lib.rs: `install`, `check_links`]
+  [lib.rs: `action`, `once_per_request`, `stored_page`, `typescript`, `use_cache`, `CacheProps`, `inertia_rsc_macros`]
+- Macros: `install!`, `rsx_mod!`, and for tests `check_typescript!` and `check_links!`. [lib.rs: `rsx_mod`, `check_typescript`, `install`,
+  `check_links`]
 
 ### Tests of apps: `testing`
 
-- `show` renders a node. Its `Shown` has `at_first`, `text`, `find`, `find_all`, `prop`, `assert_see` and `assert_dont_see`. [testing.rs: `show`, `Shown`]
-- `action` and `submit` build a call, and `answer` reads its response as `Answer`. [testing.rs: `submit`, `answer`]
+- `show` renders a node. Its `Shown` has `at_first`, `text`, `find`, `find_all`, `prop`, `assert_see` and `assert_dont_see`. [testing.rs:
+  `at_first`, `text`, `find`, `find_all`, `prop`, `assert_see`, `assert_dont_see`, `show`, `Shown`]
+- `action` and `submit` build a call, and `answer` reads its response as `Answer`. [testing.rs: `action`, `Answer`, `submit`, `answer`]
 - `find` panics when nothing is found. Client components do not run: only their props and children are there.
   [testing.rs: `find`, `parts`]
 
@@ -86,7 +94,8 @@ These are public but hidden. A change needs the same change in the compiler or t
 - `props` checks the props of client components by their type. `shapes` compares the objects of actions while the app is compiled.
   [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`]
 - For the macros: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`, `StoredHandler` and
-  `run_stored_page`. [lib.rs: `Registered`, `run_stored_page`]
+  `run_stored_page`. [lib.rs: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`,
+  `StoredHandler`, `run_stored_page`]
 
 ## Invariants
 
@@ -172,8 +181,9 @@ These are public but hidden. A change needs the same change in the compiler or t
 - A source picture has at most 50 MiB, and sides of 16,384 pixels. A GIF or a moving WebP is passed on as it is, without a look at
   its sides. `picture` checks only the sides. [images.rs: `LARGEST_FILE`, `LARGEST_SIDE`]
 - `export_pages` refuses a folder with files in it or in `public`, Vite's dev server (`public/hot`), and a page that needs the app.
-  `export_pages_under` refuses an `ASSET_URL` that leads to another path of the same host. It writes nothing until all pages are made.
-  [export.rs: `export`, `needs_no_app`]
+  `export_pages_under` refuses an `ASSET_URL` that leads to another path of the same host. They write nothing until all
+  pages are made and each address is known to be the name of a file, and of no folder.
+  [export.rs: `export`, `needs_no_app`, `relative`, `file_and_folder`]
 
 ### Shared with the npm package
 

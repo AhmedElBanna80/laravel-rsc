@@ -45,7 +45,7 @@ export class QuickTexts {
   readonly file = join(this.#work, 'texts.json');
   #program: string | undefined;
   /** Of `build.rs` as it is now: it was fit for this, or how often it was not. */
-  #tried: { version: string; isFit: boolean; times: number } | undefined;
+  #tried: { version: string; isFit: boolean; times: number; late: number } | undefined;
   readonly #say: (line: string) => void;
   /** What the newest build has, and what the running app has. */
   #built: Texts | undefined;
@@ -64,17 +64,23 @@ export class QuickTexts {
 
   /** Without cargo it may make something else, for example with a version in a text, or need very long. */
   #isFit(program: string): boolean {
-    const version = `${program} ${statSync(program).mtimeMs}`;
-    if (this.#tried?.version !== version) this.#tried = { version, isFit: false, times: 0 };
+    const made = statSync(program, { throwIfNoEntry: false });
+    if (!made) return false; // Removed since, for example by `cargo clean`.
+    const version = `${program} ${made.mtimeMs}`;
+    if (this.#tried?.version !== version) this.#tried = { version, isFit: false, times: 0, late: 0 };
     const tried = this.#tried;
     // The second time is for a file that was saved between the build and this.
     if (!tried.isFit && tried.times < TRIES) {
       tried.times++;
-      const made = this.#compile(program);
-      tried.isFit = !!made && JSON.stringify(made) === JSON.stringify(this.#built);
-      if (!tried.isFit && tried.times === TRIES) this.#say('inertia-rsc: a changed text is on the page after the build, and not before it, because `build.rs` is slow or makes something else without cargo');
+      const texts = this.#compile(program);
+      tried.isFit = !!texts && JSON.stringify(texts) === JSON.stringify(this.#built);
+      if (!tried.isFit && tried.times === TRIES) this.#giveUp();
     }
     return tried.isFit;
+  }
+
+  #giveUp(): void {
+    this.#say('inertia-rsc: a changed text is on the page after the build, and not before it. Either `build.rs` is slow or makes something else without cargo, or files were saved during the builds. It is tried again when `build.rs` has changed, or after a restart');
   }
 
   /** What the files have now. `null` when it took too long. */
@@ -96,10 +102,14 @@ export class QuickTexts {
     if (running === undefined || this.#program === undefined) return false;
     const texts = this.#compile(this.#program);
     if (texts === null) {
-      // A busy computer, perhaps. It is tried once more, after the next build.
+      // A busy computer, perhaps. It is tried once more, after the next build. Each time costs a second.
       this.#program = undefined;
-      this.#tried = { ...this.#tried!, isFit: false, times: TRIES - 1 };
+      const tried = this.#tried!;
+      tried.isFit = false;
+      tried.times = ++tried.late < TRIES ? TRIES - 1 : TRIES;
+      if (tried.late === TRIES) this.#giveUp();
     }
+    if (texts) this.#tried!.late = 0;
     if (!texts || !isSame(texts, running)) return false;
     const changed = Object.entries(texts).flatMap(([module, now]) => {
       const entries = now.flatMap((text, number) => (text === running[module]![number] ? [] : [[number, text] as const]));

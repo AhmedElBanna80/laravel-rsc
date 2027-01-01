@@ -87,4 +87,4 @@ Also corrected:
 - `js/src` said that Node ends after 10 failures. It does not replace the last of these then, and ends when no process
   is left.
 - The test read only names in square brackets, and accepted a part of a longer word. It now reads the tables too, compares whole words,
-  looks for each file that is named and for each name that both sides share, and compares the public names of the npm package with the code.
+  looks for each file that is named and on both sides for the names in backticks in that table, and compares the public names of the npm package with the code.

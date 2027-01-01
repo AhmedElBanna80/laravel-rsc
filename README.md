@@ -276,6 +276,8 @@ async fn links_lead_somewhere(app: Application) {
 
 - Put it in the crate with the `.rsx` files, under `src`. In the folder `tests` it sees no links.
 - It sees addresses that are written in the `href`: `"/films"` and `format!("/films/{}", film.id)`. A file in `public` is fine too.
+- It cannot read an address that starts with a prefix from a setting, such as `format!("{}/films", prefix())`. For that,
+  [examples/docs](examples/docs) has a test that asks the app for each link on its pages.
 - It also writes `resources/js/server/app-routes.d.ts`, which you commit. From then on TypeScript refuses other addresses in
   `<Link>` and `useRouter`. One that you compute needs a word: `address as Address`, a type from `inertia-rsc/navigation`.
 - TypeScript cannot say "one part of a path", so it takes `/films/7/anything` for `/films/{film}`. It does not know the files
@@ -1125,6 +1127,9 @@ pub async fn export(folder: String) -> laravel::Result<()> {
 
 - `/films/1` becomes `films/1.html`, and `films/1.json` for a visit by a link. The host must find `films/1.html` for the
   address `/films/1`, as many do. The page that your app shows for an unknown address becomes `404.html`.
+  The visitor's address stays in the address bar, and `usePathname` gives it there. The HTML was made at `/404`, so do not let an attribute
+  such as `className` depend on the address in that page: React corrects only text. An address in the last argument is the name of a
+  file, so it cannot end in `/`.
 - The folder must be new or empty. All of `public` is copied, also what `public/storage` leads to. A route with parameters must name its pages with `paths`.
 - **It is an error when a page needs the app:** a part calls `connection()`, or it has an action, more rows of a
   `LongList`, or an `<Image>` without a `loader`. Also when a part fails, the page has no server content, or Node does not run or cannot make its HTML. With

@@ -1,5 +1,5 @@
 // Each folder of the library has an EGM.md, which says what it offers and what must stay true. A name that
-// one cites with its file is in that file.
+// one cites with its file is in that file, and of `a.b` or `A::b` at least `b`.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
