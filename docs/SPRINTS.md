@@ -266,13 +266,16 @@ Still open from it: a photo that once was not there after a reload in WebKit (#5
 ## Sprint 15 (1.23): from your computer to a server
 
 In the order of [these numbers](sprints/14-plan.txt). Together these are 10 points where a sprint has 8, so the last one may wait. The site for
-the documentation is not among them: whether it goes online is the author's decision.
+the documentation is not among them: whether it goes online is the author's decision. When
+each is done is in its issue.
 
-- [ ] A guide and a tested container file that bring an app and its Node process to a server, from a real release build.
-- [ ] A script loads pages thousands of times, also while Node is started again, and fails when one lacks a part or the memory keeps growing.
-- [ ] While you develop, a new tag without Rust code is on screen in less than a second too. First a small experiment.
+- [x] A guide and a tested container file that bring an app and its Node process to a server, from a real release build (#80). GitHub
+      builds it for the gallery and for Laravel's starter app.
+- [ ] A script loads pages thousands of times, also while Node is started again, and fails when one lacks a part,
+      a request hangs or the memory keeps growing (#81).
+- [ ] While you develop, a new tag without Rust code is on screen in less than a second too. First a small experiment (#82).
 - [ ] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it.
-      Last, when there is room.
+      Last, when there is room (#86).
 
 ## Not in the list
 

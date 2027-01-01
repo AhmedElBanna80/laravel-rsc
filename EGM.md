@@ -20,6 +20,7 @@ One library in two parts, which work only in the same version: three Rust crates
 - Crates: [crates/EGM.md](crates/EGM.md) - the library `inertia-rsc`, its macros and its compiler
 - npm package: [js/EGM.md](js/EGM.md) - the browser and Node part, the Vite plugin, the command line and the language server
 - Editors: [editors/EGM.md](editors/EGM.md) - VS Code, Zed, Neovim and Helix
+- Container: [deploy/EGM.md](deploy/EGM.md) - a container file for apps, and its check
 - Scripts: [scripts/EGM.md](scripts/EGM.md) - tests, checks of the checks, new versions, and the plan of a sprint
 
 Without an `EGM.md`, because they are no part of the library: `examples` (apps that show and test it in a browser), `tests` (an app from Laravel's starter,
@@ -49,4 +50,5 @@ they were.
 
 - Run: `cargo test --workspace` and `npm test`
 - With the browser checks: `scripts/test.sh full`
-- For each pull request, GitHub runs [tests.yml](.github/workflows/tests.yml).
+- For each pull request, GitHub runs [tests.yml](.github/workflows/tests.yml), and [container.yml](.github/workflows/container.yml) when it
+  changes the library, the gallery or `deploy/`.

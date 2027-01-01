@@ -195,6 +195,7 @@ fn configure() -> ApplicationBuilder {
                 route.get("/as/{name}", write_as);
                 route.get("/preview/{what}", preview);
             });
+            routing.health("/up");
             // Files have no session.
             routing.routes(|route| {
                 Images::new().qualities([75, 40]).routes(route);

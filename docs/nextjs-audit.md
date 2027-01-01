@@ -5,12 +5,12 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 124 | This library has it, or it needs nothing but this library |
-| Laravel | 49 | Laravel Rust, or the web server in front of it, does it |
+| Here | 127 | This library has it, or it needs nothing but this library |
+| Laravel | 48 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
-| Guide | 27 | A page without a feature of its own |
-| Not for us | 85 | It is about Next.js itself, its bundlers, or hosting |
+| Guide | 26 | A page without a feature of its own |
+| Not for us | 84 | It is about Next.js itself, its bundlers, or hosting |
 | Missing | 0 | It would be useful here, and is not there |
 
 "Here" does not mean that it is equal in everything. The differences are in the tables below and in
@@ -105,7 +105,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 |---|---|---|
 | `app/getting-started/caching` | Here | `#[use_cache]`, `cache_life`, `cache_tag`, `update_tag`, `revalidate_tag` |
 | `app/getting-started/css` | Vite | CSS Modules, Tailwind and global CSS |
-| `app/getting-started/deploying` | Guide | `docs/publishing.md` is about the package; an app is deployed as any Laravel app, with Inertia's Node process |
+| `app/getting-started/deploying` | Here | `docs/deploying.md`, with a container file |
 | `app/getting-started/error-handling` | Here | `ErrorBoundary`, `errorFallback`, statuses |
 | `app/getting-started/fetching-data` | Here | `async fn` components, `<Suspense>`, `use(promise)`, `#[once_per_request]` |
 | `app/getting-started/fonts` | Vite | `fonts` of `laravel-vite-plugin` |
@@ -192,7 +192,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/request-insights` | Here | In part, since 1.10: async components in the browser's Performance panel. Queries are only in Laravel's `tracing` |
 | `app/guides/sass` | Vite | With the package `sass-embedded` |
 | `app/guides/scripts` | Here | `<Script>` |
-| `app/guides/self-hosting` | Laravel | Every app is |
+| `app/guides/self-hosting` | Here | `docs/deploying.md`, and Laravel's own guide |
 | `app/guides/server-actions` | Here | `#[action]` |
 | `app/guides/server-and-client-boundary` | Here | Checked props, `children` through client components |
 | `app/guides/single-page-applications` | Inertia | That is what Inertia makes |
@@ -369,7 +369,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/mdxRs` | Here | `.mdx` is compiled in Rust |
 | `app/api-reference/config/next-config-js/onDemandEntries` | Not for us | Of the dev server of Next.js |
 | `app/api-reference/config/next-config-js/optimizePackageImports` | Vite | Dependencies and `ssr.external` |
-| `app/api-reference/config/next-config-js/output` | Not for us | A Rust program is one file |
+| `app/api-reference/config/next-config-js/output` | Here | `export_pages` for `'export'`, and Vite's `ssr.noExternal` for `'standalone'` |
 | `app/api-reference/config/next-config-js/outputHashSalt` | Not for us | Of the build of Next.js. `out_dir` and file names are options of Cargo and Vite |
 | `app/api-reference/config/next-config-js/pageExtensions` | Not for us | Of the build of Next.js. `out_dir` and file names are options of Cargo and Vite |
 | `app/api-reference/config/next-config-js/partialPrefetching` | Here | `<Link prefetch="shell">` is one request for each address |

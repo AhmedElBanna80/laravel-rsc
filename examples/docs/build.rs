@@ -7,11 +7,16 @@ use inertia_rsc_build::{headings, Compiler};
 use pulldown_cmark::{Event, Options, Parser};
 
 /// The file, the address of its page, and the name of the page. The README has a page for each chapter.
-const GUIDES: [(&str, &str, &str); 3] = [
+const GUIDES: [(&str, &str, &str); 4] = [
     (
         "docs/from-nextjs.md",
         "coming-from-nextjs",
         "Coming from Next.js",
+    ),
+    (
+        "docs/deploying.md",
+        "deploying",
+        "Putting an app on a server",
     ),
     ("docs/measurements.md", "measurements", "Measurements"),
     ("docs/interface.md", "interface", "The interface"),

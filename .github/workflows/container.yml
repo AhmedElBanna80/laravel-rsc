@@ -1,0 +1,59 @@
+# Does an app start from the container file that docs/deploying.md describes? When it, the library or the gallery changes, and each week.
+name: Container
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - 'crates/**'
+      - 'js/src/**'
+      - 'js/agents/**'
+      - 'tsconfig.json'
+      - 'examples/gallery/**'
+      - 'examples/venues/e2e/support.mjs'
+      - 'tests/starter/**'
+      - 'tests/pack.sh'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/example-packages.mjs'
+      - '.github/workflows/container.yml'
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # An app in this repository, and a stranger's: Laravel's starter app with the library and a copy of deploy/.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: gallery
+            run: deploy/check.sh
+          - app: starter
+            run: CONTAINER=1 tests/starter/run.sh
+    name: container (${{ matrix.app }})
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup component add rustfmt clippy
+      - run: npm ci --no-audit --no-fund
+      - run: cargo fetch # tests/pack.sh works without the network.
+      - run: ${{ matrix.run }}

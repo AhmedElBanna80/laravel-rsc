@@ -5,6 +5,7 @@ Not published yet: [docs/publishing.md](docs/publishing.md). How it got here:
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [Coming from Next.js](docs/from-nextjs.md) ·
+[Putting an app on a server](docs/deploying.md) ·
 [Measured against Inertia and Next.js](docs/measurements.md) ·
 [The interface](docs/interface.md)
 
@@ -179,7 +180,8 @@ two differ, the page is loaded again once; if they still differ, `errorFallback`
 and the error names both.
 
 In production, build with `npm run build:ssr` and run Inertia's Node process with `NODE_ENV=production`:
-`NODE_ENV=production npm run ssr`.
+`NODE_ENV=production npm run ssr`. All else that a server needs, with a container file, is in
+[Putting an app on a server](docs/deploying.md).
 
 **Large pages and many visitors.** React makes the HTML of a first visit, and one Node process uses one core for it.
 Inertia can start one for each core, in `ssr.tsx`: `{ host: '127.0.0.1', cluster: true }`. In

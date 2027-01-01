@@ -2,6 +2,8 @@
 # Laravel's own starter app, set up as a stranger would: `npm install inertia-rsc` and
 # `npx inertia-rsc init`, with the packed library. Then the app's own checks, and a page in a
 # browser, in production and in development. Needs the network, and free ports 8000, 5173 and 13714.
+#
+#   CONTAINER=1 tests/starter/run.sh   the page from the container of deploy/ instead, as docs/deploying.md describes it. Needs Docker
 set -e
 unset CI # This is a developer's own computer: there the library writes the TypeScript of the actions.
 cd "$(dirname "$0")"
@@ -44,6 +46,26 @@ RUST=$!
 npx inertia-rsc props
 npm run --silent types:check
 npx vp check
+if [ -n "$CONTAINER" ]; then
+  wait $RUST
+  # The library is not published, and the container sees only the app's own folder.
+  cp -R "$WORK/packed" packed
+  node -e '
+    const { readFileSync, writeFileSync } = require("node:fs");
+    for (const file of ["Cargo.toml", "package.json", "package-lock.json"]) {
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll(process.argv[1], "packed").replaceAll("../packed", "packed"));
+    }' "$WORK/packed"
+  cp -R "$HERE/../../deploy" deploy
+  NAME=inertia-rsc-starter
+  docker build -f deploy/Dockerfile --build-arg BIN=laravel-rust-skeleton -t $NAME .
+  KEY=$(docker run --rm $NAME ./app key:generate --show | grep -o 'base64:.*')
+  trap 'docker logs $NAME 2>&1 | tail -n 60; docker rm -f $NAME > /dev/null; rm -rf "$WORK"' EXIT
+  docker run -d --name $NAME -p 8000:8000 -e APP_KEY="$KEY" -e APP_URL=http://localhost:8000 -e SESSION_DRIVER=cookie -e CACHE_STORE=memory $NAME > /dev/null
+  healthy() { for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' $NAME)" = healthy ] && return; sleep 1; done; echo 'The app does not answer at /up'; exit 1; }
+  healthy
+  node "$HERE/check.mjs"
+  exit
+fi
 npm run --silent build:ssr > build.log 2>&1 || { cat build.log; exit 1; }
 wait $RUST
 $BIN key:generate > /dev/null
