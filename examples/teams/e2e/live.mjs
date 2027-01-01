@@ -1,5 +1,5 @@
 // Two people look at the same team: what one changes appears for the other.
-import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, info, isOldest, launch, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 const problems = [];
@@ -20,14 +20,19 @@ const visitor = async (name) => {
   // The socket goes through here, so that it can be cut: a browser that is offline may keep the one it has.
   let open;
   let isCut = false;
-  await page.routeWebSocket(/\/app\//, (socket) => {
+  const hears = (message) => {
+    page.told.push(String(message));
+    if (String(message).includes('subscription_succeeded')) page.listens = true;
+  };
+  // In so old a browser the tool can only look on.
+  if (isOldest) page.on('websocket', (socket) => socket.on('framereceived', ({ payload }) => hears(payload)));
+  else await page.routeWebSocket(/\/app\//, (socket) => {
     if (isCut) return socket.close();
     open = socket;
     const server = socket.connectToServer();
     socket.onMessage((message) => server.send(message));
     server.onMessage((message) => {
-      page.told.push(String(message));
-      if (String(message).includes('subscription_succeeded')) page.listens = true;
+      hears(message);
       socket.send(message);
     });
   });
@@ -125,14 +130,20 @@ try {
   await task(robin, 'Order compost').waitFor();
   check('what an action has said stays when someone else changes the page', await status.isVisible());
 
-  await sam.cut(true);
-  const before = sam.told.length;
-  await add(robin, 'A task to look at');
-  await add(robin, 'Mow the lawn');
-  await sam.waitForTimeout(1500);
-  check('without a connection it hears nothing', sam.told.length === before && (await task(sam, 'Mow the lawn').count()) === 0);
-  await sam.cut(false);
-  check('after a lost connection the page is up to date', await happens(task(sam, 'Mow the lawn').waitFor({ timeout: 30_000 })));
+  if (isOldest) {
+    info('not tested in an old browser', 'a lost connection: Playwright cannot cut one there');
+    await add(robin, 'A task to look at');
+    await robin.waitForTimeout(5000); // It is removed below. Sooner than this it would count as flicker.
+  } else {
+    await sam.cut(true);
+    const before = sam.told.length;
+    await add(robin, 'A task to look at');
+    await add(robin, 'Mow the lawn');
+    await sam.waitForTimeout(1500);
+    check('without a connection it hears nothing', sam.told.length === before && (await task(sam, 'Mow the lawn').count()) === 0);
+    await sam.cut(false);
+    check('after a lost connection the page is up to date', await happens(task(sam, 'Mow the lawn').waitFor({ timeout: 30_000 })));
+  }
 
   // What is open in a `<Slot>` follows changes too.
   const panel = sam.getByRole('complementary', { name: 'Task' });

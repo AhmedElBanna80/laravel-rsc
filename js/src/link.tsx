@@ -48,6 +48,14 @@ type Events = Partial<Record<'onStart' | 'onFinish', (visit: Visit) => void>> & 
 
 const never = () => () => {};
 
+function isOfThisApp(href: string): boolean {
+  try {
+    return new URL(href, location.href).origin === location.origin;
+  } catch {
+    return false; // `https://[` is no address.
+  }
+}
+
 /** Inertia's link, or an ordinary one when it leads out of this app. */
 export default function Link(props: LinkProps) {
   // What the browser ignores in an address, Inertia would take for part of it.
@@ -55,7 +63,7 @@ export default function Link(props: LinkProps) {
   // `/venues`, `?q=gent`, `#top`. An address with a scheme or a host is compared, but
   // only in the browser: Node does not know the app's own address.
   const relative = !/^([a-z][a-z\d+.-]*:|[\\/]{2})/i.test(href);
-  const inside = useSyncExternalStore(never, () => relative || (URL.canParse(href, location.href) && new URL(href, location.href).origin === location.origin), () => relative);
+  const inside = useSyncExternalStore(never, () => relative || isOfThisApp(href), () => relative);
   if (inside && props.into !== undefined) return <SlotLink {...props} into={props.into} href={href} />;
   if (inside && props.whenVisible) return <MoreLink {...props} href={href} />;
   if (inside && props.prefetch === 'shell') return <ShellLink {...props} href={href} />;

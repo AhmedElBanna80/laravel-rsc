@@ -1,6 +1,6 @@
 // Hooks for navigation, parts that fail with a status, redirects from a component, scripts,
 // code that is loaded later, and a connection that is gone. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, hydrated, launch, sees, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, BROWSER, check, finish, happens, hydrated, isOldest, launch, sees, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 async function open(path, before = () => {}) {
@@ -55,7 +55,8 @@ try {
     check('a link knows that its page is on its way', await pending());
     await shows(page, '.where', 'bedroom');
     check('and when it is there', await happens(page.locator('.pending').waitFor({ state: 'detached', timeout: 2000 })));
-    check('the change has the type for CSS', (await page.evaluate(() => window.__types?.join())) === 'forwards', String(await page.evaluate(() => window.__types)));
+    const types = await page.evaluate(() => ('types' in (window.ViewTransition?.prototype ?? {}) ? window.__types?.join() : 'not in this browser'));
+    check('the change has the type for CSS', types === 'forwards' || (types === 'not in this browser' && isOldest), types);
     check('hooks: no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 400));
     await page.close();
   }
@@ -109,6 +110,8 @@ try {
     const { page } = await open('/parts/fine');
     const context = page.context();
     await context.setOffline(true);
+    // The old Playwright sets `navigator.onLine` in Firefox, and does not send the event that belongs to it.
+    if (isOldest && BROWSER === 'firefox') await page.evaluate(() => dispatchEvent(new Event('offline')));
     check('the page knows that the connection is gone', await shows(page, '[role=status]', 'offline'));
     await page.getByRole('link', { name: 'Another one' }).click();
     await page.evaluate(() => (window.__gone = true));

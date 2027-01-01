@@ -1,5 +1,5 @@
 // What the browser checks share.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -13,7 +13,27 @@ export const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\
 /** The engine: `chromium`, `firefox`, or `webkit`, which is Safari's. */
 export const BROWSER = process.env.BROWSER ?? 'chromium';
 
-export function launch() {
+/** With `OLDEST=true`: the oldest browsers, which `scripts/old-browsers.sh` has installed. */
+export const isOldest = process.env.OLDEST === 'true';
+const OLD_MAJOR = { chromium: '112', firefox: '113' };
+
+/** Never another browser instead: some checks are left out in an old one. */
+async function launchOldest() {
+  const old = new URL(`../../../target/old-browsers/${BROWSER}/`, import.meta.url);
+  const at = new URL('program.txt', old);
+  if (!OLD_MAJOR[BROWSER] || !existsSync(at)) throw new Error(`no old ${BROWSER} here: run scripts/old-browsers.sh ${BROWSER}`);
+  const executablePath = readFileSync(at, 'utf8').trim();
+  // Playwright speaks to each Firefox in its own way, so an old one needs the old Playwright. Chromium understands the new one.
+  const from = BROWSER === 'firefox' ? (await import(new URL('node_modules/playwright-core/index.js', old))).default : { chromium };
+  const browser = await from[BROWSER].launch({ executablePath });
+  const version = browser.version();
+  if (version.split('.')[0] !== OLD_MAJOR[BROWSER]) throw new Error(`${BROWSER} ${version} is not the old one, ${OLD_MAJOR[BROWSER]}`);
+  info('an old browser', `${BROWSER} ${version}`);
+  return browser;
+}
+
+export async function launch() {
+  if (isOldest) return launchOldest();
   // Installed with `npx playwright-core install webkit firefox` in examples/venues.
   if (BROWSER !== 'chromium') return { firefox, webkit }[BROWSER].launch();
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
@@ -65,6 +85,8 @@ export function watch(page, moment = 400) {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     // Firefox says this of the checks themselves, which look at a page that is still loading.
     if (message.text().includes('Layout was forced before the page was fully loaded')) return;
+    // Chrome 112 says this when a page asks what it can measure.
+    if (isOldest && message.text() === 'Deprecated API for given entry type.') return;
     // At once, to see between which checks it was.
     if (message.text().startsWith('flicker:')) info('noticed', message.text());
     const of = message.text().startsWith('Failed to load resource') ? ` ${message.location().url}` : '';

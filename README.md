@@ -190,6 +190,15 @@ about six times the memory. A single visitor waits just as long.
 With `cluster: true`, one that crashes is started again. When ten in a row end before they can answer, for example with a
 broken build, no more are started, and the command ends with an error after the last one. Without it, let the program that starts your server do that.
 
+### Browsers
+
+Chrome and Edge from 112, Firefox from 114, and Safari from 16.4: almost the same as Vite builds for. Each week the checks of the
+examples run in Chromium 112 as well, and those of two of them in Firefox 113. Left out there: what happens after a lost live connection, which our tool cannot
+cut in an old browser, and the types of a change of page, which these browsers do not have. Safari is tried in a new version only. For all of them a test
+compares the browser functions that this package's TypeScript uses with MDN's data. That says nothing about the packages that it uses, and nothing about your own code.
+
+In Chrome 111, which Vite still builds for, React does not see which button of a form was pressed.
+
 ## While you develop
 
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
@@ -687,6 +696,8 @@ export default function GenreSelect({ genre, genres }: { genre: string; genres: 
   );
 }
 ```
+
+It writes only what you give it: here the year goes, and the page is the first again.
 
 It needs TypeScript 5.4, and knows them from `app-routes.d.ts`, which the test with [`check_links!`](#links-that-lead-somewhere) writes: run `cargo test` after
 a change of the struct. [examples/movies](examples/movies) has a whole page with links, a search box and a select.
