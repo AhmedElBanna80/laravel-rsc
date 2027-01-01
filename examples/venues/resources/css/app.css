@@ -27,6 +27,14 @@ body {
   color: var(--text);
 }
 
+/* WebKit on Linux has no readable colours of its own for these in the dark. */
+button {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
 .page {
   max-width: 960px;
   margin: 0 auto;

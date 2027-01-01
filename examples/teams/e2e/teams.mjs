@@ -222,6 +222,7 @@ try {
   await signIn(kim, 'kim');
   const join = kim.locator('main:visible').getByRole('heading', { name: 'Join Library' });
   check('the link in an email leads to the invitation', await happens(join.waitFor()), kim.url());
+  await accessible(kim, 'an invitation');
   check('and nobody is in the team before accepting', (await owner.locator('.people:visible', { hasText: 'Kim' }).count()) === 0);
   await kim.locator('main:visible').getByRole('button', { name: 'Accept' }).click();
   check('who accepts is in the team', await happens(kim.locator('.people:visible', { hasText: 'Kim' }).waitFor()), kim.url());

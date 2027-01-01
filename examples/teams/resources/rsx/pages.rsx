@@ -128,7 +128,6 @@ struct AboutProps<'a> {
 
 fn About(AboutProps { task, author }: AboutProps) -> Node {
     <>
-        <h2>{&task.title}</h2>
         <p className="state">{if task.done { "Done" } else { "Open" }}</p>
         <p className="muted">
             {author.map(|author| format!("Added by {}", author.name))}
@@ -139,6 +138,7 @@ fn About(AboutProps { task, author }: AboutProps) -> Node {
 /// Over the page of the team: the list stays where it is.
 pub fn task_panel(task: &Task, author: Option<&User>) -> Node {
     <aside className="panel" aria-label="Task">
+        <h2>{&task.title}</h2>
         <About task={task} author={author} />
         <Link href={format!("/teams/{}", task.team_id)}>Close</Link>
     </aside>
@@ -150,6 +150,7 @@ pub fn task(user: &User, task: &Task, author: Option<&User>) -> Node {
         <Bar user={user} />
         <main className="page narrow">
             <Head><title>{&task.title}</title></Head>
+            <h1>{&task.title}</h1>
             <About task={task} author={author} />
             <Link href={format!("/teams/{}", task.team_id)}>All tasks</Link>
         </main>

@@ -1,5 +1,5 @@
 // Two people look at the same team: what one changes appears for the other.
-import { BASE_URL, check, finish, happens, info, isOldest, launch, watch } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, info, isOldest, launch, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 const problems = [];
@@ -150,6 +150,12 @@ try {
   await sam.locator('main:visible').getByRole('link', { name: 'A task to look at' }).waitFor();
   await sam.locator('main:visible').getByRole('link', { name: 'A task to look at' }).click();
   check('a task opens over the page', (await happens(panel.getByText('Open', { exact: true }).waitFor())) && /\/tasks\/\d+$/.test(sam.url()), sam.url());
+  await accessible(sam, 'a task over the page');
+  const own = await sam.context().newPage();
+  await own.goto(sam.url());
+  await own.getByRole('heading', { name: 'A task to look at', level: 1 }).waitFor();
+  await accessible(own, 'a task on a page of its own');
+  await own.close();
   await sam.evaluate(() => (document.querySelector('.panel').here = true));
   const robins = robin.locator('main:visible');
   await sam.route('**/tasks/*', (route) => route.abort());

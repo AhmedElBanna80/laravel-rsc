@@ -5,7 +5,7 @@ let html = '';
 let waited; // What was there while the slow part was still missing.
 for await (const bytes of response.body) {
   html += text.decode(bytes, { stream: true });
-  if (waited === undefined && html.includes('Reading the camera')) waited = { hasHeading: html.includes('<h2'), isDone: html.includes('</html>') };
+  if (waited === undefined && html.includes('Reading the camera')) waited = { hasHeading: html.includes('<h1'), isDone: html.includes('</html>') };
 }
 const results = {
   'the app answers through nginx': response.status === 200,

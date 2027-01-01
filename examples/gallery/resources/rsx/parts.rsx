@@ -27,7 +27,10 @@ pub fn part(what: String) -> Node {
 }
 
 pub fn at_once(what: String) -> Node {
-    <main className="page"><Part what={what} slow={false} /></main>
+    <main className="page">
+        <h1>A part without a fallback</h1>
+        <Part what={what} slow={false} />
+    </main>
 }
 
 pub fn waits() -> Node {

@@ -55,17 +55,28 @@ export function check(name, pass, detail = '') {
   if (!pass) failed++;
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 }
-/** What axe finds on the page as it is now, each with its reason and the first place. Its rules are those of WCAG and its own advice. */
+/** What axe finds on the page as it is now, each with its reason and the first place, and in how many places it cannot decide.
+ * Its rules are those of WCAG and its own advice. */
 export async function barriers(page) {
   // What is still moving has other colours.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.effect?.getComputedTiming().endTime !== Infinity).map((one) => one.finished.catch(() => {}))));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.playState === 'running' && one.effect?.getComputedTiming().endTime !== Infinity).map((one) => one.finished.catch(() => {}))));
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8'));
-  return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.map(({ id, help, nodes }) => `${id}: ${help}, at ${nodes[0].target} (${nodes.length})`));
+  return page.evaluate(async () => {
+    const { violations, incomplete } = await window.axe.run(document, { resultTypes: ['violations', 'incomplete'] });
+    return {
+      found: violations.map(({ id, help, nodes }) => `${id}: ${help}, at ${nodes[0].target} (${nodes.length})`),
+      undecided: incomplete.reduce((sum, { nodes }) => sum + nodes.length, 0),
+    };
+  });
 }
-/** Can everyone use the page as it is now? Call it also after something has opened. */
+/** Can everyone use the page as it is now, in light and dark? Call it also after something has opened. */
 export async function accessible(page, what) {
-  const found = await barriers(page);
-  check(`accessible: ${what}`, found.length === 0, found.join(' | ').slice(0, 800));
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme });
+    const { found, undecided } = await barriers(page);
+    check(`accessible: ${what}, ${colorScheme}`, found.length === 0, found.join(' | ').slice(0, 800) || (undecided ? `${undecided} undecided` : ''));
+  }
+  await page.emulateMedia({ colorScheme: null });
 }
 export const info = (name, detail) => console.log(`INFO  ${name}  (${detail})`);
 export function finish() {
