@@ -18,8 +18,9 @@ folder is in this one.
 | `scripts/plan-sprint.py [--capacity N]` | Ranks the open items of the backlog and marks those for the next sprint. `N` is points of work, 8 if not given; the last item may go over it. [plan-sprint.py:`main`] | 1: `jev` failed. 2: wrong option. | You, see [SPRINTS.md](../docs/SPRINTS.md) |
 
 The workflows are [versions.yml](../.github/workflows/versions.yml), each week or by hand, and
-[tests.yml](../.github/workflows/tests.yml). A third one, [release.yml](../.github/workflows/release.yml), uses no script from here: a
-version tag makes a release on GitHub with the packed files. It publishes nothing to crates.io, npm or the Marketplace.
+[tests.yml](../.github/workflows/tests.yml). A third one, [release.yml](../.github/workflows/release.yml), uses only
+`example-packages.mjs` from here, through `tests/fresh-app/run.sh`. A version tag makes a release on GitHub with the packed files.
+It publishes nothing to crates.io, npm or the Marketplace.
 
 `PIECES` is the only export. Each entry names the code to take away and the check that must notice.
 [checks-can-fail.mjs:`PIECES`]

@@ -188,6 +188,13 @@ Change these together with `js/src`:
 - The queue `__rsc` and its rows, where `null` ends a piece. [stream.rs: `after_html`, `labelled`]
 - The fields `$args` and `$form` of a call. [call.rs: `ARGS_FIELD`; actions.rs: `MARK`]
 - The meta tag `inertia-rsc-files` in an exported `404.html`. [export.rs: `knows_files`]
+- The names of exported files: `films/1.json` for a visit to `/films/1`, and `index.json`. [export.rs: `file_of`]
+- An action in the content: its id, a space, and the bound arguments as JSON. [actions.rs: `row`]
+- The id of the content, which Node writes as the `nonce` of its scripts. Without exactly this text the real nonce is missing, and a
+  content security policy stops the scripts. [middleware.rs: `place_of_nonce`, `with_nonce`; stream.rs: `nonce_attribute`]
+- What the generated TypeScript imports from `inertia-rsc/action`, and extends in `inertia-rsc/navigation`.
+  [typescript.rs: `HEAD`; links.rs: `declaration`]
+- The digests of errors, `REDIRECT-...` and `HTTP-...`. [render.rs: `REDIRECT`, `HTTP`]
 
 ## Side Effects
 

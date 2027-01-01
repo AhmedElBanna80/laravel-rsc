@@ -61,24 +61,28 @@ Change these on both sides, in one commit. The Rust files are in `crates/inertia
 
 | Name | Here | In Rust |
 | --- | --- | --- |
-| Format `2` in `$rsc`, and the fields of content | decoder.ts:`FORMAT`, `ServerContent` | `render.rs` (the number), `content.rs` (the fields) |
-| `X-Rsc-Stream`, `X-Rsc-Build`: slow parts asked for | rows.ts:`requestRows` | `middleware.rs`, `stream.rs` |
-| `X-Rsc-Visit`, `X-Rsc-Content`: a page with its slow parts in one answer | http.ts:`visit` | `middleware.rs`, `stream.rs` |
-| `X-Rsc-Slot`, `X-Rsc-Shell`, `X-Rsc-Own`, `X-Rsc-Stored` | slots.tsx:`openIn`, shells.ts:`load`, `OWN`, cdn.ts:`throughCdn` | `middleware.rs`, `stored.rs` |
-| `X-Rsc-Action`, `_rsc_action`, `_rsc_args`, `$args`, `$form` | actions.ts:`run`, `bodyOf`, action.ts:`formFields`, arguments.ts:`query`, `ARGS` | `call.rs`, `actions.rs` |
-| The first line of an answer to an action | actions.ts:`run` | `stream.rs`, `middleware.rs` |
-| `rsx/texts.json` | quick-texts.ts:`readTexts` | `lib.rs` of `inertia-rsc-build` |
-| `__rsc`, the rows in the document | rows.ts:`followDocument` | `stream.rs` |
-| `<!--rsc-html:…-->`, `done`, and the message in `$rsc` | server.tsx:`renderPages`, `DONE`, `Message` | `node.rs` |
-| Digests `REDIRECT-…` and `HTTP-404-…` | error-boundary.tsx:`REDIRECT`, `statusOf` | `render.rs` |
-| `_rsc` in the address, for a CDN | cdn.ts:`addressed` | `call.rs` |
-| `rows` in the address | long-list.ts:`ROWS` | `long_list.rs` |
-| `inertia-rsc-files`, the mark in an exported `404.html` | mount.tsx:`mount` | `export.rs` |
-| `/_image`, and the allowed widths | image.tsx:`optimized`, `SMALL`, `DEVICES` | `images.rs` |
-| Cookie `rsc_consent` | third-parties.tsx:`COOKIE` | `consent.rs` |
-| `INERTIA_RSC_TEXTS` | rust.ts:`serveRust` | `quick_texts.rs` |
-| Built-in components and the props of `Link` | registry.ts:`builtIn`, link.tsx:`LinkProps` | `manifest.rs` of `inertia-rsc-build` |
-| What is a tag | rust-view.ts:`isTag` | `parse.rs` of `inertia-rsc-build` |
+| Format `2` in `$rsc`, and the fields of content | decoder.ts:`FORMAT`, `ServerContent` | render.rs:`FORMAT`, content.rs:`ServerContent` |
+| `X-Rsc-Stream`, `X-Rsc-Build`: slow parts asked for | rows.ts:`requestRows` | middleware.rs:`x-rsc-stream`, stream.rs:`x-rsc-build` |
+| `X-Rsc-Visit`, `X-Rsc-Content`: a page with its slow parts in one answer | http.ts:`visit` | middleware.rs:`x-rsc-visit`, stream.rs:`x-rsc-content` |
+| `X-Rsc-Slot`, `X-Rsc-Shell`, `X-Rsc-Own`, `X-Rsc-Stored` | slots.tsx:`openIn`, shells.ts:`load`, `OWN`, cdn.ts:`throughCdn` | middleware.rs:`x-rsc-slot`, `x-rsc-shell`, stored.rs:`OWN`, `STORED_HEADER` |
+| `X-Rsc-Action`, `_rsc_action`, `_rsc_args`, `$args`, `$form` | actions.ts:`run`, `bodyOf`, action.ts:`formFields`, arguments.ts:`query`, `ARGS` | call.rs:`x-rsc-action`, `ACTION`, `ARGS`, `ARGS_FIELD`, actions.rs:`MARK` |
+| An action in the content: its id, a space, and the bound arguments as JSON | registry.ts:`parseId` | actions.rs:`row` |
+| The first line of an answer to an action | actions.ts:`run` | stream.rs:`answer` |
+| `rsx/texts.json` | quick-texts.ts:`readTexts` | inertia-rsc-build/src/lib.rs:`texts.json` |
+| `__rsc`, the rows in the document | rows.ts:`followDocument` | stream.rs:`after_html` |
+| `<!--rsc-html:…-->`, `done`, and the message in `$rsc` | server.tsx:`renderPages`, `DONE`, `Message` | node.rs:`STORED`, `take_mark`, `DONE`, `ask` |
+| The id of the content as the `nonce` of a script, until Rust puts the real one there | server-inserted.ts:`NoncePlace`, server.tsx:`nonce` | middleware.rs:`place_of_nonce`, `with_nonce`, stream.rs:`nonce_attribute` |
+| Digests `REDIRECT-…` and `HTTP-404-…` | error-boundary.tsx:`REDIRECT`, `statusOf` | render.rs:`REDIRECT`, `HTTP` |
+| `_rsc` in the address, for a CDN | cdn.ts:`addressed` | call.rs:`VISIT` |
+| `rows` in the address | long-list.ts:`ROWS` | long_list.rs:`NAME` |
+| The files of an exported site: `/films/1.json` for `/films/1`, and `index.json` | files.ts:`fileFor` | export.rs:`file_of` |
+| `inertia-rsc-files`, the mark in an exported `404.html` | mount.tsx:`inertia-rsc-files` | export.rs:`knows_files` |
+| `/_image`, and the allowed widths | image.tsx:`optimized`, `SMALL`, `DEVICES` | images.rs:`PATH`, `WIDTHS` |
+| Cookie `rsc_consent` | third-parties.tsx:`COOKIE` | consent.rs:`NAME` |
+| `INERTIA_RSC_TEXTS` | rust.ts:`INERTIA_RSC_TEXTS` | quick_texts.rs:`INERTIA_RSC_TEXTS` |
+| What the generated TypeScript imports and extends | action.ts:`serverAction`, navigation.ts:`Addresses` | typescript.rs:`HEAD`, links.rs:`declaration` |
+| Built-in components and the props of `Link` | registry.ts:`builtIn`, link.tsx:`LinkProps` | inertia-rsc-build/src/manifest.rs:`BUILT_IN` |
+| What is a tag | rust-view.ts:`isTag` | inertia-rsc-build/src/parse.rs:`jsx_ahead` |
 
 `X-Rsc-Answer` is never sent: it marks a visit that `http.ts` answers itself. [http.ts:`ANSWER`]
 
@@ -174,7 +178,7 @@ Change these on both sides, in one commit. The Rust files are in `crates/inertia
 
 - `renderPages` keeps unfinished pages in memory until Rust has fetched them, or a time limit ends. [server.tsx:`Rendering`]
 - With Inertia's `cluster: true`, a process that crashed is started again, if one has ever listened. After 10 in a row that stop
-  before they listen, Node ends with code 1. A process with an unfinished page listens on a
+  before they listen, no other is started, and Node ends with code 1 when the last process has stopped. A process with an unfinished page listens on a
   free port of `127.0.0.1`. [server.tsx:`startAgain`, `ownPort`]
 
 **On the developer's computer**

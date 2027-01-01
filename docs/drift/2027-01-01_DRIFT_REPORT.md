@@ -74,3 +74,14 @@ No drift detected.
 
 - `.egmignore` did not name `docs`.
 - Missing: TypeScript files that a local debug build writes, and `tests/fresh-app`.
+
+## Found by the reviews of the pull request
+
+Also corrected:
+
+- `js/src` and `crates/inertia-rsc/src` did not list four things that Rust and the npm package share: the names of exported files, the
+  text of an action in the content, the id that stands for the nonce, and what the generated TypeScript imports.
+- `scripts` said that `release.yml` uses no script from there. It uses `example-packages.mjs`, through `tests/fresh-app/run.sh`.
+- `js/src` said that Node ends after 10 failures. It starts no other process then, and ends with the last one.
+- The test read only names in square brackets, and accepted a part of a longer word. It now reads the tables too, compares whole words,
+  looks for each file that is named, and compares the public names of the npm package with the code.
