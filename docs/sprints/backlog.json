@@ -105,7 +105,7 @@
     "docs-online": {"text": "The documentation site is written as plain files for each release and put on a free host, where everyone can read it.", "state": "waiting"},
     "export-says-html": {"text": "The command that writes pages as files names each page whose first HTML failed, instead of writing it without.", "state": "done"},
     "quick-markup": {"text": "While you develop, a changed text or plain attribute in a page is on screen in less than a second, before the app is compiled again.", "state": "done"},
-    "upgrade": {"text": "A command that brings an app to a new version of the library: it changes the versions in all files together, and says what to change by hand.", "state": "open"},
+    "upgrade": {"text": "A command that brings an app to a new version of the library: it changes the versions in all files together, and says what to change by hand.", "state": "done"},
     "checks-prove-themselves": {"text": "A script takes away the code behind eleven important checks in the browser, and each must fail then.", "state": "done"},
     "more-checks-prove-themselves": {"text": "The script that takes code away also covers hydration, pages without Node, streaming, that a stored page has no cookies and nothing from the session of its first visitor, and that a CDN never gives one visitor what is for another.", "state": "done"},
     "deploy-guide": {"text": "A guide and a tested container file to put an app on a server: the release build, the process for the first HTML, the built scripts, and a check that an address answers when both work. The automatic tests start an example from that container.", "state": "done"},

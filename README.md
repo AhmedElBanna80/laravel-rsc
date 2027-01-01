@@ -159,6 +159,20 @@ The client folder is `resources/js/components`. When there are files in it that 
 `init` takes `resources/js/client`: the same path in `.client_dir(...)` in `build.rs` and in `clientDir` in
 `vite.config.ts`.
 
+### A new version
+
+The version is in `package.json` and twice in `Cargo.toml`, and all must agree. This changes them together, from the newest version or
+one that you name, as in `inertia-rsc@1.25.0`:
+
+```sh
+npx inertia-rsc@latest upgrade
+```
+
+- It changes the versions, and that of React where this library needs another one. Then it installs the packages (`--no-install` leaves that to you). `cargo build` brings `Cargo.lock` up to date.
+- It tells what your app may have to change by hand between the two versions.
+- It stops when `package.json` or `Cargo.toml` has changes that are not committed, so that `git diff` shows what it did. Without git it cannot know.
+- What is not written as a version, such as a folder, is left to you, and it says so.
+
 ### How large the scripts are
 
 `vite build` tells it, compressed with gzip:

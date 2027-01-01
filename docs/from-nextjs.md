@@ -32,6 +32,7 @@ details.
 | `useServerInsertedHTML` | The same, from `inertia-rsc/navigation` |
 | Route announcer | Built in |
 | `export const instant = false`, and its warning | `rsc.instant(false).render(…)`. The warning is in the browser's console, for a wait of 50 ms or more |
+| `npx next upgrade`, and its codemods | `npx inertia-rsc@latest upgrade` changes the versions, and tells what you must change by hand |
 | `instant()` from `@next/playwright` | `instant()` from `inertia-rsc/playwright`, for visits |
 | `loader` of `<Image>`, `images.loaderFile` | `loader` in a client component, `imageLoader` in `vite.config.ts` |
 | `htmlLimitedBots` | `crawlers = ["googlebot"]` of `install!`: words, not a regular expression |

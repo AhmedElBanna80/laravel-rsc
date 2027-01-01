@@ -25,6 +25,15 @@ npm install --no-audit --no-fund --silent ../packed/inertia-rsc-*.tgz
 npx inertia-rsc init > init.log 2>&1 || { cat init.log; exit 1; }
 if grep -A9 'Left to you' init.log; then exit 1; fi
 
+# As if the app had an older version. What follows builds it with the one that it gets.
+VERSION=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/inertia-rsc/package.json')).version")
+sed -i.bak -E 's/^(inertia-rsc(-build)?) = "=.*"$/\1 = "=1.13.0"/' Cargo.toml && rm Cargo.toml.bak
+if npx inertia-rsc upgrade --no-install > upgrade.log 2>&1 || ! grep -q 'Commit or undo your changes in Cargo.toml' upgrade.log; then echo 'FAIL  upgrade changes files that are not committed'; cat upgrade.log; exit 1; fi
+git add -A && git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -qm 'An older version'
+npx inertia-rsc upgrade --no-install > upgrade.log || { cat upgrade.log; exit 1; }
+[ "$(git diff --name-only)" = Cargo.toml ] && [ "$(grep -c "^inertia-rsc.* = \"=$VERSION\"$" Cargo.toml)" = 2 ] && grep -q '^  - 1\.24\.0: ' upgrade.log || { echo 'FAIL  upgrade'; git diff; cat upgrade.log; exit 1; }
+echo 'PASS  an older app is brought to this version'
+
 # Without a page yet, and then with one.
 npx vp check
 npm run --silent types:check

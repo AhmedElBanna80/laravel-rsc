@@ -224,7 +224,7 @@ export const devScript: Edit = (command) => {
 };
 
 const SKILLS = '.agents/skills';
-const SKILL = `${SKILLS}/server-components/SKILL.md`;
+export const SKILL = `${SKILLS}/server-components/SKILL.md`;
 const SKILL_LINE = '- `server-components` — Pages with React server components in Rust (`.rsx` files), server actions, client components, and caching with `inertia-rsc`.';
 
 /** A line in the list of skills of Laravel's `AGENTS.md`. */
@@ -242,6 +242,9 @@ export function rustFiles(folder: string): string[] {
   return readdirSync(folder, { recursive: true, withFileTypes: true }).filter((file) => file.isFile() && file.name.endsWith('.rs')).map((file) => join(file.parentPath, file.name));
 }
 
+/** The version that Cargo.toml asks for. */
+export const laravelOf = (cargo: string) => /^laravel-rust\s*=\s*(?:"|\{[^}\n]*?\bversion\s*=\s*")[\^~=\s]*([\d.]+)/m.exec(cargo)?.[1];
+
 export type Outcome = { changed: string[]; left: string[] };
 
 /** Changes the app in `root`. Throws, before it changes anything, when this is no app for it. */
@@ -250,7 +253,7 @@ export function init(root: string, version: string): Outcome {
   const read = (file: string) => (existsSync(path(file)) ? readFileSync(path(file), 'utf8') : undefined);
   const cargo = read('Cargo.toml');
   if (cargo === undefined || !/^laravel-rust\b/m.test(cargo)) throw new Error('This folder has no Cargo.toml with laravel-rust. Run this in the folder of a Laravel Rust app.');
-  const laravel = /^laravel-rust\s*=\s*(?:"|\{[^}\n]*?\bversion\s*=\s*")[\^~=\s]*([\d.]+)/m.exec(cargo)?.[1];
+  const laravel = laravelOf(cargo);
   if (laravel !== undefined && laravel !== LARAVEL && !laravel.startsWith(`${LARAVEL}.`)) {
     throw new Error(`inertia-rsc ${version} needs laravel-rust ${LARAVEL}, and Cargo.toml asks for ${laravel}. Upgrade the app first: https://laravel.com/rust/docs/upgrade`);
   }
