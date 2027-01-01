@@ -100,11 +100,11 @@ The steps for one file:
   allowed. A text from `{...}` is looked at when the page is made, in debug builds only. [emit.rs: `check`]
 - Other types are checked by rustc: the generated code calls `inertia_rsc::props`. [emit.rs: `checked_value`; manifest.rs: `convert`]
 - An object is copied field by field. So only the fields that the `.tsx` file names reach the browser. [manifest.rs: `copy`]
-- A component with `unchecked` is not checked. The build gives a warning, and every value compiles, only a prop that is a promise
-  still needs a future. Variables, fields and indexes are borrowed, except for a prop that takes elements. [emit.rs: `may_be_borrowed`] What has fields is not sent, unless the app made it JSON itself, or serde
-  writes it without them, as with `transparent`: that page stops.
-  So does an element in a variable, for a prop that is not known to take one.
-  [emit.rs: `client_component`, `unchecked_value`; lib.rs: `client_components`]
+- A component with `unchecked` is not checked. The build gives a warning, and any value compiles that Rust would take with a check, or
+  nearly: a prop that is a promise needs a future, and a field in parentheses is moved. Variables, fields and indexes are borrowed,
+  except for a prop that takes elements. What has fields is not sent, unless the app made it JSON itself, or serde writes it without them,
+  as with `transparent`: that page, or the part that waits for it, stops. So does an element in a variable, for a prop that is not
+  known to take one. [emit.rs: `client_component`, `unchecked_value`, `may_be_borrowed`; lib.rs: `client_components`]
 - The objects that an action takes and returns are compared in a constant, for the first six arguments. [manifest.rs: `marker`, `declarations`]
 - So are the names of an enum with the texts that a prop, or a field of its object, allows. Of an enum that is itself the value of a
   promise, or in a list there, only the running app checks it.

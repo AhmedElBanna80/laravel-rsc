@@ -953,8 +953,8 @@ fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {
 /// Is it a variable, or a field or an index of something: `team`, `*team`, `teams()[0].name`? Only such a value can be that of
 /// someone else. All others are new, and can be given away.
 fn may_be_borrowed(code: &str) -> bool {
-    let code = code.trim().trim_start_matches('*');
-    if is_place(code) {
+    let code = code.trim();
+    if code.starts_with('*') || is_place(code) {
         return true;
     }
     if let Some(before) = code.strip_suffix(']') {
@@ -970,8 +970,9 @@ fn may_be_borrowed(code: &str) -> bool {
         });
     }
     let of = code.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let name = &code[of.len()..];
     let of = of.strip_suffix("r#").unwrap_or(of);
-    of.len() < code.len() && of.trim_end().ends_with('.')
+    !matches!(name, "" | "await") && of.trim_end().ends_with('.')
 }
 
 /// `team`, `team.name.clone()`, `Sort::Title` or `7`. Nothing borrowed: that lives as long as the block it is in. And no
@@ -998,6 +999,7 @@ mod tests {
         for code in [
             "team",
             " *team ",
+            "*team.place()",
             "team.name",
             "teams[at + 1]",
             "teams()[0].name",
@@ -1011,6 +1013,7 @@ mod tests {
             "[a, b]",
             "vec![a]",
             "teams()",
+            "team().await",
             "a.len()",
             "json!({})",
             "if a { b } else { c }",
