@@ -1129,7 +1129,7 @@ pub async fn export(folder: String) -> laravel::Result<()> {
   address `/films/1`, as many do. The page that your app shows for an unknown address becomes `404.html`.
   The visitor's address stays in the address bar, and `usePathname` gives it there. The HTML was made at `/404`, so do not let an attribute
   such as `className` depend on the address in that page: React corrects only text. An address in the last argument is the name of a
-  file, so it cannot end in `/`.
+  file, so it cannot end in `/`, nor have another below it, such as `/feed` and `/feed/atom.xml`.
 - The folder must be new or empty. All of `public` is copied, also what `public/storage` leads to. A route with parameters must name its pages with `paths`.
 - **It is an error when a page needs the app:** a part calls `connection()`, or it has an action, more rows of a
   `LongList`, or an `<Image>` without a `loader`. Also when a part fails, the page has no server content, or Node does not run or cannot make its HTML. With
@@ -1287,7 +1287,7 @@ examples/teams/run.sh                           # accounts, teams, permissions, 
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/docs/run.sh                            # these texts as a site with a search; `serve` to read it
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
-node scripts/checks-can-fail.mjs teams          # without a piece of the code, does its check fail? No word: all, 25 minutes
+node scripts/checks-can-fail.mjs teams          # without a piece of the code, does its check fail? No word: all, 15 minutes
 tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```
 

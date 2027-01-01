@@ -2,7 +2,7 @@
 // still passes proves nothing: it would not notice a fault either. They also run with the whole library, where they must
 // pass: one that always fails proves nothing either.
 //
-//   node scripts/checks-can-fail.mjs            all of them: about 25 minutes, on port 8000
+//   node scripts/checks-can-fail.mjs            all of them: about 15 minutes on a fast Mac, on port 8000
 //   node scripts/checks-can-fail.mjs teams      those whose app or check has this word
 //
 // It changes the files here and puts them back, so commit your own changes first and make no others meanwhile.
@@ -46,6 +46,7 @@ export const PIECES = [
     from: '} else if (refreshing) ended.then(show, reportError);',
     to: '} else if (refreshing) ended.catch(reportError);',
     app: 'venues',
+    suites: 'errors',
     check: 'trying again: the part is shown',
   },
   {
@@ -54,6 +55,7 @@ export const PIECES = [
     from: 'acting(last.then(() => run(id, body, all)))',
     to: 'acting(run(id, body, all))',
     app: 'venues',
+    suites: 'actions',
     check: 'two forms submitted at once are sent one after the other',
   },
   {
@@ -62,6 +64,7 @@ export const PIECES = [
     from: 'if (ignored) location.reload();',
     to: 'if (ignored) return { result: head.result };',
     app: 'venues',
+    suites: 'actions',
     check: 'when the app has a new version, the page is loaded again',
   },
   {
@@ -105,6 +108,69 @@ export const PIECES = [
     app: 'gallery',
     suites: 'outside',
     check: 'before an answer nothing is asked of others',
+  },
+  {
+    without: 'taking over the HTML from Node',
+    file: 'js/src/mount.tsx',
+    from: '  if (!el.hasChildNodes()) {',
+    to: '  if (el.isConnected) {',
+    app: 'venues',
+    suites: 'hydration',
+    check: 'hydration keeps server component nodes',
+  },
+  {
+    without: 'rendering a page that Node did not',
+    file: 'js/src/mount.tsx',
+    from: '    return createRoot(el).render(app);',
+    to: '    return;',
+    app: 'venues',
+    suites: 'hydration',
+    check: 'with Node down, a first visit still works',
+  },
+  {
+    without: 'sending the page before its slow parts',
+    file: 'crates/inertia-rsc/src/stream.rs',
+    from: '    stays_open(&mut parts.headers);\n    Ok(streamed(parts, chunks))',
+    to: '    let chunks = stream::iter([chunks.collect::<String>().await]);\n    stays_open(&mut parts.headers);\n    Ok(streamed(parts, chunks))',
+    app: 'venues',
+    suites: 'streaming',
+    check: 'first bytes do not wait for the slow parts',
+  },
+  {
+    without: 'leaving the cookies out of a page that is stored for everyone',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: '        header::SET_COOKIE,\n        header::CONTENT_LENGTH,',
+    to: '        header::CONTENT_LENGTH,',
+    app: 'gallery',
+    suites: 'stored',
+    check: 'no cookies with it',
+  },
+  {
+    without: 'making a page that is stored without the first visitor',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: '.filter(|(name, _)| STAY.contains(&name.as_str()));',
+    to: '.filter(|(name, _)| STAY.contains(&name.as_str()) || *name == header::COOKIE);',
+    app: 'gallery',
+    suites: 'stored',
+    check: 'the first visitor is not in the page that is stored',
+  },
+  {
+    without: 'telling a CDN that a page waits for the visitor',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: 'left.filter(|_| kept.whole && kept.nonce.is_none())',
+    to: 'left.filter(|_| kept.nonce.is_none())',
+    app: 'gallery',
+    suites: 'cdn',
+    check: 'not one with a part for the visitor',
+  },
+  {
+    without: 'telling a CDN that an answer is for one visitor',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: '"private, no-cache, no-store, max-age=0, must-revalidate"',
+    to: '"public, s-maxage=60"',
+    app: 'gallery',
+    suites: 'cdn',
+    check: 'the CDN gives nobody what another visitor got',
   },
 ];
 

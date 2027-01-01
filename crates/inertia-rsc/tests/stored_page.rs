@@ -998,6 +998,8 @@ fn at_a_path(assets: &'static str) -> Application {
                     route.get("/sitemap.xml", async || {
                         inertia_rsc::Sitemap::new().url("/project/about")
                     });
+                    route.get("/feed", async || "all");
+                    route.get("/feed/atom.xml", async || "one");
                     // Only at this path: elsewhere the app has Laravel's own page.
                     route.fallback(async || {
                         let page = "<html><head><title>Lost</title></head></html>";
@@ -1065,6 +1067,12 @@ async fn files_for_a_host_that_has_the_site_at_a_path() {
             "/project",
             &["/project/about/"],
             "the address /project/about/ cannot be the name of a file",
+        ),
+        (
+            "/project",
+            "/project",
+            &["/project/feed", "/project/feed/atom.xml"],
+            "feed would be a file and a folder",
         ),
         ("/proj", "/proj", &[], "/project is not in /proj,"),
         (

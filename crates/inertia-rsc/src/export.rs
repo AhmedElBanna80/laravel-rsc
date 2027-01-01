@@ -40,7 +40,8 @@ use crate::stored::{addresses, Site};
 /// Fails when a page needs the app: a part of it waits for the visitor with [`connection`](crate::connection), it has an
 /// action, more rows of a [`LongList`](crate::LongList), or an `<Image>` that the app makes smaller. Also when a route with
 /// parameters does not name its pages with `paths`, when a page fails, has no server content or got no HTML because Node does not run or could not make it, and
-/// when a file cannot be written. What fails inside a `<Suspense>` leaves its fallback, and is only in the log of Node. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
+/// when a file cannot be written: an address in `others` cannot end in `/`, nor can one be a file and have another below it,
+/// such as `/feed` and `/feed/atom.xml`. What fails inside a `<Suspense>` leaves its fallback, and is only in the log of Node. With `INERTIA_SSR=false` or `without_ssr()` the pages have no HTML, and an `<Image>` is not noticed.
 pub async fn export_pages(
     app: &Application,
     folder: impl AsRef<Path>,
@@ -168,7 +169,7 @@ async fn export(
     let names: Vec<&Path> = files.iter().map(|(file, _)| file.as_path()).collect();
     if let Some(name) = file_and_folder(&names, &public) {
         return Err(laravel::Error::msg(format!(
-            "{} would be a file and a folder: there is an address like this, and something below it",
+            "{} would be a file and a folder. An address, or a file in `public`, has this name, and another is below it",
             name.display()
         )));
     }

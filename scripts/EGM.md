@@ -36,7 +36,7 @@ It publishes nothing to crates.io, npm or the Marketplace.
   background, raise `ASKED` yourself and call `result_of`. [test.sh:`all_passed`, `result_of`]
 - Start a test that uses the ports with `page`, not `run`: it waits until they are free. [test.sh:`page`]
 - It drops `MODE`, `BROWSER` and `SLOW_PARTS` from your environment, but not `SUITES`. With `SUITES` set, the gallery
-  runs only those suites. [test.sh:`unset`; examples/gallery/run.sh:`SUITES`]
+  and the venues run only those suites, and a name that one of them does not have fails there. [test.sh:`unset`; examples/gallery/run.sh:`SUITES`; examples/venues/run.sh:`SUITES`]
 - The list of folders in `RSX` is also in `tests.yml`. Change both. [test.sh:`RSX`; tests.yml:`fmt --check`]
 - On GitHub, Firefox and WebKit come from a cache, with the packages of Ubuntu that they need. A new image of GitHub or a new version of
   Playwright makes a new one. [tests.yml:`browser-packages`]
@@ -86,7 +86,7 @@ It publishes nothing to crates.io, npm or the Marketplace.
 
 **checks-can-fail.mjs**
 
-- **Changes source files** in `js/src` and `examples`, one at a time, and puts each back after its run. A file that
+- **Changes source files** in `js/src`, `crates` and `examples`, one at a time, and puts each back after its run. A file that
   somebody else changed meanwhile is left as it is, with a message. [checks-can-fail.mjs:`runWithout`]
 - Runs `examples/<app>/run.sh` in production mode with Chromium. That builds, can install packages, and starts servers on
   ports 8000 and 13714. `teams` has one more, for live pages, and `movies` uses 11435 for a stand-in of a language model.
