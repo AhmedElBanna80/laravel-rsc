@@ -238,7 +238,7 @@ a refusal that hit pages without a fault, a program that was started with the wr
 
 In the order of [these numbers](sprints/13-plan.txt).
 
-- [x] Eleven checks in the browser run without the code they guard, each week, and must fail then (#57). More are to follow (#70). Three of the first
+- [x] Eleven checks in the browser run without the code they guard, each week, and must fail then (#57). Three of the first
       eleven did not: one looked at a single moment, one passed because the stored page was fast as well, and one page was
       also brought up to date in another way.
 - [x] The command that writes pages as files stops at a page whose first HTML failed, with its address and the error (#58).
@@ -246,6 +246,9 @@ In the order of [these numbers](sprints/13-plan.txt).
       of the markup, such as a new tag, still wait for the build.
 - [x] Pages as files also work at a path of their host (#60), such as `/project/`. Opened in a browser from a small file server that has
       them there; not tried with a real host.
+- [x] Seven more checks are proved by taking their code away (#70): hydration, pages without Node, streaming, that a stored page has no
+      cookies and nothing from the session of its first visitor, and that a CDN never gives one visitor what is for another. One older check
+      for the CDN had proved nothing: its page was not one for a CDN.
 - [x] Not in the plan: a page that came without the HTML of its slow parts, now and then (#68). Node closed a connection in the moment in
       which Rust used it again. Node now keeps idle connections longer than Rust does, and Rust logs a warning when slow parts do not come.
 - [x] Not in the plan: each folder of the library has an `EGM.md`, which says what it offers and what must stay true. A test fails when one

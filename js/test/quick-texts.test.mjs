@@ -78,14 +78,17 @@ test('one that is only slow when a text has changed is given up after the second
   for (const file of ['next.json', 'out/rsx/texts.json']) writeFileSync(join(root, file), '{"pages 1":["a"]}');
   const said = [];
   const texts = new QuickTexts(root, (line) => said.push(line));
-  for (let change = 0; change < 5; change++) {
+  const change = async (isSlow) => {
     texts.hasBuilt(script(root, 'app', program).join('\n'));
     texts.starts();
-    writeFileSync(join(root, 'changed'), '');
-    assert.equal(await texts.give(), false);
-    rmSync(join(root, 'changed'));
-  }
-  assert.equal(readFileSync(join(root, 'late'), 'utf8'), 'x\nx\n');
+    if (isSlow) writeFileSync(join(root, 'changed'), '');
+    assert.equal(await texts.give(), !isSlow);
+    rmSync(join(root, 'changed'), { force: true });
+  };
+  await change(true);
+  await change(false); // A good one: the slow one before it no longer counts.
+  for (let time = 0; time < 4; time++) await change(true);
+  assert.equal(readFileSync(join(root, 'late'), 'utf8'), 'x\nx\nx\n');
   assert.equal(said.length, 1, said.join());
   rmSync(program);
   texts.hasBuilt(script(root, 'app', program).join('\n'));

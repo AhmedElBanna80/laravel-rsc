@@ -29,6 +29,13 @@ try {
     const crawler = await get('/stories/3', { 'User-Agent': 'Googlebot/2.1' });
     check('a crawler gets all of it', crawler.body.includes('Hello, stranger'));
   }
+  {
+    const ann = (await browser.newContext()).request;
+    await ann.get(`${BASE_URL}/as/Ann`);
+    await ann.get(`${BASE_URL}/welcome`); // The first visitor, so the page is made now.
+    const next = (await get('/welcome')).body;
+    check('the first visitor is not in the page that is stored', next.includes('Made for everyone') && !next.includes('Ann'), next.match(/Made for [^<]*/)?.[0]);
+  }
   const context = await browser.newContext();
   const page = await context.newPage();
   const problems = watch(page);

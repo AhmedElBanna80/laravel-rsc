@@ -1,7 +1,7 @@
 // Does an Inertia page with server content hydrate the way a Next.js page does,
 // and is navigation answered by Rust alone? Run with ../run.sh.
 
-import { APP_SCRIPT, BASE_URL, check, finish, hydrated, info, launch, watch } from './support.mjs';
+import { APP_SCRIPT, BASE_URL, check, finish, happens, hydrated, info, launch, watch } from './support.mjs';
 
 const SSR_URL = process.env.SSR_URL ?? 'http://127.0.0.1:13714';
 const NODE_CAN_STOP = !process.env.SKIP_NODE_DOWN;
@@ -134,8 +134,8 @@ try {
     const fallbackPage = await fallback.newPage();
     const fallbackProblems = watch(fallbackPage);
     await fallbackPage.goto(BASE_URL);
-    await fallbackPage.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).waitFor();
-    check('with Node down, a first visit still works (rendered in the browser)', fallbackProblems.length === 0, fallbackProblems.slice(0, 2).join(' | ').slice(0, 300));
+    const isThere = await happens(fallbackPage.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).waitFor());
+    check('with Node down, a first visit still works (rendered in the browser)', isThere && fallbackProblems.length === 0, fallbackProblems.slice(0, 2).join(' | ').slice(0, 300));
     await fallback.close();
   }
 } finally {

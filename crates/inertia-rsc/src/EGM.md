@@ -39,8 +39,8 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
 - `Action` is a function as a prop. `bind` fixes its next argument. [actions.rs: `Action`, `bind`]
 - `ActionContext` has `extract`, `limit`, `flash`, `clear_history` and `skip_refresh`. [actions.rs: `extract`, `limit`, `flash`,
   `clear_history`, `skip_refresh`, `ActionContext`]
-- `FormData` has `get`, `get_all`, `validate` and `check`. [actions.rs: `get`, `get_all`, `validate`, `check`, `FormData`]
-- `FieldErrors` has the messages for a form, with `with` and `catch`. [actions.rs: `with`, `catch`, `FieldErrors`]
+- `FormData` has `get`, `get_all`, `validate` and `check`. [actions.rs: `fn get`, `fn get_all`, `fn validate`, `fn check`, `FormData`]
+- `FieldErrors` has the messages for a form, with `with` and `catch`. [actions.rs: `fn with`, `fn catch`, `FieldErrors`]
 - `redirect` leaves an action or a component. [actions.rs: `redirect`]
 - `Sealed` is a bound argument that the visitor can neither read nor change. [sealed.rs: `Sealed`]
 - `is_action` tells middleware that a request is a call. [call.rs: `is_action`]
@@ -80,7 +80,7 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
 ### Tests of apps: `testing`
 
 - `show` renders a node. Its `Shown` has `at_first`, `text`, `find`, `find_all`, `prop`, `assert_see` and `assert_dont_see`. [testing.rs:
-  `at_first`, `text`, `find`, `find_all`, `prop`, `assert_see`, `assert_dont_see`, `show`, `Shown`]
+  `fn at_first`, `pub fn text`, `pub fn find`, `pub fn find_all`, `pub fn prop`, `fn assert_see`, `fn assert_dont_see`, `show`, `Shown`]
 - `action` and `submit` build a call, and `answer` reads its response as `Answer`. [testing.rs: `action`, `Answer`, `submit`, `answer`]
 - `find` panics when nothing is found. Client components do not run: only their props and children are there.
   [testing.rs: `find`, `parts`]

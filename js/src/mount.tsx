@@ -41,8 +41,8 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   // `404.html` of a site that `export_pages` wrote. It may have no server content. A host gives it for any address, which
   // stays in the address bar, as in Next.js: the page itself was made at `/404`.
   const files = document.querySelector<HTMLMetaElement>('meta[name=inertia-rsc-files]');
-  // `//old/page` would be a page of the host `old`.
-  if (files) props = { ...props, initialPage: { ...props.initialPage, url: location.pathname.replace(/^\/+/, '/') + location.search } };
+  // `//old/page` alone would be a page of the host `old`.
+  if (files) props = { ...props, initialPage: { ...props.initialPage, url: location.pathname.replace(/^\/\//, '/.//') + location.search } };
   const app = <App {...keeping(el.hasChildNodes() ? holdingHead(props) : props)} />;
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
