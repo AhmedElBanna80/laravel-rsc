@@ -2,7 +2,7 @@
 // pages show it without losing what was typed.
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 
-import { BASE_URL, check, finish, happens, hydrated, launch } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, hydrated, launch } from '../../venues/e2e/support.mjs';
 
 const file = new URL('../resources/rsx/pages.rsx', import.meta.url);
 const original = readFileSync(file, 'utf8');
@@ -56,6 +56,26 @@ try {
   check('a change of Rust code shows by itself', await title('films'), `${((Date.now() - began) / 1000).toFixed(1)} s`);
   const kept = async () => (await page.evaluate(() => window.__same === true)) && (await page.getByRole('searchbox').inputValue()) === 'heat';
   check('what was typed is still there, on the same document', await kept());
+
+  // An error in a client component does not stop Rust, which then checks nothing that the component is given.
+  const rating = new URL('../resources/js/components/RateButton.tsx', import.meta.url);
+  const right = readFileSync(rating, 'utf8');
+  const notice = page.locator('#inertia-rsc-notices');
+  const second = await browser.newPage();
+  try {
+    writeFileSync(rating, `${right}\nexport const wrong: number = 'text';\n`);
+    check('an error in a client component is on the page', await happens(notice.getByText('RateButton.tsx').waitFor({ timeout: 20_000 })), (await notice.locator('pre').textContent().catch(() => '')).slice(0, 200));
+    await accessible(page, 'with an error in a client component');
+    await second.goto(BASE_URL);
+    check('also on one that is opened later', await happens(second.locator('#inertia-rsc-notices').getByText('RateButton.tsx').waitFor({ timeout: 20_000 })));
+    await notice.getByRole('button', { name: 'Hide' }).click();
+    check('and can be hidden', (await notice.getByText('RateButton.tsx').count()) === 0);
+  } finally {
+    writeFileSync(rating, right);
+  }
+  check('it goes away when it is repaired', await happens(second.locator('#inertia-rsc-notices').waitFor({ state: 'detached', timeout: 20_000 })));
+  await second.close();
+  check('and the page is the same', await kept());
 
   save(HEADING, '<h1>{films}</h1>');
   const reported = await happens(overlay.waitFor({ timeout: 60_000 }));

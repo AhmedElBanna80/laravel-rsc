@@ -224,7 +224,8 @@ In Chrome 111, which Vite still builds for, React does not see which button of a
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
 an `.rsx` or `.rs` file it builds the app, starts it again, and tells open pages to fetch their
 content. What was typed and opened stays. An error of the compiler is shown on the page, with the
-line in your `.rsx` file, until it is repaired.
+line in your `.rsx` file, until it is repaired. So is a TypeScript error in a client component, in a box that you can hide: until then
+Rust [does not check](#props-of-client-components) what that component is given.
 
 - Start only Vite then, not the app. The command must start with `cargo run`; its options are used
   for the build too.
