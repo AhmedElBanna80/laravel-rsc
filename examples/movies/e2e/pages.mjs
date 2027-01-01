@@ -1,6 +1,6 @@
 // Pages that stay as they were when the visitor leaves them (`keepPages`), and what an
 // action changes on them.
-import { BASE_URL, check, finish, happens, hydrated, launch, streamed, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, isHydrated, launch, streamed, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 try {
@@ -14,7 +14,8 @@ try {
     new MutationObserver(() => window.__titles.add(document.title)).observe(document, { childList: true, subtree: true });
   });
   await page.goto(BASE_URL);
-  await hydrated(page, '.search input');
+  await hydrated(page);
+  check('`hydrated` also waits for what is in a page that can be kept', await page.evaluate(isHydrated, '.search input'));
   await page.waitForTimeout(100);
   const titles = await page.evaluate(() => [...window.__titles].filter((title, at) => at > 0 || title !== ''));
   check('the title is never away while React starts', titles.join() === 'Movies', JSON.stringify(titles));
