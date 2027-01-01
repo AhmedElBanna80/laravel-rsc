@@ -35,7 +35,7 @@ the server.
 
 ## What goes on the server
 
-Put these in one folder. No `.rsx` file, no Rust and no `npm` are needed there, only Node.
+Put these in one folder. No `.rsx` file, no Rust and no `npm` are needed there, only Node, in a version that your `package.json` names under `engines`.
 
 | From | To | What for |
 | --- | --- | --- |
@@ -64,7 +64,8 @@ Node needs one: `NODE_ENV=production`. It is not read from `.env`. Without it Re
 
 ## Start
 
-Create the tables first, if your app has a database: `./my-app migrate --force`. Then start each program in that folder, as a service
+Create the tables first, if your app has a database: `./my-app migrate --force`, as the user that the service has. Otherwise your program
+cannot write to a SQLite database. Then start each program in that folder, as a service
 of its own. The service starts it with the computer, and again when it ends. With systemd these are two files. The paths and the user are examples:
 
 ```ini
@@ -133,7 +134,8 @@ two apps with it and looks at them in a browser: an example, and Laravel's start
 1. Copy the folder `deploy/` next to your `Cargo.toml`. `check.sh`, `proxied.mjs` and `EGM.md` in it are only for this repository.
 2. Look for the two lines that the container needs: `noExternal` ([above](#build)) and `.health("/up")` ([above](#is-it-working)). It asks exactly
    that address.
-3. As long as the library is not published, its packages must be inside your app's folder. The container sees nothing else.
+3. As long as the library is not published, its packages must be inside your app's folder, and `Cargo.toml`, `package.json` and the lock files must name
+   them there. The container sees nothing else.
 4. Build it. `my-app` after `BIN=` is the `name` in your `Cargo.toml`:
 
    ```sh
@@ -154,7 +156,7 @@ two apps with it and looks at them in a browser: an example, and Laravel's start
    Only this computer reaches the container now.
 7. Put a server for [HTTPS](#https) in front of it, as without a container. If that runs on another computer, leave out `127.0.0.1:`, and let only
    that one reach the port.
-   For `trust_proxies`, a proxy on this computer is not `127.0.0.1`: your program sees an address of Docker's network, which is in `172.16.0.0/12`
+   `trust_proxies` is in your program, so set it before you build. A proxy on this computer is not `127.0.0.1`: your program sees an address of Docker's network, which is in `172.16.0.0/12`
    unless you have changed that.
 
 To try it on your own computer, `APP_URL` is `http://localhost:8000`.
@@ -164,9 +166,9 @@ To try it on your own computer, `APP_URL` is `http://localhost:8000`.
 - The image has no compiler, no source files and no `.env`. For `VITE_…` settings add an `ARG` for each above `npm run build:ssr` in the
   `Dockerfile`, and give them with `--build-arg`.
 - `Cargo.lock` and `package-lock.json` decide which versions are built, so they must be there.
-- What is written in the container is gone with it, also a SQLite database. To keep files, make a folder that the container's user, which
-  has the number 1000, can write to, and add `-v /srv/my-app-data:/data` to both commands of step 6. The database is then
-  `DATABASE_URL=sqlite:///data/app.sqlite?mode=rwc`.
+- What is written in the container is gone with it, also uploads and a SQLite database. To keep `storage/`, make a folder with a folder `app` in it that
+  the container's user, which has the number 1000, can write to. Add `-v /srv/my-app-storage:/app/storage` to both commands of step 6.
+- A package in `ssr.external` is not in the image. Add a `COPY` for it to the last part of the `Dockerfile`.
 
 ## Changing to a new version
 
@@ -181,7 +183,7 @@ To try it on your own computer, `APP_URL` is `http://localhost:8000`.
    docker exec my-app-2 node -e "fetch('http://127.0.0.1:13714/health').then(({ status }) => console.log(status))"
    ```
 
-4. Send new visitors to it: change the port in the server for HTTPS, and let it read its settings again, with `nginx -t && systemctl reload nginx`.
+4. Send new visitors to it, all at once: a page of one version asks the other for scripts that it does not have. On one computer, change the port in the server for HTTPS, and let it read its settings again, with `nginx -t && systemctl reload nginx`.
 5. Stop the old one with `SIGTERM`. It finishes the requests that it has, for up to 20 seconds (`SERVER_SHUTDOWN_TIMEOUT`). Give it longer
    than that before you force it: `docker stop` waits only 10 seconds unless you say `-t 30`.
 
@@ -190,10 +192,10 @@ To go back, start the old image again and send visitors to it.
 **On one server by hand**, both versions want the same two ports, so nobody is answered for some seconds:
 
 1. Copy the new files to the server, into a folder of their own.
-2. Stop both services.
-3. In the app's folder, move the program, `public/`, `resources/`, `bootstrap/` and `lang/` away, and the new ones in. `.env` and `storage/` stay
+2. Stop both services, and queue workers if you have them.
+3. In the app's folder, move the program, `public/`, `resources/`, `bootstrap/`, `lang/` and, if it is there, `node_modules/` away, and the new ones in. `.env` and `storage/` stay
    where they are, with what your app has written.
-4. Run `./my-app migrate --force`, and start both services.
+4. Run `./my-app migrate --force`, and start all of them.
 
 To go back, do the same with the files that you moved away. What the migrations have changed stays changed, here and with containers.
 

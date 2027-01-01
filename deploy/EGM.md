@@ -2,7 +2,7 @@
 
 ## Overview
 
-A container file for an app and its Node process, and the check that it works. Apps copy this folder; `check.sh` is only for this repository.
+A container file for an app and its Node process, and the check that it works. Apps copy this folder; `check.sh` and `proxied.mjs` are only for this repository.
 How to use it is in [docs/deploying.md](../docs/deploying.md).
 
 ## Interface
