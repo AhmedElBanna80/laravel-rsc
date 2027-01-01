@@ -67,7 +67,8 @@ try {
   const target = await inText.getAttribute('href');
   await inText.click();
   check('a link in a text', (await happens(page.waitForURL(origin.slice(0, origin.length - under.length) + target))) && (await happens(page.locator('.chapters').waitFor())), `${target} ${page.url()}`);
-  check('a picture of `public`', await happens(page.waitForFunction(() => document.querySelector('header img').naturalWidth > 0, null, { timeout: 5000 })));
+  // Firefox 113 says that an SVG without a size of its own is 0 wide.
+  check('a picture of `public`', await happens(page.evaluate(() => document.querySelector('header img').decode())));
   check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 600));
 
   // Its first click, after the browser asked for it in advance and got nothing.
