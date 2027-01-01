@@ -165,7 +165,7 @@ The client folder is `resources/js/components`. When there are files in it that 
 
 ```text
 inertia-rsc: the scripts of a page, compressed
-    133.0 kB  resources/js/app.tsx, on every page
+    133.3 kB  resources/js/app.tsx, on every page
     + 0.6 kB  resources/js/pages/Steps.tsx
     + 0.3 kB  <FavoriteButton>
 ```
@@ -175,7 +175,7 @@ inertia-rsc: the scripts of a page, compressed
 - **What comes on top** is the file of a page in `.tsx`, and a component of `lazy` or of `dynamic` when a page first shows it. A page that shows two
   loads both.
 - **A limit:** with `inertiaRsc({ scriptLimit: 150 })` the build fails when a page needs more than 150 kB with one of these on top, and names it:
-  "a page with <Chart> loads 171.3 kB: 133.0 kB as every page, and 38.3 kB more". Nothing is written then.
+  "a page with <Chart> loads 171.6 kB: 133.3 kB as every page, and 38.3 kB more". Nothing is written then.
 - **Not counted:** styles, and scripts from elsewhere, such as those of `<Script>`.
 
 ### When something is not right
