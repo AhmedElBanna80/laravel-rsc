@@ -2,7 +2,7 @@
 // still passes proves nothing: it would not notice a fault either. They also run with the whole library, where they must
 // pass: one that always fails proves nothing either.
 //
-//   node scripts/checks-can-fail.mjs            all of them: about 25 minutes, on port 8000
+//   node scripts/checks-can-fail.mjs            all of them: about 40 minutes, on port 8000
 //   node scripts/checks-can-fail.mjs teams      those whose app or check has this word
 //
 // It changes the files here and puts them back, so commit your own changes first and make no others meanwhile.

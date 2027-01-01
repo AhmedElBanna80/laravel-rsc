@@ -100,7 +100,7 @@ async fn guide_page(rsc: Rsc) -> laravel::Result<Page> {
 }
 
 /// The same for everyone, so it is made once, except for the name of who looks at it.
-#[stored_page]
+#[stored_page(cdn)]
 async fn story(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
     cache_life(CacheLife::HOURS);
     cache_tag("photos");

@@ -93,6 +93,6 @@
     "quick-markup": {"text": "While you develop, a changed text or plain attribute in a page is on screen in less than a second, before the app is compiled again.", "state": "done"},
     "upgrade": {"text": "A command that brings an app to a new version of the library: it changes the versions in all files together, and says what to change by hand.", "state": "open"},
     "checks-prove-themselves": {"text": "A script takes away the code behind eleven important checks in the browser, and each must fail then.", "state": "done"},
-    "more-checks-prove-themselves": {"text": "The script that takes code away also covers hydration, pages without Node, streaming, and that nothing of one visitor reaches another.", "state": "open"}
+    "more-checks-prove-themselves": {"text": "The script that takes code away also covers hydration, pages without Node, streaming, and that nothing of one visitor reaches another.", "state": "done"}
   }
 }

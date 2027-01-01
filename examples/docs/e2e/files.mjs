@@ -94,7 +94,7 @@ try {
   check('and keeps its address', lost.url() === `${origin}/not/here`, lost.url());
   await lost.goto(`${origin}//old/page`);
   await lost.waitForFunction(hydrated('a'));
-  check('also one with `//`', (await lost.locator('h1').textContent()) === 'Not Found' && new URL(lost.url()).origin === new URL(origin).origin, lost.url());
+  check('also one with `//`', (await lost.locator('h1').textContent()) === 'Not Found' && lost.url() === `${origin}//old/page`, lost.url());
   await home.click();
   check('and its link leads to the first page', (await happens(lost.locator('.chapters').waitFor({ timeout: 5000 }))) && (await lost.locator('dialog, iframe').count()) === 0, lost.url());
   check('with no other errors than the 404s', faults.every((fault) => fault.includes('404')) && faults.length <= 2, faults.join(' | ').slice(0, 400));
