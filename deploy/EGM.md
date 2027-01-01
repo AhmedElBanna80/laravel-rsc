@@ -2,7 +2,7 @@
 
 ## Overview
 
-A container file for an app and its Node process, and the check that it works. Apps copy this folder; `check.sh` is only for this repository.
+A container file for an app and its Node process, and the check that it works. Apps copy this folder; `check.sh` and `proxied.mjs` are only for this repository.
 How to use it is in [docs/deploying.md](../docs/deploying.md).
 
 ## Interface
@@ -12,6 +12,8 @@ How to use it is in [docs/deploying.md](../docs/deploying.md).
 | `Dockerfile` | Builds the scripts and the program apart, and puts only what a server needs in the image. Arguments: `BIN`, and `APP` for an app in a folder |
 | `Dockerfile.dockerignore` | What the build does not see, above all `.env`. Docker finds it by its name |
 | `start.sh` | Runs both programs in the container |
+| `nginx.conf` | An example of a server in front of the app. It passes on the visitor's host, which the app needs |
+| `proxied.mjs` | Asks the gallery for a page through that server. For `check.sh` |
 | `check.sh` | Builds the gallery's container, looks at what is in it, and runs the gallery's browser checks against it. `SUITES` names only some |
 
 ## Invariants
@@ -29,8 +31,9 @@ How to use it is in [docs/deploying.md](../docs/deploying.md).
 
 ## Side effects
 
-- `check.sh` needs Docker and port 8000, makes the image and the container `inertia-rsc-check`, and removes the container, not the image.
-  [deploy/check.sh:`NAME`]
+- `check.sh` needs Docker on Linux, ports 8000 and 8080, Node, a browser, and about 10 GB of disk. It makes the image `inertia-rsc-check`, that
+  container and one for nginx, and removes the containers, not the image. It can install the packages of two examples.
+  [deploy/check.sh:`NAME`, `example-packages.mjs`]
 
 ## Verification
 

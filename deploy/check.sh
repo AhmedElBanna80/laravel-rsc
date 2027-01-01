@@ -9,6 +9,7 @@ fail() { echo "FAIL  $1" >&2; exit 1; }
 
 # The browser checks run here, and use the packages of two examples.
 node scripts/example-packages.mjs
+mkdir -p target
 [ -d examples/gallery/node_modules ] || (cd examples/gallery && npm ci --no-audit --no-fund)
 
 docker build -f deploy/Dockerfile --build-arg APP=examples/gallery --build-arg BIN=gallery -t "$NAME" .
@@ -21,8 +22,8 @@ docker run --rm "$NAME" sh -c '
 echo 'ok    the image has only what a server needs'
 
 KEY=$(docker run --rm "$NAME" ./app key:generate --show | grep -o 'base64:.*')
+trap 'docker logs "$NAME" 2>&1 | tail -n 60; docker rm -f "$NAME" "$NAME-nginx" > /dev/null 2>&1' EXIT # First: a start that fails leaves a container too.
 docker run -d --name "$NAME" -p 8000:8000 -e APP_KEY="$KEY" -e APP_URL=http://localhost:8000 "$NAME" > /dev/null
-trap 'docker logs "$NAME" 2>&1 | tail -n 60; docker rm -f "$NAME" > /dev/null' EXIT
 healthy() {
   tries=0
   until [ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = healthy ]; do
@@ -38,9 +39,18 @@ docker exec "$NAME" sh -c 'for at in /proc/[0-9]*; do case $(tr "\0" " " < "$at/
 sleep 5
 docker logs "$NAME" 2>&1 | grep -q 'is started again' || fail 'Node was not started again'
 echo 'ok    Node is started again'
+# As docs/deploying.md says it.
+[ "$(docker exec "$NAME" node -e "fetch('http://127.0.0.1:13714/health').then(({ status }) => console.log(status))")" = 200 ] || fail 'Node does not answer in the container'
+echo 'ok    Node can be asked from outside'
 
 STATUS=0
 for suite in ${SUITES:-parts outside pictures stored gallery instant cdn}; do node "examples/gallery/e2e/$suite.mjs" || STATUS=1; done
+
+# The server for HTTPS, without HTTPS. With the host in the address and not that of `proxy_pass`, or the app answers 400.
+sed -e 's/listen 80;/listen 8080;/' -e 's/example\.com/localhost/' deploy/nginx.conf > target/nginx.conf
+docker run -d --name "$NAME-nginx" --network host -v "$PWD/target/nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine > /dev/null
+sleep 3
+node deploy/proxied.mjs || { docker logs "$NAME-nginx" 2>&1 | tail -n 20; STATUS=1; }
 
 docker stop -t 30 "$NAME" > /dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$NAME")" = 0 ] || fail 'the container did not end by itself when it was asked to'

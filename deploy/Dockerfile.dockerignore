@@ -3,6 +3,8 @@
 **/target
 # Never in an image: the server gets its settings when it starts.
 **/.env
+**/.env.*
+**/*.env
 storage
 examples/*/storage
 **/public/build

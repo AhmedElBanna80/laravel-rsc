@@ -61,7 +61,8 @@ if [ -n "$CONTAINER" ]; then
   KEY=$(docker run --rm $NAME ./app key:generate --show | grep -o 'base64:.*')
   trap 'docker logs $NAME 2>&1 | tail -n 60; docker rm -f $NAME > /dev/null; rm -rf "$WORK"' EXIT
   docker run -d --name $NAME -p 8000:8000 -e APP_KEY="$KEY" -e APP_URL=http://localhost:8000 -e SESSION_DRIVER=cookie -e CACHE_STORE=memory $NAME > /dev/null
-  for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' $NAME)" = healthy ] && break; sleep 1; done
+  healthy() { for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' $NAME)" = healthy ] && return; sleep 1; done; echo 'The app does not answer at /up'; exit 1; }
+  healthy
   node "$HERE/check.mjs"
   exit
 fi
