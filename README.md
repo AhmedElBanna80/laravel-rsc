@@ -682,7 +682,7 @@ const router = useRouter();
 <select value={genre} onChange={(event) => router.push(href('/films', { genre: event.target.value }))}>…</select>
 ```
 
-It knows them from `app-routes.d.ts`, which the test with [`check_links!`](#links-that-lead-somewhere) writes: run `cargo test` after
+It needs TypeScript 5.4, and knows them from `app-routes.d.ts`, which the test with [`check_links!`](#links-that-lead-somewhere) writes: run `cargo test` after
 a change of the struct. [examples/movies](examples/movies) has a whole page with links, a search box and a select.
 
 - `#[page_query]` adds Laravel's own `#[laravel::query]`. So a wrong value in the address, such as `?page=abc`, becomes the
@@ -694,7 +694,7 @@ a change of the struct. [examples/movies](examples/movies) has a whole page with
 - **What is left out:** Rust leaves out each field that has its default. TypeScript does not know the defaults, and leaves out
   `undefined`, `null` and `''`.
 - **Empty is the default:** with `#[default = "nl".into()] language: String`, no address can say "no language", because Laravel
-  reads `?language=` as `nl`. Use an `Option` for that.
+  reads `?language=` as `nl`. Use an `Option` for that. An empty list is the default too.
 - **Fields** are numbers, texts, bools, enums without data, and `Option` and `Vec` of these. An enum needs
   `#[inertia_rsc::typescript]` above `#[derive(Clone, Serialize, Deserialize, Enum)]`. `Enum` is in `laravel::prelude`.
 - For a prop of a client component write the names of an enum there, `sort: 'title' | 'rating'`. With a type that is imported from
@@ -702,7 +702,7 @@ a change of the struct. [examples/movies](examples/movies) has a whole page with
 - One struct for each route. `check_links!` fails when the app does not have that route. It does not see whether the handler
   reads the struct.
 - An address that you write as text still works, and only its path is checked.
-- **Laravel's paginators** make links of their own, with only the page number. `.appends(&search)` adds the rest.
+- **Laravel's paginators** make links of their own, with only the page number. `.with_query_string()` keeps the rest.
 
 ### Accessibility, styles and measurements
 

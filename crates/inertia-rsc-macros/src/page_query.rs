@@ -4,6 +4,7 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
 use syn::parse::Parser;
+use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Fields, Ident, LitStr, Meta, Result, Type};
 
@@ -74,6 +75,7 @@ pub fn expand(path: &LitStr, item: &DeriveInput) -> Result<TokenStream> {
                 path: #path,
                 typed: |types| types.name::<#name>(),
                 try_it: ::inertia_rsc::try_query::<#name>,
+                in_test: ::core::cfg!(test),
                 module: ::core::module_path!(),
                 name: #text,
             }
@@ -126,17 +128,13 @@ fn is_default(attribute: &syn::Attribute) -> bool {
     if attribute.path().is_ident("default") {
         return true;
     }
-    let mut found = false;
-    if attribute.path().is_ident("serde") && matches!(attribute.meta, Meta::List(_)) {
-        let _ = attribute.parse_nested_meta(|meta| {
-            found |= meta.path.is_ident("default");
-            if meta.input.peek(syn::Token![=]) {
-                meta.value()?.parse::<syn::Expr>()?;
-            }
-            Ok(())
-        });
-    }
-    found
+    let options = Punctuated::<Meta, syn::Token![,]>::parse_terminated;
+    attribute.path().is_ident("serde")
+        && attribute.parse_args_with(options).is_ok_and(|options| {
+            options
+                .iter()
+                .any(|option| option.path().is_ident("default"))
+        })
 }
 
 #[cfg(test)]
@@ -207,5 +205,46 @@ mod tests {
             None
         );
         assert_eq!(refused("/{type}/{post:slug}", good), None);
+        for (path, item, message) in [
+            (
+                "/",
+                quote!(
+                    #[serde(default)]
+                    struct Search {
+                        q: Option<u32>,
+                    }
+                ),
+                "its own `#[default]`",
+            ),
+            (
+                "/",
+                quote!(
+                    #[serde(rename_all(serialize = "camelCase"), default)]
+                    struct Search {
+                        q: Option<u32>,
+                    }
+                ),
+                "its own `#[default]`",
+            ),
+            (
+                "/{self}",
+                quote!(
+                    struct Search {
+                        q: Option<u32>,
+                    }
+                ),
+                "Rust cannot have",
+            ),
+        ] {
+            let error = refused(path, item).unwrap_or_else(|| panic!("{path}: no \"{message}\""));
+            assert!(error.contains(message), "{error}");
+        }
+        let renamed = quote!(
+            struct Search {
+                #[serde(rename(serialize = "p", deserialize = "p"), default)]
+                page: u32,
+            }
+        );
+        assert_eq!(refused("/{type}/{post:slug}", renamed), None);
     }
 }

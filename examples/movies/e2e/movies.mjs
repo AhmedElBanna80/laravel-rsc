@@ -37,7 +37,7 @@ try {
     await main.getByRole('link', { name: genre, exact: true }).click();
     check(`the link to ${genre} keeps the order`, await happens(page.waitForURL((url) => url.search === query, { timeout: 5000 })), page.url());
   }
-  check('which the select still shows', (await main.getByLabel('Sort by').inputValue()) === 'rating');
+  check('with the best rated first, as the select says', (await shows('Knives Out', 'Heat')) && (await main.getByLabel('Sort by').inputValue()) === 'rating');
 
   // Two visitors, so that what is seen comes from the shared cache.
   const other = await (await browser.newContext()).newPage();

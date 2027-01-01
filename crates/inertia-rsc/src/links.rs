@@ -27,7 +27,7 @@ inventory::collect!(LinkTo);
 pub fn check_links(app: &Application, folder: &str) {
     assert!(
         inventory::iter::<LinkTo>().next().is_some()
-            || inventory::iter::<PageQuery>().next().is_some(),
+            || inventory::iter::<PageQuery>().any(|query| query.in_test),
         "this test sees no links. Put it in the crate that has the .rsx files, in `src` and not in `tests/`"
     );
     let patterns: BTreeSet<&str> = app
@@ -349,6 +349,7 @@ mod tests {
             path,
             typed: |types| types.name::<Filters>(),
             try_it: crate::try_query::<Filters>,
+            in_test: true,
             module: "app",
             name: "Filters",
         }
@@ -372,6 +373,37 @@ mod tests {
     #[should_panic(expected = "`Filters` in app is the query of /films/{film}, which is no route")]
     fn a_query_of_an_unknown_route() {
         page_queries(&["/", "/films/{id}"].into(), &[&HOME, &FILMS]);
+    }
+
+    mod other {
+        #[derive(serde::Serialize, Default, ts_rs::TS)]
+        pub struct Filters {
+            range: Range,
+        }
+        #[derive(serde::Serialize, Default, ts_rs::TS)]
+        struct Range {
+            from: u32,
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "are both called `Filters`")]
+    fn two_types_with_one_name() {
+        static OTHER: PageQuery = PageQuery {
+            typed: |types| types.name::<other::Filters>(),
+            ..of("/")
+        };
+        page_queries(&["/", "/films/{film}"].into(), &[&OTHER, &FILMS]);
+    }
+
+    #[test]
+    #[should_panic(expected = "`range` of")]
+    fn an_object_in_a_query() {
+        static OTHER: PageQuery = PageQuery {
+            try_it: crate::try_query::<other::Filters>,
+            ..of("/")
+        };
+        page_queries(&["/"].into(), &[&OTHER]);
     }
 
     #[test]

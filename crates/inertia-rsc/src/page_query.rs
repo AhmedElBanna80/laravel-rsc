@@ -12,6 +12,12 @@
 //!
 //! A wrong name, a wrong type and a forgotten parameter do not compile:
 //!
+//! ```
+//! # #[inertia_rsc::page_query("/films/{film}")]
+//! # struct Reviews { #[default = 1] page: u32 }
+//! Reviews { page: 2, ..Default::default() }.href(7);
+//! ```
+//!
 //! ```compile_fail,E0560
 //! # #[inertia_rsc::page_query("/films/{film}")]
 //! # struct Reviews { #[default = 1] page: u32 }
@@ -48,6 +54,8 @@ pub struct PageQuery {
     pub typed: fn(&mut Types) -> String,
     /// Writes the address of the defaults, which fails when a field cannot be in an address.
     pub try_it: fn(),
+    /// Made while its crate is compiled as a test, as each `LinkTo` is.
+    pub in_test: bool,
     pub module: &'static str,
     pub name: &'static str,
 }
