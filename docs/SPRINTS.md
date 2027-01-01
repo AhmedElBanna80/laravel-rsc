@@ -275,7 +275,9 @@ each is done is in its issue.
       a request hangs or the memory keeps growing (#81). Without the repair of #68,
       39 of 1280 pages lacked the HTML of a slow part, and with it none. It also found that a page whose Node process was started again
       lost its parts without a word in the log.
-- [ ] While you develop, a new tag without Rust code is on screen in less than a second too. First a small experiment (#82).
+- [x] While you develop, a new tag without Rust code is on screen in less than a second too: after 0.1 to 0.3 seconds in the movie app,
+      also around Rust code (#82). The experiment came first: a debug page with 1000 rows takes 8.1 ms instead of 6.3, and the build as long as
+      before. The compiled files of a release build are the same.
 - [ ] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it.
       Last, when there is room (#86).
 

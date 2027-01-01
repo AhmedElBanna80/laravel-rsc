@@ -70,3 +70,16 @@ than 10 % slower, and a debug page with 1000 rows is at most twice as slow. Othe
 
 Then the issue's own criteria: in less than a second on screen, with a browser check that fails without this; the README says what still waits; and the code for a release
 build is the same as before, compared file by file.
+
+### Its result
+
+It is built. On a Mac, debug build, the median of 60 pages and of 5 builds:
+
+| | Before | With templates |
+| --- | --- | --- |
+| A page with 1000 rows | 6.3 ms | 8.1 ms |
+| Build of the movie app after a change to `pages.rsx` | 1.56 s | 1.56 s |
+| Build of the venue app | 1.39 s | 1.38 s |
+
+In the browser check of the movie app, a new tag was on screen after 288 ms, and one around Rust code after 141 ms. With `INERTIA_RSC_QUICK=false` the
+compiler wrote the same files for all examples as before the change.
