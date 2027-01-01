@@ -456,7 +456,8 @@ mod tests {
         {
             assert_eq!(serde_json::to_value(kind).unwrap(), name);
             assert_eq!(sent(kind), (name.to_string(), &all[..]));
-            assert_eq!(sent(&kind), sent(kind));
+            let borrowed: &Kind = &kind;
+            assert_eq!(sent(borrowed), sent(kind));
         }
         assert_eq!(sent(Level::<3>::Low).0, "Low");
     }
