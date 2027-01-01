@@ -219,7 +219,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 - The plugin writes `client-props.json` beside `clientDir`. [vite.ts:`inertiaRsc`]
 - With `serve`, it runs Cargo and the app, and ends both when Vite ends. [rust.ts:`serveRust`]
 - `quick-markup.ts` runs the app's compiled `build.rs`, and has a temporary folder. After two runs that were too slow or made something
-  else, it leaves that `build.rs` alone. [quick-markup.ts:`QuickMarkup`, `TRIES`]
+  else, it leaves that `build.rs` alone. Too slow is more than a second; the tests set another limit. [quick-markup.ts:`QuickMarkup`, `TRIES`, `TOO_LONG`, `tooLong`]
 - The language server builds the app with Cargo, and starts `rust-analyzer` and `rustfmt`.
   [lsp.ts:`Check`, `serve`; analyzer.ts:`Analyzer`; format.ts:`rustfmt`]
 - `init`, `makePage` and `upgrade` write files of the app, and `upgrade` asks git about them. [init.ts:`init`; make.ts:`makePage`; upgrade.ts:`upgrade`]
