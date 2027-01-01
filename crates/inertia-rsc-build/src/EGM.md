@@ -10,7 +10,6 @@ The steps for one file:
 1. `mdx.rs` turns an `.mdx` file into `.rsx`. `highlight.rs` gives its code blocks colours.
 2. `parse.rs` splits the source into pieces of Rust and JSX.
 3. `emit.rs` writes Rust for each piece, and checks the props with `manifest.rs`. `suggest.rs` finds typing mistakes in tags.
-
 4. `names.rs` warns about markup that keeps people from using the page.
 
 `lib.rs` finds the files and writes the results. The app includes them with `inertia_rsc::rsx_mod!`.
@@ -115,11 +114,15 @@ The steps for one file:
 
 ### Warnings about markup
 
-- Only what is sure gets one. An expression, a spread, a component or an element of one's own can bring a name, so they silence it. [names.rs: `may_say`, `may_have`]
+- Only what is sure gets one. An expression, a spread, a component or an element of one's own can bring a name, so they silence it, and so
+  does an app's component around it. The one thing taken for granted: that no `<label>` of another file is around a part with a button.
+  [names.rs: `may_say`, `may_have`, `Around`]
+- What is hidden, with all that is in it, gets none, and neither does a tag that Markdown made: nobody wrote it, and its line is not certain.
+  [names.rs: `is_hidden`, `warnings`]
 - A field gets one only inside an element that no `<label>` can have in it, because the label can be in another file. An `id` silences it
-  too. [names.rs: `field`, `NEVER_IN_A_LABEL`]
-- `allow-unnamed:` with a reason, on the line of the tag or the one above, silences it. The lines are those of the file as it is
-  written, also of an `.mdx` file. [names.rs: `ALLOWED`, `is_allowed`]
+  too, as it does for a button. An `<input>` of the type `button` or `image` has its name in an attribute, so it gets one anywhere. [names.rs: `field`, `NEVER_IN_A_LABEL`]
+- `allow-unnamed:` with a reason, on the line of the tag, or alone on the one above, silences it. The lines are those of the file as it is
+  written, also of an `.mdx` file. [names.rs: `ALLOWED`, `reason`]
 - They never stop a build. [lib.rs: `run_to`]
 
 ### MDX

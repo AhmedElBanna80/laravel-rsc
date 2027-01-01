@@ -19,6 +19,8 @@ struct Around {
     label: bool,
     /// One of [`NEVER_IN_A_LABEL`], with no component between.
     never_in_a_label: bool,
+    /// A component of the app, which may put a label around it, or give it a name.
+    component: bool,
 }
 
 /// `compiled` is `written`, or what was made of its Markdown, with the same lines.
@@ -34,26 +36,36 @@ pub(crate) fn warnings(
         found: Vec::new(),
     };
     reader.pieces(&file, Around::default());
-    let mut found = reader.found;
     let lines: Vec<&str> = written.lines().collect();
-    found.retain(|warning| {
-        let above = warning.line.saturating_sub(2);
-        !lines[above.min(lines.len())..warning.line.min(lines.len())]
-            .iter()
-            .any(|line| is_allowed(line))
-    });
-    Ok(found)
+    let is_meant = |(name, warning): &(String, Error)| {
+        let line = |number: usize| {
+            lines
+                .get(number.wrapping_sub(1))
+                .copied()
+                .unwrap_or_default()
+        };
+        let (own, above) = (line(warning.line), line(warning.line.wrapping_sub(1)));
+        // Markdown made it, and not the author.
+        !own.contains(&format!("<{name}"))
+            || reason(own).is_some()
+            || reason(above).is_some_and(|before| matches!(before.trim(), "//" | "/*" | "{/*"))
+    };
+    let found = reader.found.into_iter().filter(|one| !is_meant(one));
+    Ok(found.map(|(_, warning)| warning).collect())
 }
 
-fn is_allowed(line: &str) -> bool {
-    line.split_once(ALLOWED)
-        .is_some_and(|(_, reason)| reason.chars().any(char::is_alphanumeric))
+/// What is before [`ALLOWED`], if there is a reason after it in the same comment.
+fn reason(line: &str) -> Option<&str> {
+    let (before, after) = line.split_once(ALLOWED)?;
+    let reason = after.split("*/").next().unwrap_or_default();
+    reason.chars().any(char::is_alphanumeric).then_some(before)
 }
 
 struct Reader<'a> {
     clients: &'a Manifest,
     file: &'a [Piece],
-    found: Vec<Error>,
+    /// Each with the name of its tag.
+    found: Vec<(String, Error)>,
 }
 
 impl Reader<'_> {
@@ -74,17 +86,22 @@ impl Reader<'_> {
 
     fn element(&mut self, e: &Element, around: Around) {
         // Who does not see the page is not told about it, or about what is in it.
-        if is_true(e, "aria-hidden") {
+        if is_hidden(e) {
             return;
         }
         if let Some(message) = self.missing(e, around) {
-            self.found.push(Error {
-                message: format!(
-                    "{message}. If it is meant so, say why in a comment above it: `{ALLOWED} …`"
-                ),
-                line: e.line,
-                column: e.column,
-            });
+            let message = format!(
+                "{message}. If it is meant so, say why in a comment above it: `{ALLOWED} …`"
+            );
+            let (line, column) = (e.line, e.column);
+            self.found.push((
+                e.name.clone(),
+                Error {
+                    message,
+                    line,
+                    column,
+                },
+            ));
         }
         for a in &e.attrs {
             if let AttrValue::Expr(pieces) = &a.value {
@@ -96,12 +113,19 @@ impl Reader<'_> {
                 label: around.label || e.name == "label",
                 never_in_a_label: around.never_in_a_label
                     || NEVER_IN_A_LABEL.contains(&e.name.as_str()),
+                ..around
             }
         } else if matches!(e.name.as_str(), "" | "Suspense") {
             around
+        } else if matches!(e.name.as_str(), "Link" | "Form") && self.is_built_in(&e.name) {
+            Around {
+                never_in_a_label: around.never_in_a_label || e.name == "Form",
+                ..around
+            }
         } else {
             Around {
                 never_in_a_label: false,
+                component: true,
                 ..around
             }
         };
@@ -123,11 +147,11 @@ impl Reader<'_> {
             "img" if !has("alt") && !has("role") => Some(
                 "<img> has no `alt`, which says what the picture shows. Write `alt=\"\"` when it is only decoration".to_owned(),
             ),
-            "button" if !around.label && !self.may_say(&e.children) && !has("dangerouslySetInnerHTML") => {
+            "button" if !around.label && !around.component && !may_have(e, &["id"]) && !self.may_say(&e.children) && !has("dangerouslySetInnerHTML") => {
                 Some("<button> has no name: nobody who cannot see it knows what it does. Write a text in it, or an `aria-label`".to_owned())
             }
-            "a" if has("href") => self.link(e),
-            "Link" if self.is_built_in("Link") => self.link(e),
+            "a" if has("href") && !around.component => self.link(e),
+            "Link" if !around.component && self.is_built_in("Link") => self.link(e),
             "input" | "select" | "textarea" => field(e, around),
             _ => None,
         }
@@ -172,7 +196,7 @@ impl Reader<'_> {
 
 fn field(e: &Element, around: Around) -> Option<String> {
     // With an `id`, a `<label htmlFor>` anywhere can name it.
-    if around.label || may_have(e, &["id", "placeholder"]) {
+    if around.label || around.component || may_have(e, &["id", "placeholder"]) {
         return None;
     }
     if e.name == "input" {
@@ -185,6 +209,8 @@ fn field(e: &Element, around: Around) -> Option<String> {
         match kind.as_str() {
             // The browser gives `submit` and `reset` a text.
             "hidden" | "submit" | "reset" => return None,
+            // Often hidden by a class, with a button of one's own in front of it.
+            "file" if may_have(e, &["className", "style"]) => return None,
             "button" if may_have(e, &["value"]) => return None,
             "image" if may_have(e, &["alt"]) => return None,
             "button" | "image" => {
@@ -221,6 +247,14 @@ fn may_have(e: &Element, names: &[&str]) -> bool {
                     }
                 })
     })
+}
+
+/// For everyone, or for screen readers. With `hidden={…}` that is not sure, but then a warning is not either.
+fn is_hidden(e: &Element) -> bool {
+    let style = attr(e, "style").map(|a| &a.value);
+    is_true(e, "aria-hidden")
+        || attr(e, "hidden").is_some()
+        || matches!(style, Some(AttrValue::Text(css)) if css.replace(' ', "").contains("display:none"))
 }
 
 /// `aria-hidden`, `aria-hidden="true"` or `aria-hidden={true}`. Not one that is decided when the page is drawn.

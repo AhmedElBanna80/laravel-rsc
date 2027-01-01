@@ -224,7 +224,7 @@ In Chrome 111, which Vite still builds for, React does not see which button of a
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
 an `.rsx` or `.rs` file it builds the app, starts it again, and tells open pages to fetch their
 content. What was typed and opened stays. An error of the compiler is shown on the page, with the
-line in your `.rsx` file, until it is repaired. Warnings are in the terminal of Vite, once until they change.
+line in your `.rsx` file, until it is repaired.
 
 A TypeScript error in a client component is on the page too, also without `serve`, in a box that you can hide. Until it is repaired,
 Rust [does not check](#props-of-client-components) what that component is given.
@@ -796,10 +796,11 @@ address. So give each page a `<Head><title>`.
 **The keyboard:** a code block of Markdown can have the focus, so that the arrow keys scroll its long lines. A component of
 yours for `pre` needs `tabIndex={0}` itself.
 
-**What has no name.** The build warns, with file and line, about an `<img>` without `alt`, and about a button, a link or a field
-that surely has no name, such as `<button><svg>…</svg></button>`. It says nothing when it cannot know: with an expression, a
-spread or a component in it, and for a field that a `<label>` in another file may name, as one with an `id`. If it is meant so, say why in a comment on the
-line above, or on the same one:
+**What has no name.** The build warns in the terminal, with file and line, about an `<img>` without `alt`, and about a button, a link or a field
+that has no name, such as `<button><svg>…</svg></button>`. It says nothing when it cannot know: with an expression, a
+spread or a component in it, or in a component of yours that may bring the name, and with an `id`, for which a `<label>` can be anywhere. A field
+must also be in a `<form>`, or another element that cannot be in a `<label>` of another file. What is hidden is left out, and so is what
+Markdown writes itself. If it is meant so, say why in a comment on the same line, or alone on the line above:
 
 ```rust
 pub fn zoom() -> Node {

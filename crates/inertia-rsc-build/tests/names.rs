@@ -60,7 +60,11 @@ fn what_surely_has_no_name() {
             "<Suspense fallback={<button />}><p>x</p></Suspense>",
             "<button> has no name",
         ),
-        ("<Card><button /></Card>", "<button> has no name"),
+        (
+            r#"<Form action={save}><input name="q" /></Form>"#,
+            "<input> has no name",
+        ),
+        (r#"<Card><img src="/a.png" /></Card>"#, "<img> has no `alt`"),
     ] {
         let found = warned(markup);
         assert!(
@@ -113,8 +117,16 @@ fn nothing_is_said_when_it_is_not_sure() {
         "<input type={kind} />",
         // `Field` may have a label.
         r#"<Field><input name="n" /></Field>"#,
+        "<Field><p><button /></p></Field>",
+        r#"<Tip text="Close"><a href="/a" /></Tip>"#,
+        // A label can be anywhere.
+        r#"<button id="dark" role="switch" />"#,
         // Who cannot see it is not told about it.
         r#"<div aria-hidden="true"><button /></div>"#,
+        r#"<input type="file" hidden />"#,
+        r#"<input type="file" className="hidden" />"#,
+        "<div hidden={closed}><button /></div>",
+        r#"<button style="display: none" />"#,
     ] {
         assert_silent(markup);
     }
@@ -139,6 +151,8 @@ fn one_place_can_be_allowed_with_a_reason() {
     assert_silent("{/* allow-unnamed: the script of the map names it */}\n<button />");
     assert_silent("{/* allow-unnamed: the map names it */}<button />");
     for without in [
+        "{/* allow-unnamed: */}<button />",
+        "<p>x</p>{/* allow-unnamed: the map */}\n<button />",
         "{/* allow-unnamed: */}\n<button />",
         "{/* allow-unnamed: the map */}\n<p>x</p>\n<button />",
     ] {
