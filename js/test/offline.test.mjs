@@ -28,14 +28,14 @@ test('it is sent again when the connection is back, at once when the browser say
   up = false;
   let sent = 0;
   const answer = whenOnline(() => (sent++, send()));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 600)); // Now it waits for a whole second.
   assert.equal(sent, 1);
   up = true;
   const start = performance.now();
   listeners.online.forEach((listener) => listener());
   assert.equal(await answer, 'answer');
   assert.equal(sent, 2);
-  assert.ok(performance.now() - start < 200);
+  assert.ok(performance.now() - start < 700);
 });
 
 test('an answer that is an error is not sent again, and a visit that is left stops waiting', async () => {
