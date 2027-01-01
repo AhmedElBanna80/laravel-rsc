@@ -33,6 +33,4 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      # The checks use the browser tools of this example.
-      - run: node scripts/example-packages.mjs
       - run: deploy/check.sh
