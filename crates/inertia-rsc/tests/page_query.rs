@@ -79,6 +79,21 @@ async fn a_wrong_value_is_the_default(app: Application) {
     assert_eq!(response.text(), format!("7 {:?}", Filters::default()));
 }
 
+/// As the test of `href` in `js/test/addresses.test.mjs` has them.
+#[laravel::test(app = app)]
+async fn laravel_reads_what_typescript_writes(app: Application) {
+    let address = "/films/a%2Fb%20%24%26/reviews?page=2&spoilers=false&text=Tom+%26+Jerry+%2B+%C3%A9&tags%5B%5D=a+b&tags%5B%5D=c%2Cd";
+    let expected = Filters {
+        page: 2,
+        spoilers: false,
+        text: "Tom & Jerry + é".into(),
+        tags: vec!["a b".into(), "c,d".into()],
+        ..Default::default()
+    };
+    let response = app.get(address).await;
+    assert_eq!(response.text(), format!("a/b $& {expected:?}"));
+}
+
 /// Laravel reads `language=` as the default, so an address cannot say "no language".
 #[test]
 fn a_blank_value_is_left_out() {

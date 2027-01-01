@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import { href } from 'inertia-rsc/navigation';
 import { useState } from 'react';
 
-import type { Sort } from '../server/app-routes';
+type Sort = 'title' | 'rating' | 'reviews';
 
 /** Searches while you type. Without JavaScript it is an ordinary form. */
 export default function SearchBox({ query, genre, sort }: { query: string; genre: string; sort: Sort }) {

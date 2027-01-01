@@ -1,4 +1,34 @@
 //! Addresses with a query, from the struct that the page reads: see `#[page_query]`.
+//!
+//! ```
+//! #[inertia_rsc::page_query("/blog/{type}/{post:slug}")]
+//! struct Comments {
+//!     #[default = 1]
+//!     page: u32,
+//! }
+//! let second = Comments { page: 2 };
+//! assert_eq!(second.href("news", "a b"), "/blog/news/a%20b?page=2");
+//! ```
+//!
+//! A wrong name, a wrong type and a forgotten parameter do not compile:
+//!
+//! ```compile_fail,E0560
+//! # #[inertia_rsc::page_query("/films/{film}")]
+//! # struct Reviews { #[default = 1] page: u32 }
+//! Reviews { pages: 2, ..Default::default() };
+//! ```
+//!
+//! ```compile_fail,E0308
+//! # #[inertia_rsc::page_query("/films/{film}")]
+//! # struct Reviews { #[default = 1] page: u32 }
+//! Reviews { page: "2" };
+//! ```
+//!
+//! ```compile_fail,E0061
+//! # #[inertia_rsc::page_query("/films/{film}")]
+//! # struct Reviews { #[default = 1] page: u32 }
+//! Reviews { page: 2 }.href();
+//! ```
 
 use std::any::type_name;
 use std::fmt::Display;

@@ -54,7 +54,9 @@ router.visit(href('/films/{film}', { page: 2 }, { film: 7 })); // the third has 
 
 - It does not stop anyone from writing an address as text, and does not check the names in one. TypeScript cannot look into `/?${string}`.
 - No hook that reads the query with its type. The page has read it, and gives its client components what they need as props.
-- No enum of Rust as a prop of a client component: the movie app still writes the name of the order for its search box.
+- `check_links!` sees that the route exists, not that its handler reads this struct. Rust cannot tell which arguments a handler has.
+- No enum of Rust as a prop of a client component: the movie app still writes the names of the orders for its search box. Importing them
+  from `app-routes.d.ts` would make `client-props.json` out of date at each new page.
 
 ## What could go wrong
 

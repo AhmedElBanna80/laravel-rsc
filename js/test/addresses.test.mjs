@@ -55,18 +55,20 @@ export const without = href('/movies/{movie}', { order: 'best' });
 export const misnamed = href('/movies/{movie}', {}, { film: 7 });
 export const unknown = href('/ask', {});
 export const Go = () => useRouter().push(href('/', { page: 2 }));
+export const post = [href('/blog/{post:slug}', {}, { post: 'a' })];
+export const key = href('/blog/{post:slug}', {}, { slug: 'a' });
 `;
-const WITH_QUERIES = ROUTES.replace("${string}`;\n", "${string}`;\n    queries: { '/': Search; '/movies/{movie}': Reviews };\n").replace(
+const WITH_QUERIES = ROUTES.replace("${string}`;\n", "${string}`;\n    queries: { '/': Search; '/movies/{movie}': Reviews; '/blog/{post:slug}': Search };\n").replace(
   'export {};',
   "export {};\nexport type Search = { page: number, order: string | null, tags: Array<string> };\nexport type Reviews = { order: 'best' | 'newest' };",
 );
 
 test('`href` takes the query that the page reads in Rust', () => {
-  assert.deepEqual(refused(QUERIES, { 'app-routes.d.ts': WITH_QUERIES }), [3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(refused(QUERIES, { 'app-routes.d.ts': WITH_QUERIES }), [3, 4, 5, 6, 7, 8, 11]);
 });
 
 test('without app-routes.d.ts, `href` takes any route and query, and the route still says its parameters', () => {
-  assert.deepEqual(refused(QUERIES), [6, 7]);
+  assert.deepEqual(refused(QUERIES), [6, 7, 11]);
 });
 
 test('`href` writes an address that Laravel reads', async () => {
@@ -75,6 +77,8 @@ test('`href` writes an address that Laravel reads', async () => {
   assert.equal(href('/', { page: 2, full: false, q: 'Tom & Jerry + é' }), '/?page=2&full=false&q=Tom+%26+Jerry+%2B+%C3%A9');
   assert.equal(href('/', { tags: ['a b', 'c,d'] }), '/?tags%5B%5D=a+b&tags%5B%5D=c%2Cd');
   assert.equal(href('/', { q: '', genre: undefined, order: null, tags: [], page: 0 }), '/?page=0');
+  assert.equal(href('/', { tags: ['', 'a', null] }), '/?tags%5B%5D=a');
+  assert.equal(href('/blog/{post:slug}', {}, { post: 'a b' }), '/blog/a%20b');
   assert.equal(href('/films/{film}/reviews/{review}', { page: 2 }, { film: 'a/b $&', review: 7 }), '/films/a%2Fb%20%24%26/reviews/7?page=2');
   assert.throws(() => href('/films/{film}', {}, { movie: 7 }), /no `film` for \/films\/\{film\}/);
 });

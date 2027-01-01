@@ -2,6 +2,8 @@
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
+use syn::ext::IdentExt;
+use syn::parse::Parser;
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Fields, Ident, LitStr, Meta, Result, Type};
 
@@ -10,6 +12,12 @@ pub fn expand(path: &LitStr, item: &DeriveInput) -> Result<TokenStream> {
         return Err(Error::new(
             item.generics.span(),
             "#[page_query] takes no generics and no lifetimes: the address is read into it",
+        ));
+    }
+    if let Some(attribute) = item.attrs.iter().find(|attribute| is_default(attribute)) {
+        return Err(Error::new(
+            attribute.span(),
+            "give each field its own `#[default]`: this would read the default from the default",
         ));
     }
     let named = match &item.data {
@@ -86,38 +94,49 @@ fn parameters(path: &LitStr) -> Result<Vec<Ident>> {
         let Some((name, after)) = after.split_once('}') else {
             return error("this `{` is never closed");
         };
-        if syn::parse_str::<Ident>(name).is_err() {
-            return error("only parameters such as `{film}`: no `{film?}` and no `{*path}`");
+        // `{post:slug}` is a `post`, found by its slug.
+        let name = name.split_once(':').map_or(name, |(name, _)| name);
+        let Ok(name) = Ident::parse_any.parse_str(name) else {
+            return error(
+                "only parameters such as `{film}` and `{post:slug}`: no `{film?}` and no `{*path}`",
+            );
+        };
+        if ["self", "Self", "super", "crate", "_"]
+            .iter()
+            .any(|word| name == word)
+        {
+            return error("Rust cannot have an argument with the name of this parameter");
         }
-        names.push(format_ident!("{name}"));
+        names.push(format_ident!("r#{name}"));
         rest = after;
     }
     Ok(names)
 }
 
-/// As in Laravel's `#[laravel::query]`.
 fn has_fallback(attributes: &[syn::Attribute], ty: &Type) -> bool {
-    let is_default = attributes.iter().any(|attribute| {
-        if attribute.path().is_ident("default") {
-            return true;
-        }
-        let mut found = false;
-        if attribute.path().is_ident("serde") && matches!(attribute.meta, Meta::List(_)) {
-            let _ = attribute.parse_nested_meta(|meta| {
-                found |= meta.path.is_ident("default");
-                if meta.input.peek(syn::Token![=]) {
-                    meta.value()?.parse::<syn::Expr>()?;
-                }
-                Ok(())
-            });
-        }
-        found
-    });
     let Type::Path(path) = ty else {
-        return is_default;
+        return attributes.iter().any(is_default);
     };
     let last = path.path.segments.last();
-    is_default || last.is_some_and(|last| last.ident == "Option")
+    attributes.iter().any(is_default) || last.is_some_and(|last| last.ident == "Option")
+}
+
+/// `#[default]`, `#[default = 1]` and `#[serde(default)]`.
+fn is_default(attribute: &syn::Attribute) -> bool {
+    if attribute.path().is_ident("default") {
+        return true;
+    }
+    let mut found = false;
+    if attribute.path().is_ident("serde") && matches!(attribute.meta, Meta::List(_)) {
+        let _ = attribute.parse_nested_meta(|meta| {
+            found |= meta.path.is_ident("default");
+            if meta.input.peek(syn::Token![=]) {
+                meta.value()?.parse::<syn::Expr>()?;
+            }
+            Ok(())
+        });
+    }
+    found
 }
 
 #[cfg(test)]
@@ -183,6 +202,10 @@ mod tests {
             let error = refused(path, item).unwrap_or_else(|| panic!("{path}: no \"{message}\""));
             assert!(error.contains(message), "{error}");
         }
-        assert_eq!(refused("/films/{film}/reviews/{review}", good), None);
+        assert_eq!(
+            refused("/films/{film}/reviews/{review}", good.clone()),
+            None
+        );
+        assert_eq!(refused("/{type}/{post:slug}", good), None);
     }
 }

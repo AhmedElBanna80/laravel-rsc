@@ -192,7 +192,7 @@ fn page_queries(
             "`{name}` in {module} is the query of {path}, which is no route of the app"
         );
         assert!(
-            paths.insert(*path),
+            paths.insert(path.trim_matches('/')),
             "{path} has two structs with #[page_query]. One is `{name}` in {module}"
         );
         (query.try_it)();

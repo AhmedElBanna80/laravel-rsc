@@ -42,10 +42,11 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
   [lib.rs: `OF_A_VISITOR`, `last_name`]
 - `#[once_per_request]` makes a `fn` and not an `async fn`: the place of the call decides which values it shares, and not the
   place of the `await`. [lib.rs: `expand_once`]
-- `#[page_query]` refuses a struct without named fields, generics, and a field without a fallback: `#[default]`, a default of serde or
+- `#[page_query]` refuses a struct without named fields, generics, a `#[serde(default)]` above the struct, which would call
+  itself, and a field without a fallback: `#[default]`, a default of serde or
   `Option`. So an empty address can always be read, and `Default` is made from one. An `Option` under another name is refused.
   [page_query.rs: `expand`, `has_fallback`]
-- The path of `#[page_query]` starts with `/`, and has only parameters such as `{film}`. Each is an argument of `href`, in order.
+- The path of `#[page_query]` starts with `/`, and has only parameters such as `{film}` and `{post:slug}`. Each is an argument of `href`, in order.
   [page_query.rs: `parameters`]
 - `#[derive(CacheProps)]` refuses enums and unions. The key has all fields, in order. [lib.rs: `cache_props`]
 

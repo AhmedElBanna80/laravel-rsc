@@ -11,7 +11,6 @@ inertia_rsc::rsx_mod!(pages);
 use std::process::ExitCode;
 
 use inertia_rsc::{page_query, Rsc};
-use laravel::axum::extract::Query;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::Throttle;
 use laravel::inertia::{self, props, Page};
@@ -53,9 +52,9 @@ async fn movie(rsc: Rsc, session: Session, Params(id): Params<i64>) -> laravel::
     Ok(inertia::render("Show", props! { content => content }))
 }
 
-#[derive(serde::Deserialize)]
+#[laravel::query]
 struct Question {
-    #[serde(default)]
+    #[default]
     question: String,
 }
 

@@ -644,6 +644,7 @@ says what the page reads, and the links to the page use the same struct:
 
 ```rust
 use inertia_rsc::{page_query, Rsc};
+use laravel::prelude::*; // with Laravel's `Query`, and not the one of axum
 
 #[page_query("/films")]
 #[derive(Clone)]
@@ -655,7 +656,12 @@ pub struct Search {
     pub year: Option<u32>,
 }
 
-async fn films(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> { … }
+// The route is yours to add, as always: route.get("/films", films);
+async fn films(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> {
+    let found = data::films(&search.genre, search.year, search.page).await?;
+    let content = rsc.render(pages::films(&search, &found)).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
 ```
 
 ```tsx
@@ -664,30 +670,41 @@ async fn films(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> 
 
 // .rsx: Rust checks the names and the types, and `&` or a space in a genre is safe.
 <Link href={Search { page: search.page + 1, ..search.clone() }.href()}>Next</Link>
+<Link href={Search { genre: "Crime".into(), page: 1, ..search.clone() }.href()}>Crime</Link>
 ```
 
-In a client component, `href` takes the same names and types, after the test with [`check_links!`](#links-that-lead-somewhere)
-has written them to `app-routes.d.ts`:
+In a client component, such as a select that changes the genre, `href` takes the same names and types:
 
 ```tsx
 import { href, useRouter } from 'inertia-rsc/navigation';
 
-router.push(href('/films', { genre, page: 2 }));
+const router = useRouter();
+<select value={genre} onChange={(event) => router.push(href('/films', { genre: event.target.value }))}>…</select>
 ```
 
-- It is Laravel's [`#[laravel::query]`](https://docs.rs/laravel-rust), which this adds, so the handler reads it with `Query`. A
-  wrong value in the address, such as `?page=abc`, becomes the default. `#[validate(…)]` works too.
-- **Each field needs a default:** `#[default]`, `#[default = 1]`, or `Option`. Do not derive `Default`, `Serialize` or `Deserialize`: it has them.
+It knows them from `app-routes.d.ts`, which the test with [`check_links!`](#links-that-lead-somewhere) writes: run `cargo test` after
+a change of the struct. [examples/movies](examples/movies) has a whole page with links, a search box and a select.
+
+- `#[page_query]` adds Laravel's own `#[laravel::query]`. So a wrong value in the address, such as `?page=abc`, becomes the
+  default, and `#[validate(…)]` works.
+- **Each field needs a default:** `#[default]`, `#[default = 1]`, or `Option`. Do not derive `Default`, `Serialize` or `Deserialize`: the
+  struct has them.
 - **With `{…}` in the path**, `#[page_query("/films/{film}/reviews")]`, give a value for each: `.href(film.id)` in Rust, and
-  `href('/films/{film}/reviews', { page: 2 }, { film: 7 })` in TypeScript.
-- **What is left out:** in Rust, each field that has its default. TypeScript does not know the defaults, and leaves out
-  `undefined`, `null` and `''`. Laravel reads an empty value as the default, so neither can say "empty" for a field with
-  another default.
+  `href('/films/{film}/reviews', { page: 2 }, { film: 7 })` in TypeScript. `{film?}` and `{*path}` are not supported.
+- **What is left out:** Rust leaves out each field that has its default. TypeScript does not know the defaults, and leaves out
+  `undefined`, `null` and `''`.
+- **Empty is the default:** with `#[default = "nl".into()] language: String`, no address can say "no language", because Laravel
+  reads `?language=` as `nl`. Use an `Option` for that.
 - **Fields** are numbers, texts, bools, enums without data, and `Option` and `Vec` of these. An enum needs
-  `#[inertia_rsc::typescript]` and `#[derive(Serialize, Deserialize, Enum)]`, with Laravel's `Enum`.
-- One struct for each route. `check_links!` fails when the app does not have that route.
+  `#[inertia_rsc::typescript]` above `#[derive(Clone, Serialize, Deserialize, Enum)]`. `Enum` is in `laravel::prelude`.
+- For a prop of a client component write the names of an enum there, `sort: 'title' | 'rating'`. With a type that is imported from
+  `app-routes.d.ts`, each new page makes `client-props.json` out of date.
+- One struct for each route. `check_links!` fails when the app does not have that route. It does not see whether the handler
+  reads the struct.
 - An address that you write as text still works, and only its path is checked.
-- **Lists in pages:** Laravel's paginators keep the query in their own links, with `.with_query_string()` and `.appends(…)`.
+- **Laravel's paginators** make links of their own, with only the page number. `.appends(&search)` adds the rest.
+
+### Accessibility, styles and measurements
 
 **Screen readers** hear of each visit, as in Next.js: the title of the new page, or else its first heading, or else its
 address. So give each page a `<Head><title>`.

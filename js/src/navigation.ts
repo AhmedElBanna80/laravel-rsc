@@ -28,8 +28,8 @@ export type Address =
   | `${'mailto' | 'tel'}:${string}`;
 
 type Queries = Addresses extends { queries: infer Q } ? Q : Record<string, Record<string, unknown>>;
-/** `film` of `/films/{film}`. */
-type Names<Route> = Route extends `${string}{${infer Name}}${infer Rest}` ? Name | Names<Rest> : never;
+/** `film` of `/films/{film}` and of `/films/{film:slug}`. */
+type Names<Route> = Route extends `${string}{${infer Name}}${infer Rest}` ? (Name extends `${infer Own}:${string}` ? Own : Name) | Names<Rest> : never;
 type Parameters<Route> = string extends Route
   ? [parameters?: Record<string, string | number>]
   : [Names<Route>] extends [never]
@@ -43,18 +43,19 @@ type Parameters<Route> = string extends Route
  * What is `undefined`, `null` or an empty text is left out, as Laravel reads it as the default. A default itself is not:
  * only Rust knows it.
  */
-export function href<Route extends keyof Queries & string>(route: Route, query: Partial<Queries[Route]>, ...[parameters]: Parameters<Route>): Address {
+export function href<Route extends keyof Queries & string>(route: Route, query: Partial<Queries[NoInfer<Route>]>, ...[parameters]: Parameters<NoInfer<Route>>): Address {
   const values = (parameters ?? {}) as Record<string, string | number>;
-  const path = route.replace(/\{(.+?)\}/g, (_, name: string) => {
+  const path = route.replace(/\{([^}:]+)[^}]*\}/g, (_, name: string) => {
     if (values[name] === undefined) throw new Error(`\`href\` has no \`${name}\` for ${route}.`);
     return encodeURIComponent(values[name]);
   });
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
-    if (Array.isArray(value)) for (const item of value) params.append(`${name}[]`, String(item));
-    else if (value !== undefined && value !== null && value !== '') params.append(name, String(value));
+    const [key, items] = Array.isArray(value) ? [`${name}[]`, value as unknown[]] : [name, [value]];
+    for (const item of items) if (item !== undefined && item !== null && item !== '') params.append(key, String(item));
   }
-  return (params.size ? `${path}?${params}` : path) as Address;
+  const text = params.toString(); // `size` is newer than some browsers.
+  return (text ? `${path}?${text}` : path) as Address;
 }
 
 const address = (url: string) => new URL(url, 'http://localhost');

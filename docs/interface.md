@@ -26,10 +26,10 @@ reach it.
   Not the words of the messages
 - since 1.19: server content in `inertia::live(…)`, and the header `X-Socket-Id` that an action sends
 - since 1.20: `node_at`
-- since 1.23: `#[page_query]`, its `href` and its `Default`
 - since 1.21: `text_stream` and `StreamedText`, with the feature `ai` also for the events of Laravel's AI; `export_pages`, but not what is
   in its `.json` files
 - since 1.22: `export_pages_under`
+- since 1.23: `#[page_query]`, its `href` and its `Default`
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
@@ -52,6 +52,7 @@ reach it.
   `/error-boundary`, and `offline` of the plugin. Since 1.6: `inertia-rsc/image`
 - since 1.8: `inertia-rsc/playwright`, `useServerInsertedHTML`, `loader` of `<Image>`, and `imageLoader` and
   `webVitalsAttribution` of the plugin. The texts of warnings are not covered
+- since 1.23: `href` of `inertia-rsc/navigation`
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**
