@@ -53,7 +53,8 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
         let error = Error::new(options.span(), "#[typescript] takes no options");
         return error.into_compile_error().into();
     }
-    let item = parse_macro_input!(item as syn::DeriveInput);
+    let mut item = parse_macro_input!(item as syn::DeriveInput);
+    without_last_commas(&mut item);
     let shape = shape::of(&item);
     let prop = shape::prop(&item);
     quote! {
@@ -64,6 +65,39 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
         #prop
     }
     .into()
+}
+
+/// As in `#[serde(rename = "p",)]`, which rustfmt writes when it breaks a line: ts-rs forgets the whole attribute then.
+fn without_last_commas(item: &mut syn::DeriveInput) {
+    let of_parts: Vec<_> = match &mut item.data {
+        syn::Data::Struct(data) => data
+            .fields
+            .iter_mut()
+            .map(|field| &mut field.attrs)
+            .collect(),
+        syn::Data::Enum(data) => {
+            let variants = data.variants.iter_mut();
+            variants
+                .flat_map(|variant| {
+                    let fields = variant.fields.iter_mut().map(|field| &mut field.attrs);
+                    std::iter::once(&mut variant.attrs).chain(fields)
+                })
+                .collect()
+        }
+        syn::Data::Union(_) => Vec::new(),
+    };
+    for attribute in item.attrs.iter_mut().chain(of_parts.into_iter().flatten()) {
+        let syn::Meta::List(list) = &mut attribute.meta else {
+            continue;
+        };
+        let mut tokens: Vec<_> = list.tokens.clone().into_iter().collect();
+        if list.path.is_ident("serde")
+            && matches!(tokens.last(), Some(TokenTree::Punct(last)) if last.as_char() == ',')
+        {
+            tokens.pop();
+            list.tokens = tokens.into_iter().collect();
+        }
+    }
 }
 
 /// What a page reads from its address after the question mark, such as filters and a page number:

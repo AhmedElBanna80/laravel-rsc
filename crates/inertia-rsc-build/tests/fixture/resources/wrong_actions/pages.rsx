@@ -30,3 +30,5 @@ pub fn in_a_list(style: crate::Style, tones: Vec<crate::Alarm>) -> Node { <Panel
 pub fn in_a_slice(style: crate::Style, tones: &[crate::Alarm]) -> Node { <Panel style={&style} tones={tones}>x</Panel> }
 // expect: `tone` of `Style`: the text "danger" is not one that the component knows
 pub fn in_an_object(style: crate::AlarmStyle) -> Node { <Panel style={&style}>x</Panel> }
+// expect: prop `tone`: the text "danger" is not one that the component knows
+pub fn must_be_given(tone: crate::Alarm) -> Node { <Lamp tone={tone} /> }

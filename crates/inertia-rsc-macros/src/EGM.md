@@ -47,8 +47,7 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
   `Option`. So an empty address can always be read, and `Default` is made from one. An `Option` under another name is refused.
   [page_query.rs: `expand`, `has_fallback`]
 - A field of it has one name, for Laravel, Rust and TypeScript: `rename(...)` and `rename_all(...)` of serde are refused, and
-  renaming a field with `#[ts(...)]`. A last comma in `#[serde(...)]` is taken away, because ts-rs would forget the whole attribute.
-  [page_query.rs: `refuse_two_names`, `without_last_commas`]
+  renaming a field with `#[ts(...)]`. [page_query.rs: `refuse_two_names`]
 - The path of `#[page_query]` starts with `/`, and has only parameters such as `{film}` and `{post:slug}`. Each is an argument of `href`, in order.
   [page_query.rs: `parameters`]
 - `#[derive(CacheProps)]` refuses enums and unions. The key has all fields, in order. [lib.rs: `cache_props`]
@@ -59,6 +58,8 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
   gives `Any` too, and no error. [shape.rs: `known`, `Options`]
 - Known shapes: a struct with named fields, a struct around one value, and an enum with only plain variants.
   [shape.rs: `known`]
+- For `#[typescript]` and `#[page_query]`, a last comma in `#[serde(...)]` is taken away: ts-rs would forget the whole attribute.
+  [lib.rs: `without_last_commas`]
 - An enum with only names, all known for sure, also gets `Accepts<ts::string>`, with those names as `TEXTS`. One with a skipped variant
   does not: serde cannot write it. The names come from serde's attributes, so an enum with a `Serialize` of its own is sent wrong. [shape.rs: `prop`, `name_of`]
 - Shapes are compared six objects deep. Each depth has its own implementation. [shape.rs: `of`]

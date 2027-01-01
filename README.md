@@ -346,9 +346,9 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   in the `.rsx` module and `Clone`. If names differ, write the object there:
   `client::VenueSummary { id: 1, name: "…" }`.
 - **Enums:** `<SearchBox sort={search.sort} />` takes an enum without data that has `#[inertia_rsc::typescript]`, for a prop such as
-  `sort: 'title' | 'rating'`. It is sent by the name that serde gives it. A name that the component does not know stops `cargo build` and
+  `sort: 'title' | 'rating'`. It is sent by the name that serde's attributes give it, so do not write its `Serialize` by hand. A name that the component does not know stops `cargo build` and
   `cargo test`, and not `cargo check`: "prop `sort`: the text "reviews" is not one that the component knows". The component may know more.
-  Not accepted: an enum with a skipped name, with `cfg_attr`, or with another name for reading than for writing. The movie app's search box has one.
+  Not accepted: an enum with a skipped name, with `cfg_attr`, with `#[ts(rename)]` or `#[ts(type)]`, or with another name for reading than for writing. The movie app's search box has one.
 - **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
   object must be an `Option`.
 - **Promises:** a prop of type `Promise<T>` takes a call of an `async fn` without `.await`:
