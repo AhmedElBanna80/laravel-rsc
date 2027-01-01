@@ -1,15 +1,16 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "b82e641f72caab93",
+  "build": "f958bb93023ca1b8",
   "inputs": {
     "../../tsconfig.json": "3dfeebd8c2606721",
     "components/NoAnswer.tsx": "63de9bd971c53fa1",
     "components/RateButton.tsx": "a7ecba9273c00bae",
     "components/ReviewForm.tsx": "87bcbaf43016e526",
-    "components/SearchBox.tsx": "3c360cb8a82d6ab0",
+    "components/SearchBox.tsx": "312a16c3a7e84daf",
     "components/Similar.tsx": "51450be1c7c3dba0",
-    "server/actions.ts": "5f7cb0ab482dd3cd"
+    "server/actions.ts": "5f7cb0ab482dd3cd",
+    "server/app-routes.d.ts": "ac832ff5145d5f2e"
   },
   "components": {
     "NoAnswer": {
@@ -110,7 +111,12 @@
           "name": "sort",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "strings",
+            "values": [
+              "rating",
+              "reviews",
+              "title"
+            ]
           }
         }
       ]

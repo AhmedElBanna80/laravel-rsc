@@ -24,7 +24,7 @@ Only these are public. The names are the `exports` of `package.json`.
 | `inertia-rsc/vite` [vite.ts] | `inertiaRsc` (default). Type: `InertiaRscOptions` |
 | `inertia-rsc/action` [action.ts] | `serverAction`, `ActionError`. Also `connect` and `inNode`, which are for this package itself |
 | `inertia-rsc/error-boundary` [error-boundary.tsx] | `ErrorBoundary`, `catchError`, `Contain`. Types: `ErrorInfo`, `ErrorFallback`, `ErrorBoundaryProps` |
-| `inertia-rsc/navigation` [navigation.ts] | `useRouter`, `usePathname`, `useSearchParams`, `useParams`, `useSelectedLayoutSegments`, `useSelectedLayoutSegment`, `useLinkStatus`, `useServerInsertedHTML`, `ReadonlyURLSearchParams`. Types: `Addresses`, `Address`, `NavigateOptions`, `AppRouter` |
+| `inertia-rsc/navigation` [navigation.ts] | `useRouter`, `usePathname`, `useSearchParams`, `useParams`, `useSelectedLayoutSegments`, `useSelectedLayoutSegment`, `useLinkStatus`, `useServerInsertedHTML`, `ReadonlyURLSearchParams`, `href`. Types: `Addresses`, `Address`, `NavigateOptions`, `AppRouter` |
 | `inertia-rsc/link` [link.tsx] | `Link` (default), `useLinkStatus`. Type: `LinkProps` |
 | `inertia-rsc/image` [image.tsx] | `Image` (default), `getImageProps`. Types: `ImageProps`, `ImageLoader` |
 | `inertia-rsc/script` [script.tsx] | `Script` (default). Type: `ScriptProps` |
@@ -84,6 +84,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 | Cookie `rsc_consent` | third-parties.tsx:`COOKIE` | consent.rs:`NAME` |
 | `INERTIA_RSC_MARKUP`, a file with the changed templates by module and number. The app looks again after 10 ms, and Vite must wait longer before it tells the browser | rust.ts:`serveRust`, quick-markup.ts:`give`, `SEEN` | quick_markup.rs:`FILE`, `Templates`, `LOOK_AGAIN` |
 | What the generated TypeScript imports and extends | action.ts:`serverAction`, navigation.ts:`Addresses` | typescript.rs:`HEAD`, links.rs:`declaration` |
+| The address of a page with a query: blank values are left out, and the name of a list ends in `[]`. Its types are in `queries`, by route | navigation.ts:`href`, `Queries` | page_query.rs:`page_address`, links.rs:`declaration` |
 | `app-routes.d.ts`, in the folder `server` | props/reader.ts:`ADDRESSES` | links.rs:`FILE`, typescript.rs:`FOLDER` |
 | `client-props.json`: its format `1`, and the hash of a file, which is FNV-1a without the `\r` of a line end | props/reader.ts:`FORMAT`, `Shape`, `describe`, `hash` | inertia-rsc-build/src/manifest.rs:`FORMAT`, `parse`, `file_hash`, inertia-rsc-build/src/lib.rs:`client_components` |
 | Compiled files in `rsx`, and a syntax error as path:line:column: message | editor.ts:`COMPILED`, `problems`, rust.ts:`firstError` | inertia-rsc-build/src/lib.rs:`run_to`, `Error` |

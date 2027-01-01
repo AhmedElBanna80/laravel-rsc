@@ -27,6 +27,23 @@ pub struct Types {
     clash: Option<String>,
 }
 
+/// The types of the app's page queries, and what each is called, by its route.
+pub(crate) fn queries<'a>(
+    queries: impl Iterator<Item = &'a crate::PageQuery>,
+) -> Result<(String, BTreeMap<&'a str, String>), String> {
+    let mut types = Types::new();
+    let names = queries
+        .map(|query| (query.path, (query.typed)(&mut types)))
+        .collect();
+    if let Some(name) = types.clash {
+        return Err(format!(
+            "two different types of page queries are both called `{name}`: rename one with #[ts(rename = \"...\")]"
+        ));
+    }
+    let declared = types.declared.into_values();
+    Ok((declared.map(|code| code + "\n").collect(), names))
+}
+
 impl Types {
     fn new() -> Self {
         Self {
@@ -40,7 +57,8 @@ impl Types {
     }
 
     /// How TypeScript writes this type.
-    pub(crate) fn name<T: TS + 'static>(&mut self) -> String {
+    #[doc(hidden)]
+    pub fn name<T: TS + 'static>(&mut self) -> String {
         self.visit::<T>();
         T::name(&self.config)
     }

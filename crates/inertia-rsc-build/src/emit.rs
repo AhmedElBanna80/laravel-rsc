@@ -700,11 +700,17 @@ fn only_text(pieces: &[Piece]) -> Option<String> {
                 same @ ('\\' | '"' | '\'') => same,
                 'u' => {
                     let (number, after) = rest.as_str().strip_prefix('{')?.split_once('}')?;
+                    if !(1..=6).contains(&number.len())
+                        || !number.bytes().all(|digit| digit.is_ascii_hexdigit())
+                    {
+                        return None;
+                    }
                     rest = after.chars();
                     char::from_u32(u32::from_str_radix(number, 16).ok()?)?
                 }
                 _ => return None, // Rare. It waits for the build.
             }),
+            '\r' => return None, // rustc reads a line end of Windows as `\n`.
             c => text.push(c),
         }
     }

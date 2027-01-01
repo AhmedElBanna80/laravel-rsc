@@ -69,7 +69,8 @@ impl Movie {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Default, Deserialize)]
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Sort {
     #[default]

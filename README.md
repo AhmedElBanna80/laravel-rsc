@@ -204,12 +204,13 @@ line in your `.rsx` file, until it is repaired.
   a prop, such as `fallback={<p>…</p>}`. Vite gives the running app the new markup, and the build follows as always. Only a debug build can
   do this: a release build has its markup in the program.
 - **These still wait for the build:**
-  - Rust code, also a new, changed, moved or removed `{…}`, and everything around the markup.
+  - Rust code, also a new, changed, moved or removed `{…}`, and everything around the markup. A text alone in the braces is no Rust code.
   - Components and their props, such as the `href` of a `<Link>`.
   - The first child of a component that had none, and removing the only one.
-  - Anything around or beside a `{…}` or a component that is alone in a `<Suspense>`.
-  - In Markdown, headings and links.
-- While a change of Rust code is still being built, new markup is shown with the old code for a moment. A `build.rs` that is slow, or that
+  - Anything around or beside a `{…}`, or a component with props, that is alone in a `<Suspense>`.
+  - In Markdown, headings, the address of a link, numbered lists that do not start at 1, and tags that a component of yours draws.
+- While a change in an `.rs` file is still being built, new markup is shown with the old code for a moment. After a change of the code in an
+  `.rsx` file, new markup waits for that build too. A `build.rs` that is slow, or that
   makes something else without cargo, turns this off, and Vite says so. Not tried on Windows.
 - Any other change in the movie app is on the page after about 4 seconds, half of it for
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
@@ -635,6 +636,58 @@ import { usePathname, useSearchParams, useParams, useRouter, useLinkStatus } fro
 - With `offline: true` in the options of the Vite plugin, visits and actions wait for the connection, and
   `useOffline` from `inertia-rsc/offline` says so. An action whose answer was lost is sent again, so
   make it safe to run twice. When the server can be reached, a request that failed is an error at once.
+
+### Filters in the address
+
+A page that reads `/films?genre=Crime&page=2` has `searchParams` in Next.js: texts, which the page checks itself. Here a struct
+says what the page reads, and the links to the page use the same struct:
+
+```rust
+use inertia_rsc::{page_query, Rsc};
+
+#[page_query("/films")]
+#[derive(Clone)]
+pub struct Search {
+    #[default]
+    pub genre: String,
+    #[default = 1]
+    pub page: u32,
+    pub year: Option<u32>,
+}
+
+async fn films(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> { … }
+```
+
+```tsx
+// Next.js
+<Link href={{ pathname: '/films', query: { ...searchParams, page: page + 1 } }}>Next</Link>
+
+// .rsx: Rust checks the names and the types, and `&` or a space in a genre is safe.
+<Link href={Search { page: search.page + 1, ..search.clone() }.href()}>Next</Link>
+```
+
+In a client component, `href` takes the same names and types, after the test with [`check_links!`](#links-that-lead-somewhere)
+has written them to `app-routes.d.ts`:
+
+```tsx
+import { href, useRouter } from 'inertia-rsc/navigation';
+
+router.push(href('/films', { genre, page: 2 }));
+```
+
+- It is Laravel's [`#[laravel::query]`](https://docs.rs/laravel-rust), which this adds, so the handler reads it with `Query`. A
+  wrong value in the address, such as `?page=abc`, becomes the default. `#[validate(…)]` works too.
+- **Each field needs a default:** `#[default]`, `#[default = 1]`, or `Option`. Do not derive `Default`, `Serialize` or `Deserialize`: it has them.
+- **With `{…}` in the path**, `#[page_query("/films/{film}/reviews")]`, give a value for each: `.href(film.id)` in Rust, and
+  `href('/films/{film}/reviews', { page: 2 }, { film: 7 })` in TypeScript.
+- **What is left out:** in Rust, each field that has its default. TypeScript does not know the defaults, and leaves out
+  `undefined`, `null` and `''`. Laravel reads an empty value as the default, so neither can say "empty" for a field with
+  another default.
+- **Fields** are numbers, texts, bools, enums without data, and `Option` and `Vec` of these. An enum needs
+  `#[inertia_rsc::typescript]` and `#[derive(Serialize, Deserialize, Enum)]`, with Laravel's `Enum`.
+- One struct for each route. `check_links!` fails when the app does not have that route.
+- An address that you write as text still works, and only its path is checked.
+- **Lists in pages:** Laravel's paginators keep the query in their own links, with `.with_query_string()` and `.appends(…)`.
 
 **Screen readers** hear of each visit, as in Next.js: the title of the new page, or else its first heading, or else its
 address. So give each page a `<Head><title>`.

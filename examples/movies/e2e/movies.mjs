@@ -32,6 +32,12 @@ try {
   await main.getByLabel('Sort by').selectOption('rating');
   check('the best rated first, in the same genre', await shows('Knives Out', 'Heat'));
   check('the address says so', new URL(page.url()).search === '?genre=Crime&sort=rating', page.url());
+  // Links that Rust writes, from the struct that the page reads.
+  for (const [genre, query] of [['All', '?sort=rating'], ['Crime', '?genre=Crime&sort=rating']]) {
+    await main.getByRole('link', { name: genre, exact: true }).click();
+    check(`the link to ${genre} keeps the order`, await happens(page.waitForURL((url) => url.search === query, { timeout: 5000 })), page.url());
+  }
+  check('which the select still shows', (await main.getByLabel('Sort by').inputValue()) === 'rating');
 
   // Two visitors, so that what is seen comes from the shared cache.
   const other = await (await browser.newContext()).newPage();

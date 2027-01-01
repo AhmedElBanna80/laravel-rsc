@@ -278,8 +278,8 @@ each is done is in its issue.
 - [x] While you develop, a new tag without Rust code is on screen in less than a second too: after 0.1 to 0.3 seconds in the movie app,
       also around Rust code (#82). The experiment came first: a debug page with 1000 rows takes 8.1 ms instead of 6.3, and the build as long as
       before. The compiled files of a release build are the same.
-- [ ] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it.
-      Last, when there is room (#86).
+- [x] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it
+      (#86). [The design](designs/typed-query.md).
 
 ## Not in the list
 

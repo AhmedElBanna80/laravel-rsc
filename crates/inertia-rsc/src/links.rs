@@ -1,13 +1,14 @@
 //! Do the links of the app lead to one of its routes?
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
 use laravel::foundation::Application;
 
 use crate::files::decoded;
-use crate::typescript::up_to_date;
+use crate::page_query::PageQuery;
+use crate::typescript::{queries, up_to_date};
 
 /// A `<Link>` in an `.rsx` file whose address is written there. The compiler writes these for tests only.
 #[doc(hidden)]
@@ -25,7 +26,8 @@ inventory::collect!(LinkTo);
 #[track_caller]
 pub fn check_links(app: &Application, folder: &str) {
     assert!(
-        inventory::iter::<LinkTo>().next().is_some(),
+        inventory::iter::<LinkTo>().next().is_some()
+            || inventory::iter::<PageQuery>().next().is_some(),
         "this test sees no links. Put it in the crate that has the .rsx files, in `src` and not in `tests/`"
     );
     let patterns: BTreeSet<&str> = app
@@ -67,7 +69,9 @@ pub fn check_links(app: &Application, folder: &str) {
         wrong.is_empty(),
         "these links lead to no route of the app:{wrong}"
     );
-    let code = declaration(&patterns);
+    let all: Vec<_> = inventory::iter::<PageQuery>().collect();
+    let (types, queries) = page_queries(&patterns, &all);
+    let code = declaration(&patterns, &types, &queries);
     up_to_date(
         folder,
         [(FILE.to_owned(), code)].into(),
@@ -170,8 +174,34 @@ fn segment_fits(segment: &str, pattern: &str) -> bool {
     fits[0]
 }
 
+/// The TypeScript types of the page queries, and what each is called, by its route.
+#[track_caller]
+fn page_queries(
+    patterns: &BTreeSet<&str>,
+    all: &[&'static PageQuery],
+) -> (String, BTreeMap<&'static str, String>) {
+    let mut paths = BTreeSet::new();
+    for query in all {
+        let PageQuery {
+            path, module, name, ..
+        } = query;
+        assert!(
+            patterns
+                .iter()
+                .any(|pattern| pattern.trim_matches('/') == path.trim_matches('/')),
+            "`{name}` in {module} is the query of {path}, which is no route of the app"
+        );
+        assert!(
+            paths.insert(*path),
+            "{path} has two structs with #[page_query]. One is `{name}` in {module}"
+        );
+        (query.try_it)();
+    }
+    queries(all.iter().copied()).unwrap_or_else(|clash| panic!("{clash}"))
+}
+
 /// For TypeScript, which can say "starts with" but not "one segment".
-fn declaration(patterns: &BTreeSet<&str>) -> String {
+fn declaration(patterns: &BTreeSet<&str>, types: &str, queries: &BTreeMap<&str, String>) -> String {
     let mut paths = BTreeSet::new();
     // Those with `_` are of Laravel itself, and no pages.
     for pattern in patterns
@@ -220,17 +250,29 @@ fn declaration(patterns: &BTreeSet<&str>) -> String {
 // The addresses of the app's pages, for `<Link>` and `useRouter`. Written by inertia-rsc from the
 // routes, in the test with `check_links!`. Do not edit or format this file.
 export {};
-
+"
+    .to_owned();
+    out.push_str(types);
+    out.push_str(
+        "
 declare module 'inertia-rsc/navigation' {
   interface Addresses {
     path:
-"
-    .to_owned();
+",
+    );
     for path in paths {
         let _ = writeln!(out, "      | `{path}`");
     }
     out.truncate(out.trim_end().len());
-    out + ";\n  }\n}\n"
+    out.push_str(";\n");
+    if !queries.is_empty() {
+        out.push_str("    /** What `href` takes, by the route. */\n    queries: {\n");
+        for (path, name) in queries {
+            let _ = writeln!(out, "      '{path}': {name};");
+        }
+        out.push_str("    };\n");
+    }
+    out + "  }\n}\n"
 }
 
 #[cfg(test)]
@@ -270,7 +312,7 @@ mod tests {
             "/_health",
         ]
         .into();
-        let code = declaration(&patterns);
+        let code = declaration(&patterns, "", &BTreeMap::new());
         let lines: Vec<_> = code
             .lines()
             .filter(|line| line.contains("| `"))
@@ -286,6 +328,55 @@ mod tests {
                 "| `/list/${string}`;"
             ]
         );
-        assert!(!declaration(&["/_health"].into()).contains("Addresses"));
+        assert!(!declaration(&["/_health"].into(), "", &BTreeMap::new()).contains("Addresses"));
+    }
+
+    #[derive(serde::Serialize, ts_rs::TS)]
+    struct Filters {
+        page: u32,
+        genre: Option<String>,
+    }
+    impl Default for Filters {
+        fn default() -> Self {
+            Self {
+                page: 1,
+                genre: None,
+            }
+        }
+    }
+    const fn of(path: &'static str) -> PageQuery {
+        PageQuery {
+            path,
+            typed: |types| types.name::<Filters>(),
+            try_it: crate::try_query::<Filters>,
+            module: "app",
+            name: "Filters",
+        }
+    }
+    static FILMS: PageQuery = of("/films/{film}");
+    static HOME: PageQuery = of("/");
+
+    #[test]
+    fn the_queries_for_typescript() {
+        let patterns = ["/", "/films/{film}"].into();
+        let (types, queries) = page_queries(&patterns, &[&FILMS, &HOME]);
+        let code = declaration(&patterns, &types, &queries);
+        assert_eq!(code.matches("type Filters = ").count(), 1, "{code}");
+        assert!(code.contains("page: number"), "{code}");
+        assert!(code.contains(
+            "    queries: {\n      '/': Filters;\n      '/films/{film}': Filters;\n    };\n  }\n}\n"
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "`Filters` in app is the query of /films/{film}, which is no route")]
+    fn a_query_of_an_unknown_route() {
+        page_queries(&["/", "/films/{id}"].into(), &[&HOME, &FILMS]);
+    }
+
+    #[test]
+    #[should_panic(expected = "/ has two structs with #[page_query]")]
+    fn two_queries_of_one_route() {
+        page_queries(&["/"].into(), &[&HOME, &HOME]);
     }
 }

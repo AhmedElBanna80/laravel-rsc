@@ -26,6 +26,7 @@ reach it.
   Not the words of the messages
 - since 1.19: server content in `inertia::live(…)`, and the header `X-Socket-Id` that an action sends
 - since 1.20: `node_at`
+- since 1.23: `#[page_query]`, its `href` and its `Default`
 - since 1.21: `text_stream` and `StreamedText`, with the feature `ai` also for the events of Laravel's AI; `export_pages`, but not what is
   in its `.json` files
 - since 1.22: `export_pages_under`

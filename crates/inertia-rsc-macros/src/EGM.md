@@ -3,7 +3,8 @@
 ## Overview
 
 The attributes of the crate `inertia-rsc`. Each one takes a function or a type of the app, and writes code that calls
-`::inertia_rsc`. `lib.rs` has the macros, and `shape.rs` the JSON shape of a type for `#[typescript]`.
+`::inertia_rsc`. `lib.rs` has the macros, `shape.rs` the JSON shape of a type for `#[typescript]`, and `page_query.rs` what
+`#[page_query]` makes.
 
 Apps never use this crate by its own name: the code it writes needs `inertia_rsc`. The contract of what it calls is in
 the [source of inertia-rsc](../../inertia-rsc/src/EGM.md).
@@ -14,12 +15,13 @@ the [source of inertia-rsc](../../inertia-rsc/src/EGM.md).
 |---|---|---|
 | `#[action]` | none | A constant of type `Action<fn(...) -> ...>`, with the name of the function |
 | `#[typescript]` | none | The same type, with `ts_rs::TS` and its JSON shape |
+| `#[page_query]` | the path of a route | A `#[laravel::query]` struct that is also `Serialize`, `Default` and `ts_rs::TS`, with the method `href` |
 | `#[use_cache]` | `private`, `store = "..."` | An `async fn` that looks in the cache first |
 | `#[once_per_request]` | none | A `fn` that returns a future. The work is shared in the request |
 | `#[stored_page]` | `paths = function`, `static`, `cdn` | The handler, and its entry in the list of stored pages |
 | `#[derive(CacheProps)]` | none | `CacheProps` for a struct with fields of type `Node` |
 
-[lib.rs: `action`, `typescript`, `use_cache`, `once_per_request`, `stored_page`, `cache_props`]
+[lib.rs: `action`, `typescript`, `page_query`, `use_cache`, `once_per_request`, `stored_page`, `cache_props`]
 
 Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
 
@@ -40,6 +42,11 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
   [lib.rs: `OF_A_VISITOR`, `last_name`]
 - `#[once_per_request]` makes a `fn` and not an `async fn`: the place of the call decides which values it shares, and not the
   place of the `await`. [lib.rs: `expand_once`]
+- `#[page_query]` refuses a struct without named fields, generics, and a field without a fallback: `#[default]`, a default of serde or
+  `Option`. So an empty address can always be read, and `Default` is made from one. An `Option` under another name is refused.
+  [page_query.rs: `expand`, `has_fallback`]
+- The path of `#[page_query]` starts with `/`, and has only parameters such as `{film}`. Each is an argument of `href`, in order.
+  [page_query.rs: `parameters`]
 - `#[derive(CacheProps)]` refuses enums and unions. The key has all fields, in order. [lib.rs: `cache_props`]
 
 ### Shapes
@@ -54,10 +61,10 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
 ## Side Effects
 
 - The macros read and write no files.
-- `#[action]` registers a `Registered`, and `#[stored_page]` a `StoredHandler`, with `inventory`. So they work without a list in
-  the app. [lib.rs: `expand`, `expand_stored`]
-- `#[derive(CacheProps)]` also writes `::laravel::Result`. So the app needs the crate `laravel` under that name.
-  [lib.rs: `cache_props`]
+- `#[action]` registers a `Registered`, `#[stored_page]` a `StoredHandler` and `#[page_query]` a `PageQuery`, with `inventory`. So they work
+  without a list in the app. [lib.rs: `expand`, `expand_stored`; page_query.rs: `expand`]
+- `#[derive(CacheProps)]` also writes `::laravel::Result`, and `#[page_query]` writes `#[::laravel::query]`. So the app needs the crate
+  `laravel` under that name. [lib.rs: `cache_props`; page_query.rs: `expand`]
 
 ## Verification
 

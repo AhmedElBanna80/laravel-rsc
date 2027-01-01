@@ -43,33 +43,14 @@ fn Genre(
         search,
     }: GenreProps,
 ) -> Node {
-    let sort = sort_name(search.sort);
-    let address = format!(
-        "/?{}",
-        query(&[("q", &search.q), ("genre", name), ("sort", sort)])
-    );
+    let other = Search {
+        genre: name.into(),
+        ..search.clone()
+    };
     let current = search.genre == name;
-    <Link href={address} className={if current { "chip current" } else { "chip" }} preserveScroll>
+    <Link href={other.href()} className={if current { "chip current" } else { "chip" }} preserveScroll>
         {label}
     </Link>
-}
-
-fn query(values: &[(&str, &str)]) -> String {
-    let given = values.iter().filter(|(_, value)| !value.is_empty());
-    given
-        .map(|(name, value)| format!("{name}={}", encode(value)))
-        .collect::<Vec<_>>()
-        .join("&")
-}
-
-fn encode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(byte).to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }
 
 fn sort_name(sort: Sort) -> &'static str {

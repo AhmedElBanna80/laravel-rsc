@@ -36,6 +36,7 @@ mod node_failures;
 #[cfg(feature = "og")]
 mod og;
 mod once;
+mod page_query;
 #[doc(hidden)]
 pub mod props;
 mod quick_markup;
@@ -73,7 +74,7 @@ pub use export::{export_pages, export_pages_under};
 #[cfg(feature = "images")]
 pub use images::{picture, Images, Picture};
 pub use inertia_rsc_macros::{
-    action, once_per_request, stored_page, typescript, use_cache, CacheProps,
+    action, once_per_request, page_query, stored_page, typescript, use_cache, CacheProps,
 };
 #[doc(hidden)]
 pub use inventory;
@@ -89,6 +90,8 @@ pub use middleware::CRAWLERS;
 pub use og::ImageResponse;
 #[doc(hidden)]
 pub use once::OnceCall;
+#[doc(hidden)]
+pub use page_query::{empty_query, page_address, try_query, PageQuery};
 #[doc(hidden)]
 pub use quick_markup::{quick_list, quick_markup, Hole};
 pub use render::{RenderFailed, Rsc};
@@ -112,6 +115,8 @@ pub use laravel::http::middleware::PreventRequestForgery;
 #[doc(hidden)]
 pub use laravel::inertia::middleware as inertia_middleware;
 pub use node::node_at;
+#[doc(hidden)]
+pub use serde;
 #[doc(hidden)]
 pub use ts_rs;
 #[doc(hidden)]
