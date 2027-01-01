@@ -1482,6 +1482,7 @@ MODE=development examples/venues/run.sh         # real browser, Vite's dev serve
 tests/fresh-app/run.sh                          # a new app from the packages
 tests/starter/run.sh                            # Laravel's own starter app, set up with `init`
 tests/readme/run.sh                             # every command and block of code above, in a new app
+tests/registry/run.sh                           # an app with 1.19.0 is set up and upgraded, from a registry on this computer
 examples/movies/run.sh                          # the movie app, or with `serve` to try it
 examples/teams/run.sh                           # accounts, teams, permissions, forms and a long list
 examples/gallery/run.sh                         # navigation, pictures and stored pages
@@ -1494,8 +1495,8 @@ tests/compare/run.sh                            # the same page in Next.js, on N
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
 pull requests. GitHub runs the tests for each, and again after the merge. `loads` and `checks-can-fail.mjs` run there each week. On your own computer, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
-and Laravel's starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
-this README. With `post` it records the result on GitHub, for the commit it tested. `measure` and `tests/compare` run only by hand too.
+and Laravel's starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, the commands of
+this README, and an upgrade from a registry on your computer. With `post` it records the result on GitHub, for the commit it tested. `measure` and `tests/compare` run only by hand too.
 
 ## Licence
 
