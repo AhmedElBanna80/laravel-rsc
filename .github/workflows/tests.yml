@@ -122,16 +122,38 @@ jobs:
           shared-key: browser
       - run: npm ci
       - if: matrix.browser != 'chromium'
-        # With the version that the checks use: each has its own builds of the browsers.
-        # Mostly it takes less than a minute, but with a slow mirror it can take many. `timeout` does not stop the apt-get that
-        # Playwright started as root, and a second one cannot start beside it. The second goes on with what was fetched.
+        id: image
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      # The browser and the packages of Ubuntu that it needs. They fit one image and one version of Playwright: each has its
+      # own builds of the browsers.
+      - if: matrix.browser != 'chromium'
+        id: kept
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/browser-packages
+          key: ${{ matrix.browser }}-${{ steps.image.outputs.version }}-${{ hashFiles('examples/venues/package-lock.json') }}
+      - if: matrix.browser != 'chromium'
+        name: Install ${{ matrix.browser }}
+        # Without the cache it mostly takes less than a minute, but many with a slow mirror of Ubuntu. `timeout` does not stop
+        # the apt-get that Playwright started as root, and a second one cannot start beside it. The second goes on with what
+        # was fetched.
         run: |
           node scripts/example-packages.mjs
+          if [ "${{ steps.kept.outputs.cache-hit }}" = true ]; then
+            find ~/browser-packages -name '*.deb' -print0 | sudo xargs -0 --no-run-if-empty dpkg --install && exit
+          fi
           install() { timeout --kill-after=10s "$1" node examples/venues/node_modules/playwright-core/cli.js install --with-deps ${{ matrix.browser }}; }
-          install 5m && exit
-          sudo pkill -9 -x 'apt-get|dpkg' || true
-          sudo timeout 1m dpkg --configure -a || true
-          install 12m
+          again() {
+            sudo pkill -9 -x 'apt-get|dpkg' || true
+            sudo timeout 1m dpkg --configure -a || true
+            install 12m
+          }
+          install 5m || again || { echo "::error::The mirror of Ubuntu's packages was too slow or not there. Nothing was checked: run this job again."; exit 1; }
+          mkdir -p ~/browser-packages
+          find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp {} ~/browser-packages/ \;
+          du -sh ~/browser-packages ~/.cache/ms-playwright
       - run: examples/${{ matrix.app }}/run.sh
 
   # As a stranger would install it: a small app, and Laravel's own.
