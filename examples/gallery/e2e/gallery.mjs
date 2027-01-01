@@ -98,9 +98,10 @@ try {
   check('content that cannot be read does not leave the photo before it there', (await happens(late.getByRole('heading', { name: 'Dunes' }).waitFor({ state: 'detached', timeout: 3000 }))) && (await late.getByRole('heading', { name: 'Fjord' }).count()) === 0);
   await late.close();
 
-  await page.keyboard.down('ControlOrMeta');
+  const key = process.platform === 'darwin' ? 'Meta' : 'Control'; // An old Playwright has no `ControlOrMeta`.
+  await page.keyboard.down(key);
   const [tab] = await Promise.all([page.context().waitForEvent('page', { timeout: 3000 }).catch(() => null), page.getByRole('link', { name: 'Dunes' }).click()]);
-  await page.keyboard.up('ControlOrMeta');
+  await page.keyboard.up(key);
   check('with a key held, the browser opens a tab', tab !== null && (await dialog.count()) === 0);
 } finally {
   await browser.close();
