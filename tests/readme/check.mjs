@@ -11,7 +11,7 @@ try {
   const page = await browser.newPage();
   const problems = watch(page);
   await page.goto('http://localhost:8000/venue');
-  await page.waitForFunction(hydrated('button'));
+  await hydrated(page, 'button');
   await page.getByRole('button', { name: '♡ Kasteel' }).click();
   check('the page of the README works', await happens(page.getByText('♥ Kasteel').waitFor({ timeout: 2000 })));
   check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 400));

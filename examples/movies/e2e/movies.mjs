@@ -18,7 +18,7 @@ try {
     happens(main.locator('.rate[aria-pressed=true]', { hasText: name }).filter({ hasText: text }).waitFor({ timeout: 5000 }));
 
   await page.goto(BASE_URL);
-  await page.waitForFunction(hydrated('.search input'));
+  await hydrated(page, '.search input');
   check('all movies are listed', (await titles()).length === 12);
 
   const search = main.getByRole('searchbox');

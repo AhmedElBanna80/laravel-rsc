@@ -52,7 +52,7 @@ try {
   const whole = Array.from({ length: WORDS }, (_, at) => `word${at + 1} `).join('').trim();
 
   await page.goto(`${BASE_URL}/ask`);
-  await page.waitForFunction(hydrated('input'));
+  await hydrated(page, 'input');
   check('nothing is asked before there is a question', asked.length === 0);
   await ask('One');
   await answer.waitFor();
@@ -79,12 +79,12 @@ try {
   check('closing the tab stops the model', asked[2].cut && asked[2].written < WORDS, `${asked[2].written} words`);
 
   await page.goto(`${BASE_URL}/ask?question=One`);
-  await page.waitForFunction(hydrated('input'));
+  await hydrated(page, 'input');
   check('an answer that was written before is there at once', (await all()) && asked.length === 3);
 
   for (let time = 0; time < 2; time++) {
     await page.goto(`${BASE_URL}/ask?question=Short`);
-    await page.waitForFunction(hydrated('input'));
+    await hydrated(page, 'input');
     await page.waitForFunction(() => /word3 /.test(document.querySelector('.answer')?.textContent));
   }
   check('an answer that the model could not end is not kept', asked.length === 5, `asked ${asked.length} times`);

@@ -23,7 +23,7 @@ try {
     const until = Date.now() + 3_600_000;
     if (visit) {
       await page.goto(BASE_URL + '/');
-      await page.waitForFunction(hydrated('a')); // Before that, a click loads a document.
+      await hydrated(page, 'a'); // Before that, a click loads a document.
       await page.getByRole('link', { name: 'Failures' }).click();
     } else {
       const response = await page.goto(`${BASE_URL}/failures?until=${until}`);
@@ -77,7 +77,7 @@ try {
     let fallback;
     if (visit) {
       await page.goto(BASE_URL + '/');
-      await page.waitForFunction(hydrated('a')); // Before that, a click loads a document.
+      await hydrated(page, 'a'); // Before that, a click loads a document.
       fallback = await sees(page, 'p', 'Loading the venue…');
       await page.getByRole('link', { name: 'Deferred' }).click();
     } else {

@@ -12,7 +12,7 @@ try {
     asked++;
     await page.goto('http://localhost:8000/', { waitUntil: 'commit' });
     first = await happens(page.getByText('Loading reviews…').waitFor({ timeout: 900 }));
-    await page.waitForFunction(hydrated('button'));
+    await hydrated(page, 'button');
     before = (await page.locator('.reviews').count()) === 0;
   } while (!(first && before) && asked < 5);
   const times = asked > 1 ? `asked ${asked} times` : undefined;

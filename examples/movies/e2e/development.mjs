@@ -15,7 +15,7 @@ const browser = await launch();
 try {
   const page = await browser.newPage();
   await page.goto(BASE_URL);
-  await page.waitForFunction(hydrated('.search input'));
+  await hydrated(page, '.search input');
   await page.evaluate(() => (window.__same = true));
   await page.getByRole('searchbox').fill('heat');
   await page.waitForFunction(() => document.querySelectorAll('.card').length === 1);

@@ -18,7 +18,7 @@ try {
   const answers = (text) => happens(page.locator('.answers', { hasText: text }).waitFor({ timeout: 3000 }));
 
   await page.goto(`${BASE_URL}/outside`);
-  await page.waitForFunction(hydrated('button'));
+  await hydrated(page, 'button');
   await press('Count this');
   await page.waitForTimeout(300);
   check('before an answer nothing is asked of others', asked.length === 0 && (await answers('analytics not asked')) && (await layer('dataLayer')).length === 0 && (await layer('tags')).length === 0, asked.join(' '));
@@ -78,7 +78,7 @@ try {
   const pushed = () => more.evaluate(() => (window.dataLayer ?? []).map((entry) => (Object.prototype.toString.call(entry) === '[object Arguments]' ? [entry[0], entry[0] === 'js' ? '' : entry[1], entry[2]?.analytics_storage, entry[2]?.ad_storage].filter(Boolean).join(' ') : (entry.event ?? entry.page))));
   const count = async (what) => (await pushed()).filter((entry) => entry === what).length;
   await more.goto(`${BASE_URL}/outside/more`);
-  await more.waitForFunction(hydrated('button'));
+  await hydrated(more, 'button');
   await more.waitForTimeout(200);
   check('an event from before the answer is not kept', (await pushed()).length === 0 && theirs.length === 0);
   await click('Agree');
@@ -88,7 +88,7 @@ try {
   check("tags from a path on one's own site", theirs.includes(`${new URL(BASE_URL).origin}/their/gtm.js?id=GTM-1`), theirs.join(' '));
 
   await more.reload();
-  await more.waitForFunction(hydrated('button'));
+  await hydrated(more, 'button');
   await more.waitForTimeout(200);
   const again = await pushed();
   check('agreed earlier: an event of an effect that runs first is counted', again.filter((entry) => entry === 'event early').length === 1 && again.indexOf('config G-1') < again.indexOf('event early'), again.join(', '));

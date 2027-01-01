@@ -1,5 +1,5 @@
 // The team app in a real browser: signing in, roles, forms, and all of it without JavaScript.
-import { accessible, BASE_URL, check, finish, happens, isHydrated, launch, watch, watchesFor } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, hydrated, launch, watch, watchesFor } from '../../venues/e2e/support.mjs';
 import { linkFor } from './mail.mjs';
 
 const browser = await launch();
@@ -19,7 +19,7 @@ try {
 
   await page.goto(`${BASE_URL}/teams/1`);
   check('a guest is asked to sign in', new URL(page.url()).pathname === '/sign-in', page.url());
-  await page.waitForFunction(isHydrated, 'form button'); // What is typed before that, React does not know.
+  await hydrated(page, 'form button'); // What is typed before that, React does not know.
   await signIn(page, 'robin', 'wrong');
   check('a wrong password is a message in the form', await sees('These credentials do not match our records.'));
   await accessible(page, 'a form with a message');
@@ -148,7 +148,7 @@ try {
     };
   });
   await slowed.goto(`${BASE_URL}/teams/1`);
-  await slowed.waitForFunction(isHydrated, 'form button');
+  await hydrated(slowed, 'form button');
   await slowed.evaluate(() => (window.slowly = true));
   await signIn(slowed, 'robin');
   check('a form whose action redirects waits for the next page', (await happens(slowed.locator('.people:visible').waitFor())) && wrong.length === 0, wrong.join(' | ').slice(0, 300));
@@ -169,7 +169,7 @@ try {
     const thrown = [];
     stuck.on('pageerror', (error) => thrown.push(error.message));
     await stuck.goto(`${BASE_URL}/teams/1`);
-    await stuck.waitForFunction(isHydrated, 'form button');
+    await hydrated(stuck, 'form button');
     await stuck.route('**/teams/1', (route) => (route.request().headers()['x-inertia'] ? answer(route) : route.continue()));
     await signIn(stuck, 'robin');
     const arrives = await happens(stuck.locator('.people:visible').waitFor());

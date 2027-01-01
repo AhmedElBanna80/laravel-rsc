@@ -1,6 +1,6 @@
 // Pages that stay as they were when the visitor leaves them (`keepPages`), and what an
 // action changes on them.
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, hydrated, launch, streamed, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 try {
@@ -14,7 +14,7 @@ try {
     new MutationObserver(() => window.__titles.add(document.title)).observe(document, { childList: true, subtree: true });
   });
   await page.goto(BASE_URL);
-  await page.waitForFunction(hydrated('.search input'));
+  await hydrated(page, '.search input');
   await page.waitForTimeout(100);
   const titles = await page.evaluate(() => [...window.__titles].filter((title, at) => at > 0 || title !== ''));
   check('the title is never away while React starts', titles.join() === 'Movies', JSON.stringify(titles));
@@ -37,6 +37,7 @@ try {
   check('and the title of that page', (await page.title()) === 'Movies' && (await page.locator('meta[name=description]').count()) === 0, await page.title());
   await page.goForward();
   await heading('Heat');
+  await streamed(page); // Of the page on screen, not of the hidden one.
   check('forward: the half-written review is there', (await main.getByLabel('Review', { exact: true }).inputValue()) === 'Half a rev');
 
   const loves = async () => Number((await main.getByRole('button', { name: /very much/ }).textContent()).replace(/\D/g, ''));

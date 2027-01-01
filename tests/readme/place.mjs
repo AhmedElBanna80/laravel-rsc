@@ -37,6 +37,7 @@ const PLACES = {
     file: rsx('consent'),
     before: 'use inertia_rsc::{connection, Consent, Node};\n',
   },
+  "import { expect, test } from '@playwright/test';": { file: 'tests/browser/venue.spec.ts' },
   '#[laravel::test]': { file: 'src/http/handlers/venue.rs', before: '#[cfg(test)]\nmod tests { use super::*;\n', after: '}' },
   '.with_middleware(|middleware, _| {': {
     file: 'src/readme/start.rs',

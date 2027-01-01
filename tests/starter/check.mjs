@@ -13,7 +13,7 @@ try {
 
   await page.goto('http://localhost:8000/venue', { waitUntil: 'commit' });
   check('the fallback is there first', await happens(page.getByText('Loading reviews…').waitFor({ timeout: 900 })));
-  await page.waitForFunction(hydrated('button'));
+  await hydrated(page, 'button');
   await page.getByRole('button').click();
   check('a client component works', await happens(page.getByText('♥ Kasteel').waitFor({ timeout: 2000 })));
   check('the slow part follows', await happens(page.locator('.reviews').waitFor({ timeout: 3000 })));

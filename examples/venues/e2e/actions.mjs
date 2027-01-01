@@ -23,7 +23,7 @@ try {
   check('the internal mark never reaches the browser', !html.includes('rsc-action-'));
 
   const { page, problems, requests } = await open();
-  await page.waitForFunction(hydrated('.note-form'));
+  await hydrated(page, '.note-form');
   await page.locator('.summary').waitFor();
   const before = await notes(page).count();
   const add = page.getByRole('button', { name: 'Add note' });
@@ -83,7 +83,7 @@ try {
 
   {
     const { page, problems } = await open();
-    await page.waitForFunction(hydrated('.fail'));
+    await hydrated(page, '.fail');
     await page.locator('.fail button').click();
     check('an action that fails: errorFallback, and the page around it stays', (await happens(page.locator('.failed').waitFor())) && (await page.locator('.topbar').count()) === 1);
     check('and the error is reported', problems.length > 0);
@@ -92,7 +92,7 @@ try {
   {
     // Two clicks at once. Each call sees the page that the one before it left.
     const { page, problems, requests } = await open();
-    await page.waitForFunction(hydrated('.note-form'));
+    await hydrated(page, '.note-form');
     await page.locator('.summary').waitFor();
     const count = await notes(page).count();
     for (const [added, text] of ['Twin 1', 'Twin 2'].entries()) {
@@ -126,13 +126,13 @@ try {
     // A busy computer can be too late for the click. Then once more.
     let early = false;
     for (let time = 0; time < 3 && !early; time++) {
-      await page.waitForFunction(hydrated('.note-form'));
+      await hydrated(page, '.note-form');
       await page.locator('.leave button').click();
       await page.waitForURL(`${BASE_URL}/`);
       const counting = await sees(page, '.counting');
       await page.getByRole('link', { name: 'Guest book' }).click();
       if (time === 0) check('the slow part of a page has its fallback after a visit', await counting());
-      await page.waitForFunction(hydrated('.like'));
+      await hydrated(page, '.like');
       early = await page.evaluate(() => {
         document.querySelector('.like').click();
         return document.querySelector('.counting') !== null;
@@ -149,7 +149,7 @@ try {
     const { page } = await open();
     const answered = () => happens(page.waitForFunction(() => document.querySelector('.like').dataset.returned && !document.querySelector('.like').disabled));
     const ready = async () => {
-      await page.waitForFunction(hydrated('.like'));
+      await hydrated(page, '.like');
       await page.locator('.summary').waitFor();
     };
     await ready();
@@ -233,7 +233,7 @@ try {
     const thrown = [];
     page.on('pageerror', (error) => thrown.push(error.message));
     await page.goto(`${BASE_URL}/steps`);
-    await page.waitForFunction(hydrated('.steps'));
+    await hydrated(page, '.steps');
     const send = async (text) => {
       await page.getByLabel('Say').fill(text);
       await page.getByRole('button', { name: 'Next' }).click();
@@ -261,7 +261,7 @@ try {
     await send('Still here');
     check('and an action after that works', await says('Still here'), thrown.join(' | '));
     await page.goto(`${BASE_URL}/steps`);
-    await page.waitForFunction(hydrated('.steps'));
+    await hydrated(page, '.steps');
     await page.getByRole('button', { name: 'To the third' }).click();
     await page.waitForURL('**/steps?at=3');
     await page.waitForTimeout(1200); // It takes two seconds.
@@ -275,7 +275,7 @@ try {
 
     // Signed out in another tab: Laravel refuses the action, and the page itself leads to signing in, in the same layout.
     await page.goto(`${BASE_URL}/steps`);
-    await page.waitForFunction(hydrated('.steps'));
+    await hydrated(page, '.steps');
     await send('Before');
     await says('Before');
     thrown.length = 0;

@@ -44,7 +44,7 @@ try {
   check('the fallback is seen', await reading());
   check('then the value', await shows('Friday: 18 °C'));
   check('a server component that reads the same is shown too', (await page.locator('.warmest').textContent()) === 'At most 21 °C');
-  await page.waitForFunction(hydrated('.forecast button'));
+  await hydrated(page, '.forecast button');
   await page.getByRole('button', { name: 'Next day' }).click();
   check('the component works', await shows('Saturday: 21 °C'));
   await page.getByRole('button', { name: 'Refresh' }).click();

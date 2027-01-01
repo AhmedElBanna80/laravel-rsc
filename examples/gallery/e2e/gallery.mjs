@@ -9,7 +9,7 @@ try {
   const path = () => new URL(page.url()).pathname;
   const caption = (name) => page.locator('figcaption', { hasText: name });
   await page.goto(BASE_URL);
-  await page.waitForFunction(hydrated('[aria-label=Note]'));
+  await hydrated(page, '[aria-label=Note]');
   await page.getByLabel('Note').fill('typed');
   const typed = async () => (await page.getByLabel('Note').inputValue()) === 'typed';
 
@@ -70,7 +70,7 @@ try {
   check('forward opens it again', await happens(dialog.getByRole('heading', { name: 'Dunes' }).waitFor({ timeout: 3000 })));
 
   await page.reload();
-  await page.waitForFunction(hydrated('a, button'));
+  await hydrated(page, 'a, button');
   const own = (await happens(page.locator('.photo-page h1', { hasText: 'Dunes' }).waitFor())) && (await dialog.count()) === 0;
   // Once it was not, and nothing said what was there instead.
   check('loaded again, it is a page of its own', own, own ? '' : `${page.url()} ${await page.evaluate(() => document.body.innerText.slice(0, 200))}`);
@@ -92,7 +92,7 @@ try {
     await route.fulfill({ response: answer, body: (await answer.text()).replaceAll(/"\$rsc":\d+/g, '"$rsc":999') });
   });
   await late.goto(BASE_URL);
-  await late.waitForFunction(hydrated('[aria-label=Note]'));
+  await hydrated(late, '[aria-label=Note]');
   await late.getByRole('link', { name: 'Dunes' }).click();
   await late.getByRole('dialog').getByRole('link', { name: 'Next photo' }).click();
   await late.waitForURL('**/photos/2');

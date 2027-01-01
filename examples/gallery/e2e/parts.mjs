@@ -8,7 +8,7 @@ async function open(path, before = () => {}) {
   const problems = watch(page);
   await before(page);
   await page.goto(BASE_URL + path);
-  await until(page, hydrated('a, button'));
+  await hydrated(page, 'a, button');
   await page.evaluate(() => (window.__same = true));
   return { page, problems };
 }

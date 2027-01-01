@@ -67,7 +67,7 @@ try {
     const page = await browser.newPage();
     const problems = watch(page);
     await page.goto(BASE_URL + '/guide');
-    await page.waitForFunction(hydrated('.counter'));
+    await hydrated(page, '.counter');
     check('Markdown is a server component', (await page.title()) === 'How to take a photo' && (await page.locator('h1').textContent()) === 'How to take a photo' && (await page.locator('strong').textContent()) === '4 photos');
     check('with tables, lists and code', (await page.locator('td').last().getAttribute('align')) === 'center' && (await page.locator('ol li').count()) === 2 && (await page.locator('code.language-rust').textContent()) === 'let light = "<soft>";\n');
     check('and the app’s own heading', (await page.locator('.own-heading').textContent()) === 'Light');

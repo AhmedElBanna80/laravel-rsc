@@ -218,7 +218,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/testing` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
 | `app/guides/testing/cypress` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
 | `app/guides/testing/jest` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
-| `app/guides/testing/playwright` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
+| `app/guides/testing/playwright` | Here | `inertia-rsc/playwright`: `instant`, and since 1.25 `hydrated`, `streamed` and `barriers` |
 | `app/guides/testing/vitest` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
 | `app/guides/third-party-libraries` | Here | `inertia-rsc/third-parties`, since 1.14. It waits for the visitor's consent |
 | `app/guides/upgrading` | Not for us | Of Next.js itself |

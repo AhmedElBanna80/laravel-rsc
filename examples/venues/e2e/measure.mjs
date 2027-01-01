@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
-import { BASE_URL, hydrated, launch } from './support.mjs';
+import { BASE_URL, hydrated, isHydrated, launch } from './support.mjs';
 
 const RUNS = 21;
 const median = (times) => times.sort((a, b) => a - b)[times.length >> 1];
@@ -67,14 +67,14 @@ try {
     await both('First visit: until the document has arrived', (kind) => timed(() => document(kind).then(() => undefined)), ms);
     await both('First visit: until React has taken over', (kind) => timed(async () => {
       await page.goto(url(kind));
-      return page.evaluate(`new Promise((resolve) => { const look = () => ${hydrated('.favorite')} ? resolve(performance.now()) : setTimeout(look); look(); })`);
+      return page.evaluate(`new Promise((resolve) => { const look = () => (${isHydrated})('.favorite') ? resolve(performance.now()) : setTimeout(look); look(); })`);
     }), ms);
     await both('Navigation: answer (compressed)', visit, sizes);
     await both('Navigation: until the answer has arrived', (kind) => timed(() => visit(kind).then(() => undefined)), ms);
     // The second time, when the scripts of the page are there.
     await both('Navigation: from click to the new rows', (kind) => timed(async () => {
       await page.goto(`${BASE_URL}/measure?to=${encodeURIComponent(new URL(url(kind)).pathname + new URL(url(kind)).search)}`);
-      await page.waitForFunction(hydrated('#go'));
+      await hydrated(page, '#go');
       return page.evaluate(async () => {
         const seen = (selector) => new Promise((resolve) => {
           const look = () => (document.querySelector(selector) ? resolve() : new MutationObserver((_, observer) => {
