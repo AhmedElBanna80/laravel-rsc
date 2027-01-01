@@ -423,7 +423,8 @@ impl<'a> Emitter<'a> {
             return self.value(a);
         };
         let of = format!("{component:?}, {:?}", a.name);
-        let is_variable = matches!(pieces.as_slice(), [Piece::Rust { code, .. }] if is_place(&without_indexes(code)));
+        let is_variable =
+            matches!(pieces.as_slice(), [Piece::Rust { code, .. }] if may_be_borrowed(code));
         let (before, after) = match prop.map(|prop| prop.absent().0) {
             Some(Ty::Promise { .. }) => (
                 format!("{CHECK}::promise({RT}::later!("),
@@ -949,21 +950,28 @@ fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {
     e.attrs.iter().find(|a| a.name == name)
 }
 
-/// `*teams[at + 1].name` without what does not say whether it is a place: `teams.name`. A list, `[a, b]`, stays as it is.
-fn without_indexes(code: &str) -> String {
-    let mut out = String::new();
-    let mut depth = 0;
-    for c in code.trim().trim_start_matches('*').chars() {
-        match c {
-            '[' if depth > 0 || out.ends_with(|c: char| c.is_alphanumeric() || c == '_') => {
-                depth += 1
-            }
-            ']' if depth > 0 => depth -= 1,
-            _ if depth == 0 => out.push(c),
-            _ => {}
-        }
+/// Is it a variable, or a field or an index of something: `team`, `*team`, `teams()[0].name`? Only such a value can be that of
+/// someone else. All others are new, and can be given away.
+fn may_be_borrowed(code: &str) -> bool {
+    let code = code.trim().trim_start_matches('*');
+    if is_place(code) {
+        return true;
     }
-    out
+    if let Some(before) = code.strip_suffix(']') {
+        let mut depth = 1;
+        let list = before.rfind(|c: char| {
+            depth += i32::from(c == ']') - i32::from(c == '[');
+            depth == 0
+        });
+        // A list, `[a, b]`, has nothing before it, and `vec![a]` a `!`.
+        return list.is_some_and(|at| {
+            let of = before[..at].trim_end();
+            of.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | ')' | ']' | '?'))
+        });
+    }
+    let of = code.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let of = of.strip_suffix("r#").unwrap_or(of);
+    of.len() < code.len() && of.trim_end().ends_with('.')
 }
 
 /// `team`, `team.name.clone()`, `Sort::Title` or `7`. Nothing borrowed: that lives as long as the block it is in. And no
@@ -979,4 +987,37 @@ fn is_place(code: &str) -> bool {
         && code
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::may_be_borrowed;
+
+    #[test]
+    fn what_may_be_that_of_someone_else() {
+        for code in [
+            "team",
+            " *team ",
+            "team.name",
+            "teams[at + 1]",
+            "teams()[0].name",
+            "team.r#type",
+            "first(x)?.name",
+            "a[b[0]]",
+        ] {
+            assert!(may_be_borrowed(code), "{code}");
+        }
+        for code in [
+            "[a, b]",
+            "vec![a]",
+            "teams()",
+            "a.len()",
+            "json!({})",
+            "if a { b } else { c }",
+            "|x| x",
+            "",
+        ] {
+            assert!(!may_be_borrowed(code), "{code}");
+        }
+    }
 }
