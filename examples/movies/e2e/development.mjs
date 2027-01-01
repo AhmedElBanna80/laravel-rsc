@@ -37,7 +37,10 @@ try {
   const isBuilt = async () => {
     const built = statSync(program).mtimeMs;
     for (const end = Date.now() + 60_000; Date.now() < end && statSync(program).mtimeMs === built; ) await page.waitForTimeout(100);
-    await page.waitForTimeout(3000); // It starts.
+    await page.waitForTimeout(3000); // It starts, which takes longer on a busy computer.
+    const answers = () => page.request.get(BASE_URL).then((answer) => answer.ok(), () => false);
+    for (const end = Date.now() + 30_000; Date.now() < end && !(await answers()); ) await page.waitForTimeout(200);
+    await page.waitForTimeout(300); // Vite reads that it runs.
     return statSync(program).mtimeMs !== built;
   };
   check('a changed text is there before the app is built again', await isQuick(HEADING, '<h1>Movies “now” 🎬</h1>', 'h1', 'Movies “now” 🎬'), took);
@@ -63,7 +66,7 @@ try {
   const notice = page.locator('#inertia-rsc-notices');
   const second = await browser.newPage();
   try {
-    writeFileSync(rating, `${right}\nexport const wrong: number = 'text';\n`);
+    writeFileSync(rating, `${right}\nvoid ('text' satisfies number);\n`);
     check('an error in a client component is on the page', await happens(notice.getByText('RateButton.tsx').waitFor({ timeout: 20_000 })), (await notice.locator('pre').textContent().catch(() => '')).slice(0, 200));
     await accessible(page, 'with an error in a client component');
     await second.goto(BASE_URL);

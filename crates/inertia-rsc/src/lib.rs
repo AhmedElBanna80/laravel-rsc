@@ -297,12 +297,12 @@ macro_rules! later {
 }
 
 /// A prop of a component whose file has a TypeScript error: any value compiles, so that the Rust that the file waits for can
-/// be written. What is no value of a prop by itself is written as JSON, and a struct stops the page. `borrowed` is
+/// be written. What is no value of a prop by itself is written as JSON, and a struct stops the page. `@borrowed` is
 /// for a reference that the compiler of `.rsx` made.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! unchecked {
-    ($component:literal, $prop:literal, borrowed $e:expr) => {{
+    ($component:literal, $prop:literal, @borrowed $e:expr) => {{
         #[allow(unused_imports)]
         use $crate::props::{ViaAnything as _, ViaClone as _, ViaSerialize as _};
         (&mut &mut &mut $crate::Slot(Some($e))).rsx_unchecked($component, $prop)

@@ -387,7 +387,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **Errors in types** name the generated file, with the line of your `.rsx` file.
 - **When a component has a TypeScript error**, for example because it imports an action
   that Rust has not written yet, the Rust build warns and does not check it. An enum
-  without data that has `Serialize` is sent as it is. A page that gives it a struct, a map or an enum with data fails when it is opened,
+  without data that has `Serialize` is sent as it is, unless serde writes it as an object, as with `tag`. A page that gives it a struct, a map or an enum with data fails when it is opened,
   until the file is right, because only the types of the component say which fields the browser may have. `vite build` stops.
 
 ## Files, links and attributes
