@@ -11,7 +11,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { examine, examinePage, type Own } from '../doctor.js';
@@ -160,8 +160,13 @@ type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun';
 
 /** What the app installs its packages with. */
 function manager(): Manager {
-  const locks: [string, Manager][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun']];
-  return locks.find(([lock]) => existsSync(lock))?.[1] ?? 'npm';
+  const locks: [string, Manager][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
+  // In a workspace it is in a folder above.
+  for (let folder = process.cwd(); ; folder = dirname(folder)) {
+    const found = locks.find(([lock]) => existsSync(join(folder, lock)));
+    if (found) return found[1];
+    if (existsSync(join(folder, '.git')) || folder === dirname(folder)) return 'npm';
+  }
 }
 
 function install(args: string[], outcome: Outcome): void {

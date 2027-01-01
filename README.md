@@ -35,7 +35,7 @@ install it from this repository.
 1. **Install it.** The second command changes the files of your app; look at them with `git diff`.
 
    ```sh
-   npm install inertia-rsc
+   npm install --save-exact inertia-rsc
    npx inertia-rsc init
    ```
 
@@ -168,9 +168,9 @@ one that you name, as in `inertia-rsc@1.25.0`:
 npx inertia-rsc@latest upgrade
 ```
 
-- It changes the versions, and that of React where this library needs another one. Then it installs the packages (`--no-install` leaves that to you). `cargo build` brings `Cargo.lock` up to date.
+- It writes the exact versions, and that of React where this library needs another one. Then it installs the packages (`--no-install` leaves that to you). `cargo build` brings `Cargo.lock` up to date.
 - It tells what your app may have to change by hand between the two versions.
-- It stops when `package.json` or `Cargo.toml` has changes that are not committed, so that `git diff` shows what it did. Without git it cannot know.
+- It stops when a file that it would change has changes that are not committed, so that `git diff` shows what it did. Without git it cannot know.
 - What is not written as a version, such as a folder, is left to you, and it says so.
 
 ### How large the scripts are

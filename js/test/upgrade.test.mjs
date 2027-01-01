@@ -40,9 +40,9 @@ test('an older app comes to this version, and nothing else changes', (t) => {
   assert.deepEqual(changed.sort(), ['Cargo.toml', 'package.json']);
   assert.deepEqual([left, from], [[], '1.13.0']);
   assert.deepEqual(byHand, CHANGES.map(({ version, change }) => `${version}: ${change}`));
-  assert.deepEqual(all(), before.map((text) => text.replaceAll('1.13.0', own.version).replaceAll('19.2.0', REACT)));
+  assert.deepEqual(all(), before.map((text) => text.replaceAll('^1.13.0', own.version).replaceAll('1.13.0', own.version).replaceAll('19.2.0', REACT)));
   assert.match(read('Cargo.toml'), new RegExp(`^inertia-rsc = "=${own.version}"$`, 'm'));
-  assert.match(read('package.json'), new RegExp(`"inertia-rsc": "\\^${own.version}"`));
+  assert.match(read('package.json'), new RegExp(`"inertia-rsc": "${own.version}"`));
   assert.deepEqual(upgrade(folder, own), { changed: [], left: [], from: own.version, byHand: [] }); // Also with these changes uncommitted.
 });
 
@@ -103,6 +103,28 @@ test('the version of a workspace', (t) => {
   assert.equal(read('Cargo.toml'), `[workspace.dependencies]\ninertia-rsc = "=${own.version}"\ninertia-rsc-build = "=${own.version}"\n`);
 });
 
+test('an app that is its own workspace, and one on another Laravel', (t) => {
+  const { folder, read, write, git } = app(t);
+  const shared = '[workspace.dependencies]\nlaravel-rust = "0.7"\ninertia-rsc = "1.13"\ninertia-rsc-build = "=1.13.0"\n';
+  const mine = '[dependencies]\nlaravel-rust.workspace = true\ninertia-rsc.workspace = true\n[build-dependencies.inertia-rsc-build]\nworkspace = true\n';
+  write('Cargo.toml', shared + mine);
+  git('commit', '-qam', 'mine');
+  const { left, from } = upgrade(folder, own);
+  assert.deepEqual([left, compare(from, '1.13')], [[], 0]);
+  assert.equal(read('Cargo.toml'), shared.replace('"1.13"', `"=${own.version}"`).replace('1.13.0', own.version) + mine);
+  write('Cargo.toml', shared.replace('0.7', '0.6') + mine);
+  assert.throws(() => upgrade(folder, own), /needs laravel-rust 0\.7/);
+});
+
+test('without git, and with the line ends of Windows', (t) => {
+  const { folder, read, write } = app(t);
+  rmSync(join(folder, '.git'), { recursive: true });
+  const before = read('Cargo.toml').replaceAll('\n', '\r\n');
+  write('Cargo.toml', before);
+  upgrade(folder, own);
+  assert.equal(read('Cargo.toml'), before.replaceAll('1.13.0', own.version));
+});
+
 test('where a version can be in Cargo.toml', () => {
   const text = `[dependencies]
 inertia-rsc = { features = ["ai"], version = "=1.2.3" } # "9.9.9"
@@ -125,6 +147,7 @@ test('the list of changes by hand', () => {
   assert.ok(compare('1.9.0', '1.10.0') < 0 && compare('2.0.0', '1.99.9') > 0 && compare('1.2.3', '1.2.3') === 0);
   assert.deepEqual(CHANGES.map(({ version }) => version), CHANGES.map(({ version }) => version).sort(compare));
   assert.ok(CHANGES.every(({ version }) => /^\d+\.\d+\.\d+$/.test(version) && compare(version, own.version) <= 0));
-  assert.equal(changesBetween('1.14.0', '1.23.0').length, 0);
+  assert.equal(changesBetween('1.16.0', '1.23.0').length, 0);
+  assert.match(changesBetween('1.13', '1.15.0').join(), /^1\.14\.0: /);
   assert.match(changesBetween('1.23.0', '1.24.0').join(), /Accepts/);
 });
