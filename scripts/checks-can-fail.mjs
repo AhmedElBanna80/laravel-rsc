@@ -106,6 +106,48 @@ export const PIECES = [
     suites: 'outside',
     check: 'before an answer nothing is asked of others',
   },
+  {
+    without: 'taking over the HTML from Node',
+    file: 'js/src/mount.tsx',
+    from: '  if (!el.hasChildNodes()) {',
+    to: '  if (el) {',
+    app: 'venues',
+    check: 'hydration keeps server component nodes',
+  },
+  {
+    without: 'rendering a page that Node did not',
+    file: 'js/src/mount.tsx',
+    from: '    return createRoot(el).render(app);',
+    to: '    return;',
+    app: 'venues',
+    check: 'with Node down, a first visit still works',
+  },
+  {
+    without: 'sending the page before its slow parts',
+    file: 'crates/inertia-rsc/src/stream.rs',
+    from: '    stays_open(&mut parts.headers);\n    Ok(streamed(parts, chunks))',
+    to: '    let chunks = stream::iter([chunks.collect::<String>().await]);\n    stays_open(&mut parts.headers);\n    Ok(streamed(parts, chunks))',
+    app: 'venues',
+    check: 'first bytes do not wait for the slow parts',
+  },
+  {
+    without: 'leaving the cookies out of a page that is stored for everyone',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: '        header::SET_COOKIE,\n        header::CONTENT_LENGTH,',
+    to: '        header::CONTENT_LENGTH,',
+    app: 'gallery',
+    suites: 'stored',
+    check: 'no cookies with it',
+  },
+  {
+    without: 'telling a CDN that a page waits for the visitor',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: 'left.filter(|_| kept.whole && kept.nonce.is_none())',
+    to: 'left.filter(|_| kept.nonce.is_none() || !kept.whole)',
+    app: 'gallery',
+    suites: 'cdn',
+    check: 'not one with a part for the visitor',
+  },
 ];
 
 const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();

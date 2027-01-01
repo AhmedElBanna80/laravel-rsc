@@ -134,8 +134,8 @@ try {
     const fallbackPage = await fallback.newPage();
     const fallbackProblems = watch(fallbackPage);
     await fallbackPage.goto(BASE_URL);
-    await fallbackPage.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).waitFor();
-    check('with Node down, a first visit still works (rendered in the browser)', fallbackProblems.length === 0, fallbackProblems.slice(0, 2).join(' | ').slice(0, 300));
+    const isThere = await happens(fallbackPage.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).waitFor());
+    check('with Node down, a first visit still works (rendered in the browser)', isThere && fallbackProblems.length === 0, fallbackProblems.slice(0, 2).join(' | ').slice(0, 300));
     await fallback.close();
   }
 } finally {
