@@ -224,7 +224,7 @@ export const devScript: Edit = (command) => {
 };
 
 const SKILLS = '.agents/skills';
-const SKILL = `${SKILLS}/server-components/SKILL.md`;
+export const SKILL = `${SKILLS}/server-components/SKILL.md`;
 const SKILL_LINE = '- `server-components` — Pages with React server components in Rust (`.rsx` files), server actions, client components, and caching with `inertia-rsc`.';
 
 /** A line in the list of skills of Laravel's `AGENTS.md`. */

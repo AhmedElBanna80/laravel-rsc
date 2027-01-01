@@ -7,7 +7,7 @@ This folder has three programs in one package:
 - **In the browser and in Node**: it turns the server content that Rust writes into React elements, and extends Inertia
   for slow parts, actions, slots and pages fetched in advance.
 - **In Vite**: the plugin finds the client components. In development it can also build and restart the Rust app.
-- **On the command line**: `init`, `make page`, `doctor`, `lsp`, `fmt` and `props`. They start in [props](props/EGM.md).
+- **On the command line**: `init`, `make page`, `upgrade`, `doctor`, `lsp`, `fmt` and `props`. They start in [props](props/EGM.md).
 
 The Rust side is in `crates/inertia-rsc` and `crates/inertia-rsc-build`. Most files start with a comment that says what they are for. A source in brackets is `file:symbol`.
 
@@ -58,7 +58,7 @@ The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imag
 | Build Rust in development | `rust.ts`, `quick-markup.ts` (shows changed markup before the build) |
 | Show on the page what Rust does not check | `notices.ts`. `vite.ts` sends it |
 | Serve editors | `lsp.ts`, `editor.ts`, `analyzer.ts` (rust-analyzer), `rust-view.ts`, `format.ts`, `messages.ts`, `process-group.ts` |
-| Change or check an app | `init.ts`, `make.ts`, `doctor.ts` |
+| Change or check an app | `init.ts`, `make.ts`, `upgrade.ts`, `doctor.ts` |
 
 ### Names shared with Rust
 
@@ -176,6 +176,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 
 - `init` and `makePage` check first and write last. What `init` does not recognize, it leaves to the developer, in `left`. A
   second `init` changes nothing. [init.ts:`init`, `Outcome`; make.ts:`makePage`]
+- `upgrade` brings an app to the version of this package, so it must come from the new one. It changes only versions, and stops before the first change
+  when it cannot go on. A change of the library that can stop an app needs an entry in `CHANGES`. [upgrade.ts:`upgrade`, `uncommitted`, `CHANGES`]
 - `doctor` only reads. Its versions come from `package.json` and `LARAVEL`. [doctor.ts:`examine`; init.ts:`LARAVEL`]
 - `format` reads its result again and compares. If the meaning would change, it throws `FormatError`. [format.ts:`format`]
 - `rustView` keeps every position, and accepts markup that is not finished. [rust-view.ts:`rustView`]
@@ -220,7 +222,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
   else, it leaves that `build.rs` alone. Too slow is more than a second; the tests set another limit. [quick-markup.ts:`QuickMarkup`, `TRIES`, `TOO_LONG`, `tooLong`]
 - The language server builds the app with Cargo, and starts `rust-analyzer` and `rustfmt`.
   [lsp.ts:`Check`, `serve`; analyzer.ts:`Analyzer`; format.ts:`rustfmt`]
-- `init` and `makePage` write files of the app. [init.ts:`init`; make.ts:`makePage`]
+- `init`, `makePage` and `upgrade` write files of the app, and `upgrade` asks git about them. [init.ts:`init`; make.ts:`makePage`; upgrade.ts:`upgrade`]
 
 ## Verification
 

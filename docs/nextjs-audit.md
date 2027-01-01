@@ -5,12 +5,12 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 128 | This library has it, or it needs nothing but this library |
+| Here | 129 | This library has it, or it needs nothing but this library |
 | Laravel | 48 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
 | Guide | 25 | A page without a feature of its own |
-| Not for us | 84 | It is about Next.js itself, its bundlers, or hosting |
+| Not for us | 83 | It is about Next.js itself, its bundlers, or hosting |
 | Missing | 0 | It would be useful here, and is not there |
 
 "Here" does not mean that it is equal in everything. The differences are in the tables below and in
@@ -136,7 +136,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/getting-started/revalidating` | Here | `#[use_cache]`, `cache_life`, `cache_tag`, `update_tag`, `revalidate_tag` |
 | `app/getting-started/route-handlers` | Laravel | Routes |
 | `app/getting-started/server-and-client-components` | Here | `.rsx` and `.tsx` files |
-| `app/getting-started/upgrading` | Not for us | Of Next.js itself |
+| `app/getting-started/upgrading` | Here | `npx inertia-rsc@latest upgrade`, since 1.25 |
 
 ### app/guides
 

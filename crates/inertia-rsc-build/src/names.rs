@@ -68,7 +68,7 @@ fn reason(line: &str) -> Option<&str> {
 /// Is a comment all that is on this line?
 fn is_comment(line: &str) -> bool {
     let line = line.trim();
-    let line = line.strip_prefix('{').unwrap_or(line);
+    let line = line.strip_prefix('{').unwrap_or(line).trim_start();
     line.starts_with("//")
         || line.strip_prefix("/*").is_some_and(|rest| {
             let after = rest.split_once("*/").map_or("", |(_, after)| after);
