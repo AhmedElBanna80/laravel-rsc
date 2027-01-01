@@ -136,7 +136,7 @@ fn is_default(attribute: &syn::Attribute) -> bool {
         .any(|(name, _)| name == "default")
 }
 
-/// As in `#[serde(rename = "p",)]`, which rustfmt writes when it breaks a line: ts-rs forgets the whole attribute then.
+/// As in `#[serde(rename = "p",)]`, which Rust and serde allow: ts-rs forgets the whole attribute then.
 fn without_last_commas(item: &mut DeriveInput) {
     let Data::Struct(data) = &mut item.data else {
         return;

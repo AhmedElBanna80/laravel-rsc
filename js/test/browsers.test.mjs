@@ -41,7 +41,7 @@ const OLD = ['value', 'done', 'IteratorYieldResult.value', 'Object.prototype', '
 /** The files that run in a browser: not those for Node, and not those for tests. */
 const files = () =>
   readdirSync(join(root, 'js/src'))
-    .filter((file) => /\.tsx?$/.test(file) && !file.endsWith('.d.ts') && !['flight-node.ts', 'rust-view.ts', 'playwright.ts'].includes(file))
+    .filter((file) => /\.tsx?$/.test(file) && !/^\.|\.d\.ts$/.test(file) && !['flight-node.ts', 'rust-view.ts', 'playwright.ts'].includes(file))
     .map((file) => join(root, 'js/src', file))
     .filter((file) => !readFileSync(file, 'utf8').includes("from 'node:"));
 
