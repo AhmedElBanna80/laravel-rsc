@@ -21,8 +21,9 @@ wait $PACK
 cd "$WORK/app"
 { echo; cat ../packed/patch.toml; } >> Cargo.toml
 # Not published yet, so the README's `inertia-rsc` is the packed file.
-node "$HERE/place.mjs" commands 'npm install' | sed "s| inertia-rsc\$| $(echo "$WORK"/packed/inertia-rsc-*.tgz)|" > setup.sh
+node "$HERE/place.mjs" commands 'inertia-rsc init' | sed "s| inertia-rsc\$| $(echo "$WORK"/packed/inertia-rsc-*.tgz)|" > setup.sh
 quiet sh -e setup.sh
+quiet sh -ec "$(node "$HERE/place.mjs" commands '@playwright/test')"
 node "$HERE/place.mjs" "$WORK/app"
 # The features that the README names.
 sed -i.bak 's/^inertia-rsc = "\(.*\)"$/inertia-rsc = { version = "\1", features = ["ai", "images", "og"] }/' Cargo.toml
@@ -56,4 +57,17 @@ ready
 node "$HERE/place.mjs" commands doctor > doctor.sh
 quiet sh -e doctor.sh
 echo 'PASS  doctor finds nothing'
+# Its test in a browser, with the browser that the other checks use.
+cat > playwright.config.mjs <<CONFIG
+import { defineConfig } from '@playwright/test';
+import { chromeAt } from '$HERE/../../examples/venues/e2e/support.mjs';
+const executablePath = chromeAt();
+export default defineConfig({
+  testDir: 'tests/browser',
+  use: { baseURL: 'http://localhost:8000', ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }) },
+});
+CONFIG
+quiet npx playwright test
+grep -q '1 passed' "$WORK/step.log"
+echo 'PASS  the test in a browser'
 node "$HERE/check.mjs" "$WORK/app"

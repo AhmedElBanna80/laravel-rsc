@@ -55,6 +55,7 @@ reach it.
   `webVitalsAttribution` of the plugin. The texts of warnings are not covered
 - since 1.23: `href` of `inertia-rsc/navigation`
 - since 1.24: `scriptLimit` of the plugin. The text with the sizes is not covered
+- since 1.25: `hydrated`, `streamed` and `barriers` of `inertia-rsc/playwright`. The texts of what `barriers` finds are axe's, and not covered
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**

@@ -45,7 +45,7 @@ try {
     await page.goto(BASE_URL + '/stories/3', { waitUntil: 'commit' });
     await page.locator('.who').waitFor();
     check('the visitor first sees the fallback', (await page.locator('.who').textContent()) === 'Who are you?');
-    await page.waitForFunction(hydrated('.counter'));
+    await hydrated(page, '.counter');
     await page.locator('.counter').click();
     check('and the page already works', (await page.locator('.counter').textContent()) === 'Pressed 1');
     const text = page.locator('.text');

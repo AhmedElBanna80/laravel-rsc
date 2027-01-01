@@ -32,10 +32,13 @@ Only these are public. The names are the `exports` of `package.json`.
 | `inertia-rsc/offline` [offline.ts] | `useOffline`. Also `watchConnection`, `whenOnline` and `unlessLeaving`, which this package uses itself |
 | `inertia-rsc/web-vitals` [web-vitals.ts] | `useReportWebVitals`. Type: `Metric` |
 | `inertia-rsc/third-parties` [third-parties.tsx] | `useConsent`, `setConsent`, `GoogleAnalytics`, `sendGAEvent`, `GoogleTagManager`, `sendGTMEvent`, `GoogleMapsEmbed`, `YouTubeEmbed`. Types: `Purpose`, `Consent`, and the props of the four components |
-| `inertia-rsc/playwright` [playwright.ts] | `instant` |
+| `inertia-rsc/playwright` [playwright.ts] | `instant`, `hydrated`, `streamed`, `barriers`. Type: `Barriers` |
 
 `.rsx` files can also use `Link`, `Head`, `Form`, `Image`, `Script` and `Slot` without an import. A component of the app with
 the same name goes first. [registry.ts:`builtIn`, `load`]
+
+`inertia-rsc/playwright` is for the tests of an app: it imports nothing, and no other file here imports it. Its `hydrated` and `streamed`
+read React's own notes on the page, so look at them when React is updated. [playwright.ts:`belongsToReact`, `isTakenOver`]
 
 The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imageLoader`, `webVitalsAttribution`, `serve` and `scriptLimit`.
 [vite.ts:`InertiaRscOptions`]
@@ -196,7 +199,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
   `rsc_consent` for a year. [decoder.ts:`loadAgain`; third-parties.tsx:`KEY`, `writeCookie`]
 - Globals: `__webpack_require__`, `__webpack_chunk_load__`, `__rsc`, the layers of Google, and `ga-disable-…`.
   [registry.ts:`globals`; rows.ts:`followDocument`; third-parties.tsx:`layers`]
-- It adds `<rsc-announcer>` to the body, and the scripts of `<Script>`. [announcer.ts:`start`; script.tsx:`load`]
+- It adds `<rsc-announcer>` to the body, and the scripts of `<Script>`. While you develop, also a box with TypeScript's errors, and it writes
+  them to the console. [announcer.ts:`start`; script.tsx:`load`; notices.ts:`showNotices`]
 
 **In Node, for pages**
 

@@ -13,7 +13,7 @@ async function open(path) {
   page.on('console', (message) => ['warning', 'error'].includes(message.type()) && said.push(message.text()));
   page.on('pageerror', (error) => said.push(error.message));
   await page.goto(BASE_URL + path);
-  await page.waitForFunction(hydrated('a, button, h1'));
+  await hydrated(page, 'a, button, h1');
   return { page, said };
 }
 const announced = (page, text) => happens(page.waitForFunction((text) => document.querySelector('rsc-announcer')?.shadowRoot.textContent === text, text, { timeout: 8000 }));
@@ -58,7 +58,7 @@ try {
     });
     check('it follows after that', await happens(page.getByText('Hello, stranger.').waitFor({ timeout: 6000 })));
     await page.goto(BASE_URL + '/about');
-    await page.waitForFunction(hydrated('a'));
+    await hydrated(page, 'a');
     await instant(page, async () => {
       await page.getByRole('link', { name: 'The second story' }).click();
       check('without one the old page stays', !(await happens(page.getByRole('heading', { name: 'Fjord' }).waitFor({ timeout: 800 }))) && page.url().endsWith('/about'));

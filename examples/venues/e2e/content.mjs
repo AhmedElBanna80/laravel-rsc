@@ -10,7 +10,7 @@ async function visitWith(alter) {
   const errors = watch(page);
   await page.goto(BASE_URL);
   // What is typed before React has started is not a search.
-  await page.waitForFunction(hydrated('input[name=q]'));
+  await hydrated(page, 'input[name=q]');
   await page.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).click();
   await page.locator('.layout-counter').click();
   await alterVisits(page, /\?q=gent$/, ([first, ...rows]) => {

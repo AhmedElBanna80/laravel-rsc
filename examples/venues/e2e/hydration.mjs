@@ -1,7 +1,7 @@
 // Does an Inertia page with server content hydrate the way a Next.js page does,
 // and is navigation answered by Rust alone? Run with ../run.sh.
 
-import { APP_SCRIPT, BASE_URL, check, finish, happens, hydrated, info, launch, watch } from './support.mjs';
+import { APP_SCRIPT, BASE_URL, check, finish, happens, hydrated, info, isHydrated, launch, streamed, watch } from './support.mjs';
 
 const SSR_URL = process.env.SSR_URL ?? 'http://127.0.0.1:13714';
 const NODE_CAN_STOP = !process.env.SKIP_NODE_DOWN;
@@ -37,8 +37,10 @@ try {
   });
   {
     // Hold back the app's JavaScript so there is time to use the page before hydration.
+    let start;
+    const started = new Promise((resolve) => (start = resolve));
     await page.route(APP_SCRIPT, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await started;
       await route.continue();
     });
     await page.goto(BASE_URL, { waitUntil: 'commit' });
@@ -54,10 +56,14 @@ try {
     });
     check('before hydration: favorite button is real HTML, not a placeholder', (await page.locator('button.favorite').first().getAttribute('aria-label')) === 'Add Kasteel Ter Hooie to favorites');
     await page.locator('input[name=q]').pressSequentially('ge');
-    check('before hydration: React has not started', !(await page.evaluate(hydrated('h1'))));
+    check('before hydration: React has not started', !(await page.evaluate(isHydrated, 'h1')));
 
-    await page.waitForFunction(hydrated('input[name=q]'));
-    await page.waitForFunction(hydrated('button.favorite'));
+    const tooEarly = (waiting) => waiting.then(() => 'it did not wait', (error) => error.message.split('\n')[0]);
+    const [whole, one, all] = await Promise.all([hydrated(page, { timeout: 300 }), hydrated(page, 'h1', { timeout: 300 }), streamed(page, { timeout: 300 })].map(tooEarly));
+    check('the helpers for tests wait for React, and say so', whole.startsWith('React has not') && one.includes('`h1`') && all.startsWith('A slow part'), [whole, one, all].join(' | '));
+    start();
+    await hydrated(page);
+    check('`hydrated` without a selector: all that is there belongs to React', (await page.evaluate(isHydrated, 'input[name=q]')) && (await page.evaluate(isHydrated, 'button.favorite')));
     const after = await page.evaluate(() => {
       const now = (s) => document.querySelector(s);
       const b = window.__before;

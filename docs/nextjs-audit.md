@@ -5,11 +5,11 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 
 | Where | Pages | What it means |
 |---|---|---|
-| Here | 127 | This library has it, or it needs nothing but this library |
+| Here | 128 | This library has it, or it needs nothing but this library |
 | Laravel | 48 | Laravel Rust, or the web server in front of it, does it |
 | Inertia | 11 | Inertia does it |
 | Vite | 22 | Vite or one of its plugins does it |
-| Guide | 26 | A page without a feature of its own |
+| Guide | 25 | A page without a feature of its own |
 | Not for us | 84 | It is about Next.js itself, its bundlers, or hosting |
 | Missing | 0 | It would be useful here, and is not there |
 
@@ -218,7 +218,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/testing` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
 | `app/guides/testing/cypress` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
 | `app/guides/testing/jest` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
-| `app/guides/testing/playwright` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
+| `app/guides/testing/playwright` | Here | `inertia-rsc/playwright`: `instant`, and since 1.25 `hydrated`, `streamed` and `barriers` |
 | `app/guides/testing/vitest` | Guide | Laravel's tests for pages, and any JavaScript test tool for client components |
 | `app/guides/third-party-libraries` | Here | `inertia-rsc/third-parties`, since 1.14. It waits for the visitor's consent |
 | `app/guides/upgrading` | Not for us | Of Next.js itself |

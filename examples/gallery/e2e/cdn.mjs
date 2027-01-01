@@ -52,11 +52,11 @@ try {
   const page = await browser.newPage();
   const problems = watch(page);
   await page.goto(`${site}/about`);
-  await page.waitForFunction(hydrated('a'));
+  await hydrated(page, 'a');
   const second = await browser.newPage();
   await second.goto(`${site}/about`);
   if (!development) check('the CDN answers the second visitor', at('/about').join() === 'GET /about,hit /about', at('/about').join());
-  await second.waitForFunction(hydrated('a'));
+  await hydrated(second, 'a');
   check('with a page that works', await happens(second.getByRole('heading', { name: 'About' }).waitFor({ timeout: 2000 })));
   await second.close();
 

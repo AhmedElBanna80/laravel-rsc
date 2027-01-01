@@ -7,7 +7,7 @@ async function open() {
   const page = await browser.newPage();
   const problems = watch(page);
   await page.goto(BASE_URL + '/links');
-  await page.waitForFunction(hydrated('.links a'));
+  await hydrated(page, '.links a');
   await page.evaluate(() => (window.__same = true));
   return { page, problems, requests: contentRequests(page), link: (name) => page.getByRole('link', { name, exact: true }) };
 }

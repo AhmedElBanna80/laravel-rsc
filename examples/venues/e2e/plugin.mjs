@@ -14,7 +14,7 @@ try {
     page.on('response', (response) => isList(response) && (clients = response));
     const lists = async (name) => (await clients.text()).includes(name);
     await page.goto(`${BASE_URL}/guest-book`);
-    await page.waitForFunction(hydrated('.like'));
+    await hydrated(page, '.like');
     check('the plugin lists the components in the folder', (await lists('LikeButton')) && !(await lists('AddedByCheck')));
 
     const file = new URL('../resources/js/components/guest-book/AddedByCheck.tsx', import.meta.url);
@@ -33,7 +33,7 @@ try {
         props = (await described()).AddedByCheck?.props;
       }
       check('also when they change', props?.[0]?.name === 'size' && props[0].type.kind === 'number');
-      await page.waitForFunction(hydrated('.like'));
+      await hydrated(page, '.like');
     } finally {
       const removed = again();
       await rm(file, { force: true });
@@ -56,7 +56,7 @@ try {
     {
       const { page, errors, documents } = await visit(1);
       await happens(page.waitForFunction(() => performance.getEntriesByType('navigation')[0]?.type === 'reload'));
-      check('scripts of another build: the page is loaded again', await happens(page.waitForFunction(hydrated('.search'))));
+      check('scripts of another build: the page is loaded again', await happens(hydrated(page, '.search')));
       check('one time, and without an error', documents() === 2 && errors.length === 0, `${documents()} documents ${errors.join(' | ').slice(0, 200)}`);
     }
     {

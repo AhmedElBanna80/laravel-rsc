@@ -1,6 +1,6 @@
 // Does <Suspense> in an .rsx file behave as in Next.js? Fallbacks at once, then
 // each slow part when it is ready. Run with ../run.sh.
-import { alterVisits, APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, isHydrated, launch, visitPlainly, watch } from './support.mjs';
+import { alterVisits, APP_SCRIPT, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, streamed, visitPlainly, watch } from './support.mjs';
 
 const browser = await launch();
 const FALLBACKS = '.availability > p, .rating.muted';
@@ -8,8 +8,8 @@ const SLOW = Number(process.env.SLOW_PARTS ?? 1); // The slow parts take this ma
 const REVIEWS = '.rating:not(.muted)';
 // The slow parts are there, and React has taken over: a click before that loads a page the ordinary way.
 const loaded = async (page) => {
-  await page.waitForFunction(([slow, done]) => !document.querySelector(slow) && document.querySelector(done), [FALLBACKS, REVIEWS]);
-  await page.waitForFunction(isHydrated, '.topbar'); // Not as text: the policy of /compare forbids that.
+  await page.locator(REVIEWS).first().waitFor();
+  await streamed(page);
 };
 
 async function open(path, prepare = async () => {}) {
@@ -57,7 +57,7 @@ const groups = {
     const arrivals = () => page.evaluate(() => window.__seen.filter((s) => s.reviews || s.free));
     await page.locator('.card').first().waitFor();
     await page.evaluate(() => (window.__before = ['h1', '.card', 'button.favorite'].map((s) => [s, document.querySelector(s)])));
-    await page.waitForFunction(hydrated('button.favorite'));
+    await hydrated(page);
     const waiting = await page.locator(FALLBACKS).count();
     check('the page is hydrated while slow parts are still on their way', waiting > 0, `${waiting} waiting`);
     await page.getByRole('button', { name: 'Add Kasteel Ter Hooie to favorites' }).click();
@@ -147,7 +147,7 @@ const groups = {
     );
     // Some rows arrive before the script does, others after it.
     await page.locator('input[name=q]').pressSequentially('ge');
-    await page.waitForFunction(hydrated('input[name=q]'));
+    await hydrated(page, 'input[name=q]');
     await loaded(page);
     check('typed text and focus survive', await page.evaluate(() => document.activeElement?.value === 'ge'));
     check('rows from before and after the start are all shown', (await page.locator(REVIEWS).count()) === 6);

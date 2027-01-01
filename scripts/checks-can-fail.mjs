@@ -128,6 +128,23 @@ export const PIECES = [
     check: 'with Node down, a first visit still works',
   },
   {
+    without: 'waiting for a page in `keepPages` in the helper `hydrated`',
+    file: 'js/src/playwright.ts',
+    from: '      if (fiber.tag === ACTIVITY && fiber.memoizedState !== null) return false;\n',
+    to: '',
+    app: 'movies',
+    check: '`hydrated` also waits for what is in a page that can be kept',
+  },
+  {
+    without: 'waiting for slow parts in the helper `streamed`',
+    file: 'js/src/playwright.ts',
+    from: "if (all || html?.data === '$') return false;",
+    to: "if (html?.data === '$') return false;",
+    app: 'venues',
+    suites: 'streaming',
+    check: 'every fallback is replaced',
+  },
+  {
     without: 'sending the page before its slow parts',
     file: 'crates/inertia-rsc/src/stream.rs',
     from: '    stays_open(&mut parts.headers);\n    Ok(streamed(parts, chunks))',

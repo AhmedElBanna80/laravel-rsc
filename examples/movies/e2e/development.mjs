@@ -15,7 +15,7 @@ const browser = await launch();
 try {
   const page = await browser.newPage();
   await page.goto(BASE_URL);
-  await page.waitForFunction(hydrated('.search input'));
+  await hydrated(page, '.search input');
   await page.evaluate(() => (window.__same = true));
   await page.getByRole('searchbox').fill('heat');
   await page.waitForFunction(() => document.querySelectorAll('.card').length === 1);
@@ -67,7 +67,7 @@ try {
   const second = await browser.newPage();
   try {
     writeFileSync(rating, `${right}\nvoid ('text' satisfies number);\n`);
-    check('an error in a client component is on the page', await happens(notice.getByText('RateButton.tsx').waitFor({ timeout: 20_000 })), (await notice.locator('pre').textContent().catch(() => '')).slice(0, 200));
+    check('an error in a client component is on the page, with its line', await happens(notice.getByText(/RateButton\.tsx\D{1,3}\d+/).waitFor({ timeout: 20_000 })), (await notice.locator('pre').textContent().catch(() => '')).slice(0, 200));
     await accessible(page, 'with an error in a client component');
     await second.goto(BASE_URL);
     check('also on one that is opened later', await happens(second.locator('#inertia-rsc-notices').getByText('RateButton.tsx').waitFor({ timeout: 20_000 })));

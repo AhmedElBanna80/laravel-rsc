@@ -13,7 +13,7 @@ async function open(path = '/links', before = () => {}) {
   page.on('request', (request) => isShell(request) && shells.push(new URL(request.url()).search));
   await before(page);
   await page.goto(BASE_URL + path);
-  await page.waitForFunction(hydrated('a, button'));
+  await hydrated(page, 'a, button');
   await page.evaluate(() => (window.__same = true));
   return { page, problems, shells };
 }

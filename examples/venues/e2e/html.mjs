@@ -33,14 +33,14 @@ try {
     // for the first drawing. So on /compare the slow parts are not there before the scripts.
     const early = BROWSER !== 'webkit' || path === '/';
     if (early) {
-      check(`${path}: slow parts appear before the app's script has loaded`, (await happens(shown.nth(count - 1).waitFor({ timeout: 6000 }))) && !(await page.evaluate(hydrated('.card'))));
+      check(`${path}: slow parts appear before the app's script has loaded`, (await happens(shown.nth(count - 1).waitFor({ timeout: 6000 }))) && !(await page.evaluate(isHydrated, '.card')));
       await page.evaluate(() => (window.__rating = document.querySelector('.card .rating')));
     }
     const told = [];
     page.on('console', (message) => message.text().includes('Safari shows nothing') && told.push(message.text()));
     release();
     // Not `waitForFunction`: the policy of /compare forbids that a page evaluates text.
-    while (!(await page.evaluate(hydrated('.card .rating')))) await page.waitForTimeout(50);
+    while (!(await page.evaluate(isHydrated, '.card .rating'))) await page.waitForTimeout(50);
     if (early) check(`${path}: React takes over those elements, it does not draw them again`, await page.evaluate(() => window.__rating === document.querySelector('.card .rating')));
     else check(`${path}: slow parts appear`, await happens(shown.nth(count - 1).waitFor({ timeout: 6000 })));
     // The app's page has enough text, and the other has not.
@@ -60,7 +60,7 @@ try {
     const page = await browser.newPage();
     const problems = watch(page);
     await page.goto(BASE_URL + '/compare');
-    await page.waitForFunction(isHydrated, '.topbar');
+    await hydrated(page, '.topbar');
     const requests = contentRequests(page);
     await page.getByRole('link', { name: 'All venues' }).click();
     check('navigation: the page comes first, with its fallbacks', await happens(page.getByText('Loading reviews…').first().waitFor({ timeout: 1500 })));

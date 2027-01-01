@@ -224,7 +224,9 @@ In Chrome 111, which Vite still builds for, React does not see which button of a
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
 an `.rsx` or `.rs` file it builds the app, starts it again, and tells open pages to fetch their
 content. What was typed and opened stays. An error of the compiler is shown on the page, with the
-line in your `.rsx` file, until it is repaired. So is a TypeScript error in a client component, in a box that you can hide: until then
+line in your `.rsx` file, until it is repaired.
+
+A TypeScript error in a client component is on the page too, also without `serve`, in a box that you can hide. Until it is repaired,
 Rust [does not check](#props-of-client-components) what that component is given.
 
 - Start only Vite then, not the app. The command must start with `cargo run`; its options are used
@@ -298,6 +300,44 @@ async fn a_guest_removes_nothing(app: Application) {
 - `testing::submit(&app, "/venue", add_note.bind(before), [("text", "Hello")])` is for an action that takes `FormData` last.
 - `testing::answer(&response).result` is what it returned, as JSON, and `.redirect` where it sent the visitor. It fails when
   the action did.
+
+#### In a browser
+
+What needs a browser, such as a click on a client component, you test with Playwright. `inertia-rsc/playwright` has what such a
+test needs to know about a page. It brings no browser and no test tool of its own:
+
+```sh
+npm install --save-dev @playwright/test axe-core
+```
+
+```ts
+import { expect, test } from '@playwright/test';
+import axe from 'axe-core';
+import { barriers, hydrated, streamed } from 'inertia-rsc/playwright';
+
+test('a venue can be a favorite', async ({ page }) => {
+  await page.goto('/venue');
+  await hydrated(page); // A click before that is lost.
+  await page.getByRole('button', { name: '♡ Kasteel' }).click();
+  await expect(page.getByRole('button', { name: '♥ Kasteel' })).toBeVisible();
+
+  await streamed(page);
+  expect((await barriers(page, axe)).found).toEqual([]);
+});
+```
+
+- `hydrated(page)` waits until React has taken over what is there. Slow parts may still be on their way.
+  `hydrated(page, '.search')` waits only for the first element that matches.
+- `streamed(page)` waits until no `<Suspense>` shows its fallback, and React has taken over all of it. After a click, first wait for
+  something of the new page: until that comes, the old one is there, and complete.
+- `barriers(page, axe)` looks with [axe](https://github.com/dequelabs/axe-core) for what keeps people from using the page as it is now:
+  a picture without a text, a button without a name, a text that is hard to read. `found` has what is wrong, and `undecided`
+  what you have to look at yourself. It does not look into frames, and no tool finds everything.
+- Both that wait take `{ timeout }` in milliseconds as their last argument.
+- `instant` shows [what a click has on screen at once](#pages-that-appear-at-once).
+
+Put it in `tests/browser/venue.spec.ts`. Playwright needs a browser once, `npx playwright install chromium`, and has to know where the app is:
+`testDir: 'tests/browser'` and `use: { baseURL: 'http://localhost:8000' }` in `playwright.config.ts`. Start the app, then `npx playwright test`.
 
 ### Links that lead somewhere
 
@@ -757,8 +797,8 @@ address. So give each page a `<Head><title>`.
 yours for `pre` needs `tabIndex={0}` itself.
 
 **Find what is missing:** the linters for JSX do not read `.rsx`. The browser checks of the examples look at their pages with
-[axe](https://github.com/dequelabs/axe-core), in light and dark, and at some of them after something has opened. To do the same in your app, see
-`accessible` in [support.mjs](examples/venues/e2e/support.mjs). Such a tool finds only some of the faults.
+[axe](https://github.com/dequelabs/axe-core), in light and dark, and at some of them after something has opened. For your app there is
+`barriers`, for [a test in a browser](#in-a-browser). Such a tool finds only some of the faults.
 
 **CSS-in-JS:** `useServerInsertedHTML(callback)` from `inertia-rsc/navigation` sends the styles that a library has collected
 with the HTML that needs them. They get no CSP nonce.

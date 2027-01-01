@@ -1,11 +1,15 @@
 // What the browser checks share.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import axe from 'axe-core';
 import { chromium, firefox, webkit } from 'playwright-core';
 
+// What an app imports from `inertia-rsc/playwright`. The copies in the examples' packages may be old.
+import { barriers, hydrated, streamed } from '../../../js/dist/playwright.js';
 import { noticeFlicker } from './steady.mjs';
+
+export { axe, barriers, hydrated, streamed };
 
 export const BASE_URL = process.env.BASE_URL ?? 'http://localhost:8000';
 /** The app's entry script: a built file, or the source file on Vite's dev server. */
@@ -33,15 +37,18 @@ async function launchOldest() {
   return browser;
 }
 
+/** The program of Chromium. Nothing when it is the computer's own Chrome. */
+export function chromeAt() {
+  const cache = join(homedir(), 'Library/Caches/ms-playwright');
+  const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;
+  return process.env.CHROME_PATH ?? (build && join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'));
+}
+
 export async function launch() {
   if (isOldest) return launchOldest();
   // Installed with `npx playwright-core install webkit firefox` in examples/venues.
   if (BROWSER !== 'chromium') return { firefox, webkit }[BROWSER].launch();
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;
-  const executablePath =
-    process.env.CHROME_PATH ??
-    (build && join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'));
+  const executablePath = chromeAt();
   // A document altered by a check has no address of its own, and Chrome then
   // keeps it away from Vite's dev server on this machine.
   const args = ['--disable-features=LocalNetworkAccessChecks'];
@@ -55,26 +62,12 @@ export function check(name, pass, detail = '') {
   if (!pass) failed++;
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 }
-/** What axe finds on the page as it is now, each with its reason and the first place, and in how many places it cannot decide.
- * Its rules are those of WCAG and its own advice. */
-export async function barriers(page) {
-  // What is still moving has other colours.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.playState === 'running' && one.effect?.getComputedTiming().endTime !== Infinity).map((one) => one.finished.catch(() => {}))));
-  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8'));
-  return page.evaluate(async () => {
-    const { violations, incomplete } = await window.axe.run(document, { resultTypes: ['violations', 'incomplete'] });
-    return {
-      found: violations.map(({ id, help, nodes }) => `${id}: ${help}, at ${nodes[0].target} (${nodes.length})`),
-      undecided: incomplete.reduce((sum, { nodes }) => sum + nodes.length, 0),
-    };
-  });
-}
 /** Can everyone use the page as it is now, in light and dark? Call it also after something has opened. */
 export async function accessible(page, what) {
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
-    const { found, undecided } = await barriers(page);
-    check(`accessible: ${what}, ${colorScheme}`, found.length === 0, found.join(' | ').slice(0, 800) || (undecided ? `${undecided} undecided` : ''));
+    const { found, undecided } = await barriers(page, axe);
+    check(`accessible: ${what}, ${colorScheme}`, found.length === 0, found.join(' | ').slice(0, 800) || (undecided.length ? `undecided: ${undecided.join(' | ')}`.slice(0, 400) : ''));
   }
   await page.emulateMedia({ colorScheme: null });
 }
@@ -154,13 +147,11 @@ export const visitPlainly = (page, url, stream) =>
     return route.continue({ headers });
   });
 
-/** Runs in the page: has React taken over this element? Where a policy forbids text as a script: `waitForFunction(isHydrated, selector)`. */
+/** Runs in the page: has React taken over this element, now? To wait for it there is `hydrated`. */
 export const isHydrated = (selector) => {
   const element = document.querySelector(selector);
   return !!element && Object.keys(element).some((key) => key.startsWith('__reactFiber'));
 };
-/** The same as text, for `waitForFunction` and `evaluate`. */
-export const hydrated = (selector) => `(${isHydrated})(${JSON.stringify(selector)})`;
 
 /** True when it happens within `timeout` ms. */
 export const happens = (promise) => promise.then(() => true, () => false);

@@ -40,7 +40,7 @@ try {
   const html = await (await fetch(origin)).text();
   check('the first page is in the HTML', /<h1[^>]*>Introduction</.test(html));
   await page.goto(origin);
-  await page.waitForFunction(hydrated('a'));
+  await hydrated(page, 'a');
   const chapters = await page.locator('.chapters a').allTextContents();
   let read = 1;
   for (const chapter of chapters.slice(1)) {
@@ -57,7 +57,7 @@ try {
   await page.reload();
   check('and be loaded again', (await title('Set up')) && new URL(page.url()).pathname === `${under}/set-up`, page.url());
   const loads = documents;
-  await page.waitForFunction(hydrated('a'));
+  await hydrated(page, 'a');
   const first = page.locator('.chapters a').first();
   await first.click();
   check('the first page too, by a link', (await title('Introduction')) && documents === loads, `${page.url()} ${documents - loads}`);
@@ -73,7 +73,7 @@ try {
 
   // Its first click, after the browser asked for it in advance and got nothing.
   await page.goto(origin);
-  await page.waitForFunction(hydrated('a'));
+  await hydrated(page, 'a');
   const next = page.locator('.next [rel=next]');
   hidden = `${await next.getAttribute('href')}.json`.slice(under.length);
   const nothing = page.waitForResponse((response) => new URL(response.url()).pathname === under + hidden && response.status() === 404);
@@ -89,19 +89,19 @@ try {
   const faults = watch(lost);
   await lost.goto(`${origin}/not/here`);
   const home = lost.getByRole('link', { name: 'To the first page' });
-  await lost.waitForFunction(hydrated('a'));
+  await hydrated(lost, 'a');
   const styled = await home.evaluate((link) => getComputedStyle(link).textUnderlineOffset !== 'auto');
   check('an unknown address has the page of the app, with its scripts and styles', styled && (await lost.locator('h1').textContent()) === 'Not Found', lost.url());
   await accessible(lost, 'a page that is not there');
   check('and keeps its address', lost.url() === `${origin}/not/here`, lost.url());
   await lost.goto(`${origin}//old/page`);
-  await lost.waitForFunction(hydrated('a'));
+  await hydrated(lost, 'a');
   check('also one with `//`', (await lost.locator('h1').textContent()) === 'Not Found' && lost.url() === `${origin}//old/page`, lost.url());
   await home.click();
   check('and its link leads to the first page', (await happens(lost.locator('.chapters').waitFor({ timeout: 5000 }))) && (await lost.locator('dialog, iframe').count()) === 0, lost.url());
   check('with no other errors than the 404s', faults.every((fault) => fault.includes('404')) && faults.length <= 2, faults.join(' | ').slice(0, 400));
 
-  await page.waitForFunction(hydrated('a'));
+  await hydrated(page, 'a');
   await page.getByRole('searchbox').fill('neovim');
   await page.getByRole('searchbox').press('Enter');
   check('for what needs the server, the host says that it is not there', (await happens(page.waitForURL(/\/search\?q=neovim$/))) && (await happens(page.getByText(/not found/i).first().waitFor({ timeout: 5000 }))), page.url());
