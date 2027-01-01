@@ -50,4 +50,5 @@ they were.
 
 - Run: `cargo test --workspace` and `npm test`
 - With the browser checks: `scripts/test.sh full`
-- For each pull request, GitHub runs [tests.yml](.github/workflows/tests.yml).
+- For each pull request, GitHub runs [tests.yml](.github/workflows/tests.yml), and [container.yml](.github/workflows/container.yml) when it
+  changes the library, the gallery or `deploy/`.
