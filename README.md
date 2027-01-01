@@ -276,6 +276,8 @@ async fn links_lead_somewhere(app: Application) {
 
 - Put it in the crate with the `.rsx` files, under `src`. In the folder `tests` it sees no links.
 - It sees addresses that are written in the `href`: `"/films"` and `format!("/films/{}", film.id)`. A file in `public` is fine too.
+- It cannot read an address that starts with a prefix from a setting, such as `format!("{}/films", prefix())`. For that,
+  [examples/docs](examples/docs) has a test that asks the app for each link on its pages.
 - It also writes `resources/js/server/app-routes.d.ts`, which you commit. From then on TypeScript refuses other addresses in
   `<Link>` and `useRouter`. One that you compute needs a word: `address as Address`, a type from `inertia-rsc/navigation`.
 - TypeScript cannot say "one part of a path", so it takes `/films/7/anything` for `/films/{film}`. It does not know the files

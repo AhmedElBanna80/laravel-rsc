@@ -74,26 +74,31 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 | The id of the content as the `nonce` of a script, until Rust puts the real one there. The text must be the same to the letter, or a content security policy stops the scripts | server-inserted.ts:`NoncePlace`, server.tsx:`nonce` | middleware.rs:`place_of_nonce`, `with_nonce`, stream.rs:`nonce_attribute` |
 | `Script` with `beforeInteractive`, which needs that nonce | script.tsx:`Script` | render.rs:`beforeInteractive` |
 | Node waits 10 seconds, and Rust 20 for Node. Rust must wait longer | server.tsx:`WAIT` | node.rs:`ask` |
-| Digests `REDIRECT-…` and `HTTP-…`, where the status follows | error-boundary.tsx:`REDIRECT`, `statusOf`, mount.tsx:`onRecoverableError` | render.rs:`REDIRECT`, `HTTP` |
+| Digests `REDIRECT-…`, where the address follows, and `HTTP-…`, where the status follows | error-boundary.tsx:`REDIRECT`, `statusOf`, mount.tsx:`onRecoverableError` | render.rs:`REDIRECT`, `HTTP` |
 | `_rsc` in the address, for a CDN | cdn.ts:`addressed` | call.rs:`VISIT` |
 | `rows` in the address | long-list.ts:`ROWS` | long_list.rs:`NAME` |
 | The files of an exported site: `films/1.json` for the page /films/1, and `index` for the first page | files.ts:`fileFor` | export.rs:`file_of` |
 | `inertia-rsc-files`, the mark in an exported `404.html` | mount.tsx:`inertia-rsc-files` | export.rs:`knows_files` |
 | `/_image`, and the allowed widths | image.tsx:`optimized`, `SMALL`, `DEVICES` | images.rs:`PATH`, `WIDTHS` |
 | Cookie `rsc_consent` | third-parties.tsx:`COOKIE` | consent.rs:`NAME` |
-| `INERTIA_RSC_TEXTS`, a file with the changed texts by module and number. Node must wait longer than the app before it looks again | rust.ts:`serveRust`, quick-texts.ts:`give`, `SEEN` | quick_texts.rs:`FILE`, `Texts`, `LOOK_AGAIN` |
+| `INERTIA_RSC_TEXTS`, a file with the changed texts by module and number. The app looks again after 10 ms, and Vite must wait longer before it tells the browser | rust.ts:`serveRust`, quick-texts.ts:`give`, `SEEN` | quick_texts.rs:`FILE`, `Texts`, `LOOK_AGAIN` |
 | What the generated TypeScript imports and extends | action.ts:`serverAction`, navigation.ts:`Addresses` | typescript.rs:`HEAD`, links.rs:`declaration` |
 | `app-routes.d.ts`, in the folder `server` | props/reader.ts:`ADDRESSES` | links.rs:`FILE`, typescript.rs:`FOLDER` |
 | `client-props.json`: its format `1`, and the hash of a file, which is FNV-1a without the `\r` of a line end | props/reader.ts:`FORMAT`, `Shape`, `describe`, `hash` | inertia-rsc-build/src/manifest.rs:`FORMAT`, `parse`, `file_hash`, inertia-rsc-build/src/lib.rs:`client_components` |
 | Compiled files in `rsx`, and a syntax error as path:line:column: message | editor.ts:`COMPILED`, `problems`, rust.ts:`firstError` | inertia-rsc-build/src/lib.rs:`run_to`, `Error` |
 | Which files are client components | props/reader.ts:`componentName`, `isClientFile` | inertia-rsc-build/src/lib.rs:`is_component`, `files` |
-| `resources/js/components`, their folder when none is given | vite.ts:`inertiaRsc`, props/cli.ts:`resources/js/components` | inertia-rsc-build/src/lib.rs:`run_to` |
+| `resources/js/components`, their folder when none is given | vite.ts:`inertiaRsc`, init.ts:`CLIENT_DIR`, props/cli.ts:`resources/js/components` | inertia-rsc-build/src/lib.rs:`run_to` |
 | Built-in components, and the props of each | registry.ts:`builtIn`, link.tsx:`LinkProps`, image.tsx:`ImageProps`, script.tsx:`ScriptProps`, slots.tsx:`SlotProps`, form.tsx:`Form`, head.tsx:`Head` | inertia-rsc-build/src/manifest.rs:`BUILT_IN` |
 | What is a tag | rust-view.ts:`isTag` | inertia-rsc-build/src/parse.rs:`jsx_ahead` |
 
 `X-Rsc-Answer` is never sent: it marks a visit that `http.ts` answers itself. [http.ts:`ANSWER`]
 
 ## Invariants
+
+**Exported sites**
+
+- On the page for what is not there, `mount.tsx` takes the address from the browser, since the page was made at `/404`.
+  [mount.tsx:`mount`]
 
 **Loading order**
 
@@ -193,7 +198,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 
 - The plugin writes `client-props.json` beside `clientDir`. [vite.ts:`inertiaRsc`]
 - With `serve`, it runs Cargo and the app, and ends both when Vite ends. [rust.ts:`serveRust`]
-- `quick-texts.ts` runs the app's compiled `build.rs`, and has a temporary folder. [quick-texts.ts:`QuickTexts`]
+- `quick-texts.ts` runs the app's compiled `build.rs`, and has a temporary folder. After two runs that were too slow or made something
+  else, it leaves that `build.rs` alone. [quick-texts.ts:`QuickTexts`, `TRIES`]
 - The language server builds the app with Cargo, and starts `rust-analyzer` and `rustfmt`.
   [lsp.ts:`Check`, `serve`; analyzer.ts:`Analyzer`; format.ts:`rustfmt`]
 - `init` and `makePage` write files of the app. [init.ts:`init`; make.ts:`makePage`]

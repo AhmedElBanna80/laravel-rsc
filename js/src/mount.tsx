@@ -38,13 +38,15 @@ export function mountWithServerContent<Props extends AppProps>(options: Setup<Pr
 
 async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): Promise<void> {
   if (el === null) throw new Error("The page has no element for Inertia's app.");
+  // `404.html` of a site that `export_pages` wrote. It may have no server content. A host gives it for any address, which
+  // stays in the address bar, as in Next.js: the page itself was made at `/404`.
+  const files = document.querySelector<HTMLMetaElement>('meta[name=inertia-rsc-files]');
+  if (files) props = { ...props, initialPage: { ...props.initialPage, url: location.pathname + location.search } };
   const app = <App {...keeping(el.hasChildNodes() ? holdingHead(props) : props)} />;
   setVersion(props.initialPage.version ?? null);
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   contents.forEach(seen);
   contents.forEach(seenFile);
-  // `404.html` of a site that `export_pages` wrote. It may have no server content.
-  const files = document.querySelector<HTMLMetaElement>('meta[name=inertia-rsc-files]');
   if (files) seenFile({ as_file: true, files_under: files.content });
   extendClient();
   if (scripts.offline) watchConnection();
