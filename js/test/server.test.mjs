@@ -204,14 +204,17 @@ test('Node does not close a connection that Rust may still use', async (t) => {
   let isClosed = false;
   socket.setEncoding('utf8').on('data', (text) => (answers += text)).on('close', () => (isClosed = true));
   const ask = () => socket.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+  const answered = async (count) => {
+    for (let waited = 0; answers.split('HTTP/1.1 200').length <= count && waited < 5000; waited += 20) await pause(20);
+    assert.equal(answers.split('HTTP/1.1 200').length - 1, count, answers);
+  };
   ask();
+  await answered(1);
   await pause(500);
   assert.equal(isClosed, false);
   assert.ok(server.keepAliveTimeout > 90_000, 'longer than reqwest, which Rust uses');
   ask();
-  const all = () => answers.split('HTTP/1.1 200').length === 3;
-  for (let waited = 0; !all() && waited < 5000; waited += 20) await pause(20);
-  assert.ok(all(), answers);
+  await answered(2);
 });
 
 test('a Node process that crashes is started again', async (t) => {
