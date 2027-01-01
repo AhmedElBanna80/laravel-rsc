@@ -80,7 +80,7 @@ details.
 | `after(() => …)` | `after(async move { … }).await` |
 | `dangerouslySetInnerHTML={{ __html: html }}` | `dangerouslySetInnerHTML={html}` |
 | `useOptimistic` | The same |
-| Fast Refresh | `serve: 'cargo run -- serve'` in `vite.config.ts`. A change needs a Rust build of some seconds |
+| Fast Refresh | `serve: 'cargo run -- serve'` in `vite.config.ts`. A changed text or plain attribute is there in 0.1 to 0.4 seconds. Other changes need a Rust build of some seconds |
 | `error.tsx` overlay in development | The compiler's error, on the page |
 
 ## Where else to look
@@ -91,6 +91,6 @@ Next.js's documentation for the App Router by its address, with where its featur
 
 ## Easily missed
 
-- Markup is compiled into the Rust binary, so a change to an `.rsx` file needs a Rust build. Vite can do that for you.
+- Markup is compiled into the Rust binary, so a change to an `.rsx` file needs a Rust build. Vite can do that for you, and while you develop it shows a changed text before the build.
 - A component in a `<Suspense>` outlives the handler, so its props are owned or `'static`.
 - One `<Rsc>` per prop: server content is always a top-level prop of an Inertia page.

@@ -35,7 +35,7 @@
     "Pages written as files were only tried with a small file server on the same computer, never with a real host.",
     "A check waited 30 seconds for a request that it could not recognise, in every run, and said nothing.",
     "Once a page came without its slow parts, because a connection was closed in the moment in which it was used. Only a run with hundreds of loads and a shorter limit showed it, and no log had said a word.",
-    "No example has ever been started from a real release build, and no guide says how to bring an app and its process for the first HTML to a server.",
+    "A release build was only ever measured, on the computer that built it: no browser check ran against one, and no guide says how to bring an app and its process for the first HTML to a server.",
     "A check for a CDN proved nothing: the page that it looked at was not one for a CDN. Taking the code away showed it.",
     "While you develop, a changed text is on screen at once, but a new tag or a new component still waits for the compiler.",
     "The notes on the code of each folder were wrong in several places when a reviewer compared them with the code. A test now compares names, but not what is said about them."
