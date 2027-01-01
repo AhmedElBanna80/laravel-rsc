@@ -25,9 +25,12 @@ inventory::collect!(LinkTo);
 #[doc(hidden)]
 #[track_caller]
 pub fn check_links(app: &Application, folder: &str) {
+    let all: Vec<_> = inventory::iter::<PageQuery>()
+        .filter(|query| !is_of_a_test(query.module))
+        .collect();
     assert!(
         inventory::iter::<LinkTo>().next().is_some()
-            || of_this_crate(inventory::iter::<PageQuery>()),
+            || of_this_crate(&all),
         "this test sees no links. Put it in the crate that has the .rsx files, in `src` and not in `tests/`"
     );
     let patterns: BTreeSet<&str> = app
@@ -69,10 +72,6 @@ pub fn check_links(app: &Application, folder: &str) {
         wrong.is_empty(),
         "these links lead to no route of the app:{wrong}"
     );
-    // As with actions, those of the tests themselves are left out.
-    let all: Vec<_> = inventory::iter::<PageQuery>()
-        .filter(|query| !query.module.split("::").any(|module| module == "tests"))
-        .collect();
     let (types, queries) = page_queries(&patterns, &all);
     let code = declaration(&patterns, &types, &queries);
     up_to_date(
@@ -177,9 +176,14 @@ fn segment_fits(segment: &str, pattern: &str) -> bool {
     fits[0]
 }
 
+/// As with actions: in a module called `tests`, whatever the crate is called.
+fn is_of_a_test(module: &str) -> bool {
+    module.split("::").skip(1).any(|module| module == "tests")
+}
+
 /// A test in `tests/` also sees the queries of the app's library, but not its links.
-fn of_this_crate<'a>(mut queries: impl Iterator<Item = &'a PageQuery>) -> bool {
-    queries.any(|query| query.in_test)
+fn of_this_crate(queries: &[&PageQuery]) -> bool {
+    queries.iter().any(|query| query.in_test)
 }
 
 /// The TypeScript types of the page queries, and what each is called, by its route.
@@ -384,13 +388,19 @@ mod tests {
     }
 
     #[test]
+    fn a_query_of_a_test_is_left_out() {
+        assert!(is_of_a_test("app::films::tests"));
+        assert!(!is_of_a_test("tests::films"));
+    }
+
+    #[test]
     fn a_query_of_another_crate_does_not_show_that_links_are_seen() {
         static OF_A_LIBRARY: PageQuery = PageQuery {
             in_test: false,
             ..of("/")
         };
-        assert!(!of_this_crate([&OF_A_LIBRARY].into_iter()));
-        assert!(of_this_crate([&OF_A_LIBRARY, &HOME].into_iter()));
+        assert!(!of_this_crate(&[&OF_A_LIBRARY]));
+        assert!(of_this_crate(&[&OF_A_LIBRARY, &HOME]));
     }
 
     mod other {

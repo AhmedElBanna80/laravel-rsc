@@ -46,7 +46,8 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
   itself, and a field without a fallback: `#[default]`, a default of serde or
   `Option`. So an empty address can always be read, and `Default` is made from one. An `Option` under another name is refused.
   [page_query.rs: `expand`, `has_fallback`]
-- A field of it has one name, for Laravel, Rust and TypeScript: `rename(...)` and `rename_all(...)` of serde are refused.
+- A field of it has one name, for Laravel, Rust and TypeScript: `rename(...)` and `rename_all(...)` of serde are refused, and
+  renaming a field with `#[ts(...)]`.
   [page_query.rs: `refuse_two_names`]
 - The path of `#[page_query]` starts with `/`, and has only parameters such as `{film}` and `{post:slug}`. Each is an argument of `href`, in order.
   [page_query.rs: `parameters`]

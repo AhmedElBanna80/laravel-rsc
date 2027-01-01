@@ -34,9 +34,9 @@ pub fn expand(path: &LitStr, item: &DeriveInput) -> Result<TokenStream> {
             "#[page_query] is for a struct with named fields",
         ));
     };
-    refuse_two_names(&item.attrs)?;
+    refuse_two_names(&item.attrs, true)?;
     for field in fields {
-        refuse_two_names(&field.attrs)?;
+        refuse_two_names(&field.attrs, false)?;
         if !has_fallback(&field.attrs, &field.ty) {
             return Err(Error::new(
                 field.span(),
@@ -130,16 +130,32 @@ fn is_default(attribute: &syn::Attribute) -> bool {
     if attribute.path().is_ident("default") {
         return true;
     }
-    serde_options(attribute)
+    options(attribute, "serde")
         .iter()
         .any(|option| option.path().is_ident("default"))
 }
 
-/// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`.
-fn refuse_two_names(attributes: &[syn::Attribute]) -> Result<()> {
-    let options = attributes.iter().flat_map(serde_options);
+/// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`, and Laravel no `#[ts(...)]`.
+fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Result<()> {
+    let is_rename =
+        |option: &Meta| option.path().is_ident("rename") || option.path().is_ident("rename_all");
+    for option in attributes
+        .iter()
+        .flat_map(|attribute| options(attribute, "ts"))
+    {
+        // `#[ts(rename = "...")]` above a struct is the name of its type.
+        if is_rename(&option) && !(of_the_struct && option.path().is_ident("rename")) {
+            return Err(Error::new(
+                option.span(),
+                "Laravel does not see this name: use `#[serde(...)]`, which TypeScript follows",
+            ));
+        }
+    }
+    let options = attributes
+        .iter()
+        .flat_map(|attribute| options(attribute, "serde"));
     for option in options.filter(|option| matches!(option, Meta::List(_))) {
-        if option.path().is_ident("rename") || option.path().is_ident("rename_all") {
+        if is_rename(&option) {
             return Err(Error::new(
                 option.span(),
                 "a field has one name in the address: write `rename = \"...\"` or `rename_all = \"...\"`",
@@ -149,8 +165,8 @@ fn refuse_two_names(attributes: &[syn::Attribute]) -> Result<()> {
     Ok(())
 }
 
-fn serde_options(attribute: &syn::Attribute) -> Vec<Meta> {
-    if !attribute.path().is_ident("serde") {
+fn options(attribute: &syn::Attribute, of: &str) -> Vec<Meta> {
+    if !attribute.path().is_ident(of) {
         return Vec::new();
     }
     let options = Punctuated::<Meta, syn::Token![,]>::parse_terminated;
@@ -274,5 +290,36 @@ mod tests {
             named(quote!(rename(serialize = "p", deserialize = "p"))),
         );
         assert!(error.unwrap().contains("one name in the address"));
+        for (above, on_field, message) in [
+            (
+                quote!(#[serde(rename_all(serialize = "camelCase"))]),
+                quote!(),
+                "one name in the address",
+            ),
+            (
+                quote!(#[ts(rename_all = "camelCase")]),
+                quote!(),
+                "does not see this name",
+            ),
+            (
+                quote!(),
+                quote!(#[ts(rename = "p")]),
+                "does not see this name",
+            ),
+        ] {
+            let error = refused(
+                "/",
+                quote!(#above struct Search { #on_field page: Option<u32> }),
+            );
+            assert!(error.unwrap().contains(message));
+        }
+        let named = quote!(
+            #[ts(rename = "Films")]
+            #[serde(rename_all = "camelCase")]
+            struct Search {
+                page: Option<u32>,
+            }
+        );
+        assert_eq!(refused("/", named), None);
     }
 }
