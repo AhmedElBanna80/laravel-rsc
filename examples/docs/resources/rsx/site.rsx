@@ -11,7 +11,7 @@ pub fn chapter(at: usize) -> Node {
     let chapter = &CHAPTERS[at];
     let before = at.checked_sub(1).map(|at| &CHAPTERS[at]);
     let after = CHAPTERS.get(at + 1);
-    <Site title={chapter.title} current={Some(chapter.slug)} question="">
+    <Site title={chapter.title} current={Some(chapter.slug)} question="" beside={<Contents chapter={chapter} />}>
         <article>
             <h1>{chapter.title}</h1>
             {(chapter.content)()}
@@ -24,12 +24,11 @@ pub fn chapter(at: usize) -> Node {
                 </Link>)}
             </nav>
         </article>
-        <Contents chapter={chapter} />
     </Site>
 }
 
 pub fn results(question: &str, found: &[Found]) -> Node {
-    <Site title="Search" current={None} question={question}>
+    <Site title="Search" current={None} question={question} beside={<></>}>
         <article>
             <h1>Search</h1>
             <p role="status">{if question.trim().is_empty() {
@@ -58,6 +57,7 @@ struct SiteProps<'a> {
     title: &'a str,
     current: Option<&'a str>,
     question: &'a str,
+    beside: Node,
     children: Node,
 }
 
@@ -89,7 +89,8 @@ fn Site(props: SiteProps) -> Node {
                 <h2>Guides</h2>
                 <Chapters guides={true} current={props.current} />
             </nav>
-            {props.children}
+            <main>{props.children}</main>
+            {props.beside}
         </div>
     </>
 }
@@ -158,5 +159,5 @@ pub struct PreProps {
 
 /// Every piece of code in the texts.
 pub fn Pre(props: PreProps) -> Node {
-    <div className="code"><Copy /><pre>{props.children}</pre></div>
+    <div className="code"><Copy /><pre tabIndex={0}>{props.children}</pre></div>
 }

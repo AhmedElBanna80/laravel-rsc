@@ -7,19 +7,21 @@ export default function DeferredContent({ venue, broken }: { venue?: ServerConte
     <>
       <Head title="Deferred content" />
       <nav className="topbar">
-        <strong>Deferred content</strong>
+        <h1>Deferred content</h1>
         <Link href="/">All venues</Link>
       </nav>
-      <section id="venue">
-        <Deferred data="venue" fallback={<p>Loading the venue…</p>}>
-          <Rsc content={venue!} />
-        </Deferred>
-      </section>
-      <section id="broken">
-        <Deferred data="broken" fallback={<p>Loading…</p>} rescue={<p className="error">Not available.</p>}>
-          <Rsc content={broken!} />
-        </Deferred>
-      </section>
+      <main>
+        <section id="venue">
+          <Deferred data="venue" fallback={<p>Loading the venue…</p>}>
+            <Rsc content={venue!} />
+          </Deferred>
+        </section>
+        <section id="broken">
+          <Deferred data="broken" fallback={<p>Loading…</p>} rescue={<p className="error">Not available.</p>}>
+            <Rsc content={broken!} />
+          </Deferred>
+        </section>
+      </main>
     </>
   );
 }

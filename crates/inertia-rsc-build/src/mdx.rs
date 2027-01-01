@@ -398,7 +398,12 @@ impl Out<'_> {
                         CodeBlockKind::Fenced(info) => info.split_whitespace().next().unwrap_or(""),
                         CodeBlockKind::Indented => "",
                     };
-                    self.open("pre", "");
+                    // Long lines scroll, and not everyone has a mouse for that. A component of the app's own decides itself.
+                    let focus = match self.tag("pre").as_ref() {
+                        "pre" => " tabIndex={0}",
+                        _ => "",
+                    };
+                    self.open("pre", focus);
                     let class = match language {
                         "" => String::new(),
                         language => attribute("className", &format!("language-{language}"), pieces),
@@ -905,7 +910,7 @@ mod tests {
         );
         assert_eq!(
             body("```rust\nlet a = <b>{c};\n```\n"),
-            r#"<pre><code className={"language-rust"}>{"let a = <b>{c};\n"}</code></pre>"#
+            r#"<pre tabIndex={0}><code className={"language-rust"}>{"let a = <b>{c};\n"}</code></pre>"#
         );
         assert_eq!(
             body("| a | b |\n|---|--:|\n| 1 | 2 |\n"),
@@ -974,7 +979,7 @@ mod tests {
     fn what_is_in_a_component_can_be_indented() {
         assert_eq!(
             body("<Note>\n    Some *text*.\n\n    <Box>\n        - a\n          - b\n    </Box>\n\n    ```\n    c\n      d\n    ```\n</Note>\n\n    code\n"),
-            r#"<Note><p>{"Some "}<em>{"text"}</em>{"."}</p><Box><ul><li>{"a"}<ul><li>{"b"}</li></ul></li></ul></Box><pre><code>{"c\n  d\n"}</code></pre></Note><pre><code>{"code\n"}</code></pre>"#
+            r#"<Note><p>{"Some "}<em>{"text"}</em>{"."}</p><Box><ul><li>{"a"}<ul><li>{"b"}</li></ul></li></ul></Box><pre tabIndex={0}><code>{"c\n  d\n"}</code></pre></Note><pre tabIndex={0}><code>{"code\n"}</code></pre>"#
         );
         // In a list it stays there.
         assert_eq!(

@@ -39,6 +39,7 @@ pub fn photo(photo: Photo) -> Node {
             />
         </Head>
         <Link href="/">← All photos</Link>
+        <h1>{&photo.title}</h1>
         <Details photo={photo} />
     </main>
 }
@@ -47,6 +48,7 @@ pub fn photo(photo: Photo) -> Node {
 pub fn photo_over_page(photo: Photo) -> Node {
     let next = photo.id % 4 + 1;
     <Modal title={&photo.title}>
+        <h2>{&photo.title}</h2>
         <Details photo={photo} />
         <Link href={format!("/photos/{next}")} into="modal">Next photo</Link>
     </Modal>
@@ -58,7 +60,6 @@ struct DetailsProps {
 
 fn Details(DetailsProps { photo }: DetailsProps) -> Node {
     <article className="details">
-        <h2>{&photo.title}</h2>
         <Image
             src={format!("/images/{}.jpg", photo.file)}
             alt=""

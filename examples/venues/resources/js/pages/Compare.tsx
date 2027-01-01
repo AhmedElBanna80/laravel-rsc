@@ -9,7 +9,7 @@ export default function Compare({ left, right }: { left: ServerContent; right: S
     <>
       <Head title="Compare venues" />
       <nav className="topbar">
-        <strong>Compare</strong>
+        <h1>Compare</h1>
         <Link href="/">All venues</Link>
         <button onClick={() => router.reload()}>Refresh</button>
       </nav>

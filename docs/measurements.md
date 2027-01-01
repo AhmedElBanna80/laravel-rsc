@@ -14,7 +14,7 @@ network. Sizes are compressed with gzip. Measure again with `examples/venues/run
 
 **10 rows**
 
-| | Inertia | With server components |
+| What | Inertia | With server components |
 |---|---|---|
 | First visit: document (compressed) | 3.9 kB (1.1 kB) | 7.7 kB (1.3 kB) |
 | First visit: until the document has arrived | 1.2 ms | 1.2 ms |
@@ -25,7 +25,7 @@ network. Sizes are compressed with gzip. Measure again with `examples/venues/run
 
 **1000 rows**
 
-| | Inertia | With server components |
+| What | Inertia | With server components |
 |---|---|---|
 | First visit: document (compressed) | 303.1 kB (26.8 kB) | 652.3 kB (36.0 kB) |
 | First visit: until the document has arrived | 10.9 ms | 20.5 ms |
@@ -59,7 +59,7 @@ request here too. Measure again with `tests/compare/run.sh`.
 
 **10 rows**
 
-| | This library | Next.js on Node | Next.js on Bun |
+| What | This library | Next.js on Node | Next.js on Bun |
 |---|---|---|---|
 | First visit: size | 7.7 kB (1.4 kB) | 11.0 kB (2.3 kB) | 11.0 kB (2.3 kB) |
 | First visit: one at a time | 1.1 ms | 2.2 ms | 2.1 ms |
@@ -70,7 +70,7 @@ request here too. Measure again with `tests/compare/run.sh`.
 
 **1000 rows**
 
-| | This library | Next.js on Node | Next.js on Bun |
+| What | This library | Next.js on Node | Next.js on Bun |
 |---|---|---|---|
 | First visit: size | 652.3 kB (36.0 kB) | 601.6 kB (43.3 kB) | 601.6 kB (43.3 kB) |
 | First visit: one at a time | 19.7 ms | 20.6 ms | 14.7 ms |
@@ -81,7 +81,7 @@ request here too. Measure again with `tests/compare/run.sh`.
 
 **Memory of the server**, Rust and Node together
 
-| | This library | Next.js on Node | Next.js on Bun |
+| What | This library | Next.js on Node | Next.js on Bun |
 |---|---|---|---|
 | Just started | 93 MB | 53 MB | 40 MB |
 | After all this | 521 MB | 471 MB | 194 MB |
@@ -103,7 +103,7 @@ measurement. Since 1.10 it lets go at once.
 Version 1.16 with Inertia's `cluster: true`, on the same page and computer with eight cores. Both were measured twice, in turn, while
 other programs used about three of the cores. 16 visitors at once, who ask from the same computer.
 
-| | One process | Eight and the one that starts them |
+| What | One process | Eight and the one that starts them |
 |---|---|---|
 | 1000 rows, first visit: one at a time | 18.2 and 18.9 ms | 17.7 and 18.2 ms |
 | 1000 rows, first visit: answers a second | 75 and 75 | 297 and 272 |
@@ -118,7 +118,7 @@ A sketch in Node for 1.10, with 1000 made-up rows of the same shape. "Short code
 such as `",null,{"children":"`, by two characters, and the browser puts it back. "Template" sends the markup of a row
 once, and then only the values. It is the smallest that this can get, and was only measured in size.
 
-| | Size | gzip | brotli | Extra work in the browser |
+| What | Size | gzip | brotli | Extra work in the browser |
 |---|---|---|---|---|
 | Now | 363 kB | 21.7 kB | 10.9 kB | |
 | Short codes | 166 kB | 17.1 kB | 9.8 kB | 2.6 ms |
@@ -135,7 +135,7 @@ for the component to the finished answer. "Cached data" reads the rows from the 
 renders them each time. Measure again with
 `cargo test --release -p inertia-rsc --test measure_cache -- --ignored --nocapture`.
 
-| | Cached data | `#[use_cache]` component |
+| What | Cached data | `#[use_cache]` component |
 |---|---|---|
 | The table, 10 rows | 0.03 ms | 0.04 ms |
 | The table, 1000 rows | 2.0 ms | 3.4 ms |
@@ -150,7 +150,7 @@ and shows little. A store on another computer adds its own time to both, more fo
 Version 1.14 against 1.13, a table with a client component in each row, on one processor core. Measure again with
 `cargo test --release -p inertia-rsc --test measure_encoder -- --ignored --nocapture`.
 
-| | 1.13 | 1.14 |
+| What | 1.13 | 1.14 |
 |---|---|---|
 | 10 rows, 3 kB | 22 µs | 14 µs |
 | 1000 rows, 320 kB | 1.85 ms | 1.12 ms |

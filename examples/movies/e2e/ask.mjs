@@ -1,7 +1,7 @@
 // The answer of a language model, shown while it is written. The model here is a stand-in that speaks as Ollama does.
 import { createServer } from 'node:http';
 
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
 
 const WORDS = 40;
 /** For each question: how many words the model has written, and whether the app cut it off. */
@@ -93,6 +93,7 @@ try {
   check('no errors or warnings', found.length === 0, found.join(' | ').slice(0, 500));
   await ask('nothing');
   check('a model that fails: the page says so, and offers to ask again', await happens(page.getByRole('alert').getByRole('button', { name: 'Try again' }).waitFor()));
+  await accessible(page, 'the box for an error');
 } finally {
   await browser.close();
   model.close();

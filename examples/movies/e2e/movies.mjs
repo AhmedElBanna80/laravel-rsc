@@ -1,5 +1,5 @@
 // The movie app in a real browser: search, ratings, reviews, and what is cached.
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 try {
@@ -73,6 +73,7 @@ try {
 
   await press('Add review').click();
   check('an empty review gets messages', await happens(main.locator('.error').nth(1).waitFor({ timeout: 5000 })));
+  await accessible(page, 'a movie, and a form with messages');
   await main.getByLabel('Your name').fill('Jo');
   await main.getByLabel('Review', { exact: true }).fill('Two people drink coffee & <b>nobody</b> blinks.');
   await press('Add review').click();

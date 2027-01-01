@@ -11,24 +11,26 @@ export default function Failures({ contained, fallback, bare, fragile }: Props) 
     <>
       <Head title="Failures" />
       <nav className="topbar">
-        <strong>Failures</strong>
+        <h1>Failures</h1>
         <Link href="/">All venues</Link>
         <button className="layout-counter" onClick={() => setClicks(clicks + 1)}>
           Layout clicks: {clicks}
         </button>
       </nav>
-      <section id="contained">
-        <Rsc content={contained} />
-      </section>
-      <section id="fallback">
-        <Rsc content={fallback} errorFallback={({ error }) => <p className="error">Not available. Code {error.digest}.</p>} />
-      </section>
-      <section id="bare">
-        <Rsc content={bare} />
-      </section>
-      <section id="fragile">
-        <Rsc content={fragile} />
-      </section>
+      <main>
+        <section id="contained">
+          <Rsc content={contained} />
+        </section>
+        <section id="fallback">
+          <Rsc content={fallback} errorFallback={({ error }) => <p className="error">Not available. Code {error.digest}.</p>} />
+        </section>
+        <section id="bare">
+          <Rsc content={bare} />
+        </section>
+        <section id="fragile">
+          <Rsc content={fragile} />
+        </section>
+      </main>
     </>
   );
 }

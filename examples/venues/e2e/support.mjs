@@ -1,5 +1,6 @@
 // What the browser checks share.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -53,6 +54,18 @@ export function check(name, pass, detail = '') {
   total++;
   if (!pass) failed++;
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+}
+/** What axe finds on the page as it is now, each with its reason and the first place. Its rules are those of WCAG and its own advice. */
+export async function barriers(page) {
+  // What is still moving has other colours.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.effect?.getComputedTiming().endTime !== Infinity).map((one) => one.finished.catch(() => {}))));
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8'));
+  return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.map(({ id, help, nodes }) => `${id}: ${help}, at ${nodes[0].target} (${nodes.length})`));
+}
+/** Can everyone use the page as it is now? Call it also after something has opened. */
+export async function accessible(page, what) {
+  const found = await barriers(page);
+  check(`accessible: ${what}`, found.length === 0, found.join(' | ').slice(0, 800));
 }
 export const info = (name, detail) => console.log(`INFO  ${name}  (${detail})`);
 export function finish() {
