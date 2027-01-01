@@ -60,6 +60,8 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: npm ci
       - run: node scripts/checks-can-fail.mjs ${{ matrix.app }}
+        env:
+          LOADS_SECONDS: 180 # For examples/venues/e2e/loads.mjs: three times as many pages as by hand.
 
   nextjs:
     runs-on: ubuntu-latest

@@ -35,6 +35,8 @@ type Message = { id: string; rows?: LabelledRow[]; end?: boolean; wait?: boolean
 type Answer = Rendered;
 /** In the head of an answer: no more HTML will come. Vite's dev server adds lines of its own. */
 const DONE = 'done';
+/** With `DONE`: this process does not know the page. Rust says so in its log. */
+const GONE = 'gone';
 
 /** Where the HTML goes in what Inertia returns. Nothing in a page can contain it. */
 const PLACE = `<!--${randomUUID()}-->`;
@@ -366,7 +368,7 @@ function ownPort(): Promise<number> {
 async function answer({ id, rows, end = false, wait }: Message): Promise<Answer> {
   const rendering = renderings.get(id);
   // For example because the process was started again: this one has not rendered the page.
-  if (rendering === undefined) return { head: [DONE], body: '' };
+  if (rendering === undefined) return { head: [DONE, GONE], body: '' };
   rendering.touch();
   if (rows) rendering.add(rows, end);
   return wait ? rendering.wait() : { head: [], body: '' };

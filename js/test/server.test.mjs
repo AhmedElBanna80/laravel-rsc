@@ -42,7 +42,7 @@ test('a slow part becomes HTML when its row has come', async () => {
   while (!answer.head.includes('done')) html += (answer = await message({ id: 'one', wait: true })).body;
   assert.match(html, /<b>Ready<\/b>/);
   assert.match(html, /<script nonce="one">/);
-  assert.deepEqual(await message({ id: 'one', wait: true }), { head: ['done'], body: '' });
+  assert.deepEqual(await message({ id: 'one', wait: true }), { head: ['done', 'gone'], body: '' });
 });
 
 /** How many of the pages that `make` renders are still in memory after it. */
@@ -78,7 +78,7 @@ test('a page that is sent leaves the memory at once', async () => {
 });
 
 test('a process that has not rendered the page says so at once', async () => {
-  assert.deepEqual(await message({ id: 'elsewhere', wait: true }), { head: ['done'], body: '' });
+  assert.deepEqual(await message({ id: 'elsewhere', wait: true }), { head: ['done', 'gone'], body: '' });
 });
 
 test('a page that Rust no longer asks about is given up', async (context) => {
@@ -185,7 +185,7 @@ test('with several Node processes, Rust can reach the one that has the page', as
   for (const own of ports) {
     const nonsense = await fetch(`http://127.0.0.1:${own}/render`, { method: 'POST', headers: { Connection: 'close' }, body: 'null' });
     assert.equal(nonsense.status, 400);
-    assert.deepEqual(await post(`http://127.0.0.1:${own}/render`, { $rsc: { id: 'gone', wait: true } }), { head: ['done'], body: '' }, 'it goes on');
+    assert.deepEqual(await post(`http://127.0.0.1:${own}/render`, { $rsc: { id: 'gone', wait: true } }), { head: ['done', 'gone'], body: '' }, 'it goes on, and says that it does not know the page');
   }
 });
 

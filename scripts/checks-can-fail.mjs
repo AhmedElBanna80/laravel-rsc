@@ -172,6 +172,15 @@ export const PIECES = [
     suites: 'cdn',
     check: 'the CDN never gives one visitor what is for another',
   },
+  {
+    without: 'keeping idle connections longer than Rust does',
+    file: 'js/src/server.tsx',
+    from: '  stayConnected();\n  sayWhichReact',
+    to: '  sayWhichReact',
+    app: 'venues',
+    suites: 'loads',
+    check: 'also when Node closes its connections soon',
+  },
 ];
 
 const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();

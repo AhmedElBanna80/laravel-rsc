@@ -1241,7 +1241,7 @@ one with emoji, to `.font(…)`.
 - **`on_request_error(|error, at| …)`** hears of each failure in a component or an action, with the route, the action
   and the id that the browser has. Call it in `booted`. It also hears, as `ErrorKind::FirstHtml`, when Inertia's Node process
   does not answer: pages then have no HTML until their scripts have run. Once each time it goes, and it is in the log too. When Node
-  made a page and a request for its slow parts fails, only the log says so, and the browser draws them. If Node is somewhere
+  made a page and does not go on with its slow parts, for example because it was started again, only the log says so, and the browser draws them. If Node is somewhere
   else than at `127.0.0.1:13714`, say so with `node_at`: see "`ssr.tsx`" above.
 
 ## Limits
