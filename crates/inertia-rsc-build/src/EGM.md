@@ -113,6 +113,8 @@ The steps for one file:
 - Tags and `{...}`, except in code, are replaced by numbers before Markdown is read, and put back after it. [mdx.rs: `take_out`]
 - The generated module has `FRONT_MATTER`, `HEADINGS` and `Content`. [mdx.rs: `to_rsx`]
 - The ids of headings are in the style of GitHub: `set-up` for `Set up`. `headings` and the page must give the same ones. [mdx.rs: `headings`]
+- A code block is a `<pre tabIndex={0}>`, so that the keyboard can scroll it. A component of the app for `pre` gets no such prop.
+  [mdx.rs: `to_rsx`]
 - The pieces of highlighted code are all of the code, in order. [highlight.rs: `pieces`]
 
 ### Shared with the npm package

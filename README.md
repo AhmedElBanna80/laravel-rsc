@@ -751,6 +751,13 @@ a change of the struct. [examples/movies](examples/movies) has a whole page with
 **Screen readers** hear of each visit, as in Next.js: the title of the new page, or else its first heading, or else its
 address. So give each page a `<Head><title>`.
 
+**The keyboard:** a code block of Markdown can have the focus, so that the arrow keys scroll its long lines. A component of
+yours for `pre` needs `tabIndex={0}` itself.
+
+**Find what is missing:** the linters for JSX do not read `.rsx`. The browser checks of the examples look at each page with
+[axe](https://github.com/dequelabs/axe-core), in light and dark, and after something has opened. To do the same in your app, see
+`accessible` in [support.mjs](examples/venues/e2e/support.mjs). Such a tool finds only some of the faults.
+
 **CSS-in-JS:** `useServerInsertedHTML(callback)` from `inertia-rsc/navigation` sends the styles that a library has collected
 with the HTML that needs them. They get no CSP nonce.
 

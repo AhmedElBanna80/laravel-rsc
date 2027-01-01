@@ -22,7 +22,9 @@ pub fn links(home: &str) -> Node {
                 <li><Link href=" https://example.com/spaced ">With spaces</Link></li>
                 <li><Link href="http://">Not an address</Link></li>
                 <li><Link href="mailto:venues@example.com">Mail</Link></li>
-                <Row attributes={Props::new().with("id", "last").with("title", "given")}>Spread</Row>
+                <Row attributes={Props::new().with("id", "last").with("title", "given")}>
+                    Spread
+                </Row>
             </ul>
         </main>
     </>

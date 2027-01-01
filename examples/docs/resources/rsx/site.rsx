@@ -11,7 +11,9 @@ pub fn chapter(at: usize) -> Node {
     let chapter = &CHAPTERS[at];
     let before = at.checked_sub(1).map(|at| &CHAPTERS[at]);
     let after = CHAPTERS.get(at + 1);
-    <Site title={chapter.title} current={Some(chapter.slug)} question="" beside={<Contents chapter={chapter} />}>
+    <Site title={chapter.title} current={Some(chapter.slug)} question="" beside={<Contents
+        chapter={chapter}
+    />}>
         <article>
             <h1>{chapter.title}</h1>
             {(chapter.content)()}

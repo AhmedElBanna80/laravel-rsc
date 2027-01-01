@@ -1,10 +1,11 @@
 // Can everyone use the pages of an example? Looks at each page that links lead to, in light and dark, with axe-core. Run by the
-// run.sh of each example, with the addresses to start from. The checks of an example look at what opens: see `accessible`.
+// run.sh of each example, with the addresses to start from, which must open. The checks of an example look at what opens: see `accessible`.
 import { accessible, barriers, BASE_URL, check, finish, happens, launch } from './support.mjs';
 
 const browser = await launch();
 const page = await browser.newPage();
-const todo = process.argv.length > 2 ? process.argv.slice(2) : ['/'];
+const starts = process.argv.length > 2 ? process.argv.slice(2) : ['/'];
+const todo = [...starts];
 /** Pages that differ only in a number are of one kind. */
 const kind = (path) => path.replace(/[?#].*/, '').replaceAll(/\d+/g, '1');
 const seen = new Set();
@@ -15,7 +16,9 @@ while (todo.length > 0) {
   seen.add(kind(path));
   // A link can also lead to a file.
   const answer = await page.goto(BASE_URL + path).catch(() => null);
-  if (!answer?.headers()['content-type']?.includes('text/html')) continue;
+  const opened = answer?.headers()['content-type']?.includes('text/html');
+  if (starts.includes(path)) check(`${path} opens`, Boolean(opened) && answer.ok(), String(answer?.status()));
+  if (!opened) continue;
   shown++;
   await happens(page.waitForLoadState('networkidle', { timeout: 5000 }));
   await accessible(page, path);
@@ -31,6 +34,6 @@ while (todo.length > 0) {
     if (href.startsWith(`${BASE_URL}/`)) todo.push(href.slice(BASE_URL.length));
   }
 }
-check('there were pages', shown > 0, String(shown));
+console.log(`INFO  ${shown} pages`);
 await browser.close();
 finish();

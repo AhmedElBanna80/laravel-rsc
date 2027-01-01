@@ -299,9 +299,14 @@ In the order of [these numbers](sprints/15-plan.txt). Together these are 9 point
       data. Found: in Chrome before 120, Firefox before 115 and Safari before 17, a page with a `<Link>` to a full address, such as
       `https://…`, disappeared.
 - [x] An enum of Rust goes to a client component as it is, and a name that the component does not know stops `cargo build` (#91).
-- [x] A build shows how large the scripts of each page are, and fails when one grows over the limit of the app (#83). Pages written in Rust add no scripts, and Vite does not know their names.
-      It looks at what every page loads, with one thing that is fetched later: Vite does not know which of them a page shows together.
-- [ ] The examples and the library's own components are checked for accessibility in the browser tests, and what is found is repaired (#92).
+- [x] A build shows how large the scripts of each page are, and fails when one grows over the limit of the app (#83). Pages written in
+      Rust add no scripts, and Vite does not know their names. It looks at what every page loads, with one thing that is fetched later: Vite does
+      not know which of them a page shows together.
+- [x] The examples and the library's own components are checked for accessibility in the browser tests, and what is found is repaired (#92).
+      Found in the library: the keyboard could not scroll a code block of Markdown, and the red box for a failure, which shows while you develop,
+      had no background of its own, so it was hard to read on a dark page. Found in the examples: pages without `<main>` or `<h1>`, skipped levels
+      of headings, empty table headers, and two buttons whose name did not have the text that one sees. That tool finds only some faults: nobody
+      has tried the examples with a screen reader.
 
 ## Not in the list
 
