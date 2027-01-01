@@ -7,7 +7,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import cluster from 'node:cluster';
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import { subscribe } from 'node:diagnostics_channel';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import { json } from 'node:stream/consumers';
@@ -45,6 +46,7 @@ const PLACE = `<!--${randomUUID()}-->`;
  */
 export function renderPages({ setup = ({ App, props }) => <App {...props} />, ...options }: RenderPagesOptions) {
   startAgain();
+  stayConnected();
   sayWhichReact();
   return leavingWarnings(async (page: Page): Promise<Rendered | undefined> => {
     const message = (page as unknown as { $rsc?: Message }).$rsc;
@@ -83,6 +85,21 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     const own = id !== undefined && !stored && cluster.isWorker ? await ownPort().then((port) => `:${port}`, () => '') : ''; // At worst another process is asked.
     const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}${own}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
+  });
+}
+
+/** Rust keeps a connection that is idle for 90 seconds, and Node only for 5. What Rust sends in the moment in which Node closes it
+ * is lost: then a page has no HTML, or none for its slow parts. So Node closes it after Rust. */
+const IDLE = 95_000;
+
+/** Inertia makes the server and keeps it to itself. Node tells of it with each request, before the answer. */
+function stayConnected(): void {
+  if (shared.__rscStaysConnected) return;
+  shared.__rscStaysConnected = true;
+  subscribe('http.server.request.start', (message) => {
+    const { server } = message as { server: Server };
+    // 0 is for ever.
+    if (server.keepAliveTimeout > 0 && server.keepAliveTimeout < IDLE) server.keepAliveTimeout = IDLE;
   });
 }
 
@@ -128,7 +145,7 @@ function startAgain(): void {
  * Pages whose slow parts are still to come, by the id of their content. For the
  * whole process: Vite's dev server can load this file again for each request.
  */
-const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number; __rscStartsAgain?: boolean; __rscSaid?: boolean };
+const shared = globalThis as unknown as { __rscRenderings?: Map<string, Rendering>; __rscWarn?: typeof console.warn; __rscRunning?: number; __rscStartsAgain?: boolean; __rscStaysConnected?: boolean; __rscSaid?: boolean };
 const renderings = (shared.__rscRenderings ??= new Map());
 
 /** React's development build in Node is several times slower, and warns about keys that Rust has checked. */

@@ -122,7 +122,15 @@ async fn ask(url: &str, message: Json) -> Option<Answer> {
     let response = client::post(url).timeout(20.seconds()).json(page).await;
     match response {
         Ok(response) if response.successful() => response.json().ok(),
-        _ => None,
+        // Node has made the page just now, so this is not because nobody started it. The browser draws the slow parts.
+        Ok(response) => {
+            tracing::warn!(url, status = %response.status(), "Node did not go on with the slow parts of a page");
+            None
+        }
+        Err(error) => {
+            tracing::warn!(url, %error, "Node did not go on with the slow parts of a page");
+            None
+        }
     }
 }
 

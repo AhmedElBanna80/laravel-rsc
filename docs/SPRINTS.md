@@ -246,6 +246,8 @@ In the order of [these numbers](sprints/13-plan.txt).
       of the markup, such as a new tag, still wait for the build.
 - [x] Pages as files also work at a path of their host (#60), such as `/project/`. Opened in a browser from a small file server that has
       them there; not tried with a real host.
+- [x] Not in the plan: a page that came without the HTML of its slow parts, now and then (#68). Node closed a connection in the moment in
+      which Rust used it again. Node now keeps idle connections longer than Rust does, and Rust logs a warning when slow parts do not come.
 - [x] Not in the plan: each folder of the library has an `EGM.md`, which says what it offers and what must stay true. A test fails when one
       cites a name with its file, and the file no longer has it.
 

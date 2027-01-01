@@ -1,8 +1,11 @@
 // The exchange between Rust and Inertia's Node process. Run with `npm test`.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 
@@ -184,6 +187,29 @@ test('with several Node processes, Rust can reach the one that has the page', as
     assert.equal(nonsense.status, 400);
     assert.deepEqual(await post(`http://127.0.0.1:${own}/render`, { $rsc: { id: 'gone', wait: true } }), { head: ['done'], body: '' }, 'it goes on');
   }
+});
+
+test('Node does not close a connection that Rust may still use', async (t) => {
+  // As Inertia's, which is made without a word to this package. It closes idle ones soon here.
+  const server = createServer((_, response) => response.end('{}'));
+  server.keepAliveTimeout = 50;
+  server.keepAliveTimeoutBuffer = 0;
+  await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
+  const socket = connect(server.address().port, '127.0.0.1');
+  t.after(() => {
+    socket.destroy();
+    server.close();
+  });
+  let answers = '';
+  let isClosed = false;
+  socket.setEncoding('utf8').on('data', (text) => (answers += text)).on('close', () => (isClosed = true));
+  const ask = () => socket.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+  ask();
+  await pause(500);
+  assert.equal(isClosed, false);
+  ask();
+  await pause(100);
+  assert.equal(answers.split('HTTP/1.1 200').length, 3);
 });
 
 test('a Node process that crashes is started again', async (t) => {

@@ -188,6 +188,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 
 **In Node, for pages**
 
+- `renderPages` makes each HTTP server of its process keep idle connections for 95 seconds. Rust keeps them for 90, and what it sends while
+  Node closes one is lost. [server.tsx:`stayConnected`, `IDLE`]
 - `renderPages` keeps unfinished pages in memory until Rust has fetched them, or a time limit ends. [server.tsx:`Rendering`]
 - With Inertia's `cluster: true`, a process that crashed is started again, if one has ever listened. After 10 in a row that stop
   before they listen, the last of these is not replaced, and Node ends with code 1 when no process is left. One that had
