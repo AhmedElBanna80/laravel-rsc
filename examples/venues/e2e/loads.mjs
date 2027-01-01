@@ -125,6 +125,7 @@ try {
       times++;
     }
   })();
+  killing.catch(() => {}); // It is looked at below. Until then nothing may end this script: Node would stay.
   const killed = await load(SECONDS / 4);
   over = true;
   await killing;

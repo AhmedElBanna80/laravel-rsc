@@ -35,7 +35,7 @@ the server.
 
 ## What goes on the server
 
-Put these in one folder. No `.rsx` file, no Rust and no `npm` are needed there, only Node, in a version that your `package.json` names under `engines`.
+Put these in one folder. No `.rsx` file, no Rust and no `npm` are needed there, only Node, 22.18, 24.11 or newer, as in Laravel's starter app.
 
 | From | To | What for |
 | --- | --- | --- |
