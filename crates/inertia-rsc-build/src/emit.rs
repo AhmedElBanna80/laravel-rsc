@@ -392,16 +392,8 @@ impl<'a> Emitter<'a> {
         for a in e.attrs.iter().filter(|a| a.name != "ssrFallback") {
             self.put(&format!(".named({:?}, ", a.name));
             match component.props.iter().find(|prop| prop.name == a.name) {
-                // Without a check, there is no value to make of a future.
-                Some(prop) if checked || matches!(prop.absent().0, Ty::Promise { .. }) => {
-                    self.checked_value(prop, a)?;
-                }
-                // Its type is not known for sure, so any value compiles.
-                _ if matches!(a.value, AttrValue::Expr(_)) => {
-                    self.put(&format!("{RT}::unchecked!({name:?}, {:?}, ", a.name));
-                    self.value(a)?;
-                    self.put(")");
-                }
+                Some(prop) if checked => self.checked_value(prop, a)?,
+                Some(prop) => self.unchecked_value(name, prop, a)?,
                 _ => self.value(a)?,
             }
             self.put(")");
@@ -420,6 +412,32 @@ impl<'a> Emitter<'a> {
             self.node_value(a)?;
             self.put(")");
         }
+        Ok(())
+    }
+
+    /// A prop's value while the component's file has a TypeScript error: its type is not known for sure, so any value
+    /// compiles. It is borrowed where a check borrows it, or would, if the type that is not found were an object.
+    fn unchecked_value(&mut self, component: &str, prop: &Prop, a: &Attr) -> Result<()> {
+        if !matches!(a.value, AttrValue::Expr(_)) {
+            return self.value(a);
+        }
+        let of = format!("{component:?}, {:?}", prop.name);
+        let ty = prop.absent().0;
+        let (before, after) = match ty {
+            Ty::Node => return self.node_value(a),
+            Ty::Promise { .. } => (
+                format!("{CHECK}::promise({RT}::later!("),
+                format!("), |__p0| {RT}::unchecked!({of}, __p0))"),
+            ),
+            _ if ty.has_object() || matches!(ty, Ty::Json) => (
+                "match &(".into(),
+                format!(") {{ __p0 => {RT}::unchecked!({of}, borrowed __p0) }}"),
+            ),
+            _ => (format!("{RT}::unchecked!({of}, "), ")".into()),
+        };
+        self.put(&before);
+        self.value(a)?;
+        self.put(&after);
         Ok(())
     }
 
