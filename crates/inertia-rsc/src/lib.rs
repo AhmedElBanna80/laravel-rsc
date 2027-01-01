@@ -305,12 +305,12 @@ macro_rules! unchecked {
     ($component:literal, $prop:literal, borrowed $e:expr) => {{
         #[allow(unused_imports)]
         use $crate::props::{ViaAnything as _, ViaClone as _, ViaSerialize as _};
-        (&mut &mut $crate::Slot(Some($e))).rsx_unchecked($component, $prop)
+        (&mut &mut &mut $crate::Slot(Some($e))).rsx_unchecked($component, $prop)
     }};
     ($component:literal, $prop:literal, $e:expr) => {{
         #[allow(unused_imports)]
-        use $crate::props::{ViaAnything as _, ViaInto as _, ViaSerialize as _};
-        (&mut &mut $crate::Slot(Some($e))).rsx_unchecked($component, $prop)
+        use $crate::props::{ViaAnything as _, ViaInto as _, ViaNodes as _, ViaSerialize as _};
+        (&mut &mut &mut $crate::Slot(Some($e))).rsx_unchecked($component, $prop)
     }};
 }
 

@@ -238,12 +238,13 @@ where
     }
 }
 
-// For `unchecked!`, which calls on a `&mut &mut Slot`. Method lookup tries that as it is, then a reference to it, and then
-// what it refers to. So the order is `ViaInto`, or `ViaClone` for what is borrowed, `ViaSerialize`, `ViaAnything`.
+// For `unchecked!`, which calls on a `&mut &mut &mut Slot`. Method lookup tries that as it is, then a reference to it, and
+// then what it refers to, again and again. So the order is `ViaInto`, or `ViaClone` for what is borrowed, `ViaSerialize`,
+// `ViaNodes`, `ViaAnything`.
 pub trait ViaInto {
     fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
 }
-impl<T: Into<Value>> ViaInto for &mut crate::Slot<T> {
+impl<T: Into<Value>> ViaInto for &mut &mut crate::Slot<T> {
     fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
         self.0.take().expect("used once").into()
     }
@@ -251,7 +252,7 @@ impl<T: Into<Value>> ViaInto for &mut crate::Slot<T> {
 pub trait ViaClone {
     fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
 }
-impl<T: Into<Value> + Clone> ViaClone for &mut crate::Slot<&T> {
+impl<T: Into<Value> + Clone> ViaClone for &mut &mut crate::Slot<&T> {
     fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
         self.0.take().expect("used once").clone().into()
     }
@@ -259,7 +260,7 @@ impl<T: Into<Value> + Clone> ViaClone for &mut crate::Slot<&T> {
 pub trait ViaSerialize {
     fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
 }
-impl<T: Serialize> ViaSerialize for &mut &mut crate::Slot<T> {
+impl<T: Serialize> ViaSerialize for &mut &mut &mut crate::Slot<T> {
     /// # Panics
     ///
     /// Panics for a struct: with a check, the browser gets only the fields that the component declares, and here they are
@@ -270,6 +271,19 @@ impl<T: Serialize> ViaSerialize for &mut &mut crate::Slot<T> {
             cannot_be_sent(component, prop);
         }
         required::<ts::any, _>(value)
+    }
+}
+/// A list of elements, as `child!` takes it.
+pub trait ViaNodes {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T> ViaNodes for &mut crate::Slot<T>
+where
+    T: IntoIterator,
+    T::Item: IntoNode,
+{
+    fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
+        Value::from(crate::rust_rsc::list(self.0.take().expect("used once")))
     }
 }
 pub trait ViaAnything {
@@ -291,8 +305,9 @@ fn cannot_be_sent(component: &str, prop: &str) -> ! {
     )
 }
 
-/// Finds out whether a value is a text, a number, the name of an enum or a list of these. Anything that has fields, also
-/// without names, is an error: `Token(String)` would be written as a text.
+/// Finds out whether a value is a text, a number, the name of an enum or a list of these. What has fields, also without
+/// names, is an error: `Token(String)` would be written as a text. A type that says itself how it is written, for example
+/// with `#[serde(transparent)]`, is what it says.
 struct NoFields;
 
 #[derive(Debug)]
@@ -626,6 +641,16 @@ mod tests {
             crate::unchecked!("Badge", "data", made.clone()),
         ] {
             assert!(!matches!(value, Value::Null));
+        }
+        let nodes = crate::unchecked!("Badge", "icons", (0..2).map(|_| Node::Empty));
+        assert!(!matches!(nodes, Value::Null));
+        // An action of a file that is not written yet has no known type.
+        let action = crate::actions::Action::<fn(u8)>::new("notes", "save");
+        for sent in [
+            crate::unchecked!("Form", "save", borrowed & action),
+            crate::unchecked!("Form", "save", action.clone()),
+        ] {
+            assert!(!matches!(sent, Value::Null));
         }
         // Not by way of JSON, which has no elements.
         let node = crate::unchecked!("Badge", "icon", Node::Empty);

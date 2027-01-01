@@ -393,7 +393,8 @@ impl<'a> Emitter<'a> {
             self.put(&format!(".named({:?}, ", a.name));
             match component.props.iter().find(|prop| prop.name == a.name) {
                 Some(prop) if checked => self.checked_value(prop, a)?,
-                Some(prop) => self.unchecked_value(name, prop, a)?,
+                // Also one that is not in the list: with an error, that may be because its type was not found.
+                prop if !checked && a.name != "key" => self.unchecked_value(name, prop, a)?,
                 _ => self.value(a)?,
             }
             self.put(")");
@@ -416,20 +417,21 @@ impl<'a> Emitter<'a> {
     }
 
     /// A prop's value while the component's file has a TypeScript error: its type is not known for sure, so any value
-    /// compiles. It is borrowed where a check borrows it, or would, if the type that is not found were an object.
-    fn unchecked_value(&mut self, component: &str, prop: &Prop, a: &Attr) -> Result<()> {
-        if !matches!(a.value, AttrValue::Expr(_)) {
+    /// compiles.
+    fn unchecked_value(&mut self, component: &str, prop: Option<&Prop>, a: &Attr) -> Result<()> {
+        let AttrValue::Expr(pieces) = &a.value else {
             return self.value(a);
-        }
-        let of = format!("{component:?}, {:?}", prop.name);
-        let ty = prop.absent().0;
-        let (before, after) = match ty {
-            Ty::Node => return self.node_value(a),
-            Ty::Promise { .. } => (
+        };
+        let of = format!("{component:?}, {:?}", a.name);
+        let is_variable = matches!(pieces.as_slice(), [Piece::Rust { code, .. }] if is_place(code));
+        let (before, after) = match prop.map(|prop| prop.absent().0) {
+            Some(Ty::Promise { .. }) => (
                 format!("{CHECK}::promise({RT}::later!("),
                 format!("), |__p0| {RT}::unchecked!({of}, __p0))"),
             ),
-            _ if ty.has_object() || matches!(ty, Ty::Json) => (
+            // A variable or field is borrowed, as a check borrows an object: it may be used again, or be that of someone
+            // else. An element cannot be copied, so that is moved, as with a check.
+            ty if is_variable && !matches!(ty, Some(Ty::Node)) => (
                 "match &(".into(),
                 format!(") {{ __p0 => {RT}::unchecked!({of}, borrowed __p0) }}"),
             ),
