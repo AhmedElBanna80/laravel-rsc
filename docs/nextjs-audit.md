@@ -18,6 +18,15 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 part of a stored page comes with a second request, and a shell is fetched for each address.
 What Laravel, Inertia and Vite do was read in their documentation or source, and mostly not tested here.
 
+## Built in 1.25
+
+| Next.js | Here |
+|---|---|
+| `next upgrade` | `npx inertia-rsc@latest upgrade`: it changes the versions, and names what must be changed by hand. It does not rewrite code |
+| TypeScript errors while developing | Those of client components are on the page. Warnings of the Rust compiler are in the terminal |
+| The rules for accessibility of `eslint-config-next` | The compiler warns about markup in `.rsx` and `.mdx` that keeps people from using a page |
+| Tests with Playwright | `hydrated`, `streamed` and `barriers`, for the app's own tests |
+
 ## Built in 1.24
 
 | Next.js | Here |
