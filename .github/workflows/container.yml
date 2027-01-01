@@ -11,8 +11,12 @@ on:
       - 'examples/venues/e2e/support.mjs'
       - 'tests/starter/**'
       - 'tests/pack.sh'
+      - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'package.json'
       - 'package-lock.json'
+      - 'scripts/example-packages.mjs'
       - '.github/workflows/container.yml'
   schedule:
     - cron: '23 6 * * 1'

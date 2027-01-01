@@ -21,8 +21,8 @@ docker run --rm "$NAME" sh -c '
 echo 'ok    the image has only what a server needs'
 
 KEY=$(docker run --rm "$NAME" ./app key:generate --show | grep -o 'base64:.*')
+trap 'docker logs "$NAME" 2>&1 | tail -n 60; docker rm -f "$NAME" > /dev/null' EXIT # First: a start that fails leaves a container too.
 docker run -d --name "$NAME" -p 8000:8000 -e APP_KEY="$KEY" -e APP_URL=http://localhost:8000 "$NAME" > /dev/null
-trap 'docker logs "$NAME" 2>&1 | tail -n 60; docker rm -f "$NAME" > /dev/null' EXIT
 healthy() {
   tries=0
   until [ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = healthy ]; do
@@ -38,6 +38,9 @@ docker exec "$NAME" sh -c 'for at in /proc/[0-9]*; do case $(tr "\0" " " < "$at/
 sleep 5
 docker logs "$NAME" 2>&1 | grep -q 'is started again' || fail 'Node was not started again'
 echo 'ok    Node is started again'
+# As docs/deploying.md says it.
+[ "$(docker exec "$NAME" node -e "fetch('http://127.0.0.1:13714/health').then(({ status }) => console.log(status))")" = 200 ] || fail 'Node does not answer in the container'
+echo 'ok    Node can be asked from outside'
 
 STATUS=0
 for suite in ${SUITES:-parts outside pictures stored gallery instant cdn}; do node "examples/gallery/e2e/$suite.mjs" || STATUS=1; done

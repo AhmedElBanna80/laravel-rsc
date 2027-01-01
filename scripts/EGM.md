@@ -12,14 +12,15 @@ folder is in this one.
 | --- | --- | --- | --- |
 | `scripts/test.sh [full] [post]` | Runs the tests here, one browser run at a time. `full` adds development mode, WebKit, Firefox, `tests/fresh-app` and `tests/readme`. `post` records the result on GitHub. [test.sh:`SET`, `POST`] | 0: all passed. 1: a test failed, or the run stopped early. 2: unknown word, another run has the lock, or `post` without a clean, pushed commit. 130: interrupted. | You |
 | `node scripts/checks-can-fail.mjs [word]` | Takes one piece of code away, runs the browser checks of an app, and wants the check for that piece to fail. Then the same check must pass with the whole code. `word` picks the pieces whose app or check contains it. [checks-can-fail.mjs:`main`] | 0: every chosen check can fail. 1: one cannot, or an error. 130: interrupted. | You, and the job `checks` in `versions.yml` |
-| `node scripts/example-packages.mjs` | Installs the packages of `examples/venues` if `inertia-rsc` is missing there. [example-packages.mjs:`folder`] | That of `npm ci`, or 0 if there is nothing to do. | `npm test`, `tests.yml`, and the `run.sh` of most examples and tests |
+| `node scripts/example-packages.mjs` | Installs the packages of `examples/venues` if `inertia-rsc` is missing there. [example-packages.mjs:`folder`] | That of `npm ci`, or 0 if there is nothing to do. | `npm test`, `tests.yml`, `deploy/check.sh`, and the `run.sh` of most examples and tests |
 | `node scripts/new-versions.mjs` | Prints `ok` or `NEW` for each npm peer dependency, `laravel-rust` and `takumi`. [new-versions.mjs:`found`] | 1: a newest version is not accepted, or a request failed. | The job `accepted` in `versions.yml` |
 | `node scripts/nextjs-pages.mjs` | Compares `docs/nextjs-audit.md` with the page list of Next.js. [nextjs-pages.mjs:`added`, `gone`] | 1: a page is new or gone, or a request failed. | The job `nextjs` in `versions.yml` |
 | `scripts/plan-sprint.py [--capacity N]` | Ranks the open items of the backlog and marks those for the next sprint. `N` is points of work, 8 if not given; the last item may go over it. [plan-sprint.py:`main`] | 1: `jev` failed. 2: wrong option. | You, see [SPRINTS.md](../docs/SPRINTS.md) |
 
 The workflows are [versions.yml](../.github/workflows/versions.yml), each week or by hand, and
-[tests.yml](../.github/workflows/tests.yml). A third one, [release.yml](../.github/workflows/release.yml), uses only
-`example-packages.mjs` from here, through `tests/fresh-app/run.sh`. A version tag makes a release on GitHub with the packed files.
+[tests.yml](../.github/workflows/tests.yml). Two others use only
+`example-packages.mjs` from here: [container.yml](../.github/workflows/container.yml) through `deploy/check.sh`, and
+[release.yml](../.github/workflows/release.yml) through `tests/fresh-app/run.sh`. A version tag makes a release on GitHub with the packed files.
 It publishes nothing to crates.io, npm or the Marketplace.
 
 `PIECES` is the only export. Each entry names the code to take away and the check that must notice.
