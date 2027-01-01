@@ -90,6 +90,8 @@ jobs:
         with:
           node-version: 24
       - run: rustup show active-toolchain || rustup toolchain install
+      - if: matrix.browser == 'firefox'
+        run: sudo apt-get update -q && sudo apt-get install -qy libdbus-glib-1-2 # Firefox 113 needs it, and the image does not have it.
       - run: scripts/old-browsers.sh ${{ matrix.browser }}
       - run: examples/${{ matrix.app }}/run.sh
 
