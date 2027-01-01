@@ -19,7 +19,8 @@ These steps are left to the author, because they cannot be undone or are a choic
    from `package.json`.
 6. **What must an app change by hand?** It is in `CHANGES` in `js/src/upgrade.ts`, which `npx inertia-rsc upgrade` tells.
 7. **Run everything once more:** `cargo test --workspace`, `npm test`,
-   `examples/venues/run.sh` in both modes, `tests/fresh-app/run.sh`, `tests/starter/run.sh`. Then commit and tag:
+   `examples/venues/run.sh` in both modes, `tests/fresh-app/run.sh`, `tests/starter/run.sh`, and `tests/registry/run.sh`, which installs and upgrades with the
+   commands of the README, from a registry on your computer. Then commit and tag:
    cargo does not publish changes that are not committed.
    A pushed tag `v1.25.0` makes a release on GitHub with the crates, the npm package and the editor's extension as files
    (`.github/workflows/release.yml`). It publishes nothing. The tag must be the version in `Cargo.toml`, `package.json` and

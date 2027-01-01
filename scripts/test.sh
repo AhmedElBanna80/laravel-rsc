@@ -120,7 +120,7 @@ done
 for app in $EXAMPLES; do page $app env MODE=production BROWSER=chromium examples/$app/run.sh; done
 page starter tests/starter/run.sh
 if [ $SET = full ]; then
-  for app in fresh-app readme; do page $app tests/$app/run.sh; done
+  for app in fresh-app readme registry; do page $app tests/$app/run.sh; done
   for app in $EXAMPLES; do page $app-development env MODE=development BROWSER=chromium examples/$app/run.sh; done
   for browser in webkit firefox; do
     for app in $EXAMPLES; do page $app-$browser env MODE=production BROWSER=$browser examples/$app/run.sh; done

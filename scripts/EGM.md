@@ -10,7 +10,7 @@ folder is in this one.
 
 | Command | What it does | Exit code | Who runs it |
 | --- | --- | --- | --- |
-| `scripts/test.sh [full] [post]` | Runs the tests here, one browser run at a time. `full` adds development mode, WebKit, Firefox, `tests/fresh-app` and `tests/readme`. `post` records the result on GitHub. [test.sh:`SET`, `POST`] | 0: all passed. 1: a test failed, or the run stopped early. 2: unknown word, another run has the lock, or `post` without a clean, pushed commit. 130: interrupted. | You |
+| `scripts/test.sh [full] [post]` | Runs the tests here, one browser run at a time. `full` adds development mode, WebKit, Firefox, `tests/fresh-app`, `tests/readme` and `tests/registry`. `post` records the result on GitHub. [test.sh:`SET`, `POST`] | 0: all passed. 1: a test failed, or the run stopped early. 2: unknown word, another run has the lock, or `post` without a clean, pushed commit. 130: interrupted. | You |
 | `node scripts/checks-can-fail.mjs [word]` | Takes one piece of code away, runs the browser checks of an app, and wants the check for that piece to fail. Then the same check must pass with the whole code. `word` picks the pieces whose app or check contains it. [checks-can-fail.mjs:`main`] | 0: every chosen check can fail. 1: one cannot, or an error. 130: interrupted. | You, and the job `checks` in `versions.yml` |
 | `node scripts/example-packages.mjs` | Installs the packages of `examples/venues` if `inertia-rsc` is missing there. [example-packages.mjs:`folder`] | That of `npm ci`, or 0 if there is nothing to do. | `npm test`, `tests.yml`, `deploy/check.sh`, and the `run.sh` of most examples and tests |
 | `node scripts/new-versions.mjs` | Prints `ok` or `NEW` for each npm peer dependency, `laravel-rust` and `takumi`. [new-versions.mjs:`found`] | 1: a newest version is not accepted, or a request failed. | The job `accepted` in `versions.yml` |
@@ -83,7 +83,7 @@ It publishes nothing to crates.io, npm or the Marketplace.
 - Builds the library and the apps, and starts their servers. It waits about 30 seconds for ports 8000, 5173, 8085
   and 13714. If one stays busy, it stops, and leaves that program alone. [test.sh:`page`]
 - Uses the network: npm, crates that Cargo does not have yet, VS Code for the test of its extension, and Laravel's app from GitHub for the
-  starter test and, with `full`, the README test. [tests/starter/run.sh:`git clone`; editors/vscode/test/run.mjs:`runTests`]
+  starter test and, with `full`, the README and registry tests. [tests/starter/run.sh:`git clone`; editors/vscode/test/run.mjs:`runTests`]
 - **`post` writes to GitHub**, through `gh`: a commit status, `success` or `failure`, named `tests outside GitHub, quick`
   or `tests outside GitHub, full`. It posts a failure too. It posts nothing when the run stopped early or the files
   changed. [test.sh:`STATE`]
