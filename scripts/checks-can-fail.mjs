@@ -163,6 +163,15 @@ export const PIECES = [
     suites: 'cdn',
     check: 'not one with a part for the visitor',
   },
+  {
+    without: 'telling a CDN that an answer is for one visitor',
+    file: 'crates/inertia-rsc/src/stored.rs',
+    from: '"private, no-cache, no-store, max-age=0, must-revalidate"',
+    to: '"public, s-maxage=60"',
+    app: 'gallery',
+    suites: 'cdn',
+    check: 'the CDN gives nobody what another visitor got',
+  },
 ];
 
 const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();

@@ -36,7 +36,7 @@ It publishes nothing to crates.io, npm or the Marketplace.
   background, raise `ASKED` yourself and call `result_of`. [test.sh:`all_passed`, `result_of`]
 - Start a test that uses the ports with `page`, not `run`: it waits until they are free. [test.sh:`page`]
 - It drops `MODE`, `BROWSER` and `SLOW_PARTS` from your environment, but not `SUITES`. With `SUITES` set, the gallery
-  and the venues run only those suites. [test.sh:`unset`; examples/gallery/run.sh:`SUITES`; examples/venues/run.sh:`SUITES`]
+  and the venues run only those suites, and a name that one of them does not have fails there. [test.sh:`unset`; examples/gallery/run.sh:`SUITES`; examples/venues/run.sh:`SUITES`]
 - The list of folders in `RSX` is also in `tests.yml`. Change both. [test.sh:`RSX`; tests.yml:`fmt --check`]
 - It passes on `CHROME_PATH`, another browser program. `checks-can-fail.mjs` does too, and also `SLOW_PARTS`, for slow computers.
   [examples/venues/e2e/support.mjs:`CHROME_PATH`; checks-can-fail.mjs:`run`]

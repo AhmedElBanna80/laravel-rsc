@@ -40,6 +40,15 @@ try {
   else check('nothing is kept while it is developed', /no-store/.test(await control('/about')), await control('/about'));
   check('not one with a part for the visitor', /^private, .*no-store/.test(await control('/welcome')), await control('/welcome'));
 
+  {
+    // A crawler gets a page with its slow parts in place, so this one has the visitor's name in it.
+    const ann = (await browser.newContext()).request;
+    await ann.get(`${BASE_URL}/as/Ann`);
+    const own = await (await ann.get(`${site}/welcome`, { headers: { 'User-Agent': 'Googlebot/2.1' } })).text();
+    const next = await (await fetch(`${site}/welcome`)).text();
+    check('the CDN gives nobody what another visitor got', own.includes('Hello, Ann') && next.includes('Welcome') && !next.includes('Ann'), `${own.includes('Hello, Ann')} ${next.includes('Ann')}`);
+  }
+
   const page = await browser.newPage();
   const problems = watch(page);
   await page.goto(`${site}/about`);

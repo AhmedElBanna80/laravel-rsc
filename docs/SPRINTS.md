@@ -246,8 +246,8 @@ In the order of [these numbers](sprints/13-plan.txt).
       of the markup, such as a new tag, still wait for the build.
 - [x] Pages as files also work at a path of their host (#60), such as `/project/`. Opened in a browser from a small file server that has
       them there; not tried with a real host.
-- [x] Six more checks are proved by taking their code away (#70): hydration, pages without Node, streaming, that a stored page has neither the
-      cookies nor the session of its first visitor, and that a CDN does not keep a page with a part for the visitor. The check for the CDN had
+- [x] Seven more checks are proved by taking their code away (#70): hydration, pages without Node, streaming, that a stored page has no
+      cookies and nothing from the session of its first visitor, and that a CDN gives nobody what another visitor got. One older check for the CDN had
       proved nothing: its page was not one for a CDN.
 - [x] Not in the plan: each folder of the library has an `EGM.md`, which says what it offers and what must stay true. A test fails when one
       cites a name with its file, and the file no longer has it.
