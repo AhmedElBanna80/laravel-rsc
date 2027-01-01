@@ -1,11 +1,12 @@
-// Can everyone use the pages of an example? Looks with axe-core at each page that links lead to, without signing in. Run by the
-// run.sh of each example, with the addresses to start from. The checks of an example look at what opens: see `accessible`.
+// Can everyone use the pages of an example? Looks with axe-core at one page of each kind that links lead to, without signing in. Run
+// by the run.sh of each example, with the addresses to start from. The checks of an example look at what opens: see `accessible`.
 import { accessible, barriers, BASE_URL, check, finish, happens, launch } from './support.mjs';
 
 const browser = await launch();
 const page = await browser.newPage();
-const todo = process.argv.length > 2 ? process.argv.slice(2) : ['/'];
-/** Pages that differ only in a number are of one kind. */
+const starts = process.argv.length > 2 ? process.argv.slice(2) : ['/'];
+const todo = [...starts];
+/** Pages that differ only in a number, or after the `?`, are of one kind. */
 const kind = (path) => path.replace(/[?#].*/, '').replaceAll(/\d+/g, '1');
 const seen = new Set();
 let shown = 0;
@@ -15,13 +16,15 @@ while (todo.length > 0) {
   seen.add(kind(path));
   // A link can also lead to a file, which a browser may save instead.
   const answer = await page.request.get(BASE_URL + path, { headers: { accept: 'text/html' } });
-  if (answer.ok() && !answer.headers()['content-type']?.includes('text/html')) continue;
-  const opened = answer.ok() && (await page.goto(BASE_URL + path))?.ok();
+  const isPage = answer.headers()['content-type']?.includes('text/html');
+  if (answer.ok() && !isPage && !starts.includes(path)) continue;
+  const opened = answer.ok() && isPage && (await page.goto(BASE_URL + path))?.ok();
   if (!opened) check(`${path} opens`, false, String(answer.status()));
   if (!opened) continue;
   shown++;
-  await happens(page.waitForLoadState('networkidle', { timeout: 5000 }));
-  await accessible(page, path);
+  if (!(await happens(page.waitForLoadState('networkidle', { timeout: 10_000 })))) console.log(`INFO  ${path} was still loading`);
+  const { pathname } = new URL(page.url());
+  await accessible(page, pathname === path.replace(/[?#].*/, '') ? path : `${path}, which leads to ${pathname}`);
   for (const href of await page.$$eval('a[href]', (links) => links.map((link) => link.href))) {
     if (href.startsWith(`${BASE_URL}/`)) todo.push(href.slice(BASE_URL.length));
   }

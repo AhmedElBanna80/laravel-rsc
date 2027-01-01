@@ -1,6 +1,6 @@
 // Do Rust functions called from forms and buttons behave like Next.js's server
 // actions? Run with ../run.sh.
-import { BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, sees, watch } from './support.mjs';
+import { accessible, BASE_URL, BROWSER, check, contentRequests, finish, happens, hydrated, info, launch, sees, watch } from './support.mjs';
 
 const PAGE = `${BASE_URL}/guest-book`;
 const browser = await launch();
@@ -30,6 +30,7 @@ try {
 
   await add.click();
   check('useActionState receives Laravel\'s validation messages', (await page.locator('.note-form .error').textContent()) === 'The text field is required.');
+  await accessible(page, 'a form with a message');
 
   await page.locator('.layout-counter').click();
   await page.evaluate(() => {
