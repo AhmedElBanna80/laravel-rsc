@@ -59,7 +59,7 @@ try {
     check('before hydration: React has not started', !(await page.evaluate(isHydrated, 'h1')));
 
     const tooEarly = (waiting) => waiting.then(() => 'it did not wait', (error) => error.message.split('\n')[0]);
-    const [whole, one, all] = await Promise.all([hydrated(page, undefined, { timeout: 300 }), hydrated(page, 'h1', { timeout: 300 }), streamed(page, { timeout: 300 })].map(tooEarly));
+    const [whole, one, all] = await Promise.all([hydrated(page, { timeout: 300 }), hydrated(page, 'h1', { timeout: 300 }), streamed(page, { timeout: 300 })].map(tooEarly));
     check('the helpers for tests wait for React, and say so', whole.startsWith('React has not') && one.includes('`h1`') && all.startsWith('A slow part'), [whole, one, all].join(' | '));
     start();
     await hydrated(page);

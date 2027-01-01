@@ -54,8 +54,8 @@ reach it.
 - since 1.8: `inertia-rsc/playwright`, `useServerInsertedHTML`, `loader` of `<Image>`, and `imageLoader` and
   `webVitalsAttribution` of the plugin. The texts of warnings are not covered, nor what gets one
 - since 1.23: `href` of `inertia-rsc/navigation`
-- since 1.25: `hydrated`, `streamed` and `barriers` of `inertia-rsc/playwright`. The texts of what `barriers` finds are axe's, and not covered
 - since 1.24: `scriptLimit` of the plugin. The text with the sizes is not covered
+- since 1.25: `hydrated`, `streamed` and `barriers` of `inertia-rsc/playwright`. The texts of what `barriers` finds are axe's, and not covered
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**

@@ -40,3 +40,41 @@ test('axe comes from the app, and is put into a page once', async () => {
   assert.deepEqual(await barriers(page, { source: 'the source of axe' }), { found: [], undecided: [] });
   assert.deepEqual(given, ['the source of axe']);
 });
+
+/** What the helper sees in a page whose React has these notes: one tree for each root. */
+async function sees(helper, ...roots) {
+  let answer;
+  const page = { waitForFunction: async (run, argument) => void (answer = run(argument)) };
+  globalThis.document = { querySelectorAll: () => roots.map((current) => ({ id: 'app', __reactContainer$x: { stateNode: { current } } })) };
+  try {
+    await helper(page);
+  } finally {
+    delete globalThis.document;
+  }
+  return answer;
+}
+const fiber = (tag, memoizedState = null, child = null, sibling = null) => ({ tag, memoizedState, child, sibling });
+const root = (child, isDehydrated = false) => fiber(3, { isDehydrated }, child);
+const [SUSPENSE, OFFSCREEN, ACTIVITY, DIV] = [13, 22, 31, 5];
+const html = (data) => ({ dehydrated: { data } });
+
+test('when a page belongs to React, and when its slow parts are there', async () => {
+  const waiting = fiber(SUSPENSE, { dehydrated: null });
+  for (const [what, roots, isHydrated, isStreamed] of [
+    ['no app yet', [], false, false],
+    ['nothing is taken over', [root(fiber(DIV), true)], false, false],
+    ['nothing is drawn yet', [root(null)], false, false],
+    ['all of it', [root(fiber(DIV, null, fiber(SUSPENSE)))], true, true],
+    ['a second root that draws nothing', [root(fiber(DIV)), root(null)], true, true],
+    ['a second root that is not taken over', [root(fiber(DIV)), root(fiber(DIV), true)], false, false],
+    ['a slow part that the server still sends', [root(fiber(SUSPENSE, html('$?')))], true, false],
+    ['one of a visit', [root(fiber(DIV, null, fiber(DIV), waiting))], true, false],
+    ['one that has come, and is not taken over', [root(fiber(SUSPENSE, html('$')))], false, false],
+    ['the page in `keepPages`, which comes after the rest', [root(fiber(ACTIVITY, html('&')))], false, false],
+    ['a page that is kept, and hidden, with a slow part', [root(fiber(ACTIVITY, null, fiber(OFFSCREEN, {}, waiting), fiber(ACTIVITY, null, fiber(OFFSCREEN, null, fiber(DIV)))))], true, true],
+    ['the page beside it', [root(fiber(ACTIVITY, null, fiber(OFFSCREEN, {}), fiber(ACTIVITY, null, fiber(OFFSCREEN, null, waiting))))], true, false],
+  ]) {
+    assert.equal(await sees(hydrated, ...roots), isHydrated, `hydrated: ${what}`);
+    assert.equal(await sees(streamed, ...roots), isStreamed, `streamed: ${what}`);
+  }
+});

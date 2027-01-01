@@ -61,6 +61,7 @@ const belongsToReact = (selector: string): boolean => {
 const isTakenOver = (all: boolean): boolean => {
   const SUSPENSE = 13;
   const OFFSCREEN = 22;
+  const ACTIVITY = 31;
   const roots: Fiber[] = [];
   // Inertia finds its element by an id.
   for (const element of document.querySelectorAll('[id]')) {
@@ -69,13 +70,16 @@ const isTakenOver = (all: boolean): boolean => {
     if (root) roots.push(root);
   }
   const isReady = (root: Fiber): boolean => {
-    if (root.memoizedState?.isDehydrated || !root.child) return false;
-    const open = [root.child];
+    if (root.memoizedState?.isDehydrated) return false;
+    const open = root.child ? [root.child] : [];
     for (let fiber = open.pop(); fiber; fiber = open.pop()) {
       if (fiber.sibling) open.push(fiber.sibling);
       if (fiber.tag === OFFSCREEN && fiber.memoizedState !== null) continue;
+      // `keepPages` has one around each page. React takes over what is in it after the rest.
+      if (fiber.tag === ACTIVITY && fiber.memoizedState !== null) return false;
       if (fiber.tag === SUSPENSE && fiber.memoizedState !== null) {
-        // HTML that is complete, and that React has yet to take over, starts with `$`. `$?` and `$~` still wait for the server.
+        // HTML that is complete, and that React has yet to take over, starts with `$`. `$?` and `$~` still wait for the server,
+        // and with `$!` the browser draws the part itself.
         const html = fiber.memoizedState.dehydrated;
         if (all || html?.data === '$') return false;
       }
@@ -83,7 +87,8 @@ const isTakenOver = (all: boolean): boolean => {
     }
     return true;
   };
-  return roots.length > 0 && roots.every(isReady);
+  // One that has drawn nothing yet may be the app's, or one that has nothing to draw beside it.
+  return roots.some((root) => root.child) && roots.every(isReady);
 };
 
 async function until(page: Pick<Page, 'waitForFunction'>, run: unknown, argument: unknown, options: Waiting, missing: string): Promise<void> {
@@ -102,7 +107,10 @@ async function until(page: Pick<Page, 'waitForFunction'>, run: unknown, argument
  *     await page.goto('/venue');
  *     await hydrated(page);
  */
-export function hydrated(page: Pick<Page, 'waitForFunction'>, selector?: string, options: Waiting = {}): Promise<void> {
+export function hydrated(page: Pick<Page, 'waitForFunction'>, options?: Waiting): Promise<void>;
+export function hydrated(page: Pick<Page, 'waitForFunction'>, selector: string, options?: Waiting): Promise<void>;
+export function hydrated(page: Pick<Page, 'waitForFunction'>, first?: string | Waiting, second?: Waiting): Promise<void> {
+  const [selector, options = {}] = typeof first === 'string' ? [first, second] : [undefined, first];
   return selector === undefined
     ? until(page, isTakenOver, false, options, 'React has not taken over the page.')
     : until(page, belongsToReact, selector, options, `React has not taken over \`${selector}\`, or it is not there.`);
@@ -133,9 +141,9 @@ export type Barriers = {
  *     expect((await barriers(page, axe)).found).toEqual([]);
  */
 export async function barriers(page: Pick<Page, 'evaluate'>, axe: { source: string }): Promise<Barriers> {
-  // What is still moving has other colours.
+  // What is still moving has other colours. One that follows the scrolling never ends.
   await page.evaluate(async () => {
-    const moving = document.getAnimations().filter((one) => one.playState === 'running' && one.effect?.getComputedTiming().endTime !== Infinity);
+    const moving = document.getAnimations().filter((one) => one.playState === 'running' && one.timeline === document.timeline && one.effect?.getComputedTiming().endTime !== Infinity);
     await Promise.all(moving.map((one) => one.finished.catch(() => {})));
   });
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe.source);

@@ -1,6 +1,6 @@
 // Can everyone use the pages of an example? Looks with axe-core at one page of each kind that links lead to, without signing in. Run
 // by the run.sh of each example, with the addresses to start from. The checks of an example look at what opens: see `accessible`.
-import { accessible, barriers, BASE_URL, check, finish, happens, launch } from './support.mjs';
+import { accessible, axe, barriers, BASE_URL, check, finish, happens, launch } from './support.mjs';
 
 const browser = await launch();
 const page = await browser.newPage();
@@ -31,7 +31,7 @@ while (todo.length > 0) {
   if (shown === 1) {
     // The line height: text that is higher than its line, as in WebKit, has no certain background.
     await page.evaluate(() => (document.body.innerHTML = '<main><img src="/x.png"><button></button><p style="color: #ccc; background: #fff; line-height: 2">pale</p></main>'));
-    const found = (await barriers(page)).found.map((one) => one.split(':')[0]);
+    const found = (await barriers(page, axe)).found.map((one) => one.split(':')[0]);
     check('a page with faults does not pass', ['image-alt', 'button-name', 'color-contrast'].every((rule) => found.includes(rule)), found.join());
   }
 }

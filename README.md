@@ -336,7 +336,8 @@ test('a venue can be a favorite', async ({ page }) => {
 - Both that wait take `{ timeout }` in milliseconds as their last argument.
 - `instant` shows [what a click has on screen at once](#pages-that-appear-at-once).
 
-Playwright needs to know where the app is: `use: { baseURL: 'http://localhost:8000' }` in `playwright.config.ts`.
+Put it in `tests/browser/venue.spec.ts`. Playwright needs a browser once, `npx playwright install chromium`, and has to know where the app is:
+`testDir: 'tests/browser'` and `use: { baseURL: 'http://localhost:8000' }` in `playwright.config.ts`. Start the app, then `npx playwright test`.
 
 ### Links that lead somewhere
 
