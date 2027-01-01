@@ -275,6 +275,15 @@ impl Ty {
         }
     }
 
+    /// Is it an element, or a list of them?
+    pub(crate) fn has_node(&self) -> bool {
+        match self {
+            Ty::Node => true,
+            Ty::Array { item: inner } | Ty::Nullable { inner } => inner.has_node(),
+            _ => false,
+        }
+    }
+
     /// The only texts allowed, also for a list of texts.
     pub(crate) fn texts(&self) -> Option<&[String]> {
         match self {

@@ -6,12 +6,18 @@ pub fn page(place: Place, location: Location, style: AlarmStyle, detail: &Detail
     let mood = Mood::Info;
     let sort = crate::sort;
     let icon = <b>!</b>;
+    let footers = vec![<p>One</p>, <p>Two</p>];
+    let places = vec![place];
+    let place = &places[0];
     <main>
         <Lamp tone={Mood::Careful} />
         <Lamp tone={&mood} key="second" />
         <Lamp tone={Alarm::Danger} />
         <Badge label={5} tone={Some(Mood::Info)} count={vec![Mood::Info]} />
         <VenueMap venue={&place} zoom={12} />
+        <VenueMap venue={places[0]} zoom={places[usize::from(true) - 1]} />
+        <VenueMap venue={*place} zoom={12} />
+        <Panel footers={footers}>Text</Panel>
         <VenueMap venue={detail.address} zoom={style} />
         <VenueMap venue={location} zoom={1} />
         <VenueMap venue={location} zoom={location.door_code} />
