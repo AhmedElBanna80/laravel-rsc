@@ -7,6 +7,8 @@ on:
       - 'deploy/**'
       - 'crates/**'
       - 'js/src/**'
+      - 'js/agents/**'
+      - 'tsconfig.json'
       - 'examples/gallery/**'
       - 'examples/venues/e2e/support.mjs'
       - 'tests/starter/**'

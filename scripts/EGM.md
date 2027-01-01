@@ -19,7 +19,7 @@ folder is in this one.
 
 The workflows are [versions.yml](../.github/workflows/versions.yml), each week or by hand, and
 [tests.yml](../.github/workflows/tests.yml). Two others use only
-`example-packages.mjs` from here: [container.yml](../.github/workflows/container.yml) through `deploy/check.sh`, and
+`example-packages.mjs` from here: [container.yml](../.github/workflows/container.yml) through `deploy/check.sh` and `tests/starter/run.sh`, and
 [release.yml](../.github/workflows/release.yml) through `tests/fresh-app/run.sh`. A version tag makes a release on GitHub with the packed files.
 It publishes nothing to crates.io, npm or the Marketplace.
 

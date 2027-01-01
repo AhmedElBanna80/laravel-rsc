@@ -65,18 +65,44 @@ Node needs one: `NODE_ENV=production`. It is not read from `.env`. Without it Re
 ## Start
 
 Create the tables first, if your app has a database: `./my-app migrate --force`. Then start each program in that folder, as a service
-of its own, for example with systemd. The service starts it with the computer, and again when it ends.
+of its own. The service starts it with the computer, and again when it ends. With systemd these are two files. The paths and the user are examples:
 
-```sh
-NODE_ENV=production node bootstrap/ssr/app.js   # one service
-./my-app                                        # the other
+```ini
+# /etc/systemd/system/my-app.service
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=my-app
+WorkingDirectory=/srv/my-app
+ExecStart=/srv/my-app/my-app
+Restart=always
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
 ```
+
+The other one is `my-app-node.service`. It is the same, except for two lines: `ExecStart=/usr/bin/node bootstrap/ssr/app.js`, and
+`Environment=NODE_ENV=production` below it. `systemctl enable --now my-app my-app-node` starts both.
 
 ### HTTPS
 
-Put a server for it in front, such as nginx or a load balancer, which passes requests on to port 8000:
+Put a server for it in front, such as nginx or a load balancer, which passes requests on to port 8000.
+[`deploy/nginx.conf`](https://github.com/AhmedElBanna80/laravel-rsc/blob/master/deploy/nginx.conf) does so for nginx.
 
-- Tell Laravel to trust it, with `middleware.trust_proxies(…)` in `src/app.rs`. Then it knows the visitor's address and uses `https`.
+- It must pass on the host that the visitor asked for. nginx does not do so by itself, and then your program answers each page with `400`,
+  while `/up` still works.
+- It must say who the visitor is and that they came by `https`, and your program must trust it. In `src/app.rs`, with the address of that server:
+
+  ```rust
+  .with_middleware(|middleware, _| {
+      middleware.trust_proxies(["127.0.0.1"]);
+      middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
+  })
+  ```
+
 - It must pass responses on as they come, or slow parts come late. nginx does so by itself for pages with slow parts, because they have the
   header `X-Accel-Buffering: no`.
 - For a CDN, see `#[stored_page(cdn)]` in [the README](../README.md).
@@ -97,22 +123,22 @@ own: only there can it go on with the slow parts of a page.
 - **Both:** `npx inertia-rsc doctor --url https://example.com/` on your own computer says whether that page comes with HTML.
 
 **When Node is gone,** pages still come. They have no HTML before their scripts run, so visitors see them later, and some search engines see
-nothing. Your program says so in its log, and to `on_request_error`, once each time. Do not stop your program for it.
+nothing. Your program says so in its log, and to `on_request_error`, once each time, but not again within a minute. Do not stop your program for it.
 
 ## In a container
 
 [`deploy/`](https://github.com/AhmedElBanna80/laravel-rsc/tree/master/deploy) in this repository has a container file. Each week GitHub builds
 two apps with it and looks at them in a browser: an example, and Laravel's starter app with this library.
 
-1. Copy the folder `deploy/` next to your `Cargo.toml`. `check.sh` and `EGM.md` in it are only for this repository.
+1. Copy the folder `deploy/` next to your `Cargo.toml`. `check.sh`, `proxied.mjs` and `EGM.md` in it are only for this repository.
 2. Look for the two lines that the container needs: `noExternal` ([above](#build)) and `.health("/up")` ([above](#is-it-working)). It asks exactly
    that address.
 3. As long as the library is not published, its packages must be inside your app's folder. The container sees nothing else.
 4. Build it. `my-app` after `BIN=` is the `name` in your `Cargo.toml`:
 
    ```sh
-   docker build -f deploy/Dockerfile --build-arg BIN=my-app -t my-app .
-   docker run --rm my-app ./app key:generate --show
+   docker build -f deploy/Dockerfile --build-arg BIN=my-app -t my-app:1 .
+   docker run --rm my-app:1 ./app key:generate --show
    ```
 
 5. Write your settings in a file, here `production.env`, and keep it out of the repository. `APP_ENV`, `APP_DEBUG`, `INERTIA_SSR`, `NODE_ENV` and
@@ -121,14 +147,15 @@ two apps with it and looks at them in a browser: an example, and Laravel's start
 6. Create the tables, and start it:
 
    ```sh
-   docker run --rm --env-file production.env my-app ./app migrate --force
-   docker run -d --name my-app-1 --restart unless-stopped -p 127.0.0.1:8000:8000 --env-file production.env my-app
+   docker run --rm --env-file production.env my-app:1 ./app migrate --force
+   docker run -d --name my-app-1 --restart unless-stopped -p 127.0.0.1:8000:8000 --env-file production.env my-app:1
    ```
 
    Only this computer reaches the container now.
 7. Put a server for [HTTPS](#https) in front of it, as without a container. If that runs on another computer, leave out `127.0.0.1:`, and let only
    that one reach the port.
-   For `trust_proxies`, a proxy on this computer is not `127.0.0.1`: your program sees an address of Docker's network, often `172.17.0.1`.
+   For `trust_proxies`, a proxy on this computer is not `127.0.0.1`: your program sees an address of Docker's network, which is in `172.16.0.0/12`
+   unless you have changed that.
 
 To try it on your own computer, `APP_URL` is `http://localhost:8000`.
 
@@ -137,13 +164,15 @@ To try it on your own computer, `APP_URL` is `http://localhost:8000`.
 - The image has no compiler, no source files and no `.env`. For `VITE_…` settings add an `ARG` for each above `npm run build:ssr` in the
   `Dockerfile`, and give them with `--build-arg`.
 - `Cargo.lock` and `package-lock.json` decide which versions are built, so they must be there.
-- What is written to `storage/` is gone with the container. Keep uploads and a SQLite database elsewhere.
+- What is written in the container is gone with it, also a SQLite database. To keep files, make a folder that the container's user, which
+  has the number 1000, can write to, and add `-v /srv/my-app-data:/data` to both commands of step 6. The database is then
+  `DATABASE_URL=sqlite:///data/app.sqlite?mode=rwc`.
 
 ## Changing to a new version
 
 **With containers or several servers**, without a moment in which nobody answers:
 
-1. Run the migrations. The old version still runs, so they must leave what it uses.
+1. Build the new version, in a container as `my-app:2`, and run its migrations. The old version still runs, so they must leave what it uses.
 2. Start the new version beside the old one. A second container on the same computer needs a name and a port of its own, such as
    `--name my-app-2 -p 127.0.0.1:8001:8000`.
 3. Wait until `docker ps` says `healthy`, so your program answers at `/up`. Then ask Node in the new container. It prints `200`:
@@ -156,9 +185,11 @@ To try it on your own computer, `APP_URL` is `http://localhost:8000`.
 5. Stop the old one with `SIGTERM`. It finishes the requests that it has, for up to 20 seconds (`SERVER_SHUTDOWN_TIMEOUT`). Give it longer
    than that before you force it: `docker stop` waits only 10 seconds unless you say `-t 30`.
 
-**On one server by hand**, both versions want the same two ports. Move the new program into the place of the old one
-with `mv`, because Linux refuses to write into a program that runs. Replace the other files, run the migrations, and restart both services. Nobody
-is answered for the moment in which your program restarts.
+To go back, start the old image again and send visitors to it.
+
+**On one server by hand**, both versions want the same two ports. Copy the new files into a folder beside the old one, with the same `.env`, and
+run the migrations there. Then stop both services, give the new folder the name of the old one, and start them. Nobody is answered for that moment.
+Keep the old folder: to go back, change the names again. What the app has written to `storage/` must come along.
 
 **Pages that are open meanwhile** keep working. When the scripts have changed, their next visit loads the page in full, and what was typed there is
 lost. A component in `lazy` that such a page has not shown yet cannot be loaded, because its file is gone with the old version.
