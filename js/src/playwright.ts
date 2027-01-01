@@ -78,7 +78,7 @@ const isTakenOver = (all: boolean): boolean => {
       // `keepPages` has one around each page. React takes over what is in it after the rest.
       if (fiber.tag === ACTIVITY && fiber.memoizedState !== null) return false;
       if (fiber.tag === SUSPENSE && fiber.memoizedState !== null) {
-        // HTML that is complete, and that React has yet to take over, starts with `$`. `$?` and `$~` still wait for the server,
+        // HTML that is complete, and that React has yet to take over, starts with `$`. `$?` and `$~` are not on screen yet,
         // and with `$!` the browser draws the part itself.
         const html = fiber.memoizedState.dehydrated;
         if (all || html?.data === '$') return false;

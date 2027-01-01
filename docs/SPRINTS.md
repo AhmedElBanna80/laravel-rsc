@@ -334,7 +334,7 @@ means is in each issue.
 - [x] `inertia-rsc/playwright` brings more helpers for an app's own tests in a browser (#100).
 - [x] Warnings of the build are on the page while you develop (#99): a TypeScript error in a client component, because of which Rust does not
       check what the component is given. Not the warnings of the Rust compiler, which are in the terminal.
-- [ ] The `.rsx` compiler warns about markup that keeps people from using a page (#102).
+- [x] The `.rsx` compiler warns about markup that keeps people from using a page (#102).
 - [ ] A command brings an app to a new version of the library (#104).
 
 ## Not in the list

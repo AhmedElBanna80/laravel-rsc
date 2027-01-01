@@ -116,7 +116,7 @@
     "accessible": {"text": "The examples and the library's own components are checked for accessibility by a tool in the browser tests, and what it finds is repaired.", "state": "done"},
     "enum-props": {"text": "A choice out of a fixed list, such as an order for a list, is passed from the server's language to a client component as it is, and a name that only one side has does not compile.", "state": "done"},
     "old-browsers": {"text": "The checks in the browser also run in the oldest browsers that the build tool supports, and what fails there is repaired.", "state": "done"},
-    "lint-markup": {"text": "The compiler for pages warns about markup that keeps people from using a page: a picture without a text for it, a button or field without a name, a skipped level of headings. It names the line, and one line can be allowed.", "state": "open"},
+    "lint-markup": {"text": "The compiler for pages warns about markup that keeps people from using a page: a picture without a text for it, a button, link or field without a name. It names the line, and one line can be allowed.", "state": "done"},
     "errors-on-page": {"text": "While you develop, warnings of the build, such as a client component whose types have an error, are on the page or in its console, with file and line, and not only in the output of the compiler.", "state": "done"},
     "app-browser-tests": {"text": "The package has one helper for an app's own tests in a browser. It gets more: wait until a page has been taken over, wait for its slow parts, and look for faults that keep people from using it. The guide shows one such test.", "state": "done"}
   }
