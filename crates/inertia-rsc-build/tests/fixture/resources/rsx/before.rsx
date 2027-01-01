@@ -14,6 +14,7 @@ pub fn page(price: u32, hint: Option<&str>, names: &[&str], rest: Props) -> Node
         {names.iter().map(|name| <Name name={name} />)}
         <Panel style={prop_cases::Style { tone: "info", size: None }}>New</Panel>
         <b>{total}</b>
+        <i lang={"en"}>{"One"}</i>
         <Link href="/films">Films</Link>
     </section>
 }

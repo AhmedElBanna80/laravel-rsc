@@ -33,7 +33,7 @@ The steps for one file:
 - `Emitter::file` writes normal code. `Emitter::quick_file` writes code for a debug build, as `Quick`.
   [emit.rs: `Emitter`, `file`, `quick_file`, `Quick`]
   - `template` writes a call with the template of a piece of markup, as JSON, and its holes: what only Rust can make. `drawn` makes the
-    JSON, and `hole` the code. `crates/inertia-rsc/src/quick_markup.rs` draws it. [emit.rs: `template`, `drawn`, `hole`]
+    JSON, and `hole` the code. `{"…"}` is a text there, because the texts of a Markdown file are written so. `crates/inertia-rsc/src/quick_markup.rs` draws it. [emit.rs: `template`, `drawn`, `hole`, `only_text`]
 - `Manifest::parse` and `Manifest::stale` read `client-props.json` and compare it with the files. `built_in` has the props of `Link`,
   `Head`, `Form`, `Image`, `Slot` and `Script`. [manifest.rs: `Manifest`, `parse`, `stale`, `built_in`]
 - `to_rsx` translates an `.mdx` file, with the options in `Wishes`. [mdx.rs: `to_rsx`, `Wishes`]

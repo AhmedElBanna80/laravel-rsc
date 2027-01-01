@@ -21,6 +21,7 @@ pub fn page(price: u32, hint: Option<&str>, names: &[&str], rest: Props) -> Node
         {total}
         <p dangerouslySetInnerHTML="<i>1</i>" />
         <hr />
+        <i lang={"fr"} title={"a \"b\" \u{e9}\t"}>{" Deux\n \\ '"}<b>{"{}"}</b></i>
         <Link href="/films">Films <b>here</b></Link>
     </article>
 }

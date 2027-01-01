@@ -47,7 +47,9 @@ try {
   check('a new tag is there before the build', await isQuick(HEADING, '<h1><b>Films</b></h1>', 'h1 > b', 'Films'), took);
   const summary = await page.locator('.card p:not(.muted)').first().textContent();
   check('also one around Rust code', await isQuick('<p>{&movie.summary}</p>', '<blockquote><p>It is: {&movie.summary}</p></blockquote>', '.card blockquote > p', `It is: ${summary}`), took);
-  check('and the page is the same after the build', (await isBuilt()) && (await shows('.card blockquote > p', `It is: ${summary}`)));
+  const LINK = '<p><Link href="/ask">Ask about the movies</Link></p>';
+  check('and one that has moved', await isQuick(`${HEADING}\n        ${LINK}`, `${LINK}\n        ${HEADING}`, 'p + h1', 'Movies'), took);
+  check('and the page is the same after the build', (await isBuilt()) && (await shows('p + h1', 'Movies')));
 
   const began = Date.now();
   save(HEADING, '<h1>{"FILMS".to_lowercase()}</h1>');

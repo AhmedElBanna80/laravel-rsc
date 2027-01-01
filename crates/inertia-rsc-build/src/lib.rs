@@ -386,6 +386,10 @@ mod tests {
         let same = [
             ("<p>{a}</p>", "<b id=\"x\">{a}</b>"),
             ("<p>{a}</p>", "<div>\n<hr/>\n<p>\n{a}</p></div>"),
+            (
+                "<p>{\"a\"}{b}</p>",
+                "<p title={\"c\"}>{\"d \\\"\\u{e9}\"}<b>e</b>{b}</p>",
+            ),
             ("<p>{a + b}</p>", "<p>{a // tax\n + b}</p>"),
             ("<p>{x.map(|i|\n i)}</p>", "<p>{x.map(|i| i)}</p>"),
             ("<><hr/>{a}</>", "<>{a}<hr/></>"),
@@ -412,8 +416,9 @@ mod tests {
             ("<p>{a}</p>", "<p title={a}></p>"),
             ("<p title={a} />", "<p lang={a} />"),
             ("<p>{a // tax\n + b}</p>", "<p>{a // tax + b\n}</p>"),
-            ("<p>{\"a b\"}</p>", "<p>{\"a  b\"}</p>"),
-            ("<p>{\"/* a */\"}</p>", "<p>{\"\"}</p>"),
+            ("<p>{f(\"a b\")}</p>", "<p>{f(\"a  b\")}</p>"),
+            ("<p>{f(\"/* a */\")}</p>", "<p>{f(\"\")}</p>"),
+            ("<p>{\"a\"}</p>", "<p>{\"a\" + b}</p>"),
             ("<p>{r#\"a // b\"#}</p>", "<p>{r#\"a \"#}</p>"),
             ("<p>{a & &b}</p>", "<p>{a && b}</p>"),
             ("<p>{return a}</p>", "<p>{returna}</p>"),
@@ -425,6 +430,20 @@ mod tests {
         for (old, new) in others {
             assert_ne!(quick(old).module, quick(new).module, "{old} and {new}");
         }
+    }
+
+    #[test]
+    fn the_texts_of_a_markdown_file_are_in_its_templates() {
+        let module = |source: &str| {
+            let rsx = crate::mdx::to_rsx(source, crate::mdx::Wishes::default()).unwrap();
+            let made = super::compile_quick(&rsx, &Manifest::default(), "guide").unwrap();
+            made.module
+        };
+        let old = module("# One\n\nA text with {1}.\n\n- a\n");
+        let new = "# One\n\nA *new* \"text\" with {1}, `code` and\nmore é.\n\n- a\n- b\n\n![c](d.jpg)\n\n> e\n";
+        assert_eq!(old, module(new));
+        assert_ne!(old, module("# Two\n\nA text with {1}.\n\n- a\n"));
+        assert_ne!(old, module("# One\n\nA text with {2}.\n\n- a\n"));
     }
 
     #[test]

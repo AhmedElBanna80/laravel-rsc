@@ -158,7 +158,10 @@ impl<'a> Emitter<'a> {
         match child {
             Child::Text(text) => Ok(json!(text)),
             Child::Element(e) => self.drawn_element(e),
-            Child::Expr(_) => self.hole("Hole::node(", |it| it.code_of(child)),
+            Child::Expr(pieces) => match only_text(pieces) {
+                Some(text) => Ok(json!(text)),
+                None => self.hole("Hole::node(", |it| it.code_of(child)),
+            },
         }
     }
 
@@ -175,6 +178,9 @@ impl<'a> Emitter<'a> {
             attrs.push(match &a.value {
                 AttrValue::True if a.name != RAW => json!([a.name, true]),
                 AttrValue::Text(text) => json!([a.name, text]),
+                AttrValue::Expr(pieces) if a.name != SPREAD && only_text(pieces).is_some() => {
+                    json!([a.name, only_text(pieces)])
+                }
                 _ => self.hole(&format!("Hole::props({RSC}::Props::new()"), |it| it.prop(a))?,
             });
         }
@@ -653,6 +659,34 @@ impl<'a> Emitter<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// What `{"…"}` says, when that is all. Every text of a Markdown file is written so.
+fn only_text(pieces: &[Piece]) -> Option<String> {
+    let [Piece::Rust { code, .. }] = pieces else {
+        return None;
+    };
+    let mut rest = code.trim().strip_prefix('"')?.chars();
+    let mut text = String::new();
+    loop {
+        match rest.next()? {
+            '"' => return rest.as_str().is_empty().then_some(text),
+            '\\' => text.push(match rest.next()? {
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                '0' => '\0',
+                same @ ('\\' | '"' | '\'') => same,
+                'u' => {
+                    let (number, after) = rest.as_str().strip_prefix('{')?.split_once('}')?;
+                    rest = after.chars();
+                    char::from_u32(u32::from_str_radix(number, 16).ok()?)?
+                }
+                _ => return None, // Rare. It waits for the build.
+            }),
+            c => text.push(c),
+        }
     }
 }
 
