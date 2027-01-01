@@ -17,6 +17,8 @@ pub fn page(place: Place, location: Location, style: AlarmStyle, detail: &Detail
         <VenueMap venue={&place} zoom={12} />
         <VenueMap venue={places[0]} zoom={places[usize::from(true) - 1]} />
         <VenueMap venue={*place} zoom={12} />
+        <VenueMap venue={detail.places()[0]} zoom={12} />
+        <VenueMap venue={detail.places().first().unwrap().name} zoom={12} />
         <Panel footers={footers}>Text</Panel>
         <VenueMap venue={detail.address} zoom={style} />
         <VenueMap venue={location} zoom={1} />
