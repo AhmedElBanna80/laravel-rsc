@@ -79,7 +79,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   // runs, without what Cargo's own settings give to `cargo run`.
   let program: string | undefined;
   let hasMistake = false;
-  const quick = new QuickTexts(root);
+  const quick = new QuickTexts(root, (line) => logger.info(line, { timestamp: true }));
   let isReady = false;
   const isRunning = () => app !== undefined && app.exitCode === null && app.signalCode === null;
 

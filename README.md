@@ -201,7 +201,8 @@ line in your `.rsx` file, until it is repaired.
   again. Vite gives the new text to the running app, and the build follows as always. Only a debug build can do this: a release
   build has its texts in the program. It works for what is written in the markup of an `.rsx` or Markdown file, and not for a text
   in Rust code, such as `{format!("…")}`, or for what a client component is given, whose type is checked. While a change of Rust code is
-  still being built, a new text is shown with the old code for a moment. Not tried on Windows.
+  still being built, a new text is shown with the old code for a moment. A `build.rs` that is slow, or that makes something else without
+  cargo, turns this off, and Vite says so. Not tried on Windows.
 - Any other change in the movie app is on the page after about 4 seconds, half of it for
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
   build about a third faster.

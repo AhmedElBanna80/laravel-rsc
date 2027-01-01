@@ -30,7 +30,8 @@ test('only changed texts are given, and only when nothing else has changed', { s
   chmodSync(program, 0o755);
   mkdirSync(join(root, 'out/rsx'), { recursive: true });
   writeFileSync(join(root, 'out/rsx/texts.json'), JSON.stringify({ 'pages 1': ['a', 'b'], 'other 1': ['c'] }));
-  const texts = new QuickTexts(root);
+  const said = [];
+  const texts = new QuickTexts(root, (line) => said.push(line));
   const given = () => JSON.parse(readFileSync(texts.file, 'utf8'));
 
   save({ 'pages 1': ['a', 'new'], 'other 1': ['c'] });
@@ -58,11 +59,26 @@ test('only changed texts are given, and only when nothing else has changed', { s
   texts.starts();
   assert.equal(existsSync(texts.file), false, 'a new app has its own');
 
-  // One that needs long is tried once.
+  // One that needs long is tried twice, and not again after each build.
   writeFileSync(program, '#!/bin/sh\necho x >> tries\nexec sleep 5\n');
-  built();
-  built();
+  for (let build = 0; build < 5; build++) built();
   assert.equal(await texts.give(), false);
-  assert.equal(readFileSync(join(root, 'tries'), 'utf8'), 'x\n');
+  assert.equal(readFileSync(join(root, 'tries'), 'utf8'), 'x\nx\n');
+  assert.equal(said.length, 1, said.join());
+  texts.end();
+});
+
+test('a build script that writes into the source does not start builds without end', { skip: process.platform === 'win32' && 'the stand-in for the build script is a script' }, (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'quick-texts-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const program = join(root, 'build');
+  writeFileSync(program, `${PROGRAM}echo x >> generated.rs\n`);
+  chmodSync(program, 0o755);
+  mkdirSync(join(root, 'out/rsx'), { recursive: true });
+  for (const file of ['next.json', 'out/rsx/texts.json']) writeFileSync(join(root, file), '{"pages 1":["a"]}');
+  const texts = new QuickTexts(root);
+  // Each time it writes, Vite sees a change and builds again.
+  for (let build = 0; build < 5; build++) texts.hasBuilt(script(root, 'app', program).join('\n'));
+  assert.equal(readFileSync(join(root, 'generated.rs'), 'utf8'), 'x\n');
   texts.end();
 });
