@@ -153,7 +153,7 @@ function bringUp(): void {
   if (outcome.changed.includes('package.json')) install(['install'], outcome);
   report(outcome);
   if (outcome.byHand.length > 0) console.log(`\nTo change by hand, from ${outcome.from} to ${own.version}, where your app has it:\n${outcome.byHand.map((step) => `  - ${step}`).join('\n')}`);
-  console.log('\nNext: `cargo build`, which brings Cargo.lock up to date, and then `npx inertia-rsc doctor`.');
+  console.log('\nNext: `npx inertia-rsc props`, `cargo build`, which brings Cargo.lock up to date, and `npx inertia-rsc doctor`.');
 }
 
 type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -161,12 +161,11 @@ type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun';
 /** What the app installs its packages with. */
 function manager(): Manager {
   const locks: [string, Manager][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
-  // In a workspace it is in a folder above.
-  for (let folder = process.cwd(); ; folder = dirname(folder)) {
-    const found = locks.find(([lock]) => existsSync(join(folder, lock)));
-    if (found) return found[1];
-    if (existsSync(join(folder, '.git')) || folder === dirname(folder)) return 'npm';
-  }
+  // In a workspace it is in a folder above, but not outside of the repository.
+  const folders = [process.cwd()];
+  while (!existsSync(join(folders.at(-1)!, '.git')) && folders.at(-1) !== dirname(folders.at(-1)!)) folders.push(dirname(folders.at(-1)!));
+  const inside = existsSync(join(folders.at(-1)!, '.git')) ? folders : folders.slice(0, 1);
+  return inside.flatMap((folder) => locks.filter(([lock]) => existsSync(join(folder, lock))))[0]?.[1] ?? 'npm';
 }
 
 function install(args: string[], outcome: Outcome): void {

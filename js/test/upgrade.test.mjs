@@ -1,7 +1,7 @@
 // `npx inertia-rsc@latest upgrade`. `starter` holds files of Laravel's own starter app (0.7.0, MIT).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -39,7 +39,7 @@ test('an older app comes to this version, and nothing else changes', (t) => {
   const { changed, left, from, byHand } = upgrade(folder, own);
   assert.deepEqual(changed.sort(), ['Cargo.toml', 'package.json']);
   assert.deepEqual([left, from], [[], '1.13.0']);
-  assert.deepEqual(byHand, CHANGES.map(({ version, change }) => `${version}: ${change}`));
+  assert.deepEqual(byHand, CHANGES.filter(({ version }) => compare(version, '1.13.0') > 0).map(({ version, change }) => `${version}: ${change}`));
   assert.deepEqual(all(), before.map((text) => text.replaceAll('^1.13.0', own.version).replaceAll('1.13.0', own.version).replaceAll('19.2.0', REACT)));
   assert.match(read('Cargo.toml'), new RegExp(`^inertia-rsc = "=${own.version}"$`, 'm'));
   assert.match(read('package.json'), new RegExp(`"inertia-rsc": "${own.version}"`));
@@ -64,16 +64,15 @@ test('what it refuses, before it changes anything', (t) => {
     [(one) => one.write('Cargo.toml', one.read('Cargo.toml').replaceAll('=1.13.0', '=99.0.0')), /newer than/],
     [(one) => one.write('Cargo.toml', one.read('Cargo.toml').replace(/^laravel-rust = .*$/m, 'laravel-rust = "0.6"')), /needs laravel-rust 0\.7/],
     [(one) => rmSync(join(one.folder, 'Cargo.toml')), /no Cargo\.toml and package\.json/],
-    [(one) => {
-      one.write('Cargo.toml', one.read('Cargo.toml').replace(/^inertia-rsc.*\n/gm, ''));
-      one.write('package.json', one.read('package.json').replace(/ *"inertia-rsc":.*\n/, ''));
-    }, /does not have inertia-rsc yet/],
+    [(one) => one.write('Cargo.toml', one.read('Cargo.toml').replace(/^inertia-rsc.*\n/gm, '')), /Cargo\.toml does not have inertia-rsc yet/],
+    [(one) => one.write('package.json', one.read('package.json').replace('"inertia-rsc"', '"other"')), /package\.json does not have inertia-rsc/],
   ]) {
     const one = app(t);
     change(one);
-    const before = one.read('package.json');
+    const files = () => ['package.json', 'Cargo.toml'].map((file) => existsSync(join(one.folder, file)) && one.read(file));
+    const before = files();
     assert.throws(() => upgrade(one.folder, own), why);
-    assert.equal(one.read('package.json'), before);
+    assert.deepEqual(files(), before);
   }
 });
 
@@ -116,6 +115,43 @@ test('an app that is its own workspace, and one on another Laravel', (t) => {
   assert.throws(() => upgrade(folder, own), /needs laravel-rust 0\.7/);
 });
 
+test('a workspace above that is not that of the app does not count', (t) => {
+  const { folder, write } = app(t);
+  const other = join(folder, 'other');
+  cpSync(folder, join(tmpdir(), `${folder.split('/').at(-1)}-copy`), { recursive: true });
+  const copy = join(tmpdir(), `${folder.split('/').at(-1)}-copy`);
+  t.after(() => rmSync(copy, { recursive: true }));
+  cpSync(copy, other, { recursive: true });
+  writeFileSync(join(other, 'Cargo.toml'), readFileSync(join(other, 'Cargo.toml'), 'utf8').replace(/^laravel-rust = .*$/m, 'laravel-rust = { git = "https://a.be" }'));
+  write('Cargo.toml', '[workspace.dependencies]\nlaravel-rust = "0.6"\n');
+  rmSync(join(other, '.git'), { recursive: true });
+  rmSync(join(folder, '.git'), { recursive: true });
+  assert.deepEqual(upgrade(other, own).changed.sort(), ['Cargo.toml', 'package.json']);
+});
+
+test('the command names what it changed, and the package manager of the repository', (t) => {
+  const cli = join(root, 'js/dist/props/cli.js');
+  const run = (folder) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'upgrade', '--no-install'], { cwd: folder, encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return stdout;
+  };
+  const { folder, write, git } = app(t);
+  const member = join(folder, 'web');
+  mkdirSync(member);
+  for (const file of ['package.json', 'Cargo.toml']) cpSync(join(folder, file), join(member, file));
+  write('pnpm-lock.yaml', '');
+  git('add', '-A');
+  git('commit', '-qm', 'mine');
+  const said = run(member);
+  assert.match(said, /Changed:\n {2}package\.json\n {2}Cargo\.toml\n/);
+  assert.match(said, /install the packages: pnpm install\n/);
+  assert.match(said, /from 1\.13\.0 to .*\n {2}- 1\.14\.0: /);
+  rmSync(join(folder, '.git'), { recursive: true }); // Then a lock file above can be of something else.
+  write('web/package.json', readFileSync(join(member, 'package.json'), 'utf8').replace(own.version, '1.13.0'));
+  assert.match(run(member), /install the packages: npm install\n/);
+});
+
 test('without git, and with the line ends of Windows', (t) => {
   const { folder, read, write } = app(t);
   rmSync(join(folder, '.git'), { recursive: true });
@@ -140,6 +176,8 @@ inertia-rsc = { path = "../y", version = "5.0.0" }
 `;
   const places = inCargoToml(text, ['inertia-rsc', 'inertia-rsc-build']);
   assert.deepEqual(places.map(({ name, written }) => [name, written]), [['inertia-rsc', '=1.2.3'], ['inertia-rsc-build', '1.2.4'], ['inertia-rsc', '{ path = "../x" }']]);
+  const table = inCargoToml("[dependencies.inertia-rsc]\ngit = \"https://a.be\"\n\n[build-dependencies.inertia-rsc-build]\nversion = '1.2.3'\n[dependencies.inertia-rsc]\nworkspace = true", ['inertia-rsc', 'inertia-rsc-build']);
+  assert.deepEqual(table.map(({ written }) => written), ['git = "https://a.be"', '1.2.3', 'workspace = true']);
   for (const { at, written } of places.slice(0, 2)) assert.equal(text.slice(at, at + written.length), written);
 });
 
@@ -147,7 +185,8 @@ test('the list of changes by hand', () => {
   assert.ok(compare('1.9.0', '1.10.0') < 0 && compare('2.0.0', '1.99.9') > 0 && compare('1.2.3', '1.2.3') === 0);
   assert.deepEqual(CHANGES.map(({ version }) => version), CHANGES.map(({ version }) => version).sort(compare));
   assert.ok(CHANGES.every(({ version }) => /^\d+\.\d+\.\d+$/.test(version) && compare(version, own.version) <= 0));
-  assert.equal(changesBetween('1.16.0', '1.23.0').length, 0);
+  assert.equal(changesBetween('1.16.0', '1.21.0').length, 0);
+  assert.match(changesBetween('1.10.0', '1.11.0').join(), /inertia_rsc::typescript/);
   assert.match(changesBetween('1.13', '1.15.0').join(), /^1\.14\.0: /);
   assert.match(changesBetween('1.23.0', '1.24.0').join(), /Accepts/);
 });

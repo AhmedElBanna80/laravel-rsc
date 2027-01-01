@@ -5,13 +5,15 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-import { LARAVEL, SKILL, laravelOf, type Outcome } from './init.js';
+import { LARAVEL, SKILL, type Outcome } from './init.js';
 import type { Own } from './doctor.js';
 
 /** What an app must change itself, from the version on that needs it. Add to it with each change that can stop an app. The newest is last. */
 export const CHANGES: { version: string; change: string }[] = [
+  { version: '1.11.0', change: 'Objects that an action takes or returns are compared with the type of the component, field by field. Their structs need `#[inertia_rsc::typescript]`, and a difference stops `cargo build`.' },
   { version: '1.14.0', change: '`Node::Text`, and the names in `ElementType` and `ClientReference`, hold a `Cow`. Code that builds these by hand needs `.into()`.' },
   { version: '1.16.0', change: 'A function with `#[stored_page]` no longer takes `Consent`, because its page is the same for everyone. Read it in a part inside `<Suspense>`: `let consent: Consent = connection().await.extract().await?`.' },
+  { version: '1.22.0', change: '`export_pages` stops at a page whose first HTML failed, and names it. Before, the page was written without it.' },
   {
     version: '1.24.0',
     change: 'An enum with `#[typescript]` and without data goes to a client component by itself. Take out your own `impl Accepts<ts::string>` for such an enum, or for a reference to it: Rust says "conflicting implementations".',
@@ -42,27 +44,42 @@ export function inPackageJson(text: string, names: string[]): Place[] {
       .map((found) => ({ name: found[1]!, at: table.indices![1]![0] + found.indices![2]![0], written: found[2]! })));
 }
 
-/** In the dependencies of Cargo.toml, not in `[patch.…]`. A crate without a version, such as one of a folder, has the text that it has. */
+/** In the dependencies of Cargo.toml, not in `[patch.…]`. One without a version, such as a folder, has `at: -1` and what is there instead. */
 export function inCargoToml(text: string, names: string[]): Place[] {
   const places: Place[] = [];
   let table = '';
   let start = 0;
+  /** A table for one crate, `[dependencies.inertia-rsc]`, and its lines until there is a version. */
+  let own: { name: string; lines: string[] } | undefined;
+  const close = () => {
+    if (own) places.push({ name: own.name, at: -1, written: own.lines.join(', ') || 'nothing' });
+    own = undefined;
+  };
   for (const line of text.split('\n')) {
     const header = /^\s*\[([^\]]+)\]/.exec(line);
-    if (header) table = header[1]!.trim();
-    const [, outer, own] = /^((?:.*\.)?(?:build-|dev-)?dependencies)(?:\.([\w-]+))?$/.exec(table) ?? [];
+    if (header) {
+      close();
+      table = header[1]!.trim();
+      const name = /^(?:.*\.)?(?:build-|dev-)?dependencies\.([\w-]+)$/.exec(table)?.[1];
+      if (name && names.includes(name) && !table.startsWith('patch')) own = { name, lines: [] };
+    }
     const key = /^\s*([\w-]+)((?:\.[\w-]+)?\s*=\s*)(.*?)\s*$/d.exec(line);
-    if (outer && !table.startsWith('patch') && key) {
-      const name = own ?? key[1]!;
-      if (names.includes(name) && own && key[1] === 'workspace') places.push({ name, at: -1, written: 'workspace = true' });
-      // `inertia-rsc = "1.0.0"`, `inertia-rsc = { version = "1.0.0" }`, or `version = "1.0.0"` in a table of its own.
-      const quoted = (own ? key[1] === 'version' && /^"([^"]*)"/d : /^(?:"|\{.*?\bversion\s*=\s*")([^"]*)"/d) || undefined;
-      const found = quoted?.exec(key[3]!);
-      if (names.includes(name) && found) places.push({ name, at: start + key.indices![3]![0] + found.indices![1]![0], written: found[1]! });
-      else if (names.includes(name) && !own) places.push({ name, at: -1, written: /\.workspace/.test(key[2]!) ? 'workspace = true' : key[3]! });
+    const add = (name: string, found: RegExpExecArray) => places.push({ name, at: start + key!.indices![3]![0] + found.indices![1]![0], written: found[1]! });
+    if (key && own) {
+      const found = key[1] === 'version' && /^["']([^"']*)["']/d.exec(key[3]!);
+      if (found) {
+        add(own.name, found);
+        own = undefined;
+      } else own.lines.push(line.trim());
+    } else if (key && names.includes(key[1]!) && /^(?:.*\.)?(?:build-|dev-)?dependencies$/.test(table) && !table.startsWith('patch')) {
+      // `inertia-rsc = "1.0.0"`, or `inertia-rsc = { version = "1.0.0" }`.
+      const found = /^(?:["']|\{.*?\bversion\s*=\s*["'])([^"']*)["']/d.exec(key[3]!);
+      if (found) add(key[1]!, found);
+      else places.push({ name: key[1]!, at: -1, written: /\.workspace/.test(key[2]!) ? 'workspace = true' : key[3]! });
     }
     start += line.length + 1;
   }
+  close();
   return places;
 }
 
@@ -80,13 +97,17 @@ export function upgrade(root: string, own: Own): Upgrade {
   if (cargo === undefined || json === undefined) throw new Error('This folder has no Cargo.toml and package.json. Run this in the folder of a Laravel Rust app.');
   const workspace = above(root);
   const shared = workspace && readFileSync(workspace, 'utf8');
-  const laravel = laravelOf(cargo) ?? laravelOf(shared ?? '');
+  const asked = (text: string) => inCargoToml(text, ['laravel-rust']);
+  const [framework] = asked(cargo);
+  const laravel = VERSION.exec((framework && isShared(framework) ? asked(shared ?? '')[0] : framework)?.written ?? '')?.[1];
   if (laravel !== undefined && laravel !== LARAVEL && !laravel.startsWith(`${LARAVEL}.`)) {
     throw new Error(`inertia-rsc ${to} needs laravel-rust ${LARAVEL}, and the app asks for ${laravel}. Upgrade the app first: https://laravel.com/rust/docs/upgrade`);
   }
 
   const files = [{ file: 'package.json', text: json, places: inPackageJson(json, ['inertia-rsc', ...REACT]) }];
   const crates = inCargoToml(cargo, CRATES);
+  if (crates.length === 0) throw new Error('Cargo.toml does not have inertia-rsc yet. `npx inertia-rsc init` adds it.');
+  if (!files[0]!.places.some(({ name }) => name === 'inertia-rsc')) throw new Error(`package.json does not have inertia-rsc. Add it: npm install --save-exact inertia-rsc@${to}`);
   files.push({ file: 'Cargo.toml', text: cargo, places: crates.filter((place) => !isShared(place)) });
   // Then the version is in the workspace, whose file can be this one.
   if (workspace && shared && crates.some(isShared) && relative(root, workspace) !== 'Cargo.toml') {
@@ -114,7 +135,6 @@ export function upgrade(root: string, own: Own): Upgrade {
     }
     if (after !== text) writes.set(file, after);
   }
-  if (files.every(({ places }) => places.every(({ name }) => REACT.includes(name)))) throw new Error('This app does not have inertia-rsc yet. `npx inertia-rsc init` adds it.');
   const newer = older.find((version) => compare(version, to) > 0);
   if (newer) throw new Error(`This app has inertia-rsc ${newer}, which is newer than ${to}, the version of this command.`);
 

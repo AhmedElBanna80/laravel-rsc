@@ -14,7 +14,7 @@ of its commands do their work in [the folder above](../EGM.md). A source in brac
 | --- | --- | --- |
 | `init [--no-install]` | Adds the library to the app in this folder, and installs React and its decoder. `--no-install` only names the install command. [cli.ts:`setUp`] | This is no app for it. A failed install is listed under "Left to you", with exit code 0. |
 | `make page <Name> [--path /x]` | Makes the markup, handler, client page and route of a new page. [cli.ts:`make`] | It cannot make the page. |
-| `upgrade [--no-install]` | Brings the app to the version of this package, installs the packages, and tells what to change by hand. [cli.ts:`bringUp`] | Changes that are not committed, an app that is newer, one without the library or its files, or another version of Laravel. |
+| `upgrade [--no-install]` | Brings the app to the version of this package, installs the packages, and tells what to change by hand. [cli.ts:`bringUp`] | Changes that are not committed, an app that is newer, one without the library or its files, or another version of Laravel. Not a failed install, as with `init`. |
 | `doctor [--url <address>]` | Says what is wrong in this app. With `--url` it also looks at that page. [cli.ts:`examineApp`] | A finding is `wrong`, also when the address does not answer. |
 | `lsp` | Runs the language server on stdin and stdout. [cli.ts:`serve`] | |
 | `fmt [--check] [files or folders]` | Formats `.rsx` files, those in `resources/rsx` if none are named. `--check` only names those that are not formatted. [cli.ts:`formatFiles`] | A file cannot be formatted, a named file or `resources/rsx` is missing, or `--check` found one that is not formatted. |
@@ -82,7 +82,7 @@ These are also in the table "Names shared with Rust" of [js/src/EGM.md](../EGM.m
 - `init` and `make page` change files of the app. [cli.ts:`setUp`, `make`]
 - `fmt` runs `rustfmt`, which must be installed. [cli.ts:`formatFiles`]
 - `init` runs a package manager, which uses the network. [cli.ts:`setUp`]
-- `init` and `upgrade` start the package manager of the app, whose lock file is in its folder or one above. [cli.ts:`install`, `manager`]
+- `init` and `upgrade` start the package manager of the app, whose lock file is in its folder, or in one above it in the same repository. [cli.ts:`install`, `manager`]
 - `doctor --url` sends one request, and waits 20 seconds at most. [cli.ts:`examineApp`]
 - `describe` starts the TypeScript API, and closes it in `finally`. [reader.ts:`describe`]
 
