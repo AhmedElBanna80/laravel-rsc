@@ -104,6 +104,7 @@ run clippy cargo clippy -q --workspace --all-targets -- -D warnings
 run clippy-features cargo clippy -q --workspace --all-targets --all-features -- -D warnings
 run rust cargo test -q --workspace
 run features cargo test -q -p inertia-rsc --all-features
+run release-markup env INERTIA_RSC_QUICK=false cargo test -q -p prop-cases
 wait
 BESIDE=
 run rsx-fmt node js/dist/props/cli.js fmt --check $RSX

@@ -199,12 +199,18 @@ line in your `.rsx` file, until it is repaired.
 
 - Start only Vite then, not the app. The command must start with `cargo run`; its options are used
   for the build too.
-- **A change of only a text or a plain attribute, such as `className`, is on the page in 0.1 to 0.4 seconds**, before the app is built
-  again. Vite gives the new text to the running app, and the build follows as always. Only a debug build can do this: a release
-  build has its texts in the program. It works for what is written in the markup of an `.rsx` or Markdown file, and not for a text
-  in Rust code, such as `{format!("…")}`, or for what a client component is given, whose type is checked. While a change of Rust code is
-  still being built, a new text is shown with the old code for a moment. A `build.rs` that is slow, or that makes something else without
-  cargo, turns this off, and Vite says so. Not tried on Windows.
+- **A change of only the markup is on the page in less than half a second**, before the app is built again: new, other, moved and removed tags,
+  also around `{…}` and components; texts; and plain attributes such as `className`. This works in Markdown too, and in markup that is given to
+  a prop, such as `fallback={<p>…</p>}`. Vite gives the running app the new markup, and the build follows as always. Only a debug build can
+  do this: a release build has its markup in the program.
+- **These still wait for the build:**
+  - Rust code, also a new, changed, moved or removed `{…}`, and everything around the markup.
+  - Components and their props, such as the `href` of a `<Link>`.
+  - The first child of a component that had none, and removing the only one.
+  - Anything around or beside a `{…}` or a component that is alone in a `<Suspense>`.
+  - In Markdown, headings and links.
+- While a change of Rust code is still being built, new markup is shown with the old code for a moment. A `build.rs` that is slow, or that
+  makes something else without cargo, turns this off, and Vite says so. Not tried on Windows.
 - Any other change in the movie app is on the page after about 4 seconds, half of it for
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
   build about a third faster.

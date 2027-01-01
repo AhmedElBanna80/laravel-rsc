@@ -89,8 +89,8 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
 
 These are public but hidden. A change needs the same change in the compiler or the macros.
 
-- For `.rsx` files: `child!`, `component!`, `later!`, `content!`, `Slot`, the `Via...` traits, `keyed`, `LinkTo`, `quick` and `quick_text`.
-  [lib.rs: `child`, `component`, `later`, `content`, `Slot`, `ViaNode`, `keyed`; links.rs: `LinkTo`; quick_texts.rs: `quick`, `quick_text`]
+- For `.rsx` files: `child!`, `component!`, `later!`, `content!`, `Slot`, the `Via...` traits, `keyed`, `LinkTo`, `quick_markup`, `quick_list` and `Hole`.
+  [lib.rs: `child`, `component`, `later`, `content`, `Slot`, `ViaNode`, `keyed`; links.rs: `LinkTo`; quick_markup.rs: `quick_markup`, `quick_list`, `Hole`]
 - `props` checks the props of client components by their type. `shapes` compares the objects of actions while the app is compiled.
   [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`]
 - For the macros: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`, `StoredHandler` and
@@ -208,7 +208,7 @@ in backticks. When you find one that is missing there, add it.
 - **Whole process**: the address of Node, the crawlers, the hooks for errors and the hook for the CDN. They hold for all requests.
   [node.rs: `BASE`; middleware.rs: `OWN_CRAWLERS`; report.rs: `HOOKS`; cdn.rs: `CDN`]
 - **Tasks**: late rows, work of `after`, and old data that is made again. [stream.rs: `produce`; after.rs: `after`; cache.rs: `find_or_make_until`]
-- **Environment**: `INERTIA_RSC_BUILD` when the app is compiled, and `INERTIA_RSC_TEXTS` in a debug build. [lib.rs: `install`; quick_texts.rs: `FILE`]
+- **Environment**: `INERTIA_RSC_BUILD` when the app is compiled, and `INERTIA_RSC_MARKUP` in a debug build. [lib.rs: `install`; quick_markup.rs: `FILE`]
 
 ## Verification
 

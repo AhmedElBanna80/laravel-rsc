@@ -17,3 +17,4 @@ inertia-rsc-build = { path = "../.." }
 
 [dev-dependencies]
 futures-util.workspace = true
+serde_json.workspace = true
