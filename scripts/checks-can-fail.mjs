@@ -128,6 +128,14 @@ export const PIECES = [
     check: 'with Node down, a first visit still works',
   },
   {
+    without: 'waiting for a page in `keepPages` in the helper `hydrated`',
+    file: 'js/src/playwright.ts',
+    from: '      if (fiber.tag === ACTIVITY && fiber.memoizedState !== null) return false;\n',
+    to: '',
+    app: 'movies',
+    check: '`hydrated` also waits for what is in a page that can be kept',
+  },
+  {
     without: 'waiting for slow parts in the helper `streamed`',
     file: 'js/src/playwright.ts',
     from: "if (all || html?.data === '$') return false;",
