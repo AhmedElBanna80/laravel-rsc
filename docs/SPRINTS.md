@@ -256,7 +256,7 @@ In the order of [these numbers](sprints/13-plan.txt).
       cites a name with its file, and the file no longer has it.
 
 **What it taught:** a check can look at the wrong thing and nobody sees it. Four of the older ones still passed when the code they guard was
-gone; the eighteen most important ones now prove each week that they can fail.
+gone; eighteen of them now run without that code in a weekly job, and must fail. So far that job was started by hand.
 A fault that comes once in hundreds of loads is found by making its moment come often, not by waiting for it. And what fails in silence
 is taken for noise: the lost connection had left no line in any log.
 Notes on the code must be compared with the code. Reviewers found false ones in several folders.
@@ -265,12 +265,14 @@ Still open from it: a photo that once was not there after a reload in WebKit (#5
 
 ## Sprint 15 (1.23): from your computer to a server
 
-In the order of [these numbers](sprints/14-plan.txt).
+In the order of [these numbers](sprints/14-plan.txt). Together these are 10 points where a sprint has 8, so the last one may wait. The site for
+the documentation is not among them: whether it goes online is the author's decision.
 
 - [ ] A guide and a tested container file that bring an app and its Node process to a server, from a real release build.
 - [ ] A script loads pages thousands of times, also while Node is started again, and fails when one lacks a part or the memory keeps growing.
 - [ ] While you develop, a new tag without Rust code is on screen in less than a second too. First a small experiment.
-- [ ] A build shows how large the scripts of each page are, and a test can set a limit. Last, when there is room.
+- [ ] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it.
+      Last, when there is room.
 
 ## Not in the list
 

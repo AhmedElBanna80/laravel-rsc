@@ -18,6 +18,13 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 part of a stored page comes with a second request, and a shell is fetched for each address.
 What Laravel, Inertia and Vite do was read in their documentation or source, and mostly not tested here.
 
+## Built in 1.22
+
+| Next.js | Here |
+|---|---|
+| Fast Refresh | A changed text or plain attribute of the markup is on the page in 0.1 to 0.4 seconds. Other changes still wait for the build |
+| `basePath` with `output: 'export'` | `export_pages_under`. Not tried with a real host |
+
 ## Built in 1.21
 
 | Next.js | Here |
