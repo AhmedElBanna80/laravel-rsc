@@ -17,6 +17,7 @@ mod suggest;
 #[doc(hidden)]
 pub use manifest::Manifest;
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs, io};
@@ -43,6 +44,12 @@ impl std::error::Error for Error {}
 pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
     let pieces = parse::Parser::new(source).file()?;
     emit::Emitter::new(clients, &pieces).file()
+}
+
+/// The same for a debug build, whose texts can change without a build: see quick-texts.ts.
+fn compile_quick(source: &str, clients: &Manifest, module: &str) -> Result<emit::Quick, Error> {
+    let pieces = parse::Parser::new(source).file()?;
+    emit::Emitter::new(clients, &pieces).quick_file(module)
 }
 
 /// Build-script front end.
@@ -193,6 +200,9 @@ impl Compiler {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => fs::create_dir_all(&out_dir)?,
         }
+        // Cargo says `release` for each profile that is made from that one.
+        let quick = env::var("PROFILE").is_ok_and(|profile| profile == "debug");
+        let mut texts = BTreeMap::new();
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
         for path in files(&self.source_dir, &["rsx", "mdx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
@@ -220,7 +230,14 @@ impl Compiler {
                 };
                 source = mdx::to_rsx(&source, wishes).map_err(failed)?;
             }
-            let code = compile(&source, &clients).map_err(failed)?;
+            let code = if quick {
+                let name = module.to_string_lossy();
+                let made = compile_quick(&source, &clients, &name).map_err(failed)?;
+                texts.insert(made.module, made.texts);
+                made.code
+            } else {
+                compile(&source, &clients).map_err(failed)?
+            };
             let compiled = out_dir.join(module).with_extension("rs");
             if compiled.exists() {
                 return Err(invalid(format!(
@@ -232,6 +249,9 @@ impl Compiler {
                 fs::create_dir_all(folder)?;
             }
             fs::write(compiled, code)?;
+        }
+        if quick {
+            fs::write(out_dir.join("texts.json"), serde_json::to_vec(&texts)?)?;
         }
         println!("cargo:rustc-env=INERTIA_RSC_BUILD={}", clients.build);
         Ok(())
@@ -335,6 +355,33 @@ fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_debug_build_has_texts_that_can_change() {
+        let clients = super::Manifest::default();
+        let page = |tag: &str, class: &str, text: &str| {
+            format!("fn page() -> Node {{ <{tag} className=\"{class}\">{text} {{1}}</{tag}> }}")
+        };
+        let quick = |source: &str| super::compile_quick(source, &clients, "pages").unwrap();
+        let [old, new] =
+            [page("p", "a", "Old"), page("p", "b", "New \u{1f3ac}")].map(|page| quick(&page));
+        assert_eq!(old.module, new.module);
+        assert_eq!(old.texts, ["a", "Old "]);
+        assert_eq!(new.texts, ["b", "New \u{1f3ac} "]);
+        assert!(
+            new.code
+                .contains(&format!("::inertia_rsc::quick({:?}, 0, \"b\")", new.module)),
+            "{}",
+            new.code
+        );
+        assert_ne!(
+            old.module,
+            quick(&page("b", "a", "Old")).module,
+            "another tag"
+        );
+        let release = super::compile(&page("p", "a", "Old"), &clients).unwrap();
+        assert!(!release.contains("quick"), "{release}");
+    }
 
     #[test]
     fn only_files_that_can_be_a_tag_are_components() {

@@ -7,6 +7,8 @@ import { join } from 'node:path';
 
 import { normalizePath, type ViteDevServer } from 'vite';
 
+import { QuickTexts } from './quick-texts.js';
+
 export const CHANGED = 'inertia-rsc:rust';
 /** For a server that does not say that it is running. */
 const START = 5_000;
@@ -77,12 +79,15 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   // runs, without what Cargo's own settings give to `cargo run`.
   let program: string | undefined;
   let hasMistake = false;
+  const quick = new QuickTexts(root);
+  let isReady = false;
   const isRunning = () => app !== undefined && app.exitCode === null && app.signalCode === null;
 
-  const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio });
+  const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio, env: { ...process.env, INERTIA_RSC_TEXTS: quick.file } });
 
   const stop = () =>
     new Promise<void>((resolve) => {
+      isReady = false;
       if (!isRunning()) return resolve();
       const old = app!;
       old.once('exit', () => resolve());
@@ -98,6 +103,8 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       let runs = false;
       let late = false;
       const direct = hasMistake && program !== undefined;
+      quick.starts();
+      isReady = false;
       const started = (app = run(direct ? [program!, ...options] : command, ['inherit', 'pipe', 'pipe']));
       started.once('error', (error) => logger.error(`inertia-rsc: ${error.message}`));
       started.once('exit', () => {
@@ -108,7 +115,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
         from.on('data', (text: Buffer) => {
           to.write(text);
           if (runs || !/running (at|on)/i.test(String(text))) return;
-          runs = true;
+          runs = isReady = true;
           resolve();
           // The page was told before, and nobody answered it.
           if (late && started === app && !closed && !hasMistake) tell();
@@ -152,6 +159,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       const built = Date.now();
       const mine = ++newest;
       program = programIn(messages);
+      quick.hasBuilt(messages);
       stopping = true;
       await stop();
       stopping = false;
@@ -164,16 +172,28 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
     });
   };
 
+  let onlyMarkup = true;
   const changed = (path: string) => {
     if (!isRustFile(path, normalizePath(root), props)) return;
+    onlyMarkup &&= /\.(rsx|mdx)$/.test(path);
     clearTimeout(soon);
-    soon = setTimeout(rebuild, 30); // An editor may write several files.
+    // An editor may write several files.
+    soon = setTimeout(async () => {
+      const began = performance.now();
+      const given = onlyMarkup && isReady && isRunning() ? quick.give() : undefined;
+      onlyMarkup = true;
+      rebuild();
+      if (!(await given) || closed || !isReady) return;
+      tell();
+      logger.info(`inertia-rsc: new texts are on the page after ${Math.round(performance.now() - began)} ms, and the build follows`, { timestamp: true });
+    }, 30);
   };
   for (const event of ['add', 'change', 'unlink'] as const) server.watcher.on(event, changed);
 
   const end = () => {
     closed = true;
     clearTimeout(soon);
+    quick.end();
     building?.kill();
     app?.kill();
   };

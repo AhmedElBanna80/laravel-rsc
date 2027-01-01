@@ -1,6 +1,8 @@
 //! Writes parsed pieces back out as Rust. Embedded Rust stays on its original
 //! line where possible, so rustc errors point at the right line of the `.rsx`.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use crate::manifest::{Component, Manifest, Prop, Ty};
 use crate::parse::{Attr, AttrValue, Child, Element, Piece, SPREAD};
 use crate::{manifest, suggest, Error};
@@ -31,6 +33,16 @@ pub struct Emitter<'a> {
     head: bool,
     /// The addresses of the built-in `<Link>` that are written in the file, and their lines.
     links: Vec<(String, usize)>,
+    /// For a debug build: the texts that can change without a build. Until the end, `\0` is in their place.
+    quick: Option<Vec<String>>,
+}
+
+/// Compiled for a debug build.
+pub struct Quick {
+    pub code: String,
+    /// The module, and what its code is without the texts: with the same one, the numbers of the texts mean the same.
+    pub module: String,
+    pub texts: Vec<String>,
 }
 
 /// Rust has `//!` at the top of a file, but not in a file that `include!` brings in.
@@ -71,10 +83,33 @@ impl<'a> Emitter<'a> {
             svg: 0,
             head: false,
             links: Vec::new(),
+            quick: None,
         }
     }
 
-    pub fn file(mut self) -> Result<String> {
+    pub fn quick_file(mut self, module: &str) -> Result<Quick> {
+        self.quick = Some(Vec::new());
+        let (without, texts) = self.whole_file()?;
+        let mut hasher = DefaultHasher::new();
+        without.hash(&mut hasher);
+        let module = format!("{module} {:016x}", hasher.finish());
+        let mut parts = without.split('\0');
+        let mut code = parts.next().unwrap_or_default().to_owned();
+        for (number, (text, part)) in texts.iter().zip(parts).enumerate() {
+            code.push_str(&format!("({module:?}, {number}, {text:?}){part}"));
+        }
+        Ok(Quick {
+            code,
+            module,
+            texts,
+        })
+    }
+
+    pub fn file(self) -> Result<String> {
+        Ok(self.whole_file()?.0)
+    }
+
+    fn whole_file(mut self) -> Result<(String, Vec<String>)> {
         self.pieces(self.file)?;
         self.out = without_inner_docs(&self.out);
         self.out.push_str(&self.clients.objects());
@@ -84,7 +119,7 @@ impl<'a> Emitter<'a> {
                 "\n#[cfg(test)] {RT}::inventory::submit! {{ {RT}::LinkTo {{ address: {address:?}, module: ::core::module_path!(), line: {line} }} }}"
             ));
         }
-        Ok(self.out)
+        Ok((self.out, self.quick.unwrap_or_default()))
     }
 
     fn put(&mut self, code: &str) {
@@ -459,6 +494,9 @@ impl<'a> Emitter<'a> {
                 self.put(&format!("{CHECK}::raw_html("));
                 self.value(a)?;
                 self.put(")");
+            } else if let (AttrValue::Text(text), Some(texts)) = (&a.value, &mut self.quick) {
+                texts.push(text.clone());
+                self.put(&format!("{RT}::quick\0"));
             } else {
                 self.value(a)?;
             }
@@ -510,7 +548,13 @@ impl<'a> Emitter<'a> {
     /// Always an expression of type `Node`.
     fn child(&mut self, child: &Child) -> Result<()> {
         match child {
-            Child::Text(text) => self.put(&format!("{RSC}::known::text({text:?})")),
+            Child::Text(text) => match &mut self.quick {
+                Some(texts) => {
+                    texts.push(text.clone());
+                    self.put(&format!("{RT}::quick_text\0"));
+                }
+                None => self.put(&format!("{RSC}::known::text({text:?})")),
+            },
             Child::Element(element) => self.element(element)?,
             Child::Expr(pieces) => {
                 self.put(&format!("{RT}::child!("));

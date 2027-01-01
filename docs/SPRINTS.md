@@ -242,7 +242,8 @@ In the order of [these numbers](sprints/13-plan.txt).
       eleven did not: one looked at a single moment, one passed because the stored page was fast as well, and one page was
       also brought up to date in another way.
 - [x] The command that writes pages as files stops at a page whose first HTML failed, with its address and the error (#58).
-- [ ] While you develop, a change of only the markup is on screen in less than a second. First a small experiment (#59).
+- [x] While you develop, a changed text or plain attribute is on screen in 0.1 to 0.4 seconds instead of 4 or more (#59). Other changes
+      of the markup, such as a new tag, still wait for the build.
 - [ ] Pages as files also work in a folder of their host (#60).
 
 ## Not in the list
