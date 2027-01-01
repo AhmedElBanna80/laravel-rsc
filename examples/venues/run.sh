@@ -84,6 +84,7 @@ else
   suite promises
   suite navigation
   for process in $RUNNING; do wait "$process" || STATUS=1; done
+  [ "$MODE" = development ] || node e2e/accessible.mjs / /compare /guest-book '/forecast?city=Ghent' /deferred-content /failures /links /steps '/measure?to=/measure/rsc?rows=10' '/measure/rsc?rows=10' '/measure/inertia?rows=10' || STATUS=1
   node "e2e/$LAST.mjs" || STATUS=1
   [ -n "$SLOW_PARTS" ] || cat "$LOGS"/*
   exit $STATUS

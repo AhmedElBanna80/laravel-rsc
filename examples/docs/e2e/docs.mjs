@@ -1,5 +1,5 @@
 // The documentation site in a browser. Run by run.sh.
-import { BASE_URL, BROWSER, check, finish, happens, launch } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, BROWSER, check, finish, happens, launch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 try {
@@ -42,8 +42,10 @@ try {
     await code.hover();
     await code.getByRole('button').click();
     check('code can be copied', (await happens(code.getByText('Copied').waitFor({ timeout: 2000 }))) && (await page.evaluate(() => navigator.clipboard.readText())) === (await code.locator('pre').textContent()));
+    await accessible(page, 'code that was copied');
   }
   await page.setViewportSize({ width: 380, height: 700 });
+  await accessible(page, 'a chapter on a telephone');
   const wide = [];
   for (const address of await page.locator('.chapters a').evaluateAll((links) => links.map((link) => link.pathname))) {
     await page.goto(address);

@@ -120,9 +120,20 @@ fn readme(markdown: &str) -> Vec<Chapter> {
             file: "README.md",
             slug,
             title,
-            markdown: markdown[start..end].to_owned(),
+            markdown: one_level_up(&markdown[start..end]),
         })
         .collect()
+}
+
+/// `###` in the README is under the title of a page here, so it is a `##`.
+fn one_level_up(markdown: &str) -> String {
+    let mut text = markdown.to_owned();
+    for heading in headings(markdown).iter().rev() {
+        if heading.level > 2 {
+            text.remove(heading.range.start);
+        }
+    }
+    text
 }
 
 /// The page of a link in one of the texts, which are written for GitHub.

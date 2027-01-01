@@ -58,5 +58,5 @@ done
 if [ "$1" = serve ]; then wait; elif [ "$MODE" = development ]; then
   node e2e/movies.mjs && node e2e/pages.mjs && node e2e/ask.mjs && node e2e/development.mjs
 else
-  node e2e/movies.mjs && node e2e/pages.mjs && node e2e/ask.mjs
+  node e2e/movies.mjs && node e2e/pages.mjs && node e2e/ask.mjs && node ../venues/e2e/accessible.mjs
 fi

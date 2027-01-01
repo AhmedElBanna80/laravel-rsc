@@ -1,5 +1,5 @@
 // Photos that open over the page, with an address of their own. Run with ../run.sh.
-import { BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 try {
@@ -31,6 +31,7 @@ try {
   check('its slow part follows', await happens(dialog.locator('.exif').waitFor({ timeout: 3000 })));
   check('the page behind it stays as it was', await typed());
 
+  await accessible(page, 'a photo over the page');
   await dialog.getByRole('button', { name: 'Like' }).click();
   check('an action refreshes both', (await happens(dialog.locator('.likes', { hasText: '1 likes' }).waitFor({ timeout: 4000 }))) && (await happens(caption('Dunes · 1 likes').waitFor({ timeout: 4000 }))), await caption('Dunes').textContent());
   check('and it stays open', (await dialog.count()) === 1 && path() === '/photos/1' && (await typed()));
@@ -70,7 +71,7 @@ try {
 
   await page.reload();
   await page.waitForFunction(hydrated('a, button'));
-  const own = (await happens(page.locator('.photo-page h2', { hasText: 'Dunes' }).waitFor())) && (await dialog.count()) === 0;
+  const own = (await happens(page.locator('.photo-page h1', { hasText: 'Dunes' }).waitFor())) && (await dialog.count()) === 0;
   // Once it was not, and nothing said what was there instead.
   check('loaded again, it is a page of its own', own, own ? '' : `${page.url()} ${await page.evaluate(() => document.body.innerText.slice(0, 200))}`);
   await page.getByRole('link', { name: 'All photos' }).click();

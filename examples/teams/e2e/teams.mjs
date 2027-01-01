@@ -1,5 +1,5 @@
 // The team app in a real browser: signing in, roles, forms, and all of it without JavaScript.
-import { BASE_URL, check, finish, happens, isHydrated, launch, watch, watchesFor } from '../../venues/e2e/support.mjs';
+import { accessible, BASE_URL, check, finish, happens, isHydrated, launch, watch, watchesFor } from '../../venues/e2e/support.mjs';
 import { linkFor } from './mail.mjs';
 
 const browser = await launch();
@@ -22,6 +22,7 @@ try {
   await page.waitForFunction(isHydrated, 'form button'); // What is typed before that, React does not know.
   await signIn(page, 'robin', 'wrong');
   check('a wrong password is a message in the form', await sees('These credentials do not match our records.'));
+  await accessible(page, 'a form with a message');
   check('and the email is still there', (await page.getByLabel('Email').inputValue()) === 'robin@example.com');
   await signIn(page, 'robin');
   check('signing in leads to the page that was asked for', await happens(page.waitForURL('**/teams/1')));
@@ -33,6 +34,7 @@ try {
   check('and the form is empty again', (await main.getByLabel('New task').inputValue()) === '');
   await button('Add').first().click();
   check('a task needs a title', await happens(main.locator('.line .error').waitFor()));
+  await accessible(page, 'a team, with an error');
   await button('Finish Buy seeds').click();
   check('it can be finished', await happens(button('Open Buy seeds').waitFor()));
   await button('Remove Buy seeds').click();
@@ -41,6 +43,7 @@ try {
   // The list of teams has no slow parts and nothing live: only the action itself makes it old.
   await page.locator('.bar:visible a').first().click();
   await page.getByRole('heading', { name: 'Your teams' }).waitFor();
+  await accessible(page, 'the list of teams');
   const team = main.locator('.teams li', { has: page.locator('a[href="/teams/1"]') });
   const open = Number(/(\d+) open/.exec(await team.textContent())[1]);
   await team.getByRole('link').click();
@@ -208,6 +211,7 @@ try {
   };
   const said = await invite('kim@example.com');
   check('a message says what an action has done', await happens(said.waitFor()));
+  await accessible(owner, 'a message about an action');
   check('and the invitation is on a list', await happens(owner.locator('.invited:visible', { hasText: 'kim@example.com' }).waitFor()));
   check('the message goes away by itself', await happens(said.waitFor({ state: 'detached', timeout: 15_000 })));
 
@@ -218,6 +222,7 @@ try {
   await signIn(kim, 'kim');
   const join = kim.locator('main:visible').getByRole('heading', { name: 'Join Library' });
   check('the link in an email leads to the invitation', await happens(join.waitFor()), kim.url());
+  await accessible(kim, 'an invitation');
   check('and nobody is in the team before accepting', (await owner.locator('.people:visible', { hasText: 'Kim' }).count()) === 0);
   await kim.locator('main:visible').getByRole('button', { name: 'Accept' }).click();
   check('who accepts is in the team', await happens(kim.locator('.people:visible', { hasText: 'Kim' }).waitFor()), kim.url());

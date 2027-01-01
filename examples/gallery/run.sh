@@ -47,5 +47,6 @@ done
 if [ "$1" = serve ]; then wait; else
   STATUS=0
   for suite in ${SUITES:-parts outside pictures stored gallery instant cdn}; do node e2e/$suite.mjs || STATUS=1; done
+  [ "$MODE" = development ] || [ -n "$SUITES" ] || node ../venues/e2e/accessible.mjs / /parts/fine /pictures /guide /about /welcome /outside /outside/more /scripts /styled /tour/inside/kitchen /stories/1 /waits/here /at-once/fine /parts/missing /parts/broken || STATUS=1
   exit $STATUS
 fi

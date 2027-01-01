@@ -152,7 +152,7 @@ function Shown({ content, stays }: { content: ServerContent; stays: boolean }): 
   return use(tree);
 }
 
-/** While you develop, a failure is also visible on the page. */
+/** While you develop, a failure is also visible on the page, whatever colour that has. */
 function details({ error }: ErrorInfo): ReactNode {
-  return <pre style={{ color: '#b00020', whiteSpace: 'pre-wrap' }}>{`This server content failed: ${error.message}`}</pre>;
+  return <pre style={{ color: '#b00020', background: '#fff', whiteSpace: 'pre-wrap' }}>{`This server content failed: ${error.message}`}</pre>;
 }

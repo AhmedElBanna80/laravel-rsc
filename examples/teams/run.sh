@@ -69,4 +69,5 @@ if [ "$1" = serve ]; then wait; elif [ "$MODE" = development ]; then
 else
   node e2e/teams.mjs
   node e2e/live.mjs
+  node ../venues/e2e/accessible.mjs / /sign-up
 fi

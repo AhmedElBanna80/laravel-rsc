@@ -462,7 +462,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/glossary` | Guide | `docs/from-nextjs.md` has the words side by side |
 | `app/guides` | Guide | The overview of this group |
 | `architecture` | Guide | The overview of this group |
-| `architecture/accessibility` | Here | Page changes are read out by `announcer.ts`. Lint rules for JSX do not read `.rsx` |
+| `architecture/accessibility` | Here | Page changes are read out by `announcer.ts`. Lint rules for JSX do not read `.rsx`: the browser checks of the examples use axe instead |
 | `architecture/fast-refresh` | Vite | `@vitejs/plugin-react`; for `.rsx`, the option `serve` |
 | `architecture/nextjs-compiler` | Not for us | SWC. Here `.rsx` is compiled by `inertia-rsc-build`, and `.tsx` by Vite |
 | `architecture/supported-browsers` | Vite | `build.target` |

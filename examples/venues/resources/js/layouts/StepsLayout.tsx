@@ -6,7 +6,7 @@ import { nextStep } from '../server/actions';
 export default function StepsLayout({ children }: { children: ReactNode }) {
   const [state, submit, pending] = useActionState(nextStep, { said: null });
   return (
-    <>
+    <main>
       <form action={submit} className="steps">
         <input name="say" aria-label="Say" />
         <button disabled={pending}>Next</button>
@@ -15,7 +15,7 @@ export default function StepsLayout({ children }: { children: ReactNode }) {
         <output>{state.said}</output>
       </form>
       <Contained>{children}</Contained>
-    </>
+    </main>
   );
 }
 

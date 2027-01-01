@@ -47,6 +47,7 @@ done
 if [ "$1" = serve ]; then wait; else
   STATUS=0
   for suite in docs; do node e2e/$suite.mjs || STATUS=1; done
+  [ "$MODE" = development ] || node ../venues/e2e/accessible.mjs / '/search?q=neovim' || STATUS=1
   if [ "$MODE" = production ]; then
     WORK=$(mktemp -d)
     $BIN site:export "$WORK/site" && node e2e/files.mjs "$WORK/site" || STATUS=1
