@@ -1,5 +1,5 @@
 # Each week: is there a version of Laravel Rust, Inertia, React or Vite that this library does not
-# accept, and what is new in Next.js? It also runs the tests with the newest ones that it does accept, and looks
+# accept, and what is new in Next.js? Do the browser checks pass in an old Chromium? It also runs the tests with the newest ones that it does accept, and looks
 # whether the browser checks still fail without the code that they guard. And it loads an example some thousand times.
 name: New versions
 
@@ -67,6 +67,29 @@ jobs:
           SUITES: loads
           LOADS_SECONDS: 180
           SLOW_PARTS: 1
+
+  # All other checks run in new browsers.
+  oldest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [venues, movies, gallery, docs, teams]
+    env:
+      OLDEST: true
+      SLOW_PARTS: 3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: |
+          program=$(scripts/old-chromium.sh)
+          "$program" --version
+          echo "CHROME_PATH=$program" >> "$GITHUB_ENV"
+      - run: examples/${{ matrix.app }}/run.sh
 
   nextjs:
     runs-on: ubuntu-latest

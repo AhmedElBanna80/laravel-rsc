@@ -146,7 +146,15 @@ fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Resul
                 ));
             }
         }
-        for (name, is_list) in options(attribute, "serde") {
+        let serde = options(attribute, "serde");
+        let has = |option: &str| serde.iter().any(|(name, _)| name == option);
+        if has("alias") && (has("rename") || has("rename_all")) {
+            return Err(Error::new(
+                attribute.span(),
+                "TypeScript does not see the new name beside an `alias`: write that in its own `#[serde(...)]`",
+            ));
+        }
+        for (name, is_list) in serde {
             if is_list && (name == "rename" || name == "rename_all") {
                 return Err(Error::new(
                     name.span(),
@@ -305,6 +313,11 @@ mod tests {
                 quote!(#[ts(rename_all = "camelCase")]),
                 quote!(),
                 "does not see this name",
+            ),
+            (
+                quote!(),
+                quote!(#[serde(rename = "p", alias = "q")]),
+                "beside an `alias`",
             ),
             (
                 quote!(),

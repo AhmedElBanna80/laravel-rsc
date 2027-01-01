@@ -23,7 +23,7 @@ What Laravel, Inertia and Vite do was read in their documentation or source, and
 | Next.js | Here |
 |---|---|
 | `searchParams` | `#[page_query]`: one struct for the page and its links. `typedRoutes` checks only the path |
-| Fast Refresh | A new or moved tag too is on the page before the build, also around Rust code |
+| Fast Refresh | A new or moved tag without Rust code in it too is on the page before the build, also around Rust code |
 | Self-hosting, with its `Dockerfile` | [A guide](deploying.md) and container files, tested on GitHub. Not tried on a real host |
 
 ## Built in 1.22

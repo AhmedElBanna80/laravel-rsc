@@ -55,7 +55,8 @@ try {
     check('a link knows that its page is on its way', await pending());
     await shows(page, '.where', 'bedroom');
     check('and when it is there', await happens(page.locator('.pending').waitFor({ state: 'detached', timeout: 2000 })));
-    check('the change has the type for CSS', (await page.evaluate(() => window.__types?.join())) === 'forwards', String(await page.evaluate(() => window.__types)));
+    const types = await page.evaluate(() => ('types' in (window.ViewTransition?.prototype ?? {}) ? window.__types?.join() : 'not in this browser'));
+    check('the change has the type for CSS', types === 'forwards' || (types === 'not in this browser' && process.env.OLDEST === 'true'), types);
     check('hooks: no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 400));
     await page.close();
   }

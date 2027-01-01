@@ -82,6 +82,7 @@
     "vite": "^8.0.0"
   },
   "devDependencies": {
+    "@mdn/browser-compat-data": "8.1.14",
     "@types/node": "^24.0.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "^19.3.0",

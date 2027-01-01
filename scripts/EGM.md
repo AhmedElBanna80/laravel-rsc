@@ -15,6 +15,7 @@ folder is in this one.
 | `node scripts/example-packages.mjs` | Installs the packages of `examples/venues` if `inertia-rsc` is missing there. [example-packages.mjs:`folder`] | That of `npm ci`, or 0 if there is nothing to do. | `npm test`, `tests.yml`, `deploy/check.sh`, and the `run.sh` of most examples and tests |
 | `node scripts/new-versions.mjs` | Prints `ok` or `NEW` for each npm peer dependency, `laravel-rust` and `takumi`. [new-versions.mjs:`found`] | 1: a newest version is not accepted, or a request failed. | The job `accepted` in `versions.yml` |
 | `node scripts/nextjs-pages.mjs` | Compares `docs/nextjs-audit.md` with the page list of Next.js. [nextjs-pages.mjs:`added`, `gone`] | 1: a page is new or gone, or a request failed. | The job `nextjs` in `versions.yml` |
+| `scripts/old-chromium.sh` | Installs Chromium 112 in `target/old-chromium` and prints where it is, for `CHROME_PATH`. With `OLDEST=true` the checks leave out what that browser or Playwright cannot do there. [old-chromium.sh:`playwright-core`; examples/teams/e2e/live.mjs:`OLDEST`; examples/gallery/e2e/parts.mjs:`OLDEST`] | 1: it could not be fetched. | You, and the job `oldest` in `versions.yml` |
 | `scripts/plan-sprint.py [--capacity N]` | Ranks the open items of the backlog and marks those for the next sprint. `N` is points of work, 8 if not given; the last item may go over it. [plan-sprint.py:`main`] | 1: `jev` failed. 2: wrong option. | You, see [SPRINTS.md](../docs/SPRINTS.md) |
 
 The workflows are [versions.yml](../.github/workflows/versions.yml), each week or by hand, and

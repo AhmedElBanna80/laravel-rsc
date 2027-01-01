@@ -109,6 +109,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 - Client components import some files directly, maybe before the package is ready. So `action.ts`, `error-boundary.tsx`,
   `navigation.ts`, `dynamic.tsx`, `offline.ts` and `link-status.ts` may import only files that do not load the rest.
   `navigation.ts` imports `shells.ts` when it is needed. [navigation.ts:`appRouter`]
+- Code for the browser uses nothing that the oldest browsers of the README lack: `js/test/browsers.test.mjs` looks up each name. Ask first
+  whether a newer one is there, and name it in `ASKS_FIRST` of that test. [announcer.ts:`isVisible`; script.tsx:`requestIdleCallback`]
 - The names `./clients.js`, `./image-loader.js` and `./flight.js` are what the plugin replaces. Keep them, and keep the
   exports of `clients.ts` the same as what `clientsModule` and `load` write. [vite.ts:`resolveId`, `load`, `clientsModule`]
 

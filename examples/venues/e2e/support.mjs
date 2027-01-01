@@ -65,6 +65,8 @@ export function watch(page, moment = 400) {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     // Firefox says this of the checks themselves, which look at a page that is still loading.
     if (message.text().includes('Layout was forced before the page was fully loaded')) return;
+    // Chrome 112 says this when a page asks what it can measure.
+    if (message.text() === 'Deprecated API for given entry type.') return;
     // At once, to see between which checks it was.
     if (message.text().startsWith('flicker:')) info('noticed', message.text());
     const of = message.text().startsWith('Failed to load resource') ? ` ${message.location().url}` : '';
