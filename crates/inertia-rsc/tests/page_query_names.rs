@@ -1,7 +1,6 @@
 //! A field of a `#[page_query]` has one name: in the address, for Laravel, and in TypeScript, which ts-rs writes.
 use inertia_rsc::page_query;
 use inertia_rsc::ts_rs::{Config, TS};
-use laravel::prelude::*;
 
 // Written as rustfmt breaks a long line, with a comma at the end. ts-rs alone would then forget the whole attribute.
 #[page_query("/")]
