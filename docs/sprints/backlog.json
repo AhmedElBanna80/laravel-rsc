@@ -47,7 +47,10 @@
     "A check in a browser looked at an error page and passed. It now says where it was.",
     "While a client component has an error in its types, nothing that it is given is checked, and a page that gives it an object does not show. The only sign while one develops is a warning among the output of the compiler.",
     "A text in the documentation stopped the build of the documentation site, and only the automatic tests on another computer found it, after minutes.",
-    "A new task was planned that had been built eight versions before. Two reviews found it by reading the guide."
+    "A new task was planned that had been built eight versions before. Two reviews found it by reading the guide.",
+    "A test of one's own failed on a busy computer, because it measured time. It now waits for what happens, and not for a second to pass.",
+    "The command that brings an app to a new version has never installed a published package: the real way, with a registry, is only tried in parts.",
+    "Nobody knows how long the build and the editor take in an app with hundreds of components. All examples are small."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -118,6 +121,13 @@
     "old-browsers": {"text": "The checks in the browser also run in the oldest browsers that the build tool supports, and what fails there is repaired.", "state": "done"},
     "lint-markup": {"text": "The compiler for pages warns about markup that keeps people from using a page: a picture without a text for it, a button, link or field without a name. It names the line, and one line can be allowed.", "state": "done"},
     "errors-on-page": {"text": "While you develop, warnings of the build, such as a client component whose types have an error, are on the page or in its console, with file and line, and not only in the output of the compiler.", "state": "done"},
-    "app-browser-tests": {"text": "The package has one helper for an app's own tests in a browser. It gets more: wait until a page has been taken over, wait for its slow parts, and look for faults that keep people from using it. The guide shows one such test.", "state": "done"}
+    "app-browser-tests": {"text": "The package has one helper for an app's own tests in a browser. It gets more: wait until a page has been taken over, wait for its slow parts, and look for faults that keep people from using it. The guide shows one such test.", "state": "done"},
+    "from-a-registry": {"text": "A test sets up an app and brings it to a new version with the very commands of the guide, from a registry on the same computer that has two versions of the packages.", "state": "open"},
+    "large-app": {"text": "A script makes an app with several hundred components and pages, and measures the build, a change while developing, and the editor. What is slow there is repaired.", "state": "open"},
+    "editor-rename": {"text": "In the editor, a component can be renamed in all files that use it, and all its uses can be listed.", "state": "open"},
+    "why-made-again": {"text": "While you develop, one sees for each page which cached parts were used, which were made again, and why: never made, too old, or because of a tag.", "state": "open"},
+    "query-insights": {"text": "While you develop, the browser's Performance panel shows the database queries of each component next to the component, and names one that runs the same query many times.", "state": "open"},
+    "first-app-guide": {"text": "A guide builds a small app from an empty folder in short steps: a page, a slow part, a form, and something cached. A test follows each step.", "state": "open"},
+    "unused-components": {"text": "The build names client components and server components that no page uses.", "state": "open"}
   }
 }

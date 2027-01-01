@@ -74,7 +74,7 @@ export function inCargoToml(text: string, names: string[]): Place[] {
       } else own.lines.push(line.trim());
     } else if (key && names.includes(key[1]!) && /^(?:.*\.)?(?:build-|dev-)?dependencies$/.test(table) && !table.startsWith('patch')) {
       // `inertia-rsc = "1.0.0"`, or `inertia-rsc = { version = "1.0.0" }`.
-      const found = /^(?:["']|\{.*?\bversion\s*=\s*["'])([^"']*)["']/d.exec(key[3]!);
+      const found = /^(?:["']|\{[^}]*?\bversion\s*=\s*["'])([^"']*)["']/d.exec(key[3]!);
       if (found) add(key[1]!, found);
       else places.push({ name: key[1]!, at: -1, written: /\.workspace/.test(key[2]!) ? 'workspace = true' : key[3]! });
     }

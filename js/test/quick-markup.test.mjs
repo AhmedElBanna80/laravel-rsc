@@ -21,7 +21,7 @@ test('the build script of the app itself is found among the others', () => {
 // In milliseconds: for a program that must end, also on a busy computer, and for one that sleeps for longer than any test.
 const ENOUGH = 60_000;
 const SOON = 50;
-const SLEEP = 'exec sleep 300';
+const SLEEP = 'exec sleep 30';
 
 // The stand-in for the compiled `build.rs` gives what the test has written to `next.json`, or fails without it.
 const PROGRAM = '#!/bin/sh\nmkdir -p "$OUT_DIR/rsx" && cp next.json "$OUT_DIR/rsx/markup.json"\n';
@@ -42,7 +42,7 @@ test('only changed templates are given, and only when nothing else has changed',
 
   save({ 'pages 1': ['a', 'new'], 'other 1': ['c'] });
   assert.equal(await markup.give(), false, 'nothing was built yet');
-  const built = () => markup.hasBuilt(script(root, 'app', program).join('\n'));
+  const built = (made = program) => markup.hasBuilt(script(root, 'app', made).join('\n'));
   built();
   markup.starts();
   assert.equal(await markup.give(), false, 'without cargo it makes something else');
@@ -73,9 +73,11 @@ test('only changed templates are given, and only when nothing else has changed',
   assert.equal(said.length, 1, said.join());
 
   // And one that needs long is stopped.
-  writeFileSync(program, `#!/bin/sh\n${SLEEP}\n`);
+  const slow = join(root, 'slow');
+  writeFileSync(slow, `#!/bin/sh\n${SLEEP}\n`);
+  chmodSync(slow, 0o755);
   markup.tooLong = SOON;
-  for (let build = 0; build < 2; build++) built();
+  for (let build = 0; build < 2; build++) built(slow);
   assert.equal(said.length, 2, said.join());
   markup.end();
 });

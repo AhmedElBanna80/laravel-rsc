@@ -168,9 +168,9 @@ one that you name, from 1.25.0 on, as in `inertia-rsc@1.25.0`:
 npx inertia-rsc@latest upgrade
 ```
 
-- It writes the exact versions, and that of React where this library needs another one. Then it installs the packages (`--no-install` leaves that to you). After that, run `npx inertia-rsc props` and `cargo build`, which brings `Cargo.lock` up to date.
+- It writes the exact versions, and that of React where this library needs another one. Then it installs the packages (`--no-install` leaves that to you). After that, run `npx inertia-rsc props` and `cargo build`, which brings `Cargo.lock` up to date. `npx inertia-rsc doctor` tells whether all agree.
 - It tells what your app may have to change by hand between the two versions.
-- It stops, before it changes anything, when a file that it would change has changes that are not committed, so that `git diff` shows what it did. Without git it cannot know.
+- It stops, before it changes anything, when `package.json` or a `Cargo.toml` that it would change has changes that are not committed, so that `git diff` shows what it did. Without git it cannot know.
 - It also stops when the app is on another version of Laravel than this library needs, when the app has a newer version of the library already, and when `package.json` or `Cargo.toml` does not have the library.
 - What is not written as a version, such as a folder, is left to you, and it says so.
 

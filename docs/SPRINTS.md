@@ -335,7 +335,24 @@ means is in each issue.
 - [x] Warnings of the build are on the page while you develop (#99): a TypeScript error in a client component, because of which Rust does not
       check what the component is given. Not the warnings of the Rust compiler, which are in the terminal.
 - [x] The `.rsx` compiler warns about markup that keeps people from using a page (#102).
-- [x] A command brings an app to a new version of the library (#104).
+- [x] A command brings an app to a new version of the library (#104). It has not installed a published package yet, because there is none.
+
+**Repaired besides:** a test of the quick markup measured time, and failed once on a busy computer (#109).
+
+**What it taught:** a check that also passes without the repair proves nothing. One for a page with parts that hydrate late passed either way,
+until the delay was made on purpose. What one believes of a tool must be tried: cargo's warnings were said to be hidden while
+developing, and they are not. The warnings about markup were wrong at first for some things that are right, such as a button named by a
+label, so the examples and the documentation were its best test. And files that people write have more forms than one thinks of: the
+command for a new version read `Cargo.toml` in the usual way only, and the reviews found a workspace, a table for one crate and another
+order of the tables.
+
+## Sprint 18 (1.26): from nothing to a large app
+
+In the order of [these numbers](sprints/17-plan.txt). What "done" means is in each issue.
+
+- [ ] The commands of the guide are tried from a registry on the same computer, with two versions of the packages (#111).
+- [ ] How the library does in an app with hundreds of components is measured, and what it makes slow is repaired (#112).
+- [ ] A guide builds a small app in short steps, and a test follows each (#113).
 
 ## Not in the list
 
