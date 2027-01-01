@@ -1289,13 +1289,14 @@ examples/movies/run.sh                          # the movie app, or with `serve`
 examples/teams/run.sh                           # accounts, teams, permissions, forms and a long list
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/docs/run.sh                            # these texts as a site with a search; `serve` to read it
+SUITES=loads examples/venues/run.sh             # thousands of pages, also while Node is started again; about a minute
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
-node scripts/checks-can-fail.mjs teams          # without a piece of the code, does its check fail? No word: all, about 15 minutes on a fast Mac
+node scripts/checks-can-fail.mjs teams          # without a piece of the code, does its check fail? No word: all, about 20 minutes on a fast Mac
 tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```
 
 Plans and bugs are [issues](https://github.com/AhmedElBanna80/laravel-rsc/issues), and a sprint is a milestone. Changes come as
-pull requests. GitHub runs everything for each, and again after the merge. On your own computer, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
+pull requests. GitHub runs the tests for each, and again after the merge. `loads` and `checks-can-fail.mjs` run there each week. On your own computer, `scripts/test.sh` runs the tests of Rust, npm and the extensions for VS Code and Zed, each example in Chromium,
 and Laravel's starter app. `scripts/test.sh full` adds development mode, WebKit, Firefox, a new app from the packages, and the commands of
 this README. With `post` it records the result on GitHub, for the commit it tested. `measure` and `tests/compare` run only by hand too.
 
