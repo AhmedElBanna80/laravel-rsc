@@ -14,7 +14,7 @@ export const APP_SCRIPT = (url) => /\/build\/assets\/app-[^/]*\.js$|\/resources\
 /** The engine: `chromium`, `firefox`, or `webkit`, which is Safari's. */
 export const BROWSER = process.env.BROWSER ?? 'chromium';
 
-/** With `OLDEST=true`: the oldest browsers, which `scripts/old-browsers.sh` has installed. */
+/** With `OLDEST=true`: an old browser, which `scripts/old-browsers.sh` has installed. */
 export const isOldest = process.env.OLDEST === 'true';
 const OLD_MAJOR = { chromium: '112', firefox: '113' };
 

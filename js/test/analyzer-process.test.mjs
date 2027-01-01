@@ -39,7 +39,8 @@ listen(process.stdin, ({ id, method, params }) => {
 );
 chmodSync(fake, 0o755);
 
-const notes = () => (existsSync(heard) ? readFileSync(heard, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+/** Only whole lines: the file is there a moment before the first one is in it. */
+const notes = () => (existsSync(heard) ? readFileSync(heard, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line)) : []);
 const until = async (what, found) => {
   for (let tries = 0; tries < 200; tries++) {
     const result = found();

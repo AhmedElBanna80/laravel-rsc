@@ -159,6 +159,26 @@ The client folder is `resources/js/components`. When there are files in it that 
 `init` takes `resources/js/client`: the same path in `.client_dir(...)` in `build.rs` and in `clientDir` in
 `vite.config.ts`.
 
+### How large the scripts are
+
+`vite build` tells it, compressed with gzip:
+
+```text
+inertia-rsc: the scripts of a page, compressed
+    133.3 kB  resources/js/app.tsx, on every page
+    + 0.6 kB  resources/js/pages/Steps.tsx
+    + 0.3 kB  <FavoriteButton>
+```
+
+- **Every page** loads React, Inertia, this library and all client components that are not in `lazy`, whether it shows them or not. What you
+  write in Rust adds nothing, and Vite does not know those pages: you see the `.tsx` page that they use, mostly `Show.tsx`, and not their names.
+- **What comes on top** is the file of a page in `.tsx`, and a component of `lazy`, or a file or package of `dynamic` or of a plain `import()`, when a page first shows it.
+  A page that shows two loads both.
+- **A limit:** with `inertiaRsc({ scriptLimit: 150 })` the build fails when a page needs more than 150 kB with one of these on top, and names it:
+  `a page with <Chart> loads at least 171.6 kB: 133.3 kB as every page, and 38.3 kB more`. It looks at one at a time, because Vite does not
+  know which of them a page shows together. Vite has emptied `public/build` by then, so do not build in the folder that visitors use.
+- **Not counted:** styles, web workers, and scripts from elsewhere, such as those of `<Script>`.
+
 ### When something is not right
 
 ```sh
@@ -348,7 +368,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **Enums:** `<SearchBox sort={search.sort} />` takes an enum without data that has `#[inertia_rsc::typescript]`, for a prop such as
   `sort: 'title' | 'rating'`. It is sent by the name that serde's attributes give it, so do not write its `Serialize` by hand. A name that the component does not know stops `cargo build` and
   `cargo test`, and not `cargo check`: "prop `sort`: the text "reviews" is not one that the component knows". The component may know more.
-  Not accepted: an enum with a skipped name, with `cfg_attr`, with `#[ts(rename)]` or `#[ts(type)]`, or with another name for reading than for writing. The movie app's search box has one.
+  Not accepted: an enum with a skipped name, with `cfg_attr`, with `#[ts(rename)]` or `#[ts(type)]`, or with `rename(serialize = …, deserialize = …)`. The movie app's search box has one.
 - **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
   object must be an `Option`.
 - **Promises:** a prop of type `Promise<T>` takes a call of an `async fn` without `.await`:
@@ -361,7 +381,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
   types from packages accept every value that can be written as JSON. A struct is then
   sent whole. A text for
-  `'info' | 'warning'` that comes from a variable, or an enum that a promise gives, is checked when the page is made, in
+  `'info' | 'warning'` that comes from a variable, or an enum that a promise gives by itself or in a list, is checked when the page is made, in
   debug builds only.
 - **Errors in types** name the generated file, with the line of your `.rsx` file.
 - **When a component has a TypeScript error**, for example because it imports an action
