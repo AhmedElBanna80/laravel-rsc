@@ -18,6 +18,14 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 part of a stored page comes with a second request, and a shell is fetched for each address.
 What Laravel, Inertia and Vite do was read in their documentation or source, and mostly not tested here.
 
+## Built in 1.24
+
+| Next.js | Here |
+|---|---|
+| Sizes of the scripts in `next build` | Each build prints them, and `scriptLimit` stops it. Pages written in Rust add none, and Vite does not know their names |
+| Supported browsers | Chromium 112 and Firefox 113 are tested each week. No old Safari is |
+| Accessibility | The examples are checked with axe. Nobody has tried them with a screen reader |
+
 ## Built in 1.23
 
 | Next.js | Here |

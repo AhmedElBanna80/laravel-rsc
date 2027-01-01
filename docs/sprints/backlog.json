@@ -42,7 +42,11 @@
     "An example read its address with a function of another package that has the same name, and answered a wrong value with an error. A review found it, no test did.",
     "A link that client code makes would have lost its filters without a word in older browsers that the build tool still supports, because a newer function of the browser was used. All tests run in the newest browsers.",
     "A guard that stops a check which sees nothing went blind when a new kind of entry was added. A review found it.",
-    "The name of each choice of a select had to be written twice, in the server's language and in the client component, because such a choice cannot be passed as it is."
+    "The name of each choice of a select had to be written twice, in the server's language and in the client component, because such a choice cannot be passed as it is.",
+    "Linters that find a picture without a text, or a button without a name, do not read the pages that are written in the server's language. Such faults were in most examples, and only a check in a browser found them.",
+    "A check in a browser looked at an error page and passed. It now says where it was.",
+    "While a client component has an error in its types, nothing that it is given is checked, and a page that gives it an object does not show. The only sign while one develops is a warning among the output of the compiler.",
+    "A text in the documentation stopped the build of the documentation site, and only the automatic tests on another computer found it, after minutes."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -106,10 +110,14 @@
     "deploy-guide": {"text": "A guide and a tested container file to put an app on a server: the release build, the process for the first HTML, the built scripts, and a check that an address answers when both work. The automatic tests start an example from that container.", "state": "done"},
     "many-loads": {"text": "A script loads the pages of an example many thousand times, also while the process for the first HTML is started again, and fails when one lacks a part, a request hangs or the memory keeps growing.", "state": "done"},
     "new-tags-quick": {"text": "While you develop, a new tag or a moved piece of markup without Rust code is on screen in less than a second too, before the app is compiled again.", "state": "done"},
-    "script-size": {"text": "A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit that the app sets.", "state": "open"},
+    "script-size": {"text": "A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit that the app sets.", "state": "done"},
     "typed-query": {"text": "The part of an address after the question mark, such as filters and page numbers, has one Rust type that a page reads and its links write, and TypeScript checks it in client components.", "state": "done"},
-    "accessible": {"text": "The examples and the library's own components are checked for accessibility by a tool in the browser tests, and what it finds is repaired.", "state": "open"},
-    "enum-props": {"text": "A choice out of a fixed list, such as an order for a list, is passed from the server's language to a client component as it is, and a name that only one side has does not compile.", "state": "open"},
-    "old-browsers": {"text": "The checks in the browser also run in the oldest browsers that the build tool supports, and what fails there is repaired.", "state": "open"}
+    "accessible": {"text": "The examples and the library's own components are checked for accessibility by a tool in the browser tests, and what it finds is repaired.", "state": "done"},
+    "enum-props": {"text": "A choice out of a fixed list, such as an order for a list, is passed from the server's language to a client component as it is, and a name that only one side has does not compile.", "state": "done"},
+    "old-browsers": {"text": "The checks in the browser also run in the oldest browsers that the build tool supports, and what fails there is repaired.", "state": "done"},
+    "lint-markup": {"text": "The compiler for pages warns about markup that keeps people from using a page: a picture without a text for it, a button or field without a name, a skipped level of headings. It names the line, and one line can be allowed.", "state": "open"},
+    "first-html-cores": {"text": "The process that makes the first HTML uses several cores of the computer, so that many first visits at once do not wait for each other, and one that crashes does not stop the others.", "state": "open"},
+    "errors-on-page": {"text": "While you develop, warnings of the build, such as a client component whose types have an error, are on the page or in its console, with file and line, and not only in the output of the compiler.", "state": "open"},
+    "app-browser-tests": {"text": "The package brings helpers for an app's own tests in a browser: wait until a page has been taken over, wait for its slow parts, and look for faults that keep people from using it. The guide shows one such test.", "state": "open"}
   }
 }
