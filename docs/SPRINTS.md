@@ -247,8 +247,11 @@ In the order of [these numbers](sprints/13-plan.txt).
 - [x] Pages as files also work at a path of their host (#60), such as `/project/`. Opened in a browser from a small file server that has
       them there; not tried with a real host.
 - [x] Seven more checks are proved by taking their code away (#70): hydration, pages without Node, streaming, that a stored page has no
-      cookies and nothing from the session of its first visitor, and that a CDN gives nobody what another visitor got. One older check for the CDN had
-      proved nothing: its page was not one for a CDN.
+      cookies and nothing from the session of its first visitor, and that a CDN never gives one visitor what is for another. One older check
+      for the CDN had proved nothing: its page was not one for a CDN.
+- [x] Not in the plan: a page that once came without the HTML of its slow parts (#68). The likely cause: Node closed a connection in the
+      moment in which Rust used it again. Node now keeps idle connections longer than Rust does, and Rust logs a warning when a request for
+      slow parts fails.
 - [x] Not in the plan: each folder of the library has an `EGM.md`, which says what it offers and what must stay true. A test fails when one
       cites a name with its file, and the file no longer has it.
 

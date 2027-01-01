@@ -46,7 +46,7 @@ try {
     await ann.get(`${BASE_URL}/as/Ann`);
     const own = await (await ann.get(`${site}/welcome`, { headers: { 'User-Agent': 'Googlebot/2.1' } })).text();
     const next = await (await fetch(`${site}/welcome`)).text();
-    check('the CDN gives nobody what another visitor got', own.includes('Hello, Ann') && next.includes('Welcome') && !next.includes('Ann'), `${own.includes('Hello, Ann')} ${next.includes('Ann')}`);
+    check('the CDN never gives one visitor what is for another', own.includes('Hello, Ann') && next.includes('Welcome') && !next.includes('Ann'), `${own.includes('Hello, Ann')} ${next.includes('Ann')}`);
   }
 
   const page = await browser.newPage();

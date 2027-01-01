@@ -150,7 +150,7 @@ jobs:
             sudo timeout 1m dpkg --configure -a || true
             install 12m
           }
-          install 5m || again || { echo "::error::The mirror of Ubuntu's packages was too slow or not there. Nothing was checked: run this job again."; exit 1; }
+          install 5m || again || { echo "::error::${{ matrix.browser }} or its packages could not be fetched, see above. Nothing was checked: run this job again."; exit 1; }
           mkdir -p ~/browser-packages
           find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp {} ~/browser-packages/ \;
           du -sh ~/browser-packages ~/.cache/ms-playwright

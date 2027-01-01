@@ -170,7 +170,7 @@ export const PIECES = [
     to: '"public, s-maxage=60"',
     app: 'gallery',
     suites: 'cdn',
-    check: 'the CDN gives nobody what another visitor got',
+    check: 'the CDN never gives one visitor what is for another',
   },
 ];
 
