@@ -423,7 +423,7 @@ impl<'a> Emitter<'a> {
             return self.value(a);
         };
         let of = format!("{component:?}, {:?}", a.name);
-        let is_variable = matches!(pieces.as_slice(), [Piece::Rust { code, .. }] if is_place(code));
+        let is_variable = matches!(pieces.as_slice(), [Piece::Rust { code, .. }] if is_place(&without_indexes(code)));
         let (before, after) = match prop.map(|prop| prop.absent().0) {
             Some(Ty::Promise { .. }) => (
                 format!("{CHECK}::promise({RT}::later!("),
@@ -431,7 +431,7 @@ impl<'a> Emitter<'a> {
             ),
             // A variable or field is borrowed, as a check borrows an object: it may be used again, or be that of someone
             // else. An element cannot be copied, so that is moved, as with a check.
-            ty if is_variable && !matches!(ty, Some(Ty::Node)) => (
+            ty if is_variable && !ty.is_some_and(Ty::has_node) => (
                 "match &(".into(),
                 format!(") {{ __p0 => {RT}::unchecked!({of}, borrowed __p0) }}"),
             ),
@@ -947,6 +947,23 @@ fn closes_at_the_end(rest: &str) -> bool {
 
 fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {
     e.attrs.iter().find(|a| a.name == name)
+}
+
+/// `*teams[at + 1].name` without what does not say whether it is a place: `teams.name`. A list, `[a, b]`, stays as it is.
+fn without_indexes(code: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in code.trim().trim_start_matches('*').chars() {
+        match c {
+            '[' if depth > 0 || out.ends_with(|c: char| c.is_alphanumeric() || c == '_') => {
+                depth += 1
+            }
+            ']' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// `team`, `team.name.clone()`, `Sort::Title` or `7`. Nothing borrowed: that lives as long as the block it is in. And no

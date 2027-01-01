@@ -239,8 +239,8 @@ where
 }
 
 // For `unchecked!`, which calls on a `&mut &mut &mut Slot`. Method lookup tries that as it is, then a reference to it, and
-// then what it refers to, again and again. So the order is `ViaInto`, or `ViaClone` for what is borrowed, `ViaSerialize`,
-// `ViaNodes`, `ViaAnything`.
+// then what it refers to, again and again. So the order is `ViaInto`, `ViaSerialize`, `ViaNodes`, `ViaAnything`, and
+// for what is borrowed `ViaClone`, `ViaSerialize`, `ViaAnything`.
 pub trait ViaInto {
     fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
 }
