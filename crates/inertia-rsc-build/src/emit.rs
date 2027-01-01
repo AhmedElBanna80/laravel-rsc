@@ -434,7 +434,7 @@ impl<'a> Emitter<'a> {
             // else. An element cannot be copied, so that is moved, as with a check.
             ty if is_variable && !ty.is_some_and(Ty::has_node) => (
                 "match &(".into(),
-                format!(") {{ __p0 => {RT}::unchecked!({of}, borrowed __p0) }}"),
+                format!(") {{ __p0 => {RT}::unchecked!({of}, @borrowed __p0) }}"),
             ),
             _ => (format!("{RT}::unchecked!({of}, "), ")".into()),
         };

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { normalizePath, type Logger, type Plugin, type UserConfig, type ViteDevServer } from 'vite';
 
+import { NOTICES } from './notices.js';
 import { isRustFile, serveRust } from './rust.js';
 import { inWords, overLimit, sizesOf } from './script-sizes.js';
 import { componentFiles, describe, isClientFile, write, type Description } from './props/reader.js';
@@ -114,6 +115,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       logger = config.logger;
     },
     configureServer(server) {
+      server.ws.on(NOTICES, (_, client) => client.send(NOTICES, description?.errors ?? [])); // Each page asks when it opens.
       if (existsSync(folder)) {
         watcher = server.watcher;
         watcher.add(folder); // It may be outside the app's own folder.
@@ -153,7 +155,8 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       if (!dev && errors.length > 0) {
         this.error(`inertia-rsc: the props of these client components cannot be checked:\n${errors.join('\n')}`);
       }
-      return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\nexport const offline = ${Boolean(offline)};\n`;
+      const notices = dev && this.environment.config.consumer === 'client' ? NOTICES_MODULE : '';
+      return `${notices}${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\nexport const offline = ${Boolean(offline)};\n`;
     },
     generateBundle: {
       order: 'post', // The scripts are as they will be written, and a build over the limit writes none.
@@ -183,6 +186,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       const concerns = isClient(file) || description?.inputs.some((input) => normalizePath(input) === file);
       if (this.environment.name === 'client' && (concerns || (description?.errors.length && /\.[tj]sx?$/.test(file)))) {
         report(server.config.logger, update());
+        server.ws.send(NOTICES, description!.errors);
       }
       if (type === 'update' || !isClient(file)) return undefined;
       const clients = this.environment.moduleGraph.getModuleById(CLIENTS);
@@ -210,6 +214,11 @@ function report(logger: Logger, { errors }: Description): void {
     logger.warn(`inertia-rsc: Rust does not check the props of these client components until this is fixed:\n${errors.join('\n')}`);
   }
 }
+
+/** Only in Vite's dev server, so a build has nothing of it. */
+const NOTICES_MODULE = `import { showNotices } from ${JSON.stringify(`${PACKAGE}notices.js`)};
+if (import.meta.hot) showNotices(import.meta.hot);
+`;
 
 function clientsModule(files: Map<string, string>, lazy: string[], build: string, dev: boolean): string {
   const imports: string[] = [];

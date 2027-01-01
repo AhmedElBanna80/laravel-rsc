@@ -56,6 +56,7 @@ The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imag
 | Find the components | `vite.ts`, [props/reader.ts](props/EGM.md). `clients.ts` and `image-loader.ts` are places that the plugin fills |
 | Tell how large the scripts are | `script-sizes.ts`, for `vite.ts` |
 | Build Rust in development | `rust.ts`, `quick-markup.ts` (shows changed markup before the build) |
+| Show on the page what Rust does not check | `notices.ts`. `vite.ts` sends it |
 | Serve editors | `lsp.ts`, `editor.ts`, `analyzer.ts` (rust-analyzer), `rust-view.ts`, `format.ts`, `messages.ts`, `process-group.ts` |
 | Change or check an app | `init.ts`, `make.ts`, `doctor.ts` |
 
@@ -180,6 +181,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 - `rustView` keeps every position, and accepts markup that is not finished. [rust-view.ts:`rustView`]
 - `serve` of the plugin must start with `cargo run`. Only the newest good build starts the app, and the old app stops first.
   [rust.ts:`buildCommand`, `serveRust`]
+- Only the module that Vite's dev server makes for the browser imports `notices.ts`, so a build has nothing of it. Each page asks for the
+  notices when it opens, and gets the new ones after a change. [vite.ts:`NOTICES_MODULE`; notices.ts:`NOTICES`, `showNotices`]
 
 ## Side Effects
 
@@ -196,7 +199,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
   `rsc_consent` for a year. [decoder.ts:`loadAgain`; third-parties.tsx:`KEY`, `writeCookie`]
 - Globals: `__webpack_require__`, `__webpack_chunk_load__`, `__rsc`, the layers of Google, and `ga-disable-…`.
   [registry.ts:`globals`; rows.ts:`followDocument`; third-parties.tsx:`layers`]
-- It adds `<rsc-announcer>` to the body, and the scripts of `<Script>`. [announcer.ts:`start`; script.tsx:`load`]
+- It adds `<rsc-announcer>` to the body, and the scripts of `<Script>`. While you develop, also a box with TypeScript's errors, and it writes
+  them to the console. [announcer.ts:`start`; script.tsx:`load`; notices.ts:`showNotices`]
 
 **In Node, for pages**
 

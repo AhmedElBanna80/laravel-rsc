@@ -316,7 +316,8 @@ In the order of [these numbers](sprints/15-plan.txt). Together these are 9 point
 compiles. What has fields stops the page instead, because only the component says which of them the browser may have.
 
 **To change in an app:** an enum with `#[typescript]` now brings its own way to a client component, under the names that serde gives it.
-An app that wrote that itself, with `impl Accepts<ts::string>`, takes it out. That is not so for an enum that the README does not accept there,
+An app that wrote that itself, with `impl Accepts<ts::string>` for the enum or for a reference to it, no longer compiles ("conflicting
+implementations") until it takes that out. That is not so for an enum that the README does not accept there,
 such as one with data or with a skipped name.
 
 **What it taught:** a check can see nothing and still pass. The one for accessibility looked at an error page, at a sign-in page instead of the
@@ -331,7 +332,8 @@ In the order of [these numbers](sprints/16-plan.txt). Together these are 10 poin
 means is in each issue.
 
 - [x] `inertia-rsc/playwright` brings more helpers for an app's own tests in a browser (#100).
-- [ ] Warnings of the build are on the page while you develop (#99).
+- [x] Warnings of the build are on the page while you develop (#99): a TypeScript error in a client component, because of which Rust does not
+      check what the component is given. Not the warnings of the Rust compiler, which are in the terminal.
 - [ ] The `.rsx` compiler warns about markup that keeps people from using a page (#102).
 - [ ] A command brings an app to a new version of the library (#104).
 

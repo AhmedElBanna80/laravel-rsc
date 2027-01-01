@@ -31,6 +31,11 @@ test('a lazy component is imported when it is used, but in Node at once', () => 
   assert.match(clients({ lazy }, { consumer: 'server' }), /import \$FavoriteButton from/);
 });
 
+test('what Rust does not check is on the page only while you develop', () => {
+  assert.match(clients({}, { command: 'serve' }), /showNotices\(import\.meta\.hot\)/);
+  for (const other of [{ command: 'build' }, { command: 'serve', consumer: 'server' }]) assert.doesNotMatch(clients({}, other), /notices/i, JSON.stringify(other));
+});
+
 test('a missing folder is an error only when it was asked for', () => {
   assert.throws(() => clients({ clientDir: 'resources/js/nothing' }), /does not exist/);
   const plugin = inertiaRsc();
