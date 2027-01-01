@@ -12,6 +12,7 @@ use std::future::Future;
 use crate::rust_rsc::{failure, lazy, IntoNode, Node, Props, RenderError, Value};
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
+use serde::ser::Impossible;
 use serde::Serialize;
 
 use crate::actions::{Action, FormData, LARGEST};
@@ -237,6 +238,212 @@ where
     }
 }
 
+// For `unchecked!`, which calls on a `&mut &mut &mut Slot`. Method lookup tries that as it is, then a reference to it, and
+// then what it refers to, again and again. So the order is `ViaInto`, `ViaSerialize`, `ViaNodes`, `ViaAnything`, and
+// for what is borrowed `ViaClone`, `ViaSerialize`, `ViaAnything`.
+pub trait ViaInto {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T: Into<Value>> ViaInto for &mut &mut crate::Slot<T> {
+    fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
+        self.0.take().expect("used once").into()
+    }
+}
+pub trait ViaClone {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T: Into<Value> + Clone> ViaClone for &mut &mut crate::Slot<&T> {
+    fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
+        self.0.take().expect("used once").clone().into()
+    }
+}
+pub trait ViaSerialize {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T: Serialize> ViaSerialize for &mut &mut &mut crate::Slot<T> {
+    /// # Panics
+    ///
+    /// Panics for a struct: with a check, the browser gets only the fields that the component declares, and here they are
+    /// not known.
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value {
+        let value = self.0.take().expect("used once");
+        if value.serialize(NoFields).is_err() {
+            cannot_be_sent(component, prop);
+        }
+        required::<ts::any, _>(value)
+    }
+}
+/// A list of elements, as `child!` takes it.
+pub trait ViaNodes {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T> ViaNodes for &mut crate::Slot<T>
+where
+    T: IntoIterator,
+    T::Item: IntoNode,
+{
+    fn rsx_unchecked(&mut self, _: &str, _: &str) -> Value {
+        Value::from(crate::rust_rsc::list(self.0.take().expect("used once")))
+    }
+}
+pub trait ViaAnything {
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value;
+}
+impl<T> ViaAnything for crate::Slot<T> {
+    /// # Panics
+    ///
+    /// Always: this is no value that can be sent.
+    fn rsx_unchecked(&mut self, component: &str, prop: &str) -> Value {
+        cannot_be_sent(component, prop)
+    }
+}
+
+fn cannot_be_sent(component: &str, prop: &str) -> ! {
+    panic!(
+        "prop `{prop}` of <{component}> cannot be sent while the component's file has a TypeScript error, because it is \
+         not known what of it the browser may have. Fix the file and run `npx inertia-rsc props`"
+    )
+}
+
+/// Finds out whether a value is a text, a number, the name of an enum or a list of these. What has fields, also without
+/// names, is an error: `Token(String)` would be written as a text. A type that says itself how it is written, for example
+/// with `#[serde(transparent)]`, is what it says.
+struct NoFields;
+
+#[derive(Debug)]
+struct HasFields;
+impl Display for HasFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("it has fields")
+    }
+}
+impl std::error::Error for HasFields {}
+impl serde::ser::Error for HasFields {
+    fn custom<T: Display>(_: T) -> Self {
+        HasFields
+    }
+}
+
+macro_rules! no_fields {
+    ($($name:ident($($ty:ty),*) $answer:expr;)*) => {$(
+        fn $name(self, $(_: $ty),*) -> Result<(), HasFields> { $answer }
+    )*};
+}
+impl serde::Serializer for NoFields {
+    type Ok = ();
+    type Error = HasFields;
+    type SerializeSeq = Self;
+    type SerializeTuple = Self;
+    type SerializeTupleStruct = Impossible<(), HasFields>;
+    type SerializeTupleVariant = Impossible<(), HasFields>;
+    type SerializeMap = Impossible<(), HasFields>;
+    type SerializeStruct = Impossible<(), HasFields>;
+    type SerializeStructVariant = Impossible<(), HasFields>;
+
+    no_fields! {
+        serialize_bool(bool) Ok(());
+        serialize_i8(i8) Ok(());
+        serialize_i16(i16) Ok(());
+        serialize_i32(i32) Ok(());
+        serialize_i64(i64) Ok(());
+        serialize_i128(i128) Ok(());
+        serialize_u8(u8) Ok(());
+        serialize_u16(u16) Ok(());
+        serialize_u32(u32) Ok(());
+        serialize_u64(u64) Ok(());
+        serialize_u128(u128) Ok(());
+        serialize_f32(f32) Ok(());
+        serialize_f64(f64) Ok(());
+        serialize_char(char) Ok(());
+        serialize_str(&str) Ok(());
+        serialize_bytes(&[u8]) Ok(());
+        serialize_none() Ok(());
+        serialize_unit() Ok(());
+        serialize_unit_struct(&'static str) Ok(());
+        serialize_unit_variant(&'static str, u32, &'static str) Ok(());
+    }
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), HasFields> {
+        value.serialize(self)
+    }
+    fn serialize_newtype_struct<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        _: &T,
+    ) -> Result<(), HasFields> {
+        Err(HasFields)
+    }
+    fn serialize_newtype_variant<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: &T,
+    ) -> Result<(), HasFields> {
+        Err(HasFields)
+    }
+    fn serialize_seq(self, _: Option<usize>) -> Result<Self, HasFields> {
+        Ok(self)
+    }
+    fn serialize_tuple(self, _: usize) -> Result<Self, HasFields> {
+        Ok(self)
+    }
+    fn serialize_tuple_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeTupleStruct, HasFields> {
+        Err(HasFields)
+    }
+    fn serialize_tuple_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeTupleVariant, HasFields> {
+        Err(HasFields)
+    }
+    fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, HasFields> {
+        Err(HasFields)
+    }
+    fn serialize_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeStruct, HasFields> {
+        Err(HasFields)
+    }
+    fn serialize_struct_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeStructVariant, HasFields> {
+        Err(HasFields)
+    }
+}
+impl serde::ser::SerializeSeq for NoFields {
+    type Ok = ();
+    type Error = HasFields;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), HasFields> {
+        value.serialize(NoFields)
+    }
+    fn end(self) -> Result<(), HasFields> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTuple for NoFields {
+    type Ok = ();
+    type Error = HasFields;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), HasFields> {
+        value.serialize(NoFields)
+    }
+    fn end(self) -> Result<(), HasFields> {
+        Ok(())
+    }
+}
+
 /// A text from a fixed set. One that is written in the `.rsx` file was checked
 /// by the build, and the names of an enum by [`knows`](crate::shapes::knows). This checks the others, in debug builds.
 ///
@@ -380,4 +587,99 @@ functions! {
     [A: P, B: Q, C: R, D: S, E: T];
     [A: P, B: Q, C: R, D: S, E: T] X0;
     [A: P, B: Q, C: R, D: S, E: T, F: U];
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::Value;
+    use crate::rust_rsc::Node;
+
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "lowercase")]
+    enum Mood {
+        Info,
+    }
+    #[derive(serde::Serialize)]
+    struct Account {
+        secret: u8,
+    }
+    #[derive(serde::Serialize)]
+    struct Token(&'static str);
+    #[derive(serde::Serialize)]
+    struct Login(&'static str, &'static str);
+    #[derive(serde::Serialize)]
+    enum Key {
+        Of(u8),
+    }
+    struct NotSerializable;
+
+    /// What a page sends while the component's file has a TypeScript error.
+    #[test]
+    fn values_that_are_not_checked() {
+        let text = |value: &Value| matches!(value, Value::String(text) if text == "info");
+        assert!(text(&crate::unchecked!("Badge", "tone", Mood::Info)));
+        assert!(text(&crate::unchecked!("Badge", "tone", &Mood::Info)));
+        assert!(text(&crate::unchecked!("Badge", "tone", Some(Mood::Info))));
+        assert!(text(&crate::unchecked!("Badge", "tone", "info")));
+        let list = crate::unchecked!("Badge", "tones", vec![Mood::Info]);
+        assert!(matches!(&list, Value::Array(items) if text(&items[0])));
+        assert!(matches!(
+            crate::unchecked!("Badge", "count", 3),
+            Value::Int(3)
+        ));
+        assert!(text(&crate::unchecked!(
+            "Badge",
+            "tone",
+            borrowed & Mood::Info
+        )));
+        // JSON that the app has made itself is meant for the browser.
+        let made = serde_json::json!({ "a": 1 });
+        for value in [
+            crate::unchecked!("Badge", "data", borrowed & made),
+            crate::unchecked!("Badge", "data", made.clone()),
+        ] {
+            assert!(!matches!(value, Value::Null));
+        }
+        let nodes = crate::unchecked!("Badge", "icons", (0..2).map(|_| Node::Empty));
+        assert!(!matches!(nodes, Value::Null));
+        // An action of a file that is not written yet has no known type.
+        let action = crate::actions::Action::<fn(u8)>::new("notes", "save");
+        for sent in [
+            crate::unchecked!("Form", "save", borrowed & action),
+            crate::unchecked!("Form", "save", action.clone()),
+        ] {
+            assert!(!matches!(sent, Value::Null));
+        }
+        // Not by way of JSON, which has no elements.
+        let node = crate::unchecked!("Badge", "icon", Node::Empty);
+        assert!(!matches!(node, Value::String(_) | Value::Object(_)));
+    }
+
+    /// Checked, only the fields that the component declares are sent. So no field is sent when they are not known.
+    #[test]
+    fn a_struct_is_not_sent_unchecked() {
+        let message = |made: fn() -> Value| {
+            let stopped = std::panic::catch_unwind(made).expect_err("it is not sent");
+            *stopped.downcast::<String>().unwrap()
+        };
+        for message in [
+            message(|| crate::unchecked!("Card", "account", Account { secret: 1 })),
+            message(|| crate::unchecked!("Card", "account", vec![Account { secret: 1 }])),
+            message(|| crate::unchecked!("Card", "account", borrowed & Account { secret: 1 })),
+            message(|| crate::unchecked!("Card", "account", Some(Token("secret")))),
+            message(|| crate::unchecked!("Card", "account", Login("kim", "secret"))),
+            message(|| crate::unchecked!("Card", "account", (1, Token("secret")))),
+            message(|| crate::unchecked!("Card", "account", Key::Of(1))),
+            message(|| crate::unchecked!("Card", "account", HashMap::from([("secret", 1)]))),
+            message(|| crate::unchecked!("Card", "account", NotSerializable)),
+            message(|| crate::unchecked!("Card", "account", borrowed & NotSerializable)),
+        ] {
+            assert!(
+                message.starts_with("prop `account` of <Card> cannot be sent while"),
+                "{message}"
+            );
+        }
+    }
 }

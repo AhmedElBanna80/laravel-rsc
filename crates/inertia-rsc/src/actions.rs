@@ -55,6 +55,16 @@ pub struct Action<Function> {
     function: PhantomData<Function>,
 }
 
+// Not derived, which would ask it of `Function` too.
+impl<Function> Clone for Action<Function> {
+    fn clone(&self) -> Self {
+        Self {
+            bound: self.bound.clone(),
+            ..*self
+        }
+    }
+}
+
 impl<Function> Action<Function> {
     #[doc(hidden)]
     pub const fn new(module: &'static str, name: &'static str) -> Self {

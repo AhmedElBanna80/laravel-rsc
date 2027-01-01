@@ -193,6 +193,12 @@ fn favorites() -> Manifest {
     .unwrap()
 }
 
+/// Only what a component with a TypeScript error is given compiles whatever it is.
+#[test]
+fn what_is_checked_stays_checked() {
+    assert!(!ok("let x = <Fav name={name} key={id} />;").contains("unchecked!"));
+}
+
 /// Inertia manages the title, so one outside `<Head>` would stay after a navigation.
 #[test]
 fn a_page_title_goes_in_a_head() {

@@ -30,6 +30,11 @@ pub struct Location {
     pub postal_code: &'static str,
     pub door_code: u16,
 }
+impl Detail {
+    pub fn places(&self) -> &[Place] {
+        &[]
+    }
+}
 pub struct Detail {
     pub id: u32,
     pub display_name: String,

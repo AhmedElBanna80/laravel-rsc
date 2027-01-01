@@ -392,10 +392,9 @@ impl<'a> Emitter<'a> {
         for a in e.attrs.iter().filter(|a| a.name != "ssrFallback") {
             self.put(&format!(".named({:?}, ", a.name));
             match component.props.iter().find(|prop| prop.name == a.name) {
-                // Without a check, there is no value to make of a future.
-                Some(prop) if checked || matches!(prop.absent().0, Ty::Promise { .. }) => {
-                    self.checked_value(prop, a)?;
-                }
+                Some(prop) if checked => self.checked_value(prop, a)?,
+                // Also one that is not in the list: with an error, that may be because its type was not found.
+                prop if !checked && a.name != "key" => self.unchecked_value(name, prop, a)?,
                 _ => self.value(a)?,
             }
             self.put(")");
@@ -414,6 +413,34 @@ impl<'a> Emitter<'a> {
             self.node_value(a)?;
             self.put(")");
         }
+        Ok(())
+    }
+
+    /// A prop's value while the component's file has a TypeScript error: its type is not known for sure, so any value
+    /// compiles.
+    fn unchecked_value(&mut self, component: &str, prop: Option<&Prop>, a: &Attr) -> Result<()> {
+        let AttrValue::Expr(pieces) = &a.value else {
+            return self.value(a);
+        };
+        let of = format!("{component:?}, {:?}", a.name);
+        let is_variable =
+            matches!(pieces.as_slice(), [Piece::Rust { code, .. }] if may_be_borrowed(code));
+        let (before, after) = match prop.map(|prop| prop.absent().0) {
+            Some(Ty::Promise { .. }) => (
+                format!("{CHECK}::promise({RT}::later!("),
+                format!("), |__p0| {RT}::unchecked!({of}, __p0))"),
+            ),
+            // A variable or field is borrowed, as a check borrows an object: it may be used again, or be that of someone
+            // else. An element cannot be copied, so that is moved, as with a check.
+            ty if is_variable && !ty.is_some_and(Ty::has_node) => (
+                "match &(".into(),
+                format!(") {{ __p0 => {RT}::unchecked!({of}, borrowed __p0) }}"),
+            ),
+            _ => (format!("{RT}::unchecked!({of}, "), ")".into()),
+        };
+        self.put(&before);
+        self.value(a)?;
+        self.put(&after);
         Ok(())
     }
 
@@ -923,6 +950,31 @@ fn attr<'e>(e: &'e Element, name: &str) -> Option<&'e Attr> {
     e.attrs.iter().find(|a| a.name == name)
 }
 
+/// Is it a variable, or a field or an index of something: `team`, `*team`, `teams()[0].name`? Only such a value can be that of
+/// someone else. All others are new, and can be given away.
+fn may_be_borrowed(code: &str) -> bool {
+    let code = code.trim();
+    if code.starts_with('*') || is_place(code) {
+        return true;
+    }
+    if let Some(before) = code.strip_suffix(']') {
+        let mut depth = 1;
+        let list = before.rfind(|c: char| {
+            depth += i32::from(c == ']') - i32::from(c == '[');
+            depth == 0
+        });
+        // A list, `[a, b]`, has nothing before it, and `vec![a]` a `!`.
+        return list.is_some_and(|at| {
+            let of = before[..at].trim_end();
+            of.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | ')' | ']' | '?'))
+        });
+    }
+    let of = code.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let name = &code[of.len()..];
+    let of = of.strip_suffix("r#").unwrap_or(of);
+    !matches!(name, "" | "await") && of.trim_end().ends_with('.')
+}
+
 /// `team`, `team.name.clone()`, `Sort::Title` or `7`. Nothing borrowed: that lives as long as the block it is in. And no
 /// `.await`: the fallback is there for that.
 fn is_place(code: &str) -> bool {
@@ -936,4 +988,39 @@ fn is_place(code: &str) -> bool {
         && code
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::may_be_borrowed;
+
+    #[test]
+    fn what_may_be_that_of_someone_else() {
+        for code in [
+            "team",
+            " *team ",
+            "*team.place()",
+            "team.name",
+            "teams[at + 1]",
+            "teams()[0].name",
+            "team.r#type",
+            "first(x)?.name",
+            "a[b[0]]",
+        ] {
+            assert!(may_be_borrowed(code), "{code}");
+        }
+        for code in [
+            "[a, b]",
+            "vec![a]",
+            "teams()",
+            "team().await",
+            "a.len()",
+            "json!({})",
+            "if a { b } else { c }",
+            "|x| x",
+            "",
+        ] {
+            assert!(!may_be_borrowed(code), "{code}");
+        }
+    }
 }

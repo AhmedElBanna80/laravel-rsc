@@ -89,8 +89,8 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
 
 These are public but hidden. A change needs the same change in the compiler or the macros.
 
-- For `.rsx` files: `child!`, `component!`, `later!`, `content!`, `Slot`, the `Via...` traits, `keyed`, `LinkTo`, `quick_markup`, `quick_list` and `Hole`.
-  [lib.rs: `child`, `component`, `later`, `content`, `Slot`, `ViaNode`, `keyed`; links.rs: `LinkTo`; quick_markup.rs: `quick_markup`, `quick_list`, `Hole`]
+- For `.rsx` files: `child!`, `component!`, `later!`, `unchecked!`, `content!`, `Slot`, the `Via...` traits, `keyed`, `LinkTo`, `quick_markup`, `quick_list` and `Hole`.
+  [lib.rs: `child`, `component`, `later`, `unchecked`, `content`, `Slot`, `ViaNode`, `keyed`; links.rs: `LinkTo`; quick_markup.rs: `quick_markup`, `quick_list`, `Hole`]
 - `props` checks the props of client components by their type. `shapes` compares the objects of actions, and the names of an enum in a prop,
   while the app is compiled.
   [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`, `knows`]
