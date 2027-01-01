@@ -1,5 +1,5 @@
 # Each week: is there a version of Laravel Rust, Inertia, React or Vite that this library does not
-# accept, and what is new in Next.js? Do the browser checks pass in an old Chromium? It also runs the tests with the newest ones that it does accept, and looks
+# accept, and what is new in Next.js? Do the browser checks pass in old browsers? It also runs the tests with the newest ones that it does accept, and looks
 # whether the browser checks still fail without the code that they guard. And it loads an example some thousand times.
 name: New versions
 
