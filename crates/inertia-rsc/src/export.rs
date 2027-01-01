@@ -20,8 +20,8 @@ use crate::stored::{addresses, Site};
 /// link. `others` are more addresses, such as `/sitemap.xml`. The page that the app has for an address that does not exist
 /// becomes `404.html`.
 ///
-/// Build the scripts first, and let Inertia's Node process run. Links start at the root of the
-/// host: a site at `https://example.com/docs/` is not possible.
+/// Build the scripts first, and let Inertia's Node process run. The site is for the root of its host. For one at
+/// `https://example.com/docs/` there is [`export_pages_under`].
 ///
 /// ```ignore
 /// // `configure()` is what `main` runs.
@@ -44,7 +44,46 @@ pub async fn export_pages(
     folder: impl AsRef<Path>,
     others: &[&str],
 ) -> Result<Vec<String>> {
-    let folder = folder.as_ref();
+    export(app, "", folder.as_ref(), others).await
+}
+
+/// [`export_pages`] for a host that has the site at a path, such as `https://name.example/project/`: `basePath` in Next.js.
+///
+/// The app has its routes at this path too, in a group with that prefix, and its links and the addresses in `others`
+/// start with it. The files do not: `/project/films/1` becomes `films/1.html`, and the host puts the folder at `/project/`.
+///
+/// Set `ASSET_URL` to the path, both when you build the scripts and here. What is in `public` is at the path as well, so a
+/// picture is `/project/logo.svg`.
+///
+/// ```ignore
+/// inertia_rsc::export_pages_under(&app, "/project", "dist", &["/project/sitemap.xml"]).await?;
+/// ```
+///
+/// # Errors
+///
+/// As [`export_pages`]. Also when a page is not at this path, or `ASSET_URL` leads to another one on the same host.
+pub async fn export_pages_under(
+    app: &Application,
+    path: &str,
+    folder: impl AsRef<Path>,
+    others: &[&str],
+) -> Result<Vec<String>> {
+    let path = path.trim_matches('/');
+    let under = if path.is_empty() {
+        String::new()
+    } else {
+        format!("/{path}")
+    };
+    export(app, &under, folder.as_ref(), others).await
+}
+
+/// `under`: empty, or like `/project`.
+async fn export(
+    app: &Application,
+    under: &str,
+    folder: &Path,
+    others: &[&str],
+) -> Result<Vec<String>> {
     let has_files = folder.is_dir() && fs::read_dir(folder)?.next().is_some();
     if has_files {
         return Err(laravel::Error::msg(format!(
@@ -73,8 +112,15 @@ pub async fn export_pages(
             "Vite's dev server runs, or did not end well (`public/hot` is there). Pages for a host need the built scripts",
         ));
     }
+    let assets = app.config().app.asset_url.as_deref().unwrap_or_default();
+    // One with a host can be a CDN.
+    if !under.is_empty() && !assets.contains("//") && assets.trim_matches('/') != &under[1..] {
+        return Err(laravel::Error::msg(format!(
+            "the scripts of a site at {under} are there too. Set ASSET_URL={under}, also when you build them"
+        )));
+    }
     // All of them first: without the last one, there is no site.
-    let site = Site::of(app, true)?;
+    let site = Site::of(app, Some(under))?;
     let mut files = Vec::new();
     let (paths, unknown) = addresses(app).await?;
     if let Some(route) = unknown.first() {
@@ -83,6 +129,7 @@ pub async fn export_pages(
         )));
     }
     for path in &paths {
+        let name = inside(under, path)?;
         let (page, visit) = site.page(path).await?;
         needs_no_app(path, &page.1, &visit.1)?;
         // Without a bundle Inertia does not even ask Node. One with `without_ssr()` has none on purpose.
@@ -92,10 +139,11 @@ pub async fn export_pages(
         {
             return Err(site.lacks_html(path, None).await);
         }
-        files.push((file_of(path, "html")?, page.1));
-        files.push((file_of(path, "json")?, visit.1));
+        files.push((file_of(name, "html")?, page.1));
+        files.push((file_of(name, "json")?, visit.1));
     }
     for path in others {
+        let name = inside(under, path)?;
         let (parts, body) = site.ask(path, None).await?;
         if parts.status != StatusCode::OK {
             let status = parts.status;
@@ -103,9 +151,9 @@ pub async fn export_pages(
                 "{path} was not written: it has status {status}"
             )));
         }
-        files.push((relative(path)?, body));
+        files.push((relative(name)?, body));
     }
-    let (parts, body) = site.ask("/404", None).await?;
+    let (parts, body) = site.ask(&format!("{under}/404"), None).await?;
     let html = parts
         .headers
         .get(CONTENT_TYPE)
@@ -126,6 +174,22 @@ pub async fn export_pages(
         fs::write(file, body)?;
     }
     Ok(paths)
+}
+
+/// The address without the path of the site, which the host adds.
+fn inside<'a>(under: &str, path: &'a str) -> Result<&'a str> {
+    let address = path.trim_start_matches('/');
+    let rest = if under.is_empty() {
+        Some(address)
+    } else {
+        let rest = address.strip_prefix(&under[1..]);
+        rest.filter(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    rest.ok_or_else(|| {
+        laravel::Error::msg(format!(
+            "the address {path} is not in {under}, where the host has this site. Put its route in a group with that prefix"
+        ))
+    })
 }
 
 /// `/films/1` is in the file `films/1.html`. A host decodes the address before it looks for the file.

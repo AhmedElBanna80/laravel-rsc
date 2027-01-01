@@ -332,7 +332,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/appDir` | Not for us | Of older versions |
 | `app/api-reference/config/next-config-js/assetPrefix` | Laravel | `ASSET_URL`, since Laravel Rust 0.7, when the scripts are built and where the app runs. Tested, also with a component that is loaded later |
 | `app/api-reference/config/next-config-js/authInterrupts` | Here | Always on |
-| `app/api-reference/config/next-config-js/basePath` | Laravel | The prefix of a route group. A trailing slash is ignored |
+| `app/api-reference/config/next-config-js/basePath` | Laravel | The prefix of a route group. A trailing slash is ignored. Links are written with it. For pages as files: `export_pages_under` |
 | `app/api-reference/config/next-config-js/cacheComponents` | Here | Always on. `keepPages` for its effect on pages that were left |
 | `app/api-reference/config/next-config-js/cacheHandlers` | Laravel | The cache stores |
 | `app/api-reference/config/next-config-js/cacheLife` | Here | `CacheLife::profile` |

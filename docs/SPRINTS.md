@@ -238,13 +238,14 @@ a refusal that hit pages without a fault, a program that was started with the wr
 
 In the order of [these numbers](sprints/13-plan.txt).
 
-- [x] Eleven checks in the browser run without the code they guard, each week, and must fail then (#57). More are to follow. Three of the first
+- [x] Eleven checks in the browser run without the code they guard, each week, and must fail then (#57). More are to follow (#70). Three of the first
       eleven did not: one looked at a single moment, one passed because the stored page was fast as well, and one page was
       also brought up to date in another way.
 - [x] The command that writes pages as files stops at a page whose first HTML failed, with its address and the error (#58).
 - [x] While you develop, a changed text or plain attribute is on screen in 0.1 to 0.4 seconds instead of 4 or more (#59). Other changes
       of the markup, such as a new tag, still wait for the build.
-- [ ] Pages as files also work in a folder of their host (#60).
+- [x] Pages as files also work at a path of their host (#60), such as `/project/`. Opened in a browser from a small file server that has
+      them there; not tried with a real host.
 
 ## Not in the list
 

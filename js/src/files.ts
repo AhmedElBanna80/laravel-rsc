@@ -6,10 +6,14 @@ type Answer = { status: number; data: string; headers: Record<string, string> };
 type Page = { url: string; version?: string | null };
 
 let inUse = false;
+/** Where the host has the site: empty, or like `/project`. */
+let under = '';
 
 /** Any server content says so. */
-export function seenFile(content: { as_file?: boolean }): void {
-  inUse ||= content.as_file === true;
+export function seenFile(content: { as_file?: boolean; files_under?: string }): void {
+  if (content.as_file !== true) return;
+  inUse = true;
+  under = content.files_under ?? '';
 }
 
 /** The address of the file for a visit, when there is one. */
@@ -19,7 +23,7 @@ export function fileFor({ method, url, headers = {} }: Config, here = location.h
   if (origin !== new URL(here).origin) return undefined;
   // Some hosts send `/films/1` on to `/films/1/`.
   const path = pathname.replace(/\/$|\.html$/, '');
-  return `${origin}${path === '' ? '/index' : path}.json`;
+  return `${origin}${path === under ? `${under}/index` : path}.json`;
 }
 
 /** Sends a visit. A file is a whole page, so what should open in a `<Slot>` opens as a page. `whole` gives its address with the fields of a form. Where there is no file for it, the browser loads the address, and the host says what is there. */

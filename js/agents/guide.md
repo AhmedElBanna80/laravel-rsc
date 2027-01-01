@@ -260,7 +260,8 @@ it: an error in the middle takes the whole answer away.
   `<Suspense>` and starts with `connection().await`. Without that everyone sees a guest's.
 - `export_pages` in a command writes those pages as files, for a host without a server. They need server content, and can have no action, no
   `connection()`, no `LongList` with more rows, and no `<Image>` without a `loader`. A query changes nothing on the server
-  there, and `into` opens the whole page.
+  there, and `into` opens the whole page. For a host that has the site at `/project/`: `export_pages_under`, with that prefix on the
+  routes, in each link, and in `ASSET_URL`.
 - `#[once_per_request]` reads once for all components of one request. Prefer it to `#[laravel::once]`.
 - Do not cache before it is slow.
 

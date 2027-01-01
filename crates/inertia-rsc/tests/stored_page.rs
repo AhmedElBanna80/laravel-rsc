@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use inertia_rsc::rust_rsc::{el, lazy, suspense};
 use inertia_rsc::{
-    action, cache_life, cache_tag, cached, connection, draft_mode, export_pages, on_request_error,
-    revalidate_path, store_pages, stored_page, update_tag, use_cache, CacheLife, Consent,
-    ErrorKind, FindCalls, Rsc, RscMiddleware, StoredPages,
+    action, cache_life, cache_tag, cached, connection, draft_mode, export_pages,
+    export_pages_under, on_request_error, revalidate_path, store_pages, stored_page, update_tag,
+    use_cache, CacheLife, Consent, ErrorKind, FindCalls, Rsc, RscMiddleware, StoredPages,
 };
 use laravel::inertia::{self, props, Page};
 use laravel::session::Session;
@@ -976,6 +976,78 @@ async fn pages_become_files() {
 
     let again = export_pages(&app, &folder.0, &[]).await.unwrap_err();
     assert!(again.to_string().contains("has files in it"), "{again}");
+}
+
+fn at_a_path(assets: &'static str) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("CACHE_STORE", "memory"),
+            ("APP_URL", "https://name.test"),
+            ("ASSET_URL", assets),
+            (
+                "APP_KEY",
+                "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            ),
+        ])
+        .with_routing(|routing, _| {
+            routing.web(|route: &mut Router| {
+                route.prefix("/project").group(|route| {
+                    route.get("/", front);
+                    route.get("/about", front);
+                    route.get("/sitemap.xml", async || {
+                        inertia_rsc::Sitemap::new().url("/project/about")
+                    });
+                });
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.web(|web| {
+                web.prepend(StoredPages);
+                web.append(RscMiddleware::new("test", ""));
+                web.append(inertia_rsc::inertia_middleware(Shared));
+            });
+        })
+        .create()
+}
+
+#[laravel::test(app = with_photos_only)]
+async fn files_for_a_host_that_has_the_site_at_a_path() {
+    let app = at_a_path("/project");
+    let folder = Folder::new("at-a-path");
+    let paths = export_pages_under(&app, "project/", &folder.0, &["/project/sitemap.xml"]).await;
+    assert_eq!(paths.unwrap(), ["/project", "/project/about"]);
+    for (file, url) in [("index", "/project"), ("about", "/project/about")] {
+        assert!(folder.read(&format!("{file}.html")).contains("Front"));
+        let visit: serde_json::Value =
+            serde_json::from_str(&folder.read(&format!("{file}.json"))).unwrap();
+        assert_eq!(visit["url"], url);
+        assert_eq!(visit["props"]["content"]["files_under"], "/project");
+    }
+    let sitemap = folder.read("sitemap.xml");
+    assert!(
+        sitemap.contains("<loc>https://name.test/project/about</loc>"),
+        "{sitemap}"
+    );
+
+    // Nothing is written when something would not be found there.
+    let folder = Folder::new("at-another-path");
+    for (assets, path, others, expected) in [
+        ("", "/project", &[][..], "Set ASSET_URL=/project"),
+        ("/other", "/project", &[], "Set ASSET_URL=/project"),
+        ("/proj", "/proj", &[], "/project is not in /proj,"),
+        (
+            "https://cdn.test",
+            "/project",
+            &["/robots.txt"],
+            "/robots.txt is not in /project,",
+        ),
+    ] {
+        let error = export_pages_under(&at_a_path(assets), path, &folder.0, others).await;
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+        assert!(!folder.0.exists());
+    }
 }
 
 /// All of `public` would be copied into it, and so on.

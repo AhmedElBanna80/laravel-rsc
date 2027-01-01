@@ -69,7 +69,7 @@ pub use consent::Consent;
 pub use content::ServerContent;
 use content::Waited;
 pub use draft::{draft_mode, DraftMode};
-pub use export::export_pages;
+pub use export::{export_pages, export_pages_under};
 #[cfg(feature = "images")]
 pub use images::{picture, Images, Picture};
 pub use inertia_rsc_macros::{

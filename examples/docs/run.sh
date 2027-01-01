@@ -50,6 +50,11 @@ if [ "$1" = serve ]; then wait; else
   if [ "$MODE" = production ]; then
     WORK=$(mktemp -d)
     $BIN site:export "$WORK/site" && node e2e/files.mjs "$WORK/site" || STATUS=1
+    # Again for a host that has the site at a path. Its scripts are then there too.
+    UNDER=/laravel-rsc
+    ASSET_URL=$UNDER npx vite build --logLevel warn
+    SITE_PATH=$UNDER ASSET_URL=$UNDER $BIN site:export "$WORK/under" && node e2e/files.mjs "$WORK/under" $UNDER || STATUS=1
+    npx vite build --logLevel warn # As the other checks and `serve` need them.
     rm -rf "$WORK"
   fi
   exit $STATUS

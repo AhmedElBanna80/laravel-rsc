@@ -45,6 +45,9 @@ pub struct ServerContent {
     /// The page is a file, and so are the answers to visits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) as_file: bool,
+    /// With `as_file`, when the site is not at the root of its host: the path that it has there, such as `/project`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) files_under: Option<String>,
     /// What Node writes where the CSP nonce goes in a script of the app. Another one in each
     /// response, or text of a visitor could become the nonce.
     #[serde(skip_serializing_if = "Option::is_none")]

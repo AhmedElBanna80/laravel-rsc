@@ -27,6 +27,14 @@ test('each page has a file for visits', () => {
   assert.equal(fileFor({ method: 'get', url: '/data' }), undefined, 'a request of the app itself');
 });
 
+test('on a host that has the site at a path, its first page has one too', () => {
+  seenFile({ as_file: true, files_under: '/project' });
+  seenFile({}); // Content inside the page says nothing about it.
+  const files = { '/project': '/project/index', '/project/': '/project/index', '/project/index.html': '/project/index', '/project/films/1': '/project/films/1', '/projects': '/projects' };
+  for (const [url, file] of Object.entries(files)) assert.equal(fileFor(visit(url)), `http://site.test${file}.json`, url);
+  seenFile({ as_file: true });
+});
+
 test('the file is the answer, at the address that was asked for', async () => {
   const answer = await send(async ({ url }) => ({ status: 200, data: page(), headers: { from: url } }))(visit('/films/1?tab=cast'));
   assert.deepEqual(answer.headers, { from: 'http://site.test/films/1.json', 'x-inertia': 'true' });

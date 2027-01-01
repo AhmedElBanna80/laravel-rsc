@@ -1,30 +1,40 @@
-// The site as files, on a host that has nothing else. Run by run.sh, with the folder as its argument.
+// The site as files, on a host that has nothing else. Run by run.sh, with the folder as its argument, and the path that the
+// host has it at, such as /laravel-rsc.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 
 import { check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
 
-const folder = process.argv[2];
-const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.xml': 'application/xml', '.txt': 'text/plain' };
+const [folder, under = ''] = process.argv.slice(2);
+const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.xml': 'application/xml', '.txt': 'text/plain', '.svg': 'image/svg+xml' };
 /** As GitHub Pages and others do: `/set-up` is the file `set-up.html`, and what is not there is `404.html`. */
 let hidden;
+const outside = [];
 const host = createServer(({ method, url }, response) => {
-  const path = decodeURIComponent(new URL(url, 'http://host').pathname);
+  const whole = decodeURIComponent(new URL(url, 'http://host').pathname);
+  // What is not in the folder is of another site.
+  if (whole !== under && !whole.startsWith(`${under}/`)) {
+    if (whole !== '/favicon.ico') outside.push(whole);
+    return void response.writeHead(404).end('another site');
+  }
+  if (under && whole === under) return void response.writeHead(301, { Location: `${under}/` }).end();
+  const path = whole.slice(under.length);
   const file = [path, `${path}.html`, join(path, 'index.html')].map((name) => join(folder, name)).find((name) => path !== hidden && existsSync(name) && statSync(name).isFile());
   if (method !== 'GET') return void response.writeHead(405).end();
   const shown = file ?? join(folder, '404.html');
   response.writeHead(file ? 200 : 404, { 'Content-Type': KINDS[extname(shown)] ?? 'application/octet-stream' }).end(readFileSync(shown));
 });
 await new Promise((done) => host.listen(0, '127.0.0.1', done));
-const origin = `http://127.0.0.1:${host.address().port}`;
+const origin = `http://127.0.0.1:${host.address().port}${under}`;
 
 const browser = await launch();
 try {
   const page = await browser.newPage();
   const problems = watch(page);
   let documents = 0;
-  page.on('request', (request) => (documents += request.isNavigationRequest() ? 1 : 0));
+  // Not the address without a `/` at its end, which the host sends on.
+  page.on('request', (request) => (documents += request.isNavigationRequest() && new URL(request.url()).pathname !== under ? 1 : 0));
   const title = (text) => happens(page.locator('h1', { hasText: text }).waitFor({ timeout: 5000 }));
 
   const html = await (await fetch(origin)).text();
@@ -45,15 +55,27 @@ try {
   await page.goto(`${origin}/set-up`);
   check('each page can be the first', await title('Set up'));
   await page.reload();
-  check('and be loaded again', (await title('Set up')) && new URL(page.url()).pathname === '/set-up', page.url());
+  check('and be loaded again', (await title('Set up')) && new URL(page.url()).pathname === `${under}/set-up`, page.url());
+  const loads = documents;
+  await page.waitForFunction(hydrated('a'));
+  const first = page.locator('.chapters a').first();
+  await first.click();
+  check('the first page too, by a link', (await title('Introduction')) && documents === loads, `${page.url()} ${documents - loads}`);
+  await page.reload();
+  check('and it can be loaded again', await title('Introduction'), page.url());
+  const inText = page.locator(`article a[href^="${under}/"]:not(nav a)`).first();
+  const target = await inText.getAttribute('href');
+  await inText.click();
+  check('a link in a text', (await happens(page.waitForURL(origin.slice(0, origin.length - under.length) + target))) && (await happens(page.locator('.chapters').waitFor())), `${target} ${page.url()}`);
+  check('a picture of `public`', await happens(page.waitForFunction(() => document.querySelector('header img').naturalWidth > 0, null, { timeout: 5000 })));
   check('no errors or warnings', problems.length === 0, problems.join(' | ').slice(0, 600));
 
   // Its first click, after the browser asked for it in advance and got nothing.
   await page.goto(origin);
   await page.waitForFunction(hydrated('a'));
   const next = page.locator('.next [rel=next]');
-  hidden = `${await next.getAttribute('href')}.json`;
-  const nothing = page.waitForResponse((response) => new URL(response.url()).pathname === hidden && response.status() === 404);
+  hidden = `${await next.getAttribute('href')}.json`.slice(under.length);
+  const nothing = page.waitForResponse((response) => new URL(response.url()).pathname === under + hidden && response.status() === 404);
   await next.hover();
   await nothing;
   await page.waitForTimeout(200);
@@ -65,7 +87,9 @@ try {
   await page.getByRole('searchbox').fill('neovim');
   await page.getByRole('searchbox').press('Enter');
   check('for what needs the server, the host says that it is not there', (await happens(page.waitForURL(/\/search\?q=neovim$/))) && (await happens(page.getByText(/not found/i).first().waitFor({ timeout: 5000 }))), page.url());
-  check('the files of the app are there', (await (await fetch(`${origin}/sitemap.xml`)).text()).includes('<loc>'));
+  const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
+  check('the files of the app are there', sitemap.includes(`${under}/set-up</loc>`), sitemap.slice(0, 200));
+  check('nothing is asked for outside the site', outside.length === 0, outside.join(' '));
 } finally {
   await browser.close();
   host.close();

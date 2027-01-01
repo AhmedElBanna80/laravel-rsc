@@ -1133,7 +1133,17 @@ pub async fn export(folder: String) -> laravel::Result<()> {
 - **An address with a query gives the same file.** Client components can read the query, but `/films?page=2` of your own
   pagination shows the first page. Give each page an address, such as `/films/page/2`.
 - A link with `into` opens the page itself, and not in its `<Slot>`. One to a page that was not written loads that
-  address from the host. The site must be at the root of its host.
+  address from the host.
+- **For a host that has the site at a path,** such as `https://name.github.io/project/`, which is `basePath` in Next.js: put the
+  routes in a group with that prefix, and start links, pictures of `public` and your other addresses with it. Nothing adds it for
+  you, as Next.js does for a `<Link>`; `check_links!` finds one without it. Set `ASSET_URL=/project` when you build the scripts and
+  when you run the command, and write the files with:
+
+  ```rust
+  inertia_rsc::export_pages_under(&app, "/project", &folder, &["/project/sitemap.xml"]).await?;
+  ```
+
+  `/project/films/1` is then `films/1.html` in the folder. Search engines read `robots.txt` only at the root of a host.
 - [examples/docs](examples/docs) does this, and its tests open the files in a browser. No real host was tried.
 
 **A page that must stay the same for everyone:** with `#[stored_page(static)]` it is an error when a part of it calls

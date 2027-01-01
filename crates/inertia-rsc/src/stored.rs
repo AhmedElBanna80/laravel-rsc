@@ -165,8 +165,9 @@ tokio::task_local! {
 struct InAdvance {
     /// Why the page will not do.
     refused: Arc<Mutex<Option<String>>>,
-    /// The page becomes a file, so nothing in it can wait for a visitor or ask this app.
-    as_file: bool,
+    /// The page becomes a file, so nothing in it can wait for a visitor or ask this app. This is the path that the
+    /// site has on its host: empty, or like `/project`.
+    as_file: Option<Arc<str>>,
 }
 
 /// Is the page made in advance? Then who asked is told why it will not do.
@@ -179,7 +180,13 @@ pub(crate) fn refuses(reason: &str) -> bool {
 
 /// Will the page be a file on a host without this app?
 pub(crate) fn as_file() -> bool {
-    IN_ADVANCE.try_with(|asked| asked.as_file).unwrap_or(false)
+    files_under().is_some()
+}
+
+/// Where the host has the files: empty for its root, or like `/project`.
+pub(crate) fn files_under() -> Option<Arc<str>> {
+    let under = IN_ADVANCE.try_with(|asked| asked.as_file.clone());
+    under.ok().flatten()
 }
 
 /// Runs a part of a page, which has this name. `None`: it is not for a page that is being stored.
@@ -696,7 +703,7 @@ impl Kept {
 /// for `paths` fails.
 pub async fn store_pages(app: &Application) -> Result<Vec<String>> {
     let (paths, _) = addresses(app).await?;
-    let site = Site::of(app, false)?;
+    let site = Site::of(app, None)?;
     for path in &paths {
         site.page(path).await?;
     }
@@ -728,14 +735,15 @@ pub(crate) struct Site {
     router: laravel::axum::Router,
     scheme: String,
     host: String,
-    as_file: bool,
+    /// As in [`InAdvance`].
+    as_file: Option<Arc<str>>,
 }
 
 /// What it answered.
 pub(crate) type Answered = (http::response::Parts, Bytes);
 
 impl Site {
-    pub(crate) fn of(app: &Application, as_file: bool) -> Result<Self> {
+    pub(crate) fn of(app: &Application, as_file: Option<&str>) -> Result<Self> {
         let site: Uri = app.config().app.url.parse()?;
         let host = site
             .authority()
@@ -745,7 +753,7 @@ impl Site {
             router: app.clone().into_router(),
             scheme: site.scheme_str().unwrap_or("http").to_owned(),
             host,
-            as_file,
+            as_file: as_file.map(Arc::from),
         })
     }
 
@@ -763,12 +771,12 @@ impl Site {
         }
         let request = request.body(Body::empty())?;
         let asked = InAdvance {
-            as_file: self.as_file,
+            as_file: self.as_file.clone(),
             ..InAdvance::default()
         };
         let refused = asked.refused.clone();
         let answer = IN_ADVANCE.scope(asked, call_router(self.router.clone(), request));
-        let (response, failure) = if self.as_file {
+        let (response, failure) = if self.as_file.is_some() {
             node_failures::watch(answer).await
         } else {
             (answer.await, None)
@@ -806,7 +814,11 @@ impl Site {
     pub(crate) async fn page(&self, path: &str) -> Result<(Answered, Answered)> {
         let page = self.ask(path, None).await?;
         let (made, status) = (
-            if self.as_file { "written" } else { "stored" },
+            if self.as_file.is_some() {
+                "written"
+            } else {
+                "stored"
+            },
             page.0.status,
         );
         if status != StatusCode::OK {
