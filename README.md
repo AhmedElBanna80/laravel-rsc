@@ -367,7 +367,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **Enums:** `<SearchBox sort={search.sort} />` takes an enum without data that has `#[inertia_rsc::typescript]`, for a prop such as
   `sort: 'title' | 'rating'`. It is sent by the name that serde's attributes give it, so do not write its `Serialize` by hand. A name that the component does not know stops `cargo build` and
   `cargo test`, and not `cargo check`: "prop `sort`: the text "reviews" is not one that the component knows". The component may know more.
-  Not accepted: an enum with a skipped name, with `cfg_attr`, with `#[ts(rename)]` or `#[ts(type)]`, or with another name for reading than for writing. The movie app's search box has one.
+  Not accepted: an enum with a skipped name, with `cfg_attr`, with `#[ts(rename)]` or `#[ts(type)]`, or with `rename(serialize = …, deserialize = …)`. The movie app's search box has one.
 - **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
   object must be an `Option`.
 - **Promises:** a prop of type `Promise<T>` takes a call of an `async fn` without `.await`:
@@ -380,7 +380,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **Not checked:** `any`, mixed types such as `string | number`, `Record`, tuples, and
   types from packages accept every value that can be written as JSON. A struct is then
   sent whole. A text for
-  `'info' | 'warning'` that comes from a variable, or an enum that a promise gives, is checked when the page is made, in
+  `'info' | 'warning'` that comes from a variable, or an enum that a promise gives by itself or in a list, is checked when the page is made, in
   debug builds only.
 - **Errors in types** name the generated file, with the line of your `.rsx` file.
 - **When a component has a TypeScript error**, for example because it imports an action

@@ -112,3 +112,10 @@ test('each folder with code of the library has an EGM.md', () => {
   assert.ok(folders.size >= 10, [...folders].join());
   assert.deepEqual([...folders].filter((folder) => !contracts.includes(`${folder}/EGM.md`)), []);
 });
+
+test('no file has what a merge leaves when two changes meet', () => {
+  const marker = /^(<{7}|>{7}) /m;
+  const texts = there.filter((file) => /\.(md|rs|rsx|[cm]?[jt]sx?|json|toml|ya?ml|sh|py)$/.test(file) && isFile(file));
+  assert.ok(texts.length > 300);
+  assert.deepEqual(texts.filter((file) => marker.test(read(file))), []);
+});
