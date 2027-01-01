@@ -2,7 +2,7 @@ use inertia_rsc::{cache_life, cache_tag, text_stream, use_cache, CacheLife, Node
 
 use crate::actions::{add_review, rate};
 use crate::ask::{self, LONGEST};
-use crate::data::{self, Movie, Score, Sort};
+use crate::data::{self, Movie, Score};
 use crate::Search;
 
 pub fn movies(search: &Search, genres: &[String], found: &[Movie]) -> Node {

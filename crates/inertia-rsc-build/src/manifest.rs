@@ -223,7 +223,11 @@ impl Manifest {
                     texts.map_or(String::new(), |texts| {
                         format!(
                             "const {{ {} }}; ",
-                            knows(&format!("`{}` of `{name}`: ", field.name), &format!("<T as {CHECK}::{fits}>::TEXTS"), texts)
+                            knows(
+                                &format!("`{}` of `{name}`: ", field.name),
+                                &format!("<T as {CHECK}::{fits}>::TEXTS"),
+                                texts
+                            )
                         )
                     })
                 };

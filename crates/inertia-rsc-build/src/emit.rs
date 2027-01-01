@@ -461,7 +461,11 @@ impl<'a> Emitter<'a> {
                 None => ("", format!("Accepts<{marker}>")),
             };
             let compare = match allowed {
-                Some(texts) => knows(&format!("prop `{}`: ", prop.name), &format!("<T as {CHECK}::{fits}>::TEXTS"), texts),
+                Some(texts) => knows(
+                    &format!("prop `{}`: ", prop.name),
+                    &format!("<T as {CHECK}::{fits}>::TEXTS"),
+                    texts,
+                ),
                 None => format!("<T as {CHECK}::{fits}>::FITS"),
             };
             self.put(&format!(
