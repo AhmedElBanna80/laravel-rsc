@@ -38,8 +38,7 @@ try {
   const control = async (path) => (await fetch(BASE_URL + path)).headers.get('cache-control') ?? '';
   if (!development) check('a page that is the same for everyone', /^public, max-age=0, s-maxage=\d+, stale-while-revalidate=\d+$/.test(await control('/about')), await control('/about'));
   else check('nothing is kept while it is developed', /no-store/.test(await control('/about')), await control('/about'));
-  // It says `cdn` too, and the library must notice what is in it.
-  check('not one with a part for the visitor', /^private, .*no-store/.test(await control('/stories/3')), await control('/stories/3'));
+  check('not one with a part for the visitor', /^private, .*no-store/.test(await control('/welcome')), await control('/welcome'));
 
   const page = await browser.newPage();
   const problems = watch(page);

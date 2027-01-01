@@ -69,6 +69,14 @@ async fn Visitor(props: VisitorProps) -> laravel::Result<Node> {
     </button></form>)
 }
 
+pub fn welcome(first: Option<String>) -> Node {
+    <main className="page">
+        <h1>Welcome</h1>
+        <p className="first">{format!("Made for {}", first.as_deref().unwrap_or("everyone"))}</p>
+        <Suspense fallback={<p className="who">Who are you?</p>}><Visitor id={1} /></Suspense>
+    </main>
+}
+
 pub fn about() -> Node {
     let made = MADE.fetch_add(1, Ordering::SeqCst) + 1;
     <main className="page">

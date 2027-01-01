@@ -100,7 +100,7 @@ async fn guide_page(rsc: Rsc) -> laravel::Result<Page> {
 }
 
 /// The same for everyone, so it is made once, except for the name of who looks at it.
-#[stored_page(cdn)]
+#[stored_page]
 async fn story(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
     cache_life(CacheLife::HOURS);
     cache_tag("photos");
@@ -117,6 +117,17 @@ async fn story(rsc: Rsc, Params(id): Params<u32>) -> laravel::Result<Page> {
 #[stored_page(cdn)]
 async fn about(rsc: Rsc) -> laravel::Result<Page> {
     let content = rsc.render(stories::about()).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+
+/// It says `cdn`, but it has a part for the visitor, so the library must keep it from the CDN. It also makes a mistake: it
+/// asks who comes first. `session: Session` does not compile here, but a whole request does, and the library gives it one
+/// of nobody.
+#[stored_page(cdn)]
+async fn welcome(rsc: Rsc, request: laravel::http::Request) -> laravel::Result<Page> {
+    let session = request.extension::<Session>();
+    let name = session.and_then(|session| session.get::<String>("name"));
+    let content = rsc.render(stories::welcome(name)).await?;
     Ok(inertia::render("Show", props! { content => content }))
 }
 
@@ -180,6 +191,7 @@ fn configure() -> ApplicationBuilder {
                 route.get("/guide", guide_page);
                 route.get("/stories/{story}", story);
                 route.get("/about", about);
+                route.get("/welcome", welcome);
                 route.get("/as/{name}", write_as);
                 route.get("/preview/{what}", preview);
             });

@@ -54,6 +54,10 @@ elif [ "$1" = measure ]; then
   node e2e/measure.mjs
 elif [ "$1" = compare ]; then
   node ../../tests/compare/measure.mjs "$APP,$SSR" "$NEXT" "$BUN"
+elif [ -n "$SUITES" ]; then # Only these, one after another.
+  STATUS=0
+  for name in $SUITES; do node "e2e/$name.mjs" || STATUS=1; done
+  exit $STATUS
 else
   LOGS=$(mktemp -d)
   STATUS=0
