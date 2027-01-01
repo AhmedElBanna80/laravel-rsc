@@ -79,9 +79,10 @@ No drift detected.
 
 Also corrected:
 
-- What Rust and the npm package share was in three lists, and none had all of it. There is one now, in `js/src`, and the others lead to
-  it. New in it: the names of exported files, the text of an action in the content, the id that stands for the nonce, what the generated
-  TypeScript imports, the fields of an answer to an action, and how the editor finds compiled files and errors.
+- What Rust and the npm package share was in three lists, and none had all of it. The table in `js/src` has what they had, and the others
+  lead to it. New in it: the names of exported files, the text of an action in the content, the id that stands for the nonce, what the generated
+  TypeScript imports, the fields of an answer to an action, how the editor finds compiled files and errors, which files are components,
+  and their folder.
 - `scripts` said that `release.yml` uses no script from there. It uses `example-packages.mjs`, through `tests/fresh-app/run.sh`.
 - `js/src` said that Node ends after 10 failures. It does not replace the last of these then, and ends when no process
   is left.

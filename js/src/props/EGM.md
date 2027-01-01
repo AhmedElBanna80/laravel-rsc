@@ -38,6 +38,8 @@ Any other command or option prints the usage and ends with 1. [cli.ts:`read`, `w
 
 **What Rust reads too**
 
+These are also in the table "Names shared with Rust" of [js/src/EGM.md](../EGM.md), with their places in Rust.
+
 - The kinds of `Shape`, `FORMAT` and `hash` must match `manifest.rs` of the crate `inertia-rsc-build`. Change both.
   [reader.ts:`Shape`, `FORMAT`, `hash`]
 - A client component is a `.tsx` or `.jsx` file whose name starts with a capital and has only letters, digits and `_`.

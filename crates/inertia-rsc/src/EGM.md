@@ -177,8 +177,9 @@ These are public but hidden. A change needs the same change in the compiler or t
 
 ### Shared with the npm package
 
-Headers, names in the address, formats and file names that the npm package knows too are changed on both sides in one commit. All of
-them are in the table "Names shared with Rust" of [js/src/EGM.md](../../../js/src/EGM.md), and a test looks for them in both.
+Headers, names in the address, formats and file names that the npm package knows too are changed on both sides in one commit. They are
+in the table "Names shared with Rust" of [js/src/EGM.md](../../../js/src/EGM.md). A test looks on both sides for the names that it has
+in backticks. When you find one that is missing there, add it.
 
 ## Side Effects
 
