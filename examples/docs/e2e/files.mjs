@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 
-import { check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
+import { accessible, check, finish, happens, hydrated, launch, watch } from '../../venues/e2e/support.mjs';
 
 const [folder, under = ''] = process.argv.slice(2);
 const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.xml': 'application/xml', '.txt': 'text/plain', '.svg': 'image/svg+xml' };
@@ -92,6 +92,7 @@ try {
   await lost.waitForFunction(hydrated('a'));
   const styled = await home.evaluate((link) => getComputedStyle(link).textUnderlineOffset !== 'auto');
   check('an unknown address has the page of the app, with its scripts and styles', styled && (await lost.locator('h1').textContent()) === 'Not Found', lost.url());
+  await accessible(lost, 'a page that is not there');
   check('and keeps its address', lost.url() === `${origin}/not/here`, lost.url());
   await lost.goto(`${origin}//old/page`);
   await lost.waitForFunction(hydrated('a'));
