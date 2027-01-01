@@ -62,7 +62,7 @@ try {
     const headers = { 'X-Inertia': 'true', 'X-Inertia-Version': version, 'X-Rsc-Visit': '1', 'X-Requested-With': 'XMLHttpRequest' };
     const visit = async (kind) => (await fetch(url(kind), { headers })).text();
 
-    lines.push(`\n**${rows} rows**\n\n| | Inertia | With server components |\n|---|---|---|`);
+    lines.push(`\n**${rows} rows**\n\n| What | Inertia | With server components |\n|---|---|---|`);
     await both('First visit: document (compressed)', document, sizes);
     await both('First visit: until the document has arrived', (kind) => timed(() => document(kind).then(() => undefined)), ms);
     await both('First visit: until React has taken over', (kind) => timed(async () => {

@@ -71,7 +71,7 @@ const each = async (work) => {
 const atStart = servers.map(memory);
 for (const rows of [10, 1000]) {
   console.log(`\n**${rows} rows**\n`);
-  row('', servers.map(({ name }) => name));
+  row('What', servers.map(({ name }) => name));
   row('---', servers.map(() => '---'));
   for (const [what, headers] of [['First visit', () => ({})], ['Navigation', ({ visit }) => visit]]) {
     row(`${what}: size (compressed)`, await each(async (server) => kb((await answer(server, rows, headers(server))).body)));
@@ -80,7 +80,7 @@ for (const rows of [10, 1000]) {
   }
 }
 console.log('\n**Memory of the server**\n');
-row('', servers.map(({ name }) => name));
+row('What', servers.map(({ name }) => name));
 row('---', servers.map(() => '---'));
 row('Just started', atStart.map((mb) => `${mb.toFixed(0)} MB`));
 row('After all this', servers.map((server) => `${memory(server).toFixed(0)} MB`));

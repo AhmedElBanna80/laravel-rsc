@@ -305,8 +305,10 @@ In the order of [these numbers](sprints/15-plan.txt). Together these are 9 point
 - [x] The examples and the library's own components are checked for accessibility in the browser tests, and what is found is repaired (#92).
       Found in the library: the keyboard could not scroll a code block of Markdown, and the red box for a failure, which shows while you develop,
       had no background of its own, so it was hard to read on a dark page. Found in the examples: pages without `<main>` or `<h1>`, skipped levels
-      of headings, empty table headers, and two buttons whose name did not have the text that one sees. That tool finds only some faults: nobody
-      has tried the examples with a screen reader.
+      of headings, empty table headers, and two buttons whose name did not have the text that one sees. No check covers the red
+      box, what is inside a video or map of Google, the page of an invitation that is over, or pages that no link and no list in a `run.sh`
+      leads to. That tool finds only some faults, and a run says in how many places it could not decide. Nobody has tried the examples with a
+      screen reader.
 
 ## Not in the list
 
