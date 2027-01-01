@@ -644,6 +644,7 @@ says what the page reads, and the links to the page use the same struct:
 
 ```rust
 use inertia_rsc::{page_query, Rsc};
+use laravel::inertia::{self, props, Page};
 use laravel::prelude::*; // with Laravel's `Query`, and not the one of axum
 
 #[page_query("/films")]
@@ -664,22 +665,27 @@ async fn films(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> 
 }
 ```
 
-```tsx
-// Next.js
-<Link href={{ pathname: '/films', query: { ...searchParams, page: page + 1 } }}>Next</Link>
+In Next.js a link to the next page is `<Link href={{ pathname: '/films', query: { ...searchParams, page: page + 1 } }}>`. In an `.rsx`
+file it is this. Rust checks the names and the types, and `&` or a space in a genre is safe:
 
-// .rsx: Rust checks the names and the types, and `&` or a space in a genre is safe.
+```rust
 <Link href={Search { page: search.page + 1, ..search.clone() }.href()}>Next</Link>
 <Link href={Search { genre: "Crime".into(), page: 1, ..search.clone() }.href()}>Crime</Link>
 ```
 
-In a client component, such as a select that changes the genre, `href` takes the same names and types:
+In a client component, `href` takes the same names and types:
 
 ```tsx
 import { href, useRouter } from 'inertia-rsc/navigation';
 
-const router = useRouter();
-<select value={genre} onChange={(event) => router.push(href('/films', { genre: event.target.value }))}>…</select>
+export default function GenreSelect({ genre, genres }: { genre: string; genres: string[] }) {
+  const router = useRouter();
+  return (
+    <select value={genre} onChange={(event) => router.push(href('/films', { genre: event.target.value }))}>
+      {genres.map((name) => <option key={name}>{name}</option>)}
+    </select>
+  );
+}
 ```
 
 It needs TypeScript 5.4, and knows them from `app-routes.d.ts`, which the test with [`check_links!`](#links-that-lead-somewhere) writes: run `cargo test` after

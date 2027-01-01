@@ -89,6 +89,17 @@ use crate::readme::list_rows as posts;
     file: 'resources/js/readme/navigation.ts',
     after: 'export const all = [usePathname, useSearchParams, useParams, useRouter, useLinkStatus];',
   },
+  'use inertia_rsc::{page_query, Rsc};': { file: 'src/readme/query.rs', before: 'use crate::readme::{data, films as pages};\n' },
+  '<Link href={Search { page: search.page + 1, ..search.clone() }.href()}>Next</Link>': {
+    file: rsx('films'),
+    before: `use inertia_rsc::Node;
+use crate::readme::{data::Movie, query::Search};
+
+pub fn films(search: &Search, found: &[Movie]) -> Node {
+<main>{found.len()}`,
+    after: '</main>\n}',
+  },
+  "import { href, useRouter } from 'inertia-rsc/navigation';": { file: `${COMPONENTS}/GenreSelect.tsx` },
   "import { GoogleAnalytics, setConsent, useConsent } from 'inertia-rsc/third-parties';": { file: `${COMPONENTS}/Analytics.tsx` },
   '<Link href={format!("/photos/{}", photo.id)} into="modal"><Image … /></Link>': {
     file: rsx('modal'),
@@ -244,11 +255,12 @@ mod export_under;
 mod list;
 mod live;
 mod node;
+mod query;
 mod request;
 mod start;
 mod stored;
 inertia_rsc::rsx_mod!(pages);
-${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
+${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent', 'films'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
 `,
   'src/readme/data.rs': `pub struct Movie { pub title: String, pub summary: String }
 #[derive(Clone)]
@@ -262,6 +274,7 @@ pub struct Review { pub id: i64, pub body: String }
 pub async fn stats(_team: i64) -> Stats { Stats { revenue: 1.0 } }
 pub async fn count_visit(_venue: i64) {}
 pub async fn reviews(_film: i64) -> laravel::Result<Vec<Review>> { Ok(vec![]) }
+pub async fn films(_genre: &str, _year: Option<u32>, _page: u32) -> laravel::Result<Vec<Movie>> { Ok(vec![]) }
 pub async fn film(_id: u32) -> laravel::Result<Movie> { Ok(Movie { title: String::new(), summary: String::new() }) }
 `,
   [`${COMPONENTS}/SubmitButton.tsx`]: 'export default function SubmitButton() {\n  return <button>Send</button>;\n}\n',

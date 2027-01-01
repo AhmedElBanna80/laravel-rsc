@@ -48,7 +48,11 @@ fn Genre(
         ..search.clone()
     };
     let current = search.genre == name;
-    <Link href={other.href()} className={if current { "chip current" } else { "chip" }} preserveScroll>
+    <Link
+        href={other.href()}
+        className={if current { "chip current" } else { "chip" }}
+        preserveScroll
+    >
         {label}
     </Link>
 }
