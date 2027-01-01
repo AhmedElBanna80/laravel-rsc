@@ -301,6 +301,14 @@ const fn misfit(from: &Shape, to: &Shape, sender: Sender, place: Text) -> Option
     }
 }
 
+/// Stops the build when a prop that takes a few texts does not know a name of the enum.
+pub const fn knows(place: &str, sent: &'static [&'static str], known: &'static [&'static str]) {
+    let (sent, known) = (Shape::Strings(sent), Shape::Strings(known));
+    if let Some(text) = misfit(&sent, &known, Sender::Action, Text::new().and(place)) {
+        panic!("{}", text.as_str());
+    }
+}
+
 /// Stops the build when the action cannot read what the component sends.
 pub(crate) const fn takes<T: Described, D: Declared>() {
     if let Some(text) = misfit(&D::SHAPE, &T::SHAPE, Sender::Component, Text::new()) {

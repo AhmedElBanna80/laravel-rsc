@@ -59,6 +59,8 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
   gives `Any` too, and no error. [shape.rs: `known`, `Options`]
 - Known shapes: a struct with named fields, a struct around one value, and an enum with only plain variants.
   [shape.rs: `known`]
+- An enum with only names, all known for sure, also gets `Accepts<ts::string>`, with those names as `TEXTS`. One with a skipped variant
+  does not: serde cannot write it. [shape.rs: `prop`, `name_of`]
 - Shapes are compared six objects deep. Each depth has its own implementation. [shape.rs: `of`]
 - All eight cases of `rename_all` follow serde. `rename` wins. [shape.rs: `Case`]
 

@@ -5,6 +5,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde_json::{json, Value as Json};
 
+use crate::manifest::knows;
 use crate::manifest::{Component, Manifest, Prop, Ty};
 use crate::parse::{Attr, AttrValue, Child, Element, Parser, Piece, SPREAD};
 use crate::{manifest, suggest, Error};
@@ -451,21 +452,23 @@ impl<'a> Emitter<'a> {
         // The objects of an action are compared in a constant. Its error names the line of the
         // function that computes it, so that function is here.
         let declarations = ty.declarations();
-        let close = if declarations.is_empty() { "" } else { ")" };
-        if !declarations.is_empty() {
+        // So are the names of an enum with the texts that the component knows.
+        let is_compared = !declarations.is_empty() || allowed.is_some();
+        let close = if is_compared { ")" } else { "" };
+        if is_compared {
             let (generics, fits) = match none {
                 Some(_) => ("K, ", format!("MaybeAccepts<{marker}, K>")),
                 None => ("", format!("Accepts<{marker}>")),
             };
+            let compare = match allowed {
+                Some(texts) => knows(&format!("prop `{}`: ", prop.name), &format!("<T as {CHECK}::{fits}>::TEXTS"), texts),
+                None => format!("<T as {CHECK}::{fits}>::FITS"),
+            };
             self.put(&format!(
-                "{{ {declarations}fn __fits<{generics}T: {CHECK}::{fits}>(value: T) -> T {{ const {{ <T as {CHECK}::{fits}>::FITS }}; value }} "
+                "{{ {declarations}fn __fits<{generics}T: {CHECK}::{fits}>(value: T) -> T {{ const {{ {compare} }}; value }} "
             ));
         }
-        let open = if declarations.is_empty() {
-            ""
-        } else {
-            "__fits("
-        };
+        let open = if is_compared { "__fits(" } else { "" };
         match none {
             Some(none) => {
                 self.put(&format!("{CHECK}::maybe::<{marker}, _, _>({open}"));
@@ -478,7 +481,7 @@ impl<'a> Emitter<'a> {
                 self.put(&format!("{close})"));
             }
         }
-        if !declarations.is_empty() {
+        if is_compared {
             self.put(" }");
         }
         if let Some(values) = allowed {

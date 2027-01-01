@@ -296,7 +296,7 @@ In the order of [these numbers](sprints/15-plan.txt). Together these are 9 point
 - [x] The checks also run in the oldest browsers that Vite builds for, and what fails there is repaired (#90). Chromium 112 runs them all
       each week, and a test compares the browser functions in the package with MDN's data. Found: in Chrome before 120 and Safari before 17, a page
       with a `<Link>` to a full address, such as `https://…`, disappeared.
-- [ ] An enum of Rust goes to a client component as it is, and a name that only one side has does not compile (#91).
+- [x] An enum of Rust goes to a client component as it is, and a name that the component does not know does not compile (#91).
 - [ ] A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit (#83).
 - [ ] The examples and the library's own components are checked for accessibility in the browser tests, and what is found is repaired (#92).
 

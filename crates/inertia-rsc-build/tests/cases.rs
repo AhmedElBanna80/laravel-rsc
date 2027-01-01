@@ -74,10 +74,10 @@ fn types() {
     all_reported("check", "wrong", 22);
 }
 
-/// The objects of actions are compared in constants, which `cargo check` does not compute.
+/// The objects of actions, and the names of enums, are compared in constants, which `cargo check` does not compute.
 #[test]
 fn objects_of_actions() {
-    all_reported("build", "wrong_actions", 7);
+    all_reported("build", "wrong_actions", 12);
 }
 
 fn all_reported(command: &str, folder: &str, expected_cases: usize) {

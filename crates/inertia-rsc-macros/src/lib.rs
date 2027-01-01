@@ -41,6 +41,9 @@ pub fn action(options: TokenStream, item: TokenStream) -> TokenStream {
 /// The object that a client component declares for it is compared with it field by field, when the
 /// action is passed to the component and the app is built. `cargo check` does not do that yet.
 ///
+/// An enum without data is also a value for a prop such as `'title' | 'rating'`. The build stops when the component does not know
+/// one of its names.
+///
 /// The type follows serde's attributes. Those of the crate ts-rs, such as
 /// `#[ts(optional)]`, work as well.
 #[proc_macro_attribute]
@@ -52,11 +55,13 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
     }
     let item = parse_macro_input!(item as syn::DeriveInput);
     let shape = shape::of(&item);
+    let prop = shape::prop(&item);
     quote! {
         #[derive(::inertia_rsc::ts_rs::TS)]
         #[ts(crate = "::inertia_rsc::ts_rs")]
         #item
         #shape
+        #prop
     }
     .into()
 }

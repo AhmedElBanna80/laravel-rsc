@@ -43,6 +43,32 @@ pub struct Style {
     pub size: Option<&'static str>,
 }
 
+/// Goes to a component as it is: each name is one that the component knows.
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mood {
+    Info,
+    #[serde(rename = "warning")]
+    Careful,
+}
+pub struct MoodStyle {
+    pub tone: Mood,
+    pub size: Option<&'static str>,
+}
+/// Has a name that the components do not know.
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alarm {
+    Info,
+    Danger,
+}
+pub struct AlarmStyle {
+    pub tone: Alarm,
+    pub size: Option<&'static str>,
+}
+
 #[derive(serde::Serialize)]
 pub struct Opening {
     pub day: &'static str,
@@ -388,6 +414,20 @@ mod tests {
                 r#""tones":["warning"],"extra":1"#,
                 r#""extra":null"#,
                 r#""extra":"x""#,
+            ],
+        );
+    }
+
+    #[test]
+    fn an_enum_goes_as_its_name() {
+        has(
+            &flight(pages::mood_page(crate::Mood::Careful)),
+            &[
+                r#""label":"plain","tone":"warning""#,
+                r#""label":"maybe","tone":"warning""#,
+                r#""label":"Careful","tone":"info""#,
+                r#""style":{"tone":"warning""#,
+                r#""tones":["info","warning"]"#,
             ],
         );
     }
