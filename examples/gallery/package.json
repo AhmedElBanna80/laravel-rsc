@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:ssr": "vite build && vite build --ssr",
     "check": "./run.sh"
   },
   "dependencies": {

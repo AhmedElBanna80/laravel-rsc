@@ -369,7 +369,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/mdxRs` | Here | `.mdx` is compiled in Rust |
 | `app/api-reference/config/next-config-js/onDemandEntries` | Not for us | Of the dev server of Next.js |
 | `app/api-reference/config/next-config-js/optimizePackageImports` | Vite | Dependencies and `ssr.external` |
-| `app/api-reference/config/next-config-js/output` | Here | `export_pages` for `'export'`, and `standalone` in `vite.config.ts` |
+| `app/api-reference/config/next-config-js/output` | Here | `export_pages` for `'export'`, and Vite's `ssr.noExternal` for `'standalone'` |
 | `app/api-reference/config/next-config-js/outputHashSalt` | Not for us | Of the build of Next.js. `out_dir` and file names are options of Cargo and Vite |
 | `app/api-reference/config/next-config-js/pageExtensions` | Not for us | Of the build of Next.js. `out_dir` and file names are options of Cargo and Vite |
 | `app/api-reference/config/next-config-js/partialPrefetching` | Here | `<Link prefetch="shell">` is one request for each address |

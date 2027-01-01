@@ -16,7 +16,7 @@ docker image inspect -f 'The image has {{.Size}} bytes.' "$NAME"
 
 # shellcheck disable=SC2016
 docker run --rm "$NAME" sh -c '
-  ! command -v cargo && [ "$(id -u)" != 0 ] && [ -z "$(find /app \( -name "*.rs" -o -name "*.rsx" -o -name "*.tsx" -o -name .env -o -name node_modules \) -print)" ]
+  ! command -v cargo && ! command -v rustc && ! command -v cc && [ "$(id -u)" != 0 ] && [ -z "$(find /app \( -name "*.rs" -o -name "*.rsx" -o -name "*.tsx" -o -name .env -o -name node_modules \) -print)" ]
 ' || fail 'the image has a compiler, source files, a .env or node_modules, or runs as root'
 echo 'ok    the image has only what a server needs'
 

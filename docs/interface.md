@@ -51,7 +51,6 @@ reach it.
   `/error-boundary`, and `offline` of the plugin. Since 1.6: `inertia-rsc/image`
 - since 1.8: `inertia-rsc/playwright`, `useServerInsertedHTML`, `loader` of `<Image>`, and `imageLoader` and
   `webVitalsAttribution` of the plugin. The texts of warnings are not covered
-- since 1.23: `standalone` of the plugin
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**

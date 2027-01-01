@@ -14,7 +14,7 @@ COPY . .
 RUN [ "$APP" = . ] || npm ci --no-audit --no-fund
 WORKDIR /src/$APP
 RUN npm ci --no-audit --no-fund
-RUN npx vite build && npx vite build --ssr
+RUN npm run build:ssr
 # Only what the program reads while it runs.
 RUN mkdir -p /app/storage /app/resources /app/bootstrap \
   && mv public /app/public && mv resources/views /app/resources/views && mv bootstrap/ssr /app/bootstrap/ssr \
@@ -26,9 +26,10 @@ ARG BIN
 WORKDIR /src
 COPY . .
 WORKDIR /src/$APP
-# These caches stay on the computer that builds, and are not in the image.
-RUN --mount=type=cache,target=/target --mount=type=cache,target=/usr/local/cargo/registry \
-  CARGO_TARGET_DIR=/target cargo build --release --locked --bin "${BIN:?Say --build-arg BIN=, the name in your Cargo.toml}" \
+# These caches stay on the computer that builds, and are not in the image. Cargo goes by the time of a file, and the cache may be
+# from another version: with new times it compiles the app itself again, and only takes the packages of others from there.
+RUN --mount=type=cache,target=/target,sharing=locked --mount=type=cache,target=/usr/local/cargo/registry \
+  find /src -type f -exec touch {} + && CARGO_TARGET_DIR=/target cargo build --release --locked --bin "${BIN:?Say --build-arg BIN=, the name in your Cargo.toml}" \
   && cp "/target/release/$BIN" /program
 
 FROM node:24-trixie-slim
@@ -41,5 +42,5 @@ COPY --chmod=755 deploy/start.sh ./
 ENV APP_ENV=production APP_DEBUG=false INERTIA_SSR=true NODE_ENV=production SERVER_HOST=0.0.0.0
 USER node
 EXPOSE 8000
-HEALTHCHECK --interval=10s --start-period=30s CMD ["node", "-e", "fetch('http://127.0.0.1:8000/up').then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]
+HEALTHCHECK --interval=10s --start-period=30s CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.SERVER_PORT ?? 8000}/up`).then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]
 CMD ["./start.sh"]
