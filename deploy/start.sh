@@ -11,8 +11,11 @@
   done
 ) & NODES=$!
 
+# Before the app starts: the first process of a container does not hear a signal that it has no `trap` for.
+STOP="" APP=""
+trap 'STOP=1; [ -z "$APP" ] || kill -TERM "$APP"' TERM INT
 ./app & APP=$!
-trap 'kill -TERM "$APP"' TERM INT
+[ -z "$STOP" ] || kill -TERM "$APP"
 wait "$APP"; STATUS=$?
 # The signal ends `wait`, while the app still answers the requests that it has. They may need Node.
 while kill -0 "$APP" 2>/dev/null; do wait "$APP"; STATUS=$?; done

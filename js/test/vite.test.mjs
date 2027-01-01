@@ -90,7 +90,7 @@ test('the file for Node is called as Laravel expects, unless the app names it', 
   assert.equal(output(undefined, false), undefined);
 });
 
-test('a standalone build for Node works in a folder without node_modules', async (t) => {
+test('with `noExternal: true`, as in Laravel\'s starter app, the file for Node works without node_modules', async (t) => {
   const app = mkdtempSync(fileURLToPath(new URL('.standalone-', import.meta.url)));
   const server = mkdtempSync(join(tmpdir(), 'standalone-'));
   t.after(() => [app, server].forEach((folder) => rmSync(folder, { recursive: true })));
@@ -101,11 +101,11 @@ test('a standalone build for Node works in a folder without node_modules', async
     import { renderPages } from 'inertia-rsc/server';
     console.log(renderToString(createElement('p', null, typeof renderPages)));
   `);
-  const start = async (options) => {
-    await build({ root: app, configFile: false, logLevel: 'error', plugins: [inertiaRsc(options)], build: { ssr: 'ssr.js', outDir: server } });
+  const start = async (ssr) => {
+    await build({ root: app, configFile: false, logLevel: 'error', plugins: [inertiaRsc()], ssr, build: { ssr: 'ssr.js', outDir: server } });
     return spawnSync(process.execPath, ['app.js'], { cwd: server, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' } });
   };
-  assert.match((await start({})).stderr, /Cannot find package/);
-  const alone = await start({ standalone: true });
+  assert.match((await start(undefined)).stderr, /Cannot find package/);
+  const alone = await start({ noExternal: true });
   assert.equal(alone.stdout, '<p>function</p>\n', alone.stderr);
 });

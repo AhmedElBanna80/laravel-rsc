@@ -269,7 +269,8 @@ In the order of [these numbers](sprints/14-plan.txt). Together these are 10 poin
 the documentation is not among them: whether it goes online is the author's decision. When
 each is done is in its issue.
 
-- [x] A guide and a tested container file that bring an app and its Node process to a server, from a real release build (#80).
+- [x] A guide and a tested container file that bring an app and its Node process to a server, from a real release build (#80). GitHub
+      builds it for the gallery and for Laravel's starter app.
 - [x] A script loads pages thousands of times, also while Node is started again, and fails when one lacks a part,
       a request hangs or the memory keeps growing (#81). Without the repair of #68,
       39 of 1280 pages lacked the HTML of a slow part, and with it none. It also found that a page whose Node process was started again

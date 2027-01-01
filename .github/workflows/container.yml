@@ -1,13 +1,17 @@
-# Does an app start from the container file that docs/deploying.md describes? When something that it needs changes, and each week.
+# Does an app start from the container file that docs/deploying.md describes? When it, the library or the gallery changes, and each week.
 name: Container
 
 on:
   pull_request:
     paths:
       - 'deploy/**'
+      - 'crates/**'
+      - 'js/src/**'
       - 'examples/gallery/**'
-      - 'js/src/vite.ts'
-      - 'js/src/server.tsx'
+      - 'examples/venues/e2e/support.mjs'
+      - 'tests/starter/**'
+      - 'tests/pack.sh'
+      - 'Cargo.lock'
       - 'package-lock.json'
       - '.github/workflows/container.yml'
   schedule:
@@ -22,9 +26,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gallery:
+  # An app in this repository, and a stranger's: Laravel's starter app with the library and a copy of deploy/.
+  container:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: gallery
+            run: deploy/check.sh
+          - app: starter
+            run: CONTAINER=1 tests/starter/run.sh
+    name: container (${{ matrix.app }})
     env:
       CHROME_PATH: /usr/bin/google-chrome
     steps:
@@ -32,5 +46,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup component add rustfmt clippy
       - run: npm ci --no-audit --no-fund
-      - run: deploy/check.sh
+      - run: cargo fetch # tests/pack.sh works without the network.
+      - run: ${{ matrix.run }}
