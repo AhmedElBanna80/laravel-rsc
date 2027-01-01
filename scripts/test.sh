@@ -10,7 +10,7 @@
 # Without a screen, the test of the VS Code extension needs a virtual one: xvfb-run -a scripts/test.sh
 # The output of each test is in target/tests. It stops when the disk is almost full.
 cd "$(git rev-parse --show-toplevel)" || exit 1
-unset MODE BROWSER SLOW_PARTS # Each run below names its own.
+unset MODE BROWSER SLOW_PARTS OLDEST # Each run below names its own.
 SET=quick POST= ASKED=0
 for word; do
   case $word in

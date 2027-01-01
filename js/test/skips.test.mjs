@@ -12,11 +12,14 @@ const ALLOWED = {
   'js/test/quick-markup.test.mjs': 'on Windows only: its stand-in for the build script is a script',
   'js/test/serve-rust-slowly.test.mjs': 'as the one before it',
   'js/test/analyzer.test.mjs': 'without rust-analyzer on the computer; CI has it, and fails there',
+  'examples/gallery/e2e/parts.mjs': 'in old browsers: they do not know types of a change of page',
+  'examples/teams/e2e/live.mjs': 'in old browsers: Playwright cannot cut a connection there',
+  'examples/venues/e2e/support.mjs': 'says which browser is an old one',
   'examples/venues/run.sh': 'as the next one',
   'examples/venues/e2e/hydration.mjs': 'in development: there Vite makes the HTML, and no process of Node can be stopped',
 };
 const IN_RUST = /#\[ignore|not tested/i;
-const IN_SCRIPTS = /\bskip: |\b(test|it|describe)\.(skip|todo)\b|\bSKIP_[A-Z]|not tested|\bBROWSER === undefined/;
+const IN_SCRIPTS = /\bskip: |\b(test|it|describe)\.(skip|todo)\b|\bSKIP_[A-Z]|not tested|\bBROWSER === undefined|\bisOldest\b/;
 
 const root = new URL('../../', import.meta.url);
 const files = execFileSync('git', ['ls-files', 'crates', 'js/test', 'tests', 'examples'], { cwd: root, encoding: 'utf8' }).split('\n');
