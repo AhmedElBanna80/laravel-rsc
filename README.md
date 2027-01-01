@@ -793,8 +793,8 @@ address. So give each page a `<Head><title>`.
 yours for `pre` needs `tabIndex={0}` itself.
 
 **Find what is missing:** the linters for JSX do not read `.rsx`. The browser checks of the examples look at their pages with
-[axe](https://github.com/dequelabs/axe-core), in light and dark, and at some of them after something has opened. To do the same in your app, see
-`accessible` in [support.mjs](examples/venues/e2e/support.mjs). Such a tool finds only some of the faults.
+[axe](https://github.com/dequelabs/axe-core), in light and dark, and at some of them after something has opened. For your app there is
+`barriers`, for [a test in a browser](#in-a-browser). Such a tool finds only some of the faults.
 
 **CSS-in-JS:** `useServerInsertedHTML(callback)` from `inertia-rsc/navigation` sends the styles that a library has collected
 with the HTML that needs them. They get no CSP nonce.

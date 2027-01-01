@@ -37,15 +37,18 @@ async function launchOldest() {
   return browser;
 }
 
+/** The program of Chromium. Nothing when it is the computer's own Chrome. */
+export function chromeAt() {
+  const cache = join(homedir(), 'Library/Caches/ms-playwright');
+  const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;
+  return process.env.CHROME_PATH ?? (build && join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'));
+}
+
 export async function launch() {
   if (isOldest) return launchOldest();
   // Installed with `npx playwright-core install webkit firefox` in examples/venues.
   if (BROWSER !== 'chromium') return { firefox, webkit }[BROWSER].launch();
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const build = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop() : undefined;
-  const executablePath =
-    process.env.CHROME_PATH ??
-    (build && join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'));
+  const executablePath = chromeAt();
   // A document altered by a check has no address of its own, and Chrome then
   // keeps it away from Vite's dev server on this machine.
   const args = ['--disable-features=LocalNetworkAccessChecks'];

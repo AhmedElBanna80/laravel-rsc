@@ -58,10 +58,10 @@ node "$HERE/place.mjs" commands doctor > doctor.sh
 quiet sh -e doctor.sh
 echo 'PASS  doctor finds nothing'
 # Its test in a browser, with the browser that the other checks use.
-cat > playwright.config.ts <<'CONFIG'
-import { existsSync } from 'node:fs';
-import { chromium, defineConfig } from '@playwright/test';
-const executablePath = [process.env.CHROME_PATH, chromium.executablePath()].find((path) => path && existsSync(path));
+cat > playwright.config.mjs <<CONFIG
+import { defineConfig } from '@playwright/test';
+import { chromeAt } from '$HERE/../../examples/venues/e2e/support.mjs';
+const executablePath = chromeAt();
 export default defineConfig({
   testDir: 'tests/browser',
   use: { baseURL: 'http://localhost:8000', ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }) },
