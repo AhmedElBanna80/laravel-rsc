@@ -14,7 +14,7 @@ the [source of inertia-rsc](../../inertia-rsc/src/EGM.md).
 | Macro | Options | What it makes |
 |---|---|---|
 | `#[action]` | none | A constant of type `Action<fn(...) -> ...>`, with the name of the function |
-| `#[typescript]` | none | The same type, with `ts_rs::TS` and its JSON shape |
+| `#[typescript]` | none | The same type, with `ts_rs::TS` and its JSON shape. An enum with only names is also a value for a prop |
 | `#[page_query]` | the path of a route | A `#[laravel::query]` struct that is also `Serialize`, `Default` and `ts_rs::TS`, with the method `href` |
 | `#[use_cache]` | `private`, `store = "..."` | An `async fn` that looks in the cache first |
 | `#[once_per_request]` | none | A `fn` that returns a future. The work is shared in the request |
@@ -60,7 +60,7 @@ Options can be combined. [lib.rs: `CacheOptions`, `expand_stored`]
 - Known shapes: a struct with named fields, a struct around one value, and an enum with only plain variants.
   [shape.rs: `known`]
 - An enum with only names, all known for sure, also gets `Accepts<ts::string>`, with those names as `TEXTS`. One with a skipped variant
-  does not: serde cannot write it. [shape.rs: `prop`, `name_of`]
+  does not: serde cannot write it. The names come from serde's attributes, so an enum with a `Serialize` of its own is sent wrong. [shape.rs: `prop`, `name_of`]
 - Shapes are compared six objects deep. Each depth has its own implementation. [shape.rs: `of`]
 - All eight cases of `rename_all` follow serde. `rename` wins. [shape.rs: `Case`]
 

@@ -52,6 +52,7 @@ pub fn prop(item: &DeriveInput) -> Option<TokenStream> {
     if container.skip || container.other || container.optional || data.variants.is_empty() {
         return None;
     }
+    let ident = &item.ident;
     let (mut names, mut arms) = (Vec::new(), Vec::new());
     for variant in &data.variants {
         let mut options = Options::read(&variant.attrs)?;
@@ -62,18 +63,21 @@ pub fn prop(item: &DeriveInput) -> Option<TokenStream> {
         let name = name_of(variant, options, &container)?;
         let (variant, conditions) = (&variant.ident, conditions(&variant.attrs));
         names.push(quote!(#(#conditions)* #name));
-        arms.push(quote!(#(#conditions)* Self::#variant => #name));
+        arms.push(quote!(#(#conditions)* #ident::#variant => #name));
     }
-    let name = &item.ident;
-    Some(quote! {
-        #[automatically_derived]
-        impl ::inertia_rsc::props::Accepts<::inertia_rsc::props::ts::string> for #name {
-            const TEXTS: &'static [&'static str] = &[#(#names),*];
-            fn into_value(self) -> ::inertia_rsc::rust_rsc::Value {
-                ::inertia_rsc::rust_rsc::Value::from(match self { #(#arms),* })
+    let (generics, arguments, bounds) = item.generics.split_for_impl();
+    let implementations = [quote!(), quote!(&)].map(|reference| {
+        quote! {
+            #[automatically_derived]
+            impl #generics ::inertia_rsc::props::Accepts<::inertia_rsc::props::ts::string> for #reference #ident #arguments #bounds {
+                const TEXTS: &'static [&'static str] = &[#(#names),*];
+                fn into_value(self) -> ::inertia_rsc::rust_rsc::Value {
+                    ::inertia_rsc::rust_rsc::Value::from(match self { #(#arms),* })
+                }
             }
         }
-    })
+    });
+    Some(quote!(#(#implementations)*))
 }
 
 /// The text for a variant without data.
@@ -81,7 +85,8 @@ fn name_of(variant: &Variant, options: Options, container: &Options) -> Option<S
     if !matches!(variant.fields, Fields::Unit) || options.default || options.optional {
         return None;
     }
-    let name = || container.case.variant(&variant.ident.to_string());
+    let ident = variant.ident.to_string();
+    let name = || container.case.variant(ident.trim_start_matches("r#"));
     Some(options.name.unwrap_or_else(name))
 }
 

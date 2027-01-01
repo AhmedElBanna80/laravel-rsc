@@ -265,7 +265,9 @@ pub async fn places(waits: bool) -> laravel::Result<Vec<Place>> {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
-    use inertia_rsc::{rust_rsc, Node};
+    use inertia_rsc::props::{ts, Accepts};
+    use inertia_rsc::rust_rsc::{self, Value};
+    use inertia_rsc::Node;
 
     use super::*;
 
@@ -416,6 +418,47 @@ mod tests {
                 r#""extra":"x""#,
             ],
         );
+    }
+
+    /// The name that is sent is the one that serde writes.
+    #[test]
+    fn the_names_of_an_enum_are_those_of_serde() {
+        #[inertia_rsc::typescript]
+        #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        #[allow(non_camel_case_types)]
+        enum Kind {
+            r#type,
+            TwoWords,
+            #[serde(alias = "former")]
+            Now,
+            #[cfg(test)]
+            #[serde(rename = "Only In-Tests")]
+            InTests,
+            #[cfg(not(test))]
+            Never,
+        }
+        #[inertia_rsc::typescript]
+        #[derive(Clone, Copy, serde::Serialize)]
+        enum Level<const N: usize> {
+            Low,
+        }
+        fn sent<T: Accepts<ts::string>>(value: T) -> (String, &'static [&'static str]) {
+            let Value::String(text) = value.into_value() else {
+                panic!("no text");
+            };
+            (text.to_string(), T::TEXTS)
+        }
+        let all = ["type", "two_words", "now", "Only In-Tests"];
+        for (kind, name) in [Kind::r#type, Kind::TwoWords, Kind::Now, Kind::InTests]
+            .into_iter()
+            .zip(all)
+        {
+            assert_eq!(serde_json::to_value(kind).unwrap(), name);
+            assert_eq!(sent(kind), (name.to_string(), &all[..]));
+            assert_eq!(sent(&kind), sent(kind));
+        }
+        assert_eq!(sent(Level::<3>::Low).0, "Low");
     }
 
     #[test]
