@@ -632,12 +632,12 @@ mod tests {
         assert!(text(&crate::unchecked!(
             "Badge",
             "tone",
-            borrowed & Mood::Info
+            @borrowed &Mood::Info
         )));
         // JSON that the app has made itself is meant for the browser.
         let made = serde_json::json!({ "a": 1 });
         for value in [
-            crate::unchecked!("Badge", "data", borrowed & made),
+            crate::unchecked!("Badge", "data", @borrowed &made),
             crate::unchecked!("Badge", "data", made.clone()),
         ] {
             assert!(!matches!(value, Value::Null));
@@ -647,7 +647,7 @@ mod tests {
         // An action of a file that is not written yet has no known type.
         let action = crate::actions::Action::<fn(u8)>::new("notes", "save");
         for sent in [
-            crate::unchecked!("Form", "save", borrowed & action),
+            crate::unchecked!("Form", "save", @borrowed &action),
             crate::unchecked!("Form", "save", action.clone()),
         ] {
             assert!(!matches!(sent, Value::Null));
@@ -667,14 +667,14 @@ mod tests {
         for message in [
             message(|| crate::unchecked!("Card", "account", Account { secret: 1 })),
             message(|| crate::unchecked!("Card", "account", vec![Account { secret: 1 }])),
-            message(|| crate::unchecked!("Card", "account", borrowed & Account { secret: 1 })),
+            message(|| crate::unchecked!("Card", "account", @borrowed &Account { secret: 1 })),
             message(|| crate::unchecked!("Card", "account", Some(Token("secret")))),
             message(|| crate::unchecked!("Card", "account", Login("kim", "secret"))),
             message(|| crate::unchecked!("Card", "account", (1, Token("secret")))),
             message(|| crate::unchecked!("Card", "account", Key::Of(1))),
             message(|| crate::unchecked!("Card", "account", HashMap::from([("secret", 1)]))),
             message(|| crate::unchecked!("Card", "account", NotSerializable)),
-            message(|| crate::unchecked!("Card", "account", borrowed & NotSerializable)),
+            message(|| crate::unchecked!("Card", "account", @borrowed &NotSerializable)),
         ] {
             assert!(
                 message.starts_with("prop `account` of <Card> cannot be sent while"),

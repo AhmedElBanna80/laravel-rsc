@@ -224,7 +224,8 @@ In Chrome 111, which Vite still builds for, React does not see which button of a
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
 an `.rsx` or `.rs` file it builds the app, starts it again, and tells open pages to fetch their
 content. What was typed and opened stays. An error of the compiler is shown on the page, with the
-line in your `.rsx` file, until it is repaired.
+line in your `.rsx` file, until it is repaired. So is a TypeScript error in a client component, in a box that you can hide: until then
+Rust [does not check](#props-of-client-components) what that component is given.
 
 - Start only Vite then, not the app. The command must start with `cargo run`; its options are used
   for the build too.
@@ -386,7 +387,7 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
 - **Errors in types** name the generated file, with the line of your `.rsx` file.
 - **When a component has a TypeScript error**, for example because it imports an action
   that Rust has not written yet, the Rust build warns and does not check it. An enum
-  without data that has `Serialize` is sent as it is. A page that gives it a struct, a map or an enum with data fails when it is opened,
+  without data that has `Serialize` is sent as it is, unless serde writes it as an object, as with `tag`. A page that gives it a struct, a map or an enum with data fails when it is opened,
   until the file is right, because only the types of the component say which fields the browser may have. `vite build` stops.
 
 ## Files, links and attributes
