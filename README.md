@@ -172,10 +172,10 @@ inertia-rsc: the scripts of a page, compressed
 
 - **Every page** loads React, Inertia, this library and all client components that are not in `lazy`, whether it shows them or not. What you
   write in Rust adds nothing, and Vite does not know those pages: you see the `.tsx` page that they use, mostly `Show.tsx`, and not their names.
-- **What comes on top** is the file of a page in `.tsx`, and a component of `lazy`, or a file or package of `dynamic`, when a page first shows it.
+- **What comes on top** is the file of a page in `.tsx`, and a component of `lazy`, or a file or package of `dynamic` or of a plain `import()`, when a page first shows it.
   A page that shows two loads both.
 - **A limit:** with `inertiaRsc({ scriptLimit: 150 })` the build fails when a page needs more than 150 kB with one of these on top, and names it:
-  "a page with <Chart> loads at least 171.6 kB: 133.3 kB as every page, and 38.3 kB more". It looks at one at a time, because Vite does not
+  `a page with <Chart> loads at least 171.6 kB: 133.3 kB as every page, and 38.3 kB more`. It looks at one at a time, because Vite does not
   know which of them a page shows together. Vite has emptied `public/build` by then, so do not build in the folder that visitors use.
 - **Not counted:** styles, web workers, and scripts from elsewhere, such as those of `<Script>`.
 
