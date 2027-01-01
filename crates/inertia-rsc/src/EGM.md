@@ -73,7 +73,7 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
 - `node_at` is for a Node process at another address. `CRAWLERS` has the words that tell a crawler.
   [node.rs: `node_at`; middleware.rs: `CRAWLERS`]
 - From the macros crate: `action`, `once_per_request`, `stored_page`, `typescript`, `use_cache` and the derive `CacheProps`.
-  [lib.rs: `typescript`, `use_cache`, `inertia_rsc_macros`]
+  [lib.rs: `action`, `once_per_request`, `stored_page`, `typescript`, `use_cache`, `CacheProps`, `inertia_rsc_macros`]
 - Macros: `install!`, `rsx_mod!`, and for tests `check_typescript!` and `check_links!`. [lib.rs: `rsx_mod`, `check_typescript`, `install`,
   `check_links`]
 
@@ -94,7 +94,8 @@ These are public but hidden. A change needs the same change in the compiler or t
 - `props` checks the props of client components by their type. `shapes` compares the objects of actions while the app is compiled.
   [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`]
 - For the macros: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`, `StoredHandler` and
-  `run_stored_page`. [lib.rs: `Registered`, `run_stored_page`]
+  `run_stored_page`. [lib.rs: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`,
+  `StoredHandler`, `run_stored_page`]
 
 ## Invariants
 
@@ -181,8 +182,8 @@ These are public but hidden. A change needs the same change in the compiler or t
   its sides. `picture` checks only the sides. [images.rs: `LARGEST_FILE`, `LARGEST_SIDE`]
 - `export_pages` refuses a folder with files in it or in `public`, Vite's dev server (`public/hot`), and a page that needs the app.
   `export_pages_under` refuses an `ASSET_URL` that leads to another path of the same host. They write nothing until all
-  pages are made and each address is known to be the name of a file.
-  [export.rs: `export`, `needs_no_app`]
+  pages are made and each address is known to be the name of a file, and of no folder.
+  [export.rs: `export`, `needs_no_app`, `relative`, `file_and_folder`]
 
 ### Shared with the npm package
 

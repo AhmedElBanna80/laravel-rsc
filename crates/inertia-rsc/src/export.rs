@@ -1,4 +1,5 @@
 //! Pages as files, for a host without a server: `output: 'export'` in Next.js.
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -164,6 +165,14 @@ async fn export(
         files.push((PathBuf::from("404.html"), knows_files(under, &body).into()));
     }
 
+    let names: Vec<&Path> = files.iter().map(|(file, _)| file.as_path()).collect();
+    if let Some(name) = file_and_folder(&names, &public) {
+        return Err(laravel::Error::msg(format!(
+            "{} would be a file and a folder: there is an address like this, and something below it",
+            name.display()
+        )));
+    }
+
     fs::create_dir_all(folder)?;
     if public.is_dir() {
         copy(&public, folder)?;
@@ -176,6 +185,17 @@ async fn export(
         fs::write(file, body)?;
     }
     Ok(paths)
+}
+
+/// A name that one of `files` has and that is a folder for another. What is in `public` counts too.
+fn file_and_folder<'a>(files: &[&'a Path], public: &Path) -> Option<&'a Path> {
+    let all: HashSet<&Path> = files.iter().copied().collect();
+    files.iter().find_map(|file| {
+        let mut folders = file.ancestors().skip(1);
+        folders
+            .find(|folder| all.contains(folder) || public.join(folder).is_file())
+            .or_else(|| public.join(file).is_dir().then_some(*file))
+    })
 }
 
 /// Does `ASSET_URL` lead to the site at `under`, or to another host, such as a CDN?
@@ -233,20 +253,22 @@ fn file_of(path: &str, kind: &str, address: &str) -> Result<PathBuf> {
 
 /// `address`: as the app has it, for the error.
 fn relative(path: &str, address: &str) -> Result<PathBuf> {
-    let file = decoded(path.trim_start_matches('/')).map(PathBuf::from);
-    // A `Path` does not tell that there is a `/` at the end, and writing the file would fail.
-    file.filter(|file| {
-        !path.ends_with('/')
-            && file.file_name().is_some()
-            && file
-                .components()
-                .all(|part| matches!(part, Component::Normal(_)))
-    })
-    .ok_or_else(|| {
-        laravel::Error::msg(format!(
-            "the address {address} cannot be the name of a file"
-        ))
-    })
+    let name = decoded(path.trim_start_matches('/'));
+    // A `Path` leaves out a `/` or `/.` at the end, and writing the file would fail.
+    let name =
+        name.filter(|name| !name.ends_with('/') && !name.ends_with("/.") && !name.contains('\0'));
+    name.map(PathBuf::from)
+        .filter(|file| {
+            file.file_name().is_some()
+                && file
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+        })
+        .ok_or_else(|| {
+            laravel::Error::msg(format!(
+                "the address {address} cannot be the name of a file"
+            ))
+        })
 }
 
 /// What a page asks of the app later.
@@ -301,7 +323,42 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_scripts, knows_files, needs_no_app};
+    use super::{file_and_folder, has_scripts, knows_files, needs_no_app, relative};
+    use std::path::Path;
+
+    #[test]
+    fn what_can_be_the_name_of_a_file() {
+        assert_eq!(
+            relative("/a/b%20c.txt", "").unwrap().to_str(),
+            Some("a/b c.txt")
+        );
+        for address in [
+            "/", "/a/", "/a%2F", "/a/.", "/a/%2E", "/a/../b", "/..", "/a%00",
+        ] {
+            let error = relative(address, address).unwrap_err().to_string();
+            assert!(
+                error.contains(&format!("the address {address} cannot")),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_is_no_folder() {
+        let public = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let clash = |files: &[&'static str]| {
+            let files: Vec<&Path> = files.iter().map(Path::new).collect();
+            file_and_folder(&files, public).map(|file| file.display().to_string())
+        };
+        assert_eq!(
+            clash(&["feed.html", "feed/atom.xml", "a/b/c"]).as_deref(),
+            None
+        );
+        assert_eq!(clash(&["feed", "feed/atom.xml"]).as_deref(), Some("feed"));
+        assert_eq!(clash(&["a/b/c", "a"]).as_deref(), Some("a"));
+        assert_eq!(clash(&["Cargo.toml/a.html"]).as_deref(), Some("Cargo.toml"));
+        assert_eq!(clash(&["src"]).as_deref(), Some("src"));
+    }
 
     #[test]
     fn a_page_for_what_is_not_there_has_the_mark_without_a_head_too() {

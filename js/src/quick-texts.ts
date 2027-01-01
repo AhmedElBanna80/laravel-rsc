@@ -109,6 +109,7 @@ export class QuickTexts {
       tried.times = ++tried.late < TRIES ? TRIES - 1 : TRIES;
       if (tried.late === TRIES) this.#giveUp();
     }
+    if (texts) this.#tried!.late = 0;
     if (!texts || !isSame(texts, running)) return false;
     const changed = Object.entries(texts).flatMap(([module, now]) => {
       const entries = now.flatMap((text, number) => (text === running[module]![number] ? [] : [[number, text] as const]));
