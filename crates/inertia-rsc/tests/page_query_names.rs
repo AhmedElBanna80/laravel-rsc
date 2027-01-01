@@ -2,7 +2,7 @@
 use inertia_rsc::page_query;
 use inertia_rsc::ts_rs::{Config, TS};
 
-// Written as rustfmt breaks a long line, with a comma at the end. ts-rs alone would then forget the whole attribute.
+// With a comma at the end, which Rust and serde allow. ts-rs alone would then forget the whole attribute.
 #[page_query("/")]
 #[serde(rename_all = "camelCase",)]
 #[rustfmt::skip]

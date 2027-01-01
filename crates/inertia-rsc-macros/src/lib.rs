@@ -67,7 +67,7 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// As in `#[serde(rename = "p",)]`, which rustfmt writes when it breaks a line: ts-rs forgets the whole attribute then.
+/// As in `#[serde(rename = "p",)]`, which Rust and serde allow: ts-rs forgets the whole attribute then.
 fn without_last_commas(item: &mut syn::DeriveInput) {
     let of_parts: Vec<_> = match &mut item.data {
         syn::Data::Struct(data) => data
