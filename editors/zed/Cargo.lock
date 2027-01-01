@@ -330,7 +330,7 @@ dependencies = [
 
 [[package]]
 name = "inertia-rsc-zed"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "zed_extension_api",
 ]
