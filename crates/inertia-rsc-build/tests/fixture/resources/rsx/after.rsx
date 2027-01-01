@@ -16,7 +16,7 @@ pub fn page(price: u32, hint: Option<&str>, names: &[&str], rest: Props) -> Node
                 .filter(|name| !name.is_empty())
                 .map(|name| <li className="name" key={*name}><em>{*name}</em>!</li>)}
         </ul>
-        {names.iter().map(|name| <li key="same"><Name name={*name} /></li>)}
+        {names.iter().map(|name| <li key="same"><Name name={name} /></li>)}
         <><Panel style={prop_cases::Style { tone: "info", size: None }}>Newer</Panel></>
         {total}
         <p dangerouslySetInnerHTML="<i>1</i>" />
