@@ -103,7 +103,7 @@ The steps for one file:
 - A component with `unchecked` is not checked. The build gives a warning. [emit.rs: `client_component`; lib.rs: `client_components`]
 - The objects that an action takes and returns are compared in a constant, for the first six arguments. [manifest.rs: `marker`, `declarations`]
 - So are the names of an enum with the texts that a prop, or a field of its object, allows. In a promise only the running app checks them.
-  [manifest.rs: `knows`, `client_module`; emit.rs: `checked_value`]
+  [manifest.rs: `knows`, `objects`; emit.rs: `checked_value`]
 
 ### MDX
 
