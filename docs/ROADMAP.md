@@ -41,6 +41,7 @@ the design.
 | **1.19** (new) | Pages that follow changes: server content as a live prop; an action that redirects ends when the next page is on screen or has failed, and the browser loads one that cannot be fetched; going back never shows for a moment what was left; the tests on GitHub, and releases as files (not tried yet) | loading the document when a page cannot be fetched | **Built** |
 | **1.20** (new) | What is open in a `<Slot>` follows changes, and closes when it is gone; what follows changes is new after going back; Node at another address (not tried with another computer yet); a form in a layout keeps its state when the visitor turns out to be signed out; the team app invites people by email; an extension for Zed (not seen on screen yet) | | **Built** |
 | **1.21** (new) | The answer of a language model is shown while it is written, and closing the tab stops it, as does leaving after a visit; pages that are the same for everyone can be written as files, for a host without a server | nested `<Suspense>` over the stream of a model; `output: 'export'` | **Built** |
+| **1.22** (new) | While you develop, a changed text is on screen at once; pages as files work at a path of their host, not tried with a real one; eighteen checks must fail in a weekly job without the code they guard; Node keeps idle connections longer than Rust does | Fast Refresh; `basePath` with `output: 'export'` | **Built** |
 
 0.1 to 0.3 give the core of the Next.js model. 0.4 to 0.6 make it safe to work with.
 0.7 to 0.9 close the known differences from Next.js.

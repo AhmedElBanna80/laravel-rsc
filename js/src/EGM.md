@@ -74,6 +74,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 | The id of the content as the `nonce` of a script, until Rust puts the real one there. The text must be the same to the letter, or a content security policy stops the scripts | server-inserted.ts:`NoncePlace`, server.tsx:`nonce` | middleware.rs:`place_of_nonce`, `with_nonce`, stream.rs:`nonce_attribute` |
 | `Script` with `beforeInteractive`, which needs that nonce | script.tsx:`Script` | render.rs:`beforeInteractive` |
 | Node waits 10 seconds, and Rust 20 for Node. Rust must wait longer | server.tsx:`WAIT` | node.rs:`ask` |
+| Node keeps an idle connection for 95 seconds, and Rust for 90, which is the default of reqwest. Node must keep it longer | server.tsx:`IDLE` | node.rs:`ask` |
 | Digests `REDIRECT-…`, where the address follows, and `HTTP-…`, where the status follows | error-boundary.tsx:`REDIRECT`, `statusOf`, mount.tsx:`onRecoverableError` | render.rs:`REDIRECT`, `HTTP` |
 | `_rsc` in the address, for a CDN | cdn.ts:`addressed` | call.rs:`VISIT` |
 | `rows` in the address | long-list.ts:`ROWS` | long_list.rs:`NAME` |

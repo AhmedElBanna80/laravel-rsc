@@ -33,7 +33,12 @@
     "A page that needs the server should have been refused when it was written as a file, but the check looked in the wrong place, and its test had been written to fit. Two reviews found it.",
     "A check passed also when the code that it guards was taken away. From now on the code is taken away once for each new check.",
     "Pages written as files were only tried with a small file server on the same computer, never with a real host.",
-    "A check waited 30 seconds for a request that it could not recognise, in every run, and said nothing."
+    "A check waited 30 seconds for a request that it could not recognise, in every run, and said nothing.",
+    "Once a page came without its slow parts, because a connection was closed in the moment in which it was used. Only a run with hundreds of loads and a shorter limit showed it, and no log had said a word.",
+    "A release build was only ever measured, on the computer that built it: no browser check ran against one, and no guide says how to bring an app and its process for the first HTML to a server.",
+    "A check for a CDN proved nothing: the page that it looked at was not one for a CDN. Taking the code away showed it.",
+    "While you develop, a changed text is on screen at once, but a new tag or a new component still waits for the compiler.",
+    "The notes on the code of each folder were wrong in several places when a reviewer compared them with the code. A test now compares names, but not what is said about them."
   ],
   "items": {
     "make-page": {"text": "A command that generates a new page: the markup file, the client page, the handler and the route.", "state": "done"},
@@ -88,11 +93,17 @@
     "team-invitations": {"text": "In the example app with teams, a person is invited by mail and is in the team only after accepting. Now whoever starts a team can add any person and learns whether an address has an account, and people copy examples.", "state": "done"},
     "signed-out-state": {"text": "A form in a layout keeps its state when it turns out that the visitor is signed out. Now it can crash.", "state": "done"},
     "export-folder": {"text": "A site that was written as plain files also works in a folder of its host, such as example.com/docs. Now it must be at the root.", "state": "done"},
-    "docs-online": {"text": "The documentation site is written as plain files for each release and put on a free host, where everyone can read it.", "state": "open"},
+    "docs-online": {"text": "The documentation site is written as plain files for each release and put on a free host, where everyone can read it.", "state": "waiting"},
     "export-says-html": {"text": "The command that writes pages as files names each page whose first HTML failed, instead of writing it without.", "state": "done"},
     "quick-markup": {"text": "While you develop, a changed text or plain attribute in a page is on screen in less than a second, before the app is compiled again.", "state": "done"},
     "upgrade": {"text": "A command that brings an app to a new version of the library: it changes the versions in all files together, and says what to change by hand.", "state": "open"},
     "checks-prove-themselves": {"text": "A script takes away the code behind eleven important checks in the browser, and each must fail then.", "state": "done"},
-    "more-checks-prove-themselves": {"text": "The script that takes code away also covers hydration, pages without Node, streaming, that a stored page has no cookies and nothing from the session of its first visitor, and that a CDN never gives one visitor what is for another.", "state": "done"}
+    "more-checks-prove-themselves": {"text": "The script that takes code away also covers hydration, pages without Node, streaming, that a stored page has no cookies and nothing from the session of its first visitor, and that a CDN never gives one visitor what is for another.", "state": "done"},
+    "deploy-guide": {"text": "A guide and a tested container file to put an app on a server: the release build, the process for the first HTML, the built scripts, and a check that an address answers when both work. The automatic tests start an example from that container.", "state": "open"},
+    "many-loads": {"text": "A script loads the pages of an example many thousand times, also while the process for the first HTML is started again, and fails when one lacks a part, a request hangs or the memory keeps growing.", "state": "open"},
+    "new-tags-quick": {"text": "While you develop, a new tag or a moved piece of markup without Rust code is on screen in less than a second too, before the app is compiled again.", "state": "open"},
+    "script-size": {"text": "A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit that the app sets.", "state": "open"},
+    "typed-query": {"text": "The part of an address after the question mark, such as filters and page numbers, has one Rust type that a page reads and its links write, and TypeScript checks it in client components.", "state": "open"},
+    "accessible": {"text": "The examples and the library's own components are checked for accessibility by a tool in the browser tests, and what it finds is repaired.", "state": "open"}
   }
 }

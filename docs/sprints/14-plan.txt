@@ -1,0 +1,10 @@
+item                    value  often  lesson  protects  points  priority
+*deploy-guide            0.81   0.32    0.96      0.04     3.1      2.89
+*many-loads              0.57   0.41    0.87      0.06     3.0      2.51
+*new-tags-quick          0.35   0.57    0.46      0.04     1.8      2.39
+*typed-query             0.45   0.63    0.19      0.12     2.4      2.09
+ script-size             0.37   0.52    0.26      0.06     2.3      1.85
+ upgrade                 0.46   0.29    0.24      0.04     2.5      1.59
+ accessible              0.30   0.37    0.30      0.06     2.8      1.40
+
+* for 8 points: deploy-guide, many-loads, new-tags-quick, typed-query (10.3)
