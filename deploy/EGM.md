@@ -16,7 +16,11 @@ How to use it is in [docs/deploying.md](../docs/deploying.md).
 
 ## Invariants
 
-- The app's `vite.config.ts` has `standalone: true`: the image has no `node_modules`. [examples/gallery/vite.config.ts:`standalone`]
+- The file for Node holds its packages, by `noExternal: true` in the app's `vite.config.ts`: the image has no `node_modules`.
+  [examples/gallery/vite.config.ts:`noExternal`]
+- The app's own `build:ssr` builds the scripts. [deploy/Dockerfile:`build:ssr`; examples/gallery/package.json:`build:ssr`]
+- Cargo decides by the time of a file whether to compile it again, and the cache is for all versions and apps of a computer. So the
+  sources are always new to it. [deploy/Dockerfile:`touch`]
 - The app answers at `/up`, or the container is never healthy. [deploy/Dockerfile:`HEALTHCHECK`; examples/gallery/src/main.rs:`/up`]
 - The container ends when the app ends, with its status. When Node ends, it is started again. [deploy/start.sh:`STATUS`, `NODES`]
 - On `SIGTERM` the app ends first, and Node after it: the last pages may need Node. [deploy/start.sh:`trap`]
@@ -30,4 +34,5 @@ How to use it is in [docs/deploying.md](../docs/deploying.md).
 
 ## Verification
 
-- Run: `deploy/check.sh`. GitHub runs it each week, and when something that it needs changes. [container.yml:`deploy/check.sh`]
+- Run: `deploy/check.sh` for the gallery, and `CONTAINER=1 tests/starter/run.sh` for Laravel's starter app, which has the folder as a
+  stranger would. GitHub runs both each week, and for a change of the library, the gallery or this folder. [container.yml:`deploy/check.sh`, `tests/starter/run.sh`]
