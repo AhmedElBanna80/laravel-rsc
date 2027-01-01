@@ -110,7 +110,7 @@ export const PIECES = [
     without: 'taking over the HTML from Node',
     file: 'js/src/mount.tsx',
     from: '  if (!el.hasChildNodes()) {',
-    to: '  if (el) {',
+    to: '  if (el.isConnected) {',
     app: 'venues',
     check: 'hydration keeps server component nodes',
   },
