@@ -27,6 +27,37 @@ export type Address =
   | `${'http' | 'https'}://${string}`
   | `${'mailto' | 'tel'}:${string}`;
 
+type Queries = Addresses extends { queries: infer Q } ? Q : Record<string, Record<string, unknown>>;
+/** `film` of `/films/{film}` and of `/films/{film:slug}`. */
+type Names<Route> = Route extends `${string}{${infer Name}}${infer Rest}` ? (Name extends `${infer Own}:${string}` ? Own : Name) | Names<Rest> : never;
+type Parameters<Route> = string extends Route
+  ? [parameters?: Record<string, string | number>]
+  : [Names<Route>] extends [never]
+    ? []
+    : [parameters: Record<Names<Route>, string | number>];
+
+/**
+ * The address of a page with a query, which Rust reads with `#[page_query]`:
+ * `href('/films/{film}', { page: 2 }, { film: 7 })` is `/films/7?page=2`.
+ *
+ * What is `undefined`, `null` or an empty text is left out, as Laravel reads it as the default. A default itself is not:
+ * only Rust knows it.
+ */
+export function href<Route extends keyof Queries & string>(route: Route, query: Partial<Queries[NoInfer<Route>]>, ...[parameters]: Parameters<NoInfer<Route>>): Address {
+  const values = (parameters ?? {}) as Record<string, string | number>;
+  const path = route.replace(/\{([^}:]+)[^}]*\}/g, (_, name: string) => {
+    if (values[name] === undefined) throw new Error(`\`href\` has no \`${name}\` for ${route}.`);
+    return encodeURIComponent(values[name]);
+  });
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    const [key, items] = Array.isArray(value) ? [`${name}[]`, value as unknown[]] : [name, [value]];
+    for (const item of items) if (item !== undefined && item !== null && item !== '') params.append(key, String(item));
+  }
+  const text = params.toString(); // `size` is newer than some browsers.
+  return (text ? `${path}?${text}` : path) as Address;
+}
+
 const address = (url: string) => new URL(url, 'http://localhost');
 /** Any address will do: only the path and the query are read. */
 const useUrl = (): string => usePage().url;

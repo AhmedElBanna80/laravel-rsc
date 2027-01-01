@@ -48,6 +48,7 @@ These are also in the table "Names shared with Rust" of [js/src/EGM.md](../EGM.m
 - Hashes are of texts with `\n` line ends, and paths have `/`. So the file is the same on Windows. `build` is the hash of
   the components only. [reader.ts:`describe`]
 - `server/app-routes.d.ts` is not read as a declaration of the app. It is made from a build, and the build needs these props.
+  A component that imports it does depend on it, and then each new page makes the list of props out of date.
   [reader.ts:`ADDRESSES`]
 
 **How types are read**

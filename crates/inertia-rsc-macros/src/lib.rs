@@ -1,5 +1,6 @@
-//! The `#[action]`, `#[typescript]`, `#[use_cache]` and `#[once_per_request]` attributes. Use it through the `inertia-rsc` crate.
+//! The `#[action]`, `#[typescript]`, `#[page_query]`, `#[use_cache]` and `#[once_per_request]` attributes. Use it through the `inertia-rsc` crate.
 
+mod page_query;
 mod shape;
 
 use proc_macro::TokenStream;
@@ -58,6 +59,40 @@ pub fn typescript(options: TokenStream, item: TokenStream) -> TokenStream {
         #shape
     }
     .into()
+}
+
+/// What a page reads from its address after the question mark, such as filters and a page number:
+/// `searchParams` in Next.js, with one type for the page and for the links to it.
+///
+/// ```ignore
+/// #[page_query("/")]
+/// pub struct Search {
+///     #[default]
+///     pub genre: String,
+///     #[default = 1]
+///     pub page: u32,
+/// }
+///
+/// async fn movies(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> { … }
+///
+/// <Link href={Search { genre: "Crime".into(), ..Default::default() }.href()}>Crime</Link>
+/// ```
+///
+/// - It is a [`#[laravel::query]`](https://docs.rs/laravel-rust), read with Laravel's `Query`. This adds that, `Serialize`, `Default`
+///   and the TypeScript type, so derive none of them.
+/// - **Each field has a fallback**: `#[default]`, `#[default = 1]` or `Option`. `href` leaves out what is equal to it.
+/// - With `{…}` in the path, `href` takes a value for each, in their order: `#[page_query("/films/{film}")]` has `.href(film.id)`.
+/// - Fields are numbers, texts, bools, enums without data, `Option` and `Vec` of these. An enum has `#[typescript]`, and derives
+///   `Serialize`, `Deserialize` and Laravel's `Enum`.
+/// - `check_links!` fails when the app has no such route, and writes the type for `href` of `inertia-rsc/navigation`.
+/// - Laravel removes spaces around a text, and reads an empty one as its fallback.
+#[proc_macro_attribute]
+pub fn page_query(path: TokenStream, item: TokenStream) -> TokenStream {
+    let path = parse_macro_input!(path as LitStr);
+    let item = parse_macro_input!(item as DeriveInput);
+    page_query::expand(&path, &item)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// Keep what this function returns in Laravel's cache, like Next.js's `'use cache'`. For a

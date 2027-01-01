@@ -18,11 +18,19 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 part of a stored page comes with a second request, and a shell is fetched for each address.
 What Laravel, Inertia and Vite do was read in their documentation or source, and mostly not tested here.
 
+## Built in 1.23
+
+| Next.js | Here |
+|---|---|
+| `searchParams` | `#[page_query]`: one struct for the page and its links. `typedRoutes` checks only the path |
+| Fast Refresh | A new or moved tag too is on the page before the build, also around Rust code |
+| Self-hosting, with its `Dockerfile` | [A guide](deploying.md) and container files, tested on GitHub. Not tried on a real host |
+
 ## Built in 1.22
 
 | Next.js | Here |
 |---|---|
-| Fast Refresh | A new tag, a changed text or a plain attribute is on the page in less than half a second. Rust code and components still wait for the build |
+| Fast Refresh | A changed text or a plain attribute is on the page in less than half a second. Rust code and components still wait for the build |
 | `basePath` with `output: 'export'` | `export_pages_under`. Not tried with a real host |
 
 ## Built in 1.21
@@ -406,7 +414,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackRustReactCompiler` | Not for us | Vite is the bundler |
 | `app/api-reference/config/next-config-js/turbopackSeedCacheFromWorktree` | Not for us | Vite is the bundler |
-| `app/api-reference/config/next-config-js/typedRoutes` | Here | `check_links!` in a test, for `.rsx` files, and `app-routes.d.ts` for TypeScript |
+| `app/api-reference/config/next-config-js/typedRoutes` | Here | `check_links!` in a test, for `.rsx` files, and `app-routes.d.ts` for TypeScript. Next.js checks the path; here `#[page_query]` also types the part after `?` |
 | `app/api-reference/config/next-config-js/typescript` | Vite | `tsc` in your build |
 | `app/api-reference/config/next-config-js/urlImports` | Vite | Dependencies and `ssr.external` |
 | `app/api-reference/config/next-config-js/useLightningcss` | Vite | `build.cssCodeSplit`, `css.transformer`, plugins |

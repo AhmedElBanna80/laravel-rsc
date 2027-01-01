@@ -114,6 +114,8 @@ async fn lists_are_cached() {
 async fn what_does_not_exist_is_not_found(app: Application) {
     app.get("/movies/999999").await.assert_not_found();
     app.get("/?genre=Unknown").await.assert_not_found();
+    // Laravel's `Query` takes the default, where axum's answers 400.
+    app.get("/?sort=worst&q=").await.assert_ok();
     assert!(data::rate("me", 999_999, Some(Score::Like)).await.is_err());
     app.get("/?genre=Crime")
         .await

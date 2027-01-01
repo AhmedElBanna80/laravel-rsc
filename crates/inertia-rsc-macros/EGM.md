@@ -6,7 +6,7 @@ The proc-macro crate of `inertia-rsc`. Apps get its macros from `inertia_rsc`, a
 
 ## Subdirectories & Boundaries
 
-- src: [./src/EGM.md](./src/EGM.md) - `#[action]`, `#[typescript]`, `#[use_cache]`, `#[once_per_request]`, `#[stored_page]` and
+- src: [./src/EGM.md](./src/EGM.md) - `#[action]`, `#[typescript]`, `#[page_query]`, `#[use_cache]`, `#[once_per_request]`, `#[stored_page]` and
   `#[derive(CacheProps)]`
 
 ## Invariants

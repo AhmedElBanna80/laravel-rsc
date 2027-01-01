@@ -10,8 +10,7 @@ inertia_rsc::rsx_mod!(pages);
 
 use std::process::ExitCode;
 
-use inertia_rsc::Rsc;
-use laravel::axum::extract::Query;
+use inertia_rsc::{page_query, Rsc};
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::Throttle;
 use laravel::inertia::{self, props, Page};
@@ -24,14 +23,15 @@ struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {}
 
-#[derive(serde::Deserialize)]
+#[page_query("/")]
+#[derive(Clone)]
 pub struct Search {
-    #[serde(default)]
-    q: String,
-    #[serde(default)]
-    genre: String,
-    #[serde(default)]
-    sort: data::Sort,
+    #[default]
+    pub q: String,
+    #[default]
+    pub genre: String,
+    #[default]
+    pub sort: data::Sort,
 }
 
 async fn movies(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> {
@@ -52,9 +52,9 @@ async fn movie(rsc: Rsc, session: Session, Params(id): Params<i64>) -> laravel::
     Ok(inertia::render("Show", props! { content => content }))
 }
 
-#[derive(serde::Deserialize)]
+#[laravel::query]
 struct Question {
-    #[serde(default)]
+    #[default]
     question: String,
 }
 

@@ -18,7 +18,7 @@ In a debug build, these are on the page in less than a second, as texts are:
 - another name of a tag, and new, changed or removed plain attributes
 - tags without code that move, also past code
 
-What still waits: new, changed or reordered Rust code in braces, a client or server component and its props, `<Suspense>`, `<Head>`, and all Rust around the markup.
+What still waits: new, changed or reordered Rust code in braces, a client or server component and its props, a new `<Suspense>` or `<Head>`, and all Rust around the markup.
 
 **A release build stays as it is**, to the letter: its code does not go through any of this.
 

@@ -20,6 +20,8 @@ details.
 | `useLinkStatus` | The same, from `inertia-rsc/navigation`. The link also has the attribute `data-loading` |
 | `<Link onNavigate>`, `transitionTypes` | The same |
 | `usePathname`, `useSearchParams`, `useParams`, `useSelectedLayoutSegment(s)` | The same, from `inertia-rsc/navigation` |
+| `searchParams` of a page | A struct with `#[page_query("/films")]`, read with Laravel's `Query`. Its `href()` makes the links: [Filters in the address](../README.md#filters-in-the-address) |
+| `<Link href={{ pathname, query }}>` | `Search { page: 2, ..search.clone() }.href()`, and `href('/films', { page: 2 })` from `inertia-rsc/navigation` in a client component. Both are checked |
 | `@modal/(.)photos/[id]`: parallel and intercepting routes | `<Link into="modal">`, `<Slot name="modal">`, and `rsc.slot()` in the handler |
 | Infinite scrolling, with an action that returns rows | `LongList<20>` in the handler and `<Link href={more} whenVisible>`. All rows come again, so an action changes any of them |
 | `next/dynamic` | `inertia-rsc/dynamic` |

@@ -72,8 +72,8 @@ Three other parts must agree with this one: the [compiler](../../inertia-rsc-bui
   `on_request_error`]
 - `node_at` is for a Node process at another address. `CRAWLERS` has the words that tell a crawler.
   [node.rs: `node_at`; middleware.rs: `CRAWLERS`]
-- From the macros crate: `action`, `once_per_request`, `stored_page`, `typescript`, `use_cache` and the derive `CacheProps`.
-  [lib.rs: `action`, `once_per_request`, `stored_page`, `typescript`, `use_cache`, `CacheProps`, `inertia_rsc_macros`]
+- From the macros crate: `action`, `once_per_request`, `page_query`, `stored_page`, `typescript`, `use_cache` and the derive `CacheProps`.
+  [lib.rs: `action`, `once_per_request`, `page_query`, `stored_page`, `typescript`, `use_cache`, `CacheProps`, `inertia_rsc_macros`]
 - Macros: `install!`, `rsx_mod!`, and for tests `check_typescript!` and `check_links!`. [lib.rs: `rsx_mod`, `check_typescript`, `install`,
   `check_links`]
 
@@ -93,6 +93,8 @@ These are public but hidden. A change needs the same change in the compiler or t
   [lib.rs: `child`, `component`, `later`, `content`, `Slot`, `ViaNode`, `keyed`; links.rs: `LinkTo`; quick_markup.rs: `quick_markup`, `quick_list`, `Hole`]
 - `props` checks the props of client components by their type. `shapes` compares the objects of actions while the app is compiled.
   [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`]
+- For `#[page_query]`: `PageQuery`, `empty_query`, `try_query`, `page_address`, `serde` and `Types::name`.
+  [page_query.rs: `PageQuery`, `empty_query`, `try_query`, `page_address`; typescript.rs: `Types`, `name`]
 - For the macros: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`, `StoredHandler` and
   `run_stored_page`. [lib.rs: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`,
   `StoredHandler`, `run_stored_page`]
@@ -169,6 +171,16 @@ These are public but hidden. A change needs the same change in the compiler or t
 - A CDN may keep a page only with `cdn`, if it is whole, at `APP_URL`, and has no nonce and no cookie. Its address must fit too: a
   document without `_rsc`, a visit with Inertia's version in `_rsc`. Else a CDN that ignores `Vary` could give JSON in place of a page.
   [stored.rs: `tell_the_cdn`, `is_for_the_site`, `has_its_own_address`, `serve`]
+
+### Addresses
+
+- The address that `page_address` writes is read back by Laravel's `Query` as the same value, except for spaces around a text, and a
+  blank value or an empty list, which Laravel reads as the default. What is equal to the default is left out. [page_query.rs: `page_address`]
+- Each route has at most one struct with `#[page_query]`, and the app has that route. Only `check_links!` looks at this, and
+  not at structs in a module called `tests`. It fails
+  in a test that sees neither a link nor a query of its own crate. [links.rs: `page_queries`, `check_links`; page_query.rs: `in_test`]
+- `check_links!` tries the default of each query. Another value that cannot be in an address, such as an object, panics in `href`.
+  [page_query.rs: `try_query`, `text`]
 
 ### Files from outside
 

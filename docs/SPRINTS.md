@@ -270,7 +270,7 @@ the documentation is not among them: whether it goes online is the author's deci
 each is done is in its issue.
 
 - [x] A guide and a tested container file that bring an app and its Node process to a server, from a real release build (#80). GitHub
-      builds it for the gallery and for Laravel's starter app.
+      builds it for the gallery and for Laravel's starter app. Not tried on a real host.
 - [x] A script loads pages thousands of times, also while Node is started again, and fails when one lacks a part,
       a request hangs or the memory keeps growing (#81). Without the repair of #68,
       39 of 1280 pages lacked the HTML of a slow part, and with it none. It also found that a page whose Node process was started again
@@ -278,8 +278,25 @@ each is done is in its issue.
 - [x] While you develop, a new tag without Rust code is on screen in less than a second too: after 0.1 to 0.3 seconds in the movie app,
       also around Rust code (#82). The experiment came first: a debug page with 1000 rows takes 8.1 ms instead of 6.3, and the build as long as
       before. The compiled files of a release build are the same.
-- [ ] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it.
-      Last, when there is room (#86).
+- [x] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it
+      (#86). [The design](designs/typed-query.md).
+
+**What it taught:** an example can use the wrong thing without anyone seeing it. The movie app read its address with axum's `Query`, which
+has the same name as Laravel's and answers a wrong value with an error. A guard goes blind when something is added to what it counts: the check
+of links would have passed without seeing one. Each repair needed a review too: the first one for a default that called itself left another way
+to the same fault. And what differs between two machines must be measured on both: a Mac refuses some of many connections at
+once, and GitHub's Linux does not.
+
+Still open from it: a photo that once was not there after a reload in WebKit (#51). It has not come again.
+
+## Sprint 16 (1.24): what older browsers and everyone can use
+
+In the order of [these numbers](sprints/15-plan.txt). Together these are 9 points where a sprint has 8, so the last one may wait.
+
+- [ ] The checks also run in the oldest browsers that Vite builds for, and what fails there is repaired (#90).
+- [ ] An enum of Rust goes to a client component as it is, and a name that only one side has does not compile (#91).
+- [ ] A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit (#83).
+- [ ] The examples and the library's own components are checked for accessibility in the browser tests, and what is found is repaired (#92).
 
 ## Not in the list
 

@@ -204,12 +204,13 @@ line in your `.rsx` file, until it is repaired.
   a prop, such as `fallback={<p>…</p>}`. Vite gives the running app the new markup, and the build follows as always. Only a debug build can
   do this: a release build has its markup in the program.
 - **These still wait for the build:**
-  - Rust code, also a new, changed, moved or removed `{…}`, and everything around the markup.
+  - Rust code, also a new, changed, moved or removed `{…}`, and everything around the markup. A text alone in the braces is no Rust code.
   - Components and their props, such as the `href` of a `<Link>`.
   - The first child of a component that had none, and removing the only one.
-  - Anything around or beside a `{…}` or a component that is alone in a `<Suspense>`.
-  - In Markdown, headings and links.
-- While a change of Rust code is still being built, new markup is shown with the old code for a moment. A `build.rs` that is slow, or that
+  - Anything around or beside a `{…}`, or a component with props, that is alone in a `<Suspense>`.
+  - In Markdown, headings, the address of a link, numbered lists that do not start at 1, and tags that a component of yours draws.
+- While a change in an `.rs` file is still being built, new markup is shown with the old code for a moment. After a change of the code in an
+  `.rsx` file, new markup waits for that build too. A `build.rs` that is slow, or that
   makes something else without cargo, turns this off, and Vite says so. Not tried on Windows.
 - Any other change in the movie app is on the page after about 4 seconds, half of it for
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
@@ -635,6 +636,82 @@ import { usePathname, useSearchParams, useParams, useRouter, useLinkStatus } fro
 - With `offline: true` in the options of the Vite plugin, visits and actions wait for the connection, and
   `useOffline` from `inertia-rsc/offline` says so. An action whose answer was lost is sent again, so
   make it safe to run twice. When the server can be reached, a request that failed is an error at once.
+
+### Filters in the address
+
+A page that reads `/films?genre=Crime&page=2` has `searchParams` in Next.js: texts, which the page checks itself. Here a struct
+says what the page reads, and the links to the page use the same struct:
+
+```rust
+use inertia_rsc::{page_query, Rsc};
+use laravel::inertia::{self, props, Page};
+use laravel::prelude::*; // with Laravel's `Query`, and not the one of axum
+
+#[page_query("/films")]
+#[derive(Clone)]
+pub struct Search {
+    #[default]
+    pub genre: String,
+    #[default = 1]
+    pub page: u32,
+    pub year: Option<u32>,
+}
+
+// The route is yours to add, as always: route.get("/films", films);
+async fn films(rsc: Rsc, Query(search): Query<Search>) -> laravel::Result<Page> {
+    let found = data::films(&search.genre, search.year, search.page).await?;
+    let content = rsc.render(pages::films(&search, &found)).await?;
+    Ok(inertia::render("Show", props! { content => content }))
+}
+```
+
+In Next.js a link to the next page is `<Link href={{ pathname: '/films', query: { ...searchParams, page: page + 1 } }}>`. In an `.rsx`
+file it is this. Rust checks the names and the types, and `&` or a space in a genre is safe:
+
+```rust
+<Link href={Search { page: search.page + 1, ..search.clone() }.href()}>Next</Link>
+<Link href={Search { genre: "Crime".into(), page: 1, ..search.clone() }.href()}>Crime</Link>
+```
+
+In a client component, `href` takes the same names and types:
+
+```tsx
+import { href, useRouter } from 'inertia-rsc/navigation';
+
+export default function GenreSelect({ genre, genres }: { genre: string; genres: string[] }) {
+  const router = useRouter();
+  return (
+    <select value={genre} onChange={(event) => router.push(href('/films', { genre: event.target.value }))}>
+      {genres.map((name) => <option key={name}>{name}</option>)}
+    </select>
+  );
+}
+```
+
+It needs TypeScript 5.4, and knows them from `app-routes.d.ts`, which the test with [`check_links!`](#links-that-lead-somewhere) writes: run `cargo test` after
+a change of the struct. [examples/movies](examples/movies) has a whole page with links, a search box and a select.
+
+- `#[page_query]` adds Laravel's own `#[laravel::query]`. So a wrong value in the address, such as `?page=abc`, becomes the
+  default, and `#[validate(…)]` works.
+- **Each field needs a default:** `#[default]`, `#[default = 1]`, or `Option`. Do not derive `Default`, `Serialize` or `Deserialize`: the
+  struct has them.
+- **With `{…}` in the path**, `#[page_query("/films/{film}/reviews")]`, give a value for each: `.href(film.id)` in Rust, and
+  `href('/films/{film}/reviews', { page: 2 }, { film: 7 })` in TypeScript. `{film?}` and `{*path}` are not supported.
+- **What is left out:** Rust leaves out each field that has its default. TypeScript does not know the defaults, and leaves out
+  `undefined`, `null` and `''`.
+- **Empty is the default:** with `#[default = "nl".into()] language: String`, no address can say "no language", because Laravel
+  reads `?language=` as `nl`. Use an `Option` for that. An empty list is the default too.
+- **Fields** are numbers, texts, bools, enums without data, and `Option` and `Vec` of these. An enum needs
+  `#[inertia_rsc::typescript]` above `#[derive(Clone, Serialize, Deserialize, Enum)]`. `Enum` is in `laravel::prelude`.
+  Another name in the address: `#[serde(rename = "p")]`, and not `#[ts(rename)]`.
+- For a prop of a client component write the names of an enum there, `sort: 'title' | 'rating'`. With a type that is imported from
+  `app-routes.d.ts`, each new page makes `client-props.json` out of date.
+- One struct for each route. `check_links!` fails when the app does not have that route. It does not see whether the handler
+  reads the struct.
+- An address that you write as text still works, and only its path is checked.
+- **Laravel's paginators** make links of their own, with only the page number. `.with_query_string()` keeps the rest.
+
+### Accessibility, styles and measurements
 
 **Screen readers** hear of each visit, as in Next.js: the title of the new page, or else its first heading, or else its
 address. So give each page a `<Head><title>`.

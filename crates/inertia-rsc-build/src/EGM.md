@@ -90,7 +90,7 @@ The steps for one file:
 - `{...value}` on an HTML tag can be anywhere. On a server component it must be the first attribute. On a client component it is refused.
   [parse.rs: `spread`; emit.rs: `client_component`]
 - `<title>` must be in a `<Head>` or an SVG picture. `<Image>` needs `fill`, or `width` and `height`.
-  [emit.rs: `element`, `client_component`]
+  [emit.rs: `check_html`, `client_component`]
 - `dangerouslySetInnerHTML` takes the HTML itself, and no object. The element can then have no content. [emit.rs: `raw_html`]
 - The built-in `<Head>` takes only `<title>`, `<meta>` and `<link>` as tags. [emit.rs: `only_tags_of_a_head`]
 
