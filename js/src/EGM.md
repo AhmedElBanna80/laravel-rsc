@@ -37,7 +37,7 @@ Only these are public. The names are the `exports` of `package.json`.
 `.rsx` files can also use `Link`, `Head`, `Form`, `Image`, `Script` and `Slot` without an import. A component of the app with
 the same name goes first. [registry.ts:`builtIn`, `load`]
 
-The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imageLoader`, `webVitalsAttribution` and `serve`.
+The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imageLoader`, `webVitalsAttribution`, `standalone` and `serve`.
 [vite.ts:`InertiaRscOptions`]
 
 ### Inside the package

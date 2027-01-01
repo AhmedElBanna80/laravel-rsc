@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/target
+# Never in an image: the server gets its settings when it starts.
+**/.env
+**/storage
+**/public/build
+**/public/hot
+**/bootstrap/ssr

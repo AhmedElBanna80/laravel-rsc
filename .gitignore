@@ -37,3 +37,6 @@ editors/vscode/.vscode-test/
 
 # Made from the README and docs/ by build.rs
 examples/docs/resources/rsx/chapters/
+
+# Made by js/test/vite.test.mjs, for a moment.
+js/test/.standalone-*/

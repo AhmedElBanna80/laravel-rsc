@@ -1,7 +1,13 @@
 // Run with `npm test`.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import { build } from 'vite';
 
 const { default: inertiaRsc } = await import('../dist/vite.js');
 
@@ -82,4 +88,24 @@ test('the file for Node is called as Laravel expects, unless the app names it', 
   assert.deepEqual(output(undefined), { entryFileNames: 'app.js' });
   assert.equal(output({ rolldownOptions: { output: { entryFileNames: 'mine.js' } } }), undefined);
   assert.equal(output(undefined, false), undefined);
+});
+
+test('a standalone build for Node works in a folder without node_modules', async (t) => {
+  const app = mkdtempSync(fileURLToPath(new URL('.standalone-', import.meta.url)));
+  const server = mkdtempSync(join(tmpdir(), 'standalone-'));
+  t.after(() => [app, server].forEach((folder) => rmSync(folder, { recursive: true })));
+  mkdirSync(join(app, 'resources/js/components'), { recursive: true });
+  writeFileSync(join(app, 'ssr.js'), `
+    import { createElement } from 'react';
+    import { renderToString } from 'react-dom/server';
+    import { renderPages } from 'inertia-rsc/server';
+    console.log(renderToString(createElement('p', null, typeof renderPages)));
+  `);
+  const start = async (options) => {
+    await build({ root: app, configFile: false, logLevel: 'error', plugins: [inertiaRsc(options)], build: { ssr: 'ssr.js', outDir: server } });
+    return spawnSync(process.execPath, ['app.js'], { cwd: server, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' } });
+  };
+  assert.match((await start({})).stderr, /Cannot find package/);
+  const alone = await start({ standalone: true });
+  assert.equal(alone.stdout, '<p>function</p>\n', alone.stderr);
 });

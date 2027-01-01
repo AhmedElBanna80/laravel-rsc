@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     laravel({ input: ['resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx', refresh: true }),
     inertia({ ssr: 'resources/js/ssr.tsx' }),
-    inertiaRsc({ offline: true, webVitalsAttribution: true }),
+    inertiaRsc({ offline: true, webVitalsAttribution: true, standalone: true }),
     react(),
   ],
 });

@@ -56,6 +56,7 @@ details.
 | `export const revalidate = 60` | `cache_life(1.minute())` in the handler |
 | `generateStaticParams` | `#[stored_page(paths = addresses)]`, and `store_pages` in a command |
 | `output: 'export'` | `export_pages` in a command, for the pages of `#[stored_page]`. A visit gets `films/1.json`. With `basePath`: `export_pages_under` |
+| `output: 'standalone'`, and the example of a container | `standalone: true` in `vite.config.ts`, for the file for Node. See [Putting an app on a server](deploying.md) |
 | `connection()`, `io()` | `connection().await`, whose result gives the session and headers |
 | `draftMode()` | `draft_mode().await` |
 | `'use cache: private'` | `#[use_cache(private)]`. It is kept on the server, by session, and not in the browser |

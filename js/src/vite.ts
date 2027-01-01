@@ -33,6 +33,11 @@ export type InertiaRscOptions = {
   /** `useReportWebVitals` also tells what caused each measurement, in `metric.attribution`. */
   webVitalsAttribution?: boolean;
   /**
+   * The build for Node holds all its packages, so that a server needs no `node_modules`. Like `output: 'standalone'` in
+   * Next.js. Name packages that cannot be in it, such as those with a program of their own, in Vite's `ssr.external`. Default: `false`.
+   */
+  standalone?: boolean;
+  /**
    * How Vite's dev server starts the Rust app, such as `cargo run -- serve`. It then also
    * builds the app after a change to an `.rsx` or `.rs` file, and starts it again. Pages that
    * are open show the change and keep what was typed.
@@ -54,7 +59,7 @@ const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
  * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
-  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve, imageLoader, webVitalsAttribution = false } = options;
+  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve, imageLoader, webVitalsAttribution = false, standalone = false } = options;
   let folder: string;
   let root: string;
   let dev: boolean;
@@ -95,7 +100,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
         ssr: {
           // Built for Node, React's decoder must be in the same file: an import
           // from outside would run before this package has prepared for it.
-          noExternal: command === 'build' ? ['inertia-rsc', 'react-server-dom-webpack'] : ['inertia-rsc'],
+          noExternal: command !== 'build' ? ['inertia-rsc'] : standalone || ['inertia-rsc', 'react-server-dom-webpack'],
         },
       }),
     },
