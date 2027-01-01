@@ -3,6 +3,7 @@ poc/
 prototype-inertia-ssr/
 prototype-prop-check/
 examples/
+docs/
 tests/
 js/test/
 js/dist/

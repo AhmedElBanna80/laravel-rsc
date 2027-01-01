@@ -246,6 +246,8 @@ In the order of [these numbers](sprints/13-plan.txt).
       of the markup, such as a new tag, still wait for the build.
 - [x] Pages as files also work at a path of their host (#60), such as `/project/`. Opened in a browser from a small file server that has
       them there; not tried with a real host.
+- [x] Not in the plan: each folder of the library has an `EGM.md`, which says what it offers and what must stay true. A test fails when one names
+      something that the code no longer has.
 
 ## Not in the list
 

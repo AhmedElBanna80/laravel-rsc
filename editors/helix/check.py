@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opens a page of the movie app in Helix, formats and jumps, and reads what Helix and the server said.
+"""Opens a page of the movie app in Helix, jumps, and reads what Helix and the server said.
 
     editors/helix/check.py      after examples/movies/run.sh
 """
