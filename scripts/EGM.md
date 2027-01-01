@@ -41,7 +41,7 @@ It publishes nothing to crates.io, npm or the Marketplace.
 - The list of folders in `RSX` is also in `tests.yml`. Change both. [test.sh:`RSX`; tests.yml:`fmt --check`]
 - On GitHub, Firefox and WebKit come from a cache, with the packages of Ubuntu that they need. A new image of GitHub or a change of
   `examples/venues/package-lock.json` makes a new one. [tests.yml:`browser-packages`]
-- It passes on `CHROME_PATH`, another browser program. `checks-can-fail.mjs` does too, and also `SLOW_PARTS`, for slow computers.
+- It passes on `CHROME_PATH`, another browser program. `checks-can-fail.mjs` does too, and also `SLOW_PARTS`, for slow computers, but not for `loads`.
   [examples/venues/e2e/support.mjs:`CHROME_PATH`; checks-can-fail.mjs:`run`]
 - It needs 8 GB of free disk. The comment at its top names what to install once. [test.sh:`ready`]
 

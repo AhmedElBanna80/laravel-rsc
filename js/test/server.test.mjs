@@ -81,6 +81,15 @@ test('a process that has not rendered the page says so at once', async () => {
   assert.deepEqual(await message({ id: 'elsewhere', wait: true }), { head: ['done', 'gone'], body: '' });
 });
 
+// Rust would ask for the rest of it, and log that this process does not know the page.
+test('a page whose slow parts are not drawn here has no mark', async () => {
+  const content = { $rsc: 2, build: 'b', dev: false, url: '/', id: 'closed', open: 1, flight: '0:["$","p",null,{"children":"A closed dialog"}]\n' };
+  const { body } = await render({ component: 'Page', url: '/', version: null, props: { errors: {}, content } });
+  assert.match(body, /A closed dialog/);
+  assert.ok(!body.includes('rsc-html'), body);
+  assert.equal(globalThis.__rscRenderings.size, 0);
+});
+
 test('a page that Rust no longer asks about is given up', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   await open('left');
