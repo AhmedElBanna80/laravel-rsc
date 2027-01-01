@@ -1287,7 +1287,7 @@ examples/teams/run.sh                           # accounts, teams, permissions, 
 examples/gallery/run.sh                         # navigation, pictures and stored pages
 examples/docs/run.sh                            # these texts as a site with a search; `serve` to read it
 examples/venues/run.sh measure                  # the numbers in docs/measurements.md
-node scripts/checks-can-fail.mjs teams          # without a piece of the code, does its check fail? No word: all, 40 minutes
+node scripts/checks-can-fail.mjs teams          # without a piece of the code, does its check fail? No word: all, 15 minutes
 tests/compare/run.sh                            # the same page in Next.js, on Node and on Bun
 ```
 
