@@ -1,4 +1,5 @@
 //! Pages as files, for a host without a server: `output: 'export'` in Next.js.
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -131,6 +132,7 @@ async fn export(
     }
     for path in &paths {
         let name = inside(under, path)?;
+        let (html, json) = (file_of(name, "html", path)?, file_of(name, "json", path)?);
         let (page, visit) = site.page(path).await?;
         needs_no_app(path, &page.1, &visit.1)?;
         // Without a bundle Inertia does not even ask Node. One with `without_ssr()` has none on purpose.
@@ -140,8 +142,8 @@ async fn export(
         {
             return Err(site.lacks_html(path, None).await);
         }
-        files.push((file_of(name, "html")?, page.1));
-        files.push((file_of(name, "json")?, visit.1));
+        files.push((html, page.1));
+        files.push((json, visit.1));
     }
     for path in others {
         let name = inside(under, path)?;
@@ -152,7 +154,7 @@ async fn export(
                 "{path} was not written: it has status {status}"
             )));
         }
-        files.push((relative(name)?, body));
+        files.push((relative(name, path)?, body));
     }
     let (parts, body) = site.ask(&format!("{under}/404"), None).await?;
     let html = parts
@@ -161,6 +163,14 @@ async fn export(
         .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
     if parts.status == StatusCode::NOT_FOUND && html {
         files.push((PathBuf::from("404.html"), knows_files(under, &body).into()));
+    }
+
+    let names: Vec<&Path> = files.iter().map(|(file, _)| file.as_path()).collect();
+    if let Some(name) = file_and_folder(&names, &public) {
+        return Err(laravel::Error::msg(format!(
+            "{} would be a file and a folder: there is an address like this, and something below it",
+            name.display()
+        )));
     }
 
     fs::create_dir_all(folder)?;
@@ -175,6 +185,17 @@ async fn export(
         fs::write(file, body)?;
     }
     Ok(paths)
+}
+
+/// A name that one of `files` has and that is a folder for another. What is in `public` counts too.
+fn file_and_folder<'a>(files: &[&'a Path], public: &Path) -> Option<&'a Path> {
+    let all: HashSet<&Path> = files.iter().copied().collect();
+    files.iter().find_map(|file| {
+        let mut folders = file.ancestors().skip(1);
+        folders
+            .find(|folder| all.contains(folder) || public.join(folder).is_file())
+            .or_else(|| public.join(file).is_dir().then_some(*file))
+    })
 }
 
 /// Does `ASSET_URL` lead to the site at `under`, or to another host, such as a CDN?
@@ -199,10 +220,12 @@ fn has_scripts(under: &str, assets: &str, app: &str) -> bool {
 fn knows_files(under: &str, html: &[u8]) -> Vec<u8> {
     let html = String::from_utf8_lossy(html);
     let mark = format!(
-        "<meta name=\"inertia-rsc-files\" content=\"{}\"></head>",
+        "<meta name=\"inertia-rsc-files\" content=\"{}\">",
         Escaped(under)
     );
-    html.replacen("</head>", &mark, 1).into_bytes()
+    // HTML does not need the tag `</head>`. The script looks in the whole document.
+    let at = html.find("</head>").unwrap_or(html.len());
+    format!("{}{mark}{}", &html[..at], &html[at..]).into_bytes()
 }
 
 /// The address without the path of the site, which the host adds.
@@ -222,23 +245,30 @@ fn inside<'a>(under: &str, path: &'a str) -> Result<&'a str> {
 }
 
 /// `/films/1` is in the file `films/1.html`. A host decodes the address before it looks for the file.
-fn file_of(path: &str, kind: &str) -> Result<PathBuf> {
+fn file_of(path: &str, kind: &str, address: &str) -> Result<PathBuf> {
     let path = path.trim_matches('/');
-    relative(&format!(
-        "{}.{kind}",
-        if path.is_empty() { "index" } else { path }
-    ))
+    let path = if path.is_empty() { "index" } else { path };
+    relative(&format!("{path}.{kind}"), address)
 }
 
-fn relative(path: &str) -> Result<PathBuf> {
-    let file = decoded(path.trim_start_matches('/')).map(PathBuf::from);
-    file.filter(|file| {
-        file.file_name().is_some()
-            && file
-                .components()
-                .all(|part| matches!(part, Component::Normal(_)))
-    })
-    .ok_or_else(|| laravel::Error::msg(format!("the address {path} cannot be the name of a file")))
+/// `address`: as the app has it, for the error.
+fn relative(path: &str, address: &str) -> Result<PathBuf> {
+    let name = decoded(path.trim_start_matches('/'));
+    // A `Path` leaves out a `/` or `/.` at the end, and writing the file would fail.
+    let name =
+        name.filter(|name| !name.ends_with('/') && !name.ends_with("/.") && !name.contains('\0'));
+    name.map(PathBuf::from)
+        .filter(|file| {
+            file.file_name().is_some()
+                && file
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+        })
+        .ok_or_else(|| {
+            laravel::Error::msg(format!(
+                "the address {address} cannot be the name of a file"
+            ))
+        })
 }
 
 /// What a page asks of the app later.
@@ -293,7 +323,53 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_scripts, needs_no_app};
+    use super::{file_and_folder, has_scripts, knows_files, needs_no_app, relative};
+    use std::path::Path;
+
+    #[test]
+    fn what_can_be_the_name_of_a_file() {
+        assert_eq!(
+            relative("/a/b%20c.txt", "").unwrap().to_str(),
+            Some("a/b c.txt")
+        );
+        for address in [
+            "/", "/a/", "/a%2F", "/a/.", "/a/%2E", "/a/../b", "/..", "/a%00",
+        ] {
+            let error = relative(address, address).unwrap_err().to_string();
+            assert!(
+                error.contains(&format!("the address {address} cannot")),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_is_no_folder() {
+        let public = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let clash = |files: &[&'static str]| {
+            let files: Vec<&Path> = files.iter().map(Path::new).collect();
+            file_and_folder(&files, public).map(|file| file.display().to_string())
+        };
+        assert_eq!(
+            clash(&["feed.html", "feed/atom.xml", "a/b/c"]).as_deref(),
+            None
+        );
+        assert_eq!(clash(&["feed", "feed/atom.xml"]).as_deref(), Some("feed"));
+        assert_eq!(clash(&["a/b/c", "a"]).as_deref(), Some("a"));
+        assert_eq!(clash(&["Cargo.toml/a.html"]).as_deref(), Some("Cargo.toml"));
+        assert_eq!(clash(&["src"]).as_deref(), Some("src"));
+    }
+
+    #[test]
+    fn a_page_for_what_is_not_there_has_the_mark_without_a_head_too() {
+        let mark = "<meta name=\"inertia-rsc-files\" content=\"/a\">";
+        let with = |html: &str| String::from_utf8(knows_files("/a", html.as_bytes())).unwrap();
+        assert_eq!(with("<head></head><p>"), format!("<head>{mark}</head><p>"));
+        assert_eq!(
+            with("<title>Lost</title><p>"),
+            format!("<title>Lost</title><p>{mark}")
+        );
+    }
 
     #[test]
     fn where_the_scripts_are() {

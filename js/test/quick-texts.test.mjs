@@ -68,6 +68,31 @@ test('only changed texts are given, and only when nothing else has changed', { s
   texts.end();
 });
 
+test('one that is only slow when a text has changed is given up after the second time', { skip: process.platform === 'win32' && 'the stand-in for the build script is a script' }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'quick-texts-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const program = join(root, 'build');
+  writeFileSync(program, `#!/bin/sh\nif [ -e changed ]; then echo x >> late; exec sleep 5; fi\n${PROGRAM}`);
+  chmodSync(program, 0o755);
+  mkdirSync(join(root, 'out/rsx'), { recursive: true });
+  for (const file of ['next.json', 'out/rsx/texts.json']) writeFileSync(join(root, file), '{"pages 1":["a"]}');
+  const said = [];
+  const texts = new QuickTexts(root, (line) => said.push(line));
+  for (let change = 0; change < 5; change++) {
+    texts.hasBuilt(script(root, 'app', program).join('\n'));
+    texts.starts();
+    writeFileSync(join(root, 'changed'), '');
+    assert.equal(await texts.give(), false);
+    rmSync(join(root, 'changed'));
+  }
+  assert.equal(readFileSync(join(root, 'late'), 'utf8'), 'x\nx\n');
+  assert.equal(said.length, 1, said.join());
+  rmSync(program);
+  texts.hasBuilt(script(root, 'app', program).join('\n'));
+  assert.equal(await texts.give(), false, 'the program is gone');
+  texts.end();
+});
+
 test('a build script that writes into the source does not start builds without end', { skip: process.platform === 'win32' && 'the stand-in for the build script is a script' }, (t) => {
   const root = mkdtempSync(join(tmpdir(), 'quick-texts-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

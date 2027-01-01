@@ -1057,7 +1057,14 @@ async fn files_for_a_host_that_has_the_site_at_a_path() {
             "/project",
             "/project",
             &["/project"],
-            "cannot be the name of a file",
+            "the address /project cannot be the name of a file",
+        ),
+        // Noticed before anything is written.
+        (
+            "/project",
+            "/project",
+            &["/project/about/"],
+            "the address /project/about/ cannot be the name of a file",
         ),
         ("/proj", "/proj", &[], "/project is not in /proj,"),
         (
