@@ -30,6 +30,14 @@ fn with_typescript_errors() -> PathBuf {
     for component in props["components"].as_object_mut().unwrap().values_mut() {
         component["unchecked"] = "an error".into();
     }
+    // The type of all props was not found, and that of one.
+    props["components"]["Lamp"]["props"] = serde_json::json!([]);
+    for prop in props["components"]["SortMenu"]["props"]
+        .as_array_mut()
+        .unwrap()
+    {
+        prop["type"] = serde_json::json!({ "kind": "json" });
+    }
     fs::write(js.join("client-props.json"), props.to_string()).unwrap();
     js.join("components")
 }

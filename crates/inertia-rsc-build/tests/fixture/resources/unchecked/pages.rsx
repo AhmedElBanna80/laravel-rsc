@@ -4,6 +4,8 @@ use inertia_rsc::Node;
 
 pub fn page(place: Place, location: Location, style: AlarmStyle, detail: &Detail) -> Node {
     let mood = Mood::Info;
+    let sort = crate::sort;
+    let icon = <b>!</b>;
     <main>
         <Lamp tone={Mood::Careful} />
         <Lamp tone={&mood} key="second" />
@@ -14,7 +16,9 @@ pub fn page(place: Place, location: Location, style: AlarmStyle, detail: &Detail
         <VenueMap venue={location} zoom={1} />
         <VenueMap venue={location} zoom={location.door_code} />
         <Dialog title="Hello" onClose={crate::refresh}><p>Text</p></Dialog>
+        <Dialog title={style.tone}>{icon}</Dialog>
         <SortMenu options={["a", "b"]} onChange={crate::sort} />
+        <SortMenu options={location} onChange={sort} onClear={sort} />
         <Forecast venues={async {
             Location {
                 city: String::new(),
