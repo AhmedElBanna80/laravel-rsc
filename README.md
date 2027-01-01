@@ -224,7 +224,7 @@ In Chrome 111, which Vite still builds for, React does not see which button of a
 With `serve: 'cargo run -- serve'`, Vite's dev server also runs the Rust app. After a change to
 an `.rsx` or `.rs` file it builds the app, starts it again, and tells open pages to fetch their
 content. What was typed and opened stays. An error of the compiler is shown on the page, with the
-line in your `.rsx` file, until it is repaired.
+line in your `.rsx` file, until it is repaired. Warnings are in the terminal of Vite, once until they change.
 
 A TypeScript error in a client component is on the page too, also without `serve`, in a box that you can hide. Until it is repaired,
 Rust [does not check](#props-of-client-components) what that component is given.
@@ -331,7 +331,7 @@ test('a venue can be a favorite', async ({ page }) => {
 - `streamed(page)` waits until no `<Suspense>` shows its fallback, and React has taken over all of it. After a click, first wait for
   something of the new page: until that comes, the old one is there, and complete.
 - `barriers(page, axe)` looks with [axe](https://github.com/dequelabs/axe-core) for what keeps people from using the page as it is now:
-  a picture without a text, a button without a name, a text that is hard to read. `found` has what is wrong, and `undecided`
+  a picture without a text, a button without a name, a text that is hard to read. It first waits for what is moving to end. `found` has what is wrong, and `undecided`
   what you have to look at yourself. It does not look into frames, and no tool finds everything.
 - Both that wait take `{ timeout }` in milliseconds as their last argument.
 - `instant` shows [what a click has on screen at once](#pages-that-appear-at-once).

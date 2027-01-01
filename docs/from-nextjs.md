@@ -32,7 +32,7 @@ details.
 | `useServerInsertedHTML` | The same, from `inertia-rsc/navigation` |
 | Route announcer | Built in |
 | `export const instant = false`, and its warning | `rsc.instant(false).render(…)`. The warning is in the browser's console, for a wait of 50 ms or more |
-| `instant()` from `@next/playwright` | `instant()` from `inertia-rsc/playwright`, for visits |
+| `instant()` from `@next/playwright` | `instant()` from `inertia-rsc/playwright`, for visits. It also has `hydrated`, `streamed` and `barriers` |
 | `loader` of `<Image>`, `images.loaderFile` | `loader` in a client component, `imageLoader` in `vite.config.ts` |
 | `htmlLimitedBots` | `crawlers = ["googlebot"]` of `install!`: words, not a regular expression |
 | `next/image`, `getImageProps` | `<Image>`, without an import, or from `inertia-rsc/image`. `images.remotePatterns` is `Images::new().allow(…)`. `import photo from './a.jpg'` is `picture("a.jpg")?` |

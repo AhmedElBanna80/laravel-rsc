@@ -22,7 +22,7 @@ const CARGO = `#!/bin/sh
 sleep .03
 if [ "$(cat page.rsx)" = mistake ]; then echo 'error: a mistake' >&2; exit 101; fi
 cp page.rsx built
-if [ "$1" = build ]; then echo '{"reason":"compiler-artifact","target":{"kind":["bin"]},"executable":"./app"}'; exit; fi
+if [ "$1" = build ]; then printf '   Compiling app v1\\nwarning: app@1: page.rsx:1:1: <img> has no alt\\n    Finished in 1s\\n' >&2; echo '{"reason":"compiler-artifact","target":{"kind":["bin"]},"executable":"./app"}'; exit; fi
 exec ./app $(cat options)
 `;
 const APP = `#!/bin/sh
@@ -47,6 +47,7 @@ for (const options of ['serve', '']) test(`one app runs, the newest that compile
   const httpServer = new EventEmitter();
   const said = [];
   const mistakes = [];
+  const warnings = [];
   let told = 0;
   let last; // What the browser has heard last.
   const save = (text) => {
@@ -63,13 +64,14 @@ for (const options of ['serve', '']) test(`one app runs, the newest that compile
   writeFileSync(join(root, 'page.rsx'), 'first');
   writeFileSync(join(root, 'apps'), '');
   writeFileSync(join(root, 'options'), options);
-  serveRust({ config: { root, logger: { info: (line) => said.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ type, event }) => (told += (last = event ?? type) === CHANGED) } }, options ? `cargo run -- ${options}` : 'cargo run', '');
+  serveRust({ config: { root, logger: { info: (line) => said.push(line), warn: (line) => warnings.push(line), error: (line) => mistakes.push(line) } }, watcher, httpServer, ws: { send: ({ type, event }) => (told += (last = event ?? type) === CHANGED) } }, options ? `cargo run -- ${options}` : 'cargo run', '');
   t.after(async () => {
     httpServer.emit('close');
     for (const [pid] of apps()) if (alive(Number(pid))) process.kill(Number(pid), 'SIGKILL'); // One left over would keep the test from ending.
     rmSync(root, { recursive: true, force: true });
   });
   await settle('first');
+  assert.deepEqual(warnings, ['warning: app@1: page.rsx:1:1: <img> has no alt']);
   for (const pause of [0, 50, 100, 125, 150, 175, 200, 250, 350]) {
     const before = told;
     save(`a${pause}`);

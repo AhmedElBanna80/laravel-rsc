@@ -392,6 +392,15 @@ mod tests {
     }
 
     #[test]
+    fn a_warning_about_markdown_has_the_line_of_its_file() {
+        let written = "---\ntitle: A\n---\n# A\n\ntext\n\n<button></button>\n\n{/* allow-unnamed: the map names it */}\n<button></button>\n\n![A hall](/a.png)\n";
+        let compiled = mdx::to_rsx(written, mdx::Wishes::default()).unwrap();
+        let found = names::warnings(written, &compiled, &Manifest::default()).unwrap();
+        let lines: Vec<usize> = found.iter().map(|warning| warning.line).collect();
+        assert_eq!(lines, [8], "{found:?}");
+    }
+
+    #[test]
     fn a_template_starts_on_its_own_line() {
         let made = quick("<Card\n title=\"x\"\n name={<b>hi</b>}\n>\n\n<i>{a}</i></Card>");
         let lines: Vec<&str> = made.code.lines().collect();

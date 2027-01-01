@@ -50,6 +50,13 @@ export function firstError(output: string, root: string): string {
     .trim();
 }
 
+/** What a build that succeeded warns about, without the lines about what cargo does. */
+export function warningsIn(output: string): string {
+  const lines = output.split(/\r?\n/).filter((line) => !/^ +[A-Z][a-z]+ /.test(line));
+  const start = lines.findIndex((line) => line.startsWith('warning'));
+  return start < 0 ? '' : lines.slice(start).join('\n').trim();
+}
+
 /** The program that `cargo build` made, from its messages. `undefined` when there are several: only `cargo run` knows which. */
 export function programIn(messages: string): string | undefined {
   const made = messages.split('\n').flatMap((line) => {
@@ -134,6 +141,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
     if (hasMistake && program !== undefined && !closed && !stopping && !building && !isRunning()) void start();
   };
 
+  let warned = '';
   const rebuild = () => {
     building?.kill(); // Its files are out of date.
     const began = Date.now();
@@ -156,6 +164,10 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
         startAfterMistake();
         return;
       }
+      // Cargo repeats them for each build. Once is enough, until there are others.
+      const warnings = warningsIn(output);
+      if (warnings && warnings !== warned) logger.warn(warnings);
+      warned = warnings;
       const first = app === undefined;
       const built = Date.now();
       const mine = ++newest;

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildCommand, firstError, isRustFile } from '../dist/rust.js';
+import { buildCommand, firstError, isRustFile, warningsIn } from '../dist/rust.js';
 
 const root = new URL('../../examples/movies', import.meta.url).pathname;
 
@@ -26,4 +26,10 @@ test('the first error, in the file it was written in', () => {
   const gallery = new URL('../../examples/gallery', import.meta.url).pathname;
   assert.match(firstError('error: e\n --> /t/out/rsx/guide.rs:3:2', gallery), /--> resources\/rsx\/guide\.mdx:3/);
   assert.equal(firstError('killed\n', root), 'killed');
+});
+
+test('the warnings of a build that succeeded, without what cargo does', () => {
+  const output = '   Compiling app v1 (/a)\nwarning: app@1: resources/rsx/a.rsx:3:5: <img> has no `alt`\nwarning: unused variable: `x`\n --> src/a.rs:1:2\n  |\n1 |     let x = 1;\n  |\n  = note: on by default\n\n    Finished `dev` profile in 1s\n';
+  assert.equal(warningsIn(output), 'warning: app@1: resources/rsx/a.rsx:3:5: <img> has no `alt`\nwarning: unused variable: `x`\n --> src/a.rs:1:2\n  |\n1 |     let x = 1;\n  |\n  = note: on by default');
+  assert.equal(warningsIn('    Finished `dev` profile in 1s\n'), '');
 });
