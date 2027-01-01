@@ -1,7 +1,7 @@
 // Which functions of the browser does the package use, and since when do browsers have them? MDN's data says so. The checks
 // in a browser run in new ones, and would not notice. What is newer in JavaScript itself, such as `toSorted`, TypeScript
-// refuses: `lib` in tsconfig.json is ES2022. Not compared: newer arguments and options of an older function, and the scripts that
-// Rust writes into the document (crates/inertia-rsc/src/stream.rs).
+// refuses: `lib` in tsconfig.json is ES2022. Not compared: newer arguments and options of an older function, names in a text such as
+// `'scrollend'` and `params['size']`, what is `any`, and the scripts that Rust writes into the document (crates/inertia-rsc/src/stream.rs).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -41,7 +41,7 @@ const OLD = ['value', 'done', 'IteratorYieldResult.value', 'Object.prototype', '
 /** The files that run in a browser: not those for Node, and not those for tests. */
 const files = () =>
   readdirSync(join(root, 'js/src'))
-    .filter((file) => /\.tsx?$/.test(file) && !file.endsWith('.d.ts') && !['flight-node.ts', 'rust-view.ts', 'playwright.ts'].includes(file))
+    .filter((file) => /\.tsx?$/.test(file) && !/^\.|\.d\.ts$/.test(file) && !['flight-node.ts', 'rust-view.ts', 'playwright.ts'].includes(file))
     .map((file) => join(root, 'js/src', file))
     .filter((file) => !readFileSync(file, 'utf8').includes("from 'node:"));
 

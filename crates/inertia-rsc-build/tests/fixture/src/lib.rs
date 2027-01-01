@@ -56,6 +56,14 @@ pub struct MoodStyle {
     pub tone: Mood,
     pub size: Option<&'static str>,
 }
+/// What the macro writes about the old name is no warning: clippy refuses each in this repository.
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, serde::Serialize)]
+pub enum Dated {
+    Now,
+    #[deprecated]
+    Former,
+}
 /// Has a name that the components do not know.
 #[inertia_rsc::typescript]
 #[derive(Clone, Copy, serde::Serialize)]
@@ -420,7 +428,7 @@ mod tests {
         );
     }
 
-    /// The name that is sent is the one that serde writes.
+    /// The name that is sent is the one that serde writes, and TypeScript has it too.
     #[test]
     fn the_names_of_an_enum_are_those_of_serde() {
         #[inertia_rsc::typescript]
@@ -433,10 +441,18 @@ mod tests {
             #[serde(alias = "former")]
             Now,
             #[cfg(test)]
-            #[serde(rename = "Only In-Tests")]
+            #[rustfmt::skip]
+            #[serde(rename = "Only In-Tests",)]
             InTests,
             #[cfg(not(test))]
             Never,
+        }
+        // What stays of it is an enum without a name, and it compiles as before.
+        #[inertia_rsc::typescript]
+        #[derive(serde::Serialize)]
+        enum Nothing {
+            #[cfg(not(test))]
+            Gone,
         }
         #[inertia_rsc::typescript]
         #[derive(Clone, Copy, serde::Serialize)]
@@ -460,6 +476,10 @@ mod tests {
             assert_eq!(sent(borrowed), sent(kind));
         }
         assert_eq!(sent(Level::<3>::Low).0, "Low");
+        assert!(<Nothing as Accepts<ts::string>>::TEXTS.is_empty());
+        let typed =
+            <Kind as inertia_rsc::ts_rs::TS>::inline(&inertia_rsc::ts_rs::Config::default());
+        assert_eq!(typed, r#""type" | "two_words" | "now" | "Only In-Tests""#);
     }
 
     #[test]
@@ -472,6 +492,7 @@ mod tests {
                 r#""label":"Careful","tone":"info""#,
                 r#""style":{"tone":"warning""#,
                 r#""tones":["info","warning"]"#,
+                r#"["$","$L4",null,{"tone":"warning"}]"#,
             ],
         );
     }

@@ -114,6 +114,7 @@ pub fn mood_page(mood: crate::Mood) -> Node {
         <Badge label="maybe" tone={Some(mood)} />
         <Badge label={mood_label()} tone={crate::Mood::Info} />
         <Panel style={&style} tones={vec![crate::Mood::Info, mood]}>text</Panel>
+        <Lamp tone={mood} />
     </main>
 }
 

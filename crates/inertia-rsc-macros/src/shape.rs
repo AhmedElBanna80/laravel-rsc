@@ -66,13 +66,15 @@ pub fn prop(item: &DeriveInput) -> Option<TokenStream> {
         arms.push(quote!(#(#conditions)* #ident::#variant => #name));
     }
     let (generics, arguments, bounds) = item.generics.split_for_impl();
-    let implementations = [quote!(), quote!(&)].map(|reference| {
+    let implementations = [(quote!(), quote!(self)), (quote!(&), quote!(*self))].map(|(reference, value)| {
         quote! {
             #[automatically_derived]
+            #[allow(deprecated, unreachable_code)] // `cfg` can take every name away.
             impl #generics ::inertia_rsc::props::Accepts<::inertia_rsc::props::ts::string> for #reference #ident #arguments #bounds {
                 const TEXTS: &'static [&'static str] = &[#(#names),*];
                 fn into_value(self) -> ::inertia_rsc::rust_rsc::Value {
-                    ::inertia_rsc::rust_rsc::Value::from(match self { #(#arms),* })
+                    let name: &'static str = match #value { #(#arms),* };
+                    ::inertia_rsc::rust_rsc::Value::from(name)
                 }
             }
         }

@@ -214,7 +214,7 @@ broken build, no more are started, and the command ends with an error after the 
 Chrome and Edge from 112, Firefox from 114, and Safari from 16.4: almost the same as Vite builds for. Each week the checks of the
 examples run in Chromium 112 as well, and those of two of them in Firefox 113. Left out there: what happens after a lost live connection, which our tool cannot
 cut in an old browser, and the types of a change of page, which these browsers do not have. Safari is tried in a new version only. For all of them a test
-compares the browser functions that this package uses with MDN's data. That says nothing about the packages that it uses, and nothing about your own code.
+compares the browser functions that this package's TypeScript uses with MDN's data. That says nothing about the packages that it uses, and nothing about your own code.
 
 In Chrome 111, which Vite still builds for, React does not see which button of a form was pressed.
 
@@ -365,9 +365,9 @@ error[E0277]: `u32` cannot be passed to a client component prop of TypeScript ty
   in the `.rsx` module and `Clone`. If names differ, write the object there:
   `client::VenueSummary { id: 1, name: "…" }`.
 - **Enums:** `<SearchBox sort={search.sort} />` takes an enum without data that has `#[inertia_rsc::typescript]`, for a prop such as
-  `sort: 'title' | 'rating'`. It is sent by the name that serde gives it. A name that the component does not know stops `cargo build` and
+  `sort: 'title' | 'rating'`. It is sent by the name that serde's attributes give it, so do not write its `Serialize` by hand. A name that the component does not know stops `cargo build` and
   `cargo test`, and not `cargo check`: "prop `sort`: the text "reviews" is not one that the component knows". The component may know more.
-  Not accepted: an enum with a skipped name, with `cfg_attr`, or with another name for reading than for writing. The movie app's search box has one.
+  Not accepted: an enum with a skipped name, with `cfg_attr`, with `#[ts(rename)]` or `#[ts(type)]`, or with another name for reading than for writing. The movie app's search box has one.
 - **Optional and `| null`:** a text or number can be passed as it is or as an `Option`; an
   object must be an `Option`.
 - **Promises:** a prop of type `Promise<T>` takes a call of an `async fn` without `.await`:

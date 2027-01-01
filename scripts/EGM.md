@@ -15,7 +15,7 @@ folder is in this one.
 | `node scripts/example-packages.mjs` | Installs the packages of `examples/venues` if `inertia-rsc` is missing there. [example-packages.mjs:`folder`] | That of `npm ci`, or 0 if there is nothing to do. | `npm test`, `tests.yml`, `deploy/check.sh`, and the `run.sh` of most examples and tests |
 | `node scripts/new-versions.mjs` | Prints `ok` or `NEW` for each npm peer dependency, `laravel-rust` and `takumi`. [new-versions.mjs:`found`] | 1: a newest version is not accepted, or a request failed. | The job `accepted` in `versions.yml` |
 | `node scripts/nextjs-pages.mjs` | Compares `docs/nextjs-audit.md` with the page list of Next.js. [nextjs-pages.mjs:`added`, `gone`] | 1: a page is new or gone, or a request failed. | The job `nextjs` in `versions.yml` |
-| `scripts/old-browsers.sh chromium\|firefox` | Installs Chromium 112 or Firefox 113 in `target/old-browsers`, with the older Playwright that brings it. With `OLDEST=true` the checks run in that browser and in no other, and leave out what it or Playwright cannot do there. [old-browsers.sh:`PLAYWRIGHT`; examples/venues/e2e/support.mjs:`launchOldest`, `isOldest`] | 1: it could not be fetched. 2: no browser named. | You, and the job `oldest` in `versions.yml` |
+| `scripts/old-browsers.sh chromium\|firefox` | Installs Chromium 112 or Firefox 113 in `target/old-browsers`, with the older Playwright that brings it. With `OLDEST=true` the checks run in that browser and in no other, and leave out what it or Playwright cannot do there. [old-browsers.sh:`PLAYWRIGHT`; examples/venues/e2e/support.mjs:`launchOldest`, `isOldest`] | 0: it is there and starts. 1: it could not be fetched. 2: no browser named. Another: it does not start. | You, and the job `oldest` in `versions.yml` |
 | `scripts/plan-sprint.py [--capacity N]` | Ranks the open items of the backlog and marks those for the next sprint. `N` is points of work, 8 if not given; the last item may go over it. [plan-sprint.py:`main`] | 1: `jev` failed. 2: wrong option. | You, see [SPRINTS.md](../docs/SPRINTS.md) |
 
 The workflows are [versions.yml](../.github/workflows/versions.yml), each week or by hand, and
@@ -45,6 +45,10 @@ It publishes nothing to crates.io, npm or the Marketplace.
 - It passes on `CHROME_PATH`, another browser program. `checks-can-fail.mjs` does too, and also `SLOW_PARTS`, for slow computers, but not for `loads`.
   [examples/venues/e2e/support.mjs:`CHROME_PATH`; checks-can-fail.mjs:`run`]
 - It needs 8 GB of free disk. The comment at its top names what to install once. [test.sh:`ready`]
+
+**old-browsers.sh**
+
+- Uses the network: npm and Playwright's downloads. Writes only to `target/old-browsers`. [old-browsers.sh:`HERE`]
 
 **checks-can-fail.mjs**
 
