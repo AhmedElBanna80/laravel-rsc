@@ -281,6 +281,23 @@ each is done is in its issue.
 - [x] The part of an address after the question mark has one Rust type, which the page reads and its links write, and TypeScript checks it
       (#86). [The design](designs/typed-query.md).
 
+**What it taught:** an example can use the wrong thing without anyone seeing it. The movie app read its address with axum's `Query`, which
+has the same name as Laravel's and answers a wrong value with an error. A guard goes blind when something is added to what it counts: the check
+of links would have passed without seeing one. Each repair needed a review too: the first one for a default that called itself left another way
+to the same fault. And what differs between two machines must be measured on both: a Mac refuses some of many connections at
+once, and GitHub's Linux does not.
+
+Still open from it: a photo that once was not there after a reload in WebKit (#51). It has not come again.
+
+## Sprint 16 (1.24): what older browsers and everyone can use
+
+In the order of [these numbers](sprints/15-plan.txt). Together these are 9 points where a sprint has 8, so the last one may wait.
+
+- [ ] The checks also run in the oldest browsers that Vite builds for, and what fails there is repaired.
+- [ ] An enum of Rust goes to a client component as it is, and a name that only one side has does not compile.
+- [ ] A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit (#83).
+- [ ] The examples and the library's own components are checked for accessibility in the browser tests.
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

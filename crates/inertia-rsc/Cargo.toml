@@ -24,7 +24,7 @@ futures-util.workspace = true
 http-body.workspace = true
 image = { workspace = true, optional = true }
 inertia-laravel-rust.workspace = true
-inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.22.0" }
+inertia-rsc-macros = { path = "../inertia-rsc-macros", version = "=1.23.0" }
 inventory.workspace = true
 laravel-rust.workspace = true
 laravel-http = { package = "laravel-rust-http", version = "0.7", default-features = false } # Part of laravel-rust.
@@ -46,4 +46,4 @@ tokio = { workspace = true, features = ["test-util"] }
 # Never built. It makes cargo choose the same version of the compiler of `.rsx` files,
 # whose output only this version understands.
 [target.'cfg(any())'.dependencies]
-inertia-rsc-build = { path = "../inertia-rsc-build", version = "=1.22.0" }
+inertia-rsc-build = { path = "../inertia-rsc-build", version = "=1.23.0" }

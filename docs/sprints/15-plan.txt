@@ -1,0 +1,8 @@
+item                    value  often  lesson  protects  points  priority
+*old-browsers            0.45   0.31    0.87      0.08     2.2      2.58
+*enum-props              0.43   0.35    0.65      0.08     2.0      2.41
+*script-size             0.42   0.54    0.29      0.06     2.2      2.04
+*accessible              0.35   0.36    0.42      0.05     2.9      1.60
+ upgrade                 0.45   0.29    0.24      0.04     2.6      1.53
+
+* for 8 points: old-browsers, enum-props, script-size, accessible (9.4)
