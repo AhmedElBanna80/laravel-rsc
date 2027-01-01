@@ -37,7 +37,7 @@ Only these are public. The names are the `exports` of `package.json`.
 `.rsx` files can also use `Link`, `Head`, `Form`, `Image`, `Script` and `Slot` without an import. A component of the app with
 the same name goes first. [registry.ts:`builtIn`, `load`]
 
-The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imageLoader`, `webVitalsAttribution` and `serve`.
+The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imageLoader`, `webVitalsAttribution`, `serve` and `scriptLimit`.
 [vite.ts:`InertiaRscOptions`]
 
 ### Inside the package
@@ -51,6 +51,7 @@ The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imag
 | Extend Inertia's requests | `http.ts` around `files.ts` (pages as files) and `cdn.ts` (addresses for a CDN) |
 | Move between pages | `link.tsx`, `shells.ts` (fetched in advance), `slots.tsx` and `slot-state.ts` (a page in a page), `pages.tsx` (pages that keep their state), `long-list.ts`, `on-screen.ts`, `announcer.ts` |
 | Find the components | `vite.ts`, [props/reader.ts](props/EGM.md). `clients.ts` and `image-loader.ts` are places that the plugin fills |
+| Tell how large the scripts are | `script-sizes.ts`, for `vite.ts` |
 | Build Rust in development | `rust.ts`, `quick-markup.ts` (shows changed markup before the build) |
 | Serve editors | `lsp.ts`, `editor.ts`, `analyzer.ts` (rust-analyzer), `rust-view.ts`, `format.ts`, `messages.ts`, `process-group.ts` |
 | Change or check an app | `init.ts`, `make.ts`, `doctor.ts` |
@@ -162,6 +163,10 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 - The Node build is named `app.js` if the app gives no name, because Laravel looks for that one. There is one copy of React, and the decoder
   is in the Node build. [vite.ts:`config`]
 - Files are watched by polling when `CHOKIDAR_USEPOLLING` is set, and not `0` or `false`. [vite.ts:`config`]
+
+- After a build for the browser, the plugin tells the compressed size of each entry file with all that it imports, and what each thing that
+  is fetched later adds. What two of these share counts for both. When the entry file with one of them is over `scriptLimit`, in kB of 1000
+  bytes, the build fails before it writes a file. [vite.ts:`generateBundle`; script-sizes.ts:`sizesOf`, `overLimit`, `inWords`]
 
 **Tools**
 

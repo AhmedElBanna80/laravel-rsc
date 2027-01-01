@@ -1,12 +1,13 @@
 // The Vite plugin: `inertiaRsc()` in vite.config.ts.
 
 import { existsSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizePath, type Logger, type Plugin, type UserConfig, type ViteDevServer } from 'vite';
 
 import { isRustFile, serveRust } from './rust.js';
+import { inWords, overLimit, sizesOf } from './script-sizes.js';
 import { componentFiles, describe, isClientFile, write, type Description } from './props/reader.js';
 
 export type InertiaRscOptions = {
@@ -38,6 +39,11 @@ export type InertiaRscOptions = {
    * are open show the change and keep what was typed.
    */
   serve?: string;
+  /**
+   * In kB, compressed: the build fails when a page needs more scripts than this, and says which. Counted are the entry file and
+   * one thing that is fetched later: a page of Inertia, a component of `lazy`, or what `dynamic` and `import()` name.
+   */
+  scriptLimit?: number;
 };
 
 /**
@@ -54,10 +60,12 @@ const PACKAGE = normalizePath(fileURLToPath(new URL('.', import.meta.url)));
  * component, named after the file, and keeps `client-props.json` up to date for the Rust build.
  */
 export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
-  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve, imageLoader, webVitalsAttribution = false } = options;
+  const { clientDir = 'resources/js/components', lazy = [], keepPages = 0, offline = false, serve, imageLoader, webVitalsAttribution = false, scriptLimit } = options;
+  if (scriptLimit !== undefined && !(scriptLimit > 0)) throw new Error('inertia-rsc: `scriptLimit` is a number of kB, such as 150.');
   let folder: string;
   let root: string;
   let dev: boolean;
+  let logger: Logger;
   let props = ''; // The path of client-props.json.
   let description: Description | undefined;
   let watcher: ViteDevServer['watcher'] | undefined;
@@ -103,6 +111,7 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       root = config.root;
       folder = normalizePath(resolve(root, clientDir));
       dev = config.command === 'serve';
+      logger = config.logger;
     },
     configureServer(server) {
       if (existsSync(folder)) {
@@ -145,6 +154,23 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
         this.error(`inertia-rsc: the props of these client components cannot be checked:\n${errors.join('\n')}`);
       }
       return `${clientsModule(files, later, build, dev)}export const keepPages = ${Number(keepPages)};\nexport const offline = ${Boolean(offline)};\n`;
+    },
+    generateBundle: {
+      order: 'post', // The scripts are as they will be written, and a build over the limit writes none.
+      handler(_, bundle) {
+        if (this.environment.config.consumer !== 'client') return;
+        const sizes = sizesOf(bundle, (module) => {
+          if (module.startsWith('__vite-optional-peer-dep')) return undefined; // A package that is not there.
+          const path = normalizePath(module.replace(/\?.*$/, ''));
+          const inPackage = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path);
+          if (inPackage) return `the package ${inPackage[1]}`;
+          return isClient(path) ? `<${basename(path).replace(/\.[^.]+$/, '')}>` : normalizePath(relative(root, path));
+        });
+        if (sizes.length === 0) return;
+        const over = scriptLimit === undefined ? [] : overLimit(sizes, scriptLimit);
+        if (over.length > 0) this.error(`inertia-rsc: more scripts than the ${scriptLimit} kB of \`scriptLimit\`:\n${over.join('\n')}`);
+        logger.info(inWords(sizes));
+      },
     },
     hotUpdate({ type, file, modules, server }) {
       // Tailwind reads these files for the names of classes, and then loads the whole page again.

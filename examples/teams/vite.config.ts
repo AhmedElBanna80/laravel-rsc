@@ -10,6 +10,7 @@ export default defineConfig({
     inertia({ ssr: 'resources/js/ssr.tsx' }),
     inertiaRsc({
       serve: 'cargo run -p teams -- serve',
+      scriptLimit: 165,
     }),
     react(),
   ],

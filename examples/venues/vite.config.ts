@@ -9,7 +9,7 @@ export default defineConfig({
     laravel({ input: ['resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx', refresh: true }),
     inertia({ ssr: 'resources/js/ssr.tsx' }),
     // A venue card's button is fetched when a page first shows one.
-    inertiaRsc({ lazy: ['FavoriteButton'] }),
+    inertiaRsc({ lazy: ['FavoriteButton'], scriptLimit: 140 }),
     react(),
   ],
 });

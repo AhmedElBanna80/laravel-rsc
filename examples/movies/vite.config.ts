@@ -10,6 +10,7 @@ export default defineConfig({
     inertia({ ssr: 'resources/js/ssr.tsx' }),
     inertiaRsc({
       keepPages: 3, // As many as Next.js.
+      scriptLimit: 140, // kB, compressed. The build fails when a page needs more.
       serve: 'cargo run -p movies -- serve',
     }),
     react(),

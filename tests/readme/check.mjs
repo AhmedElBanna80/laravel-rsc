@@ -21,7 +21,8 @@ try {
 
 /** Up to the README's `…`. The places are those in the README's own `pages.rsx`. */
 const messages = blocks()
-  .filter(({ language }) => language === 'text')
+  // What a build prints about sizes is no message about a mistake.
+  .filter(({ language, code }) => language === 'text' && !code.startsWith('inertia-rsc: the scripts of a page'))
   .flatMap(({ code }) => code.trim().split('\n'))
   .map((line) => line.replace(/^error: /, '').replace(/ …$/, ''));
 const MISTAKES = [

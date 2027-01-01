@@ -186,8 +186,8 @@ that happens by itself. Without it, after a new action or a new client component
 3. `npx inertia-rsc props` again. Now it must be content.
 
 Then check it all: `npx inertia-rsc props --check`, `npx inertia-rsc fmt`, `cargo test`, `cargo clippy --all-targets`,
-`npm run types:check` and `npm run build:ssr`. `cargo check` alone does not compare the objects of an action with the
-`.tsx` file; `cargo build` does. When a page does not arrive as it should:
+`npm run types:check` and `npm run build:ssr`. `cargo check` alone does not compare the objects of an action, or
+the names of an enum in a prop, with the `.tsx` file; `cargo build` does. When a page does not arrive as it should:
 `npx inertia-rsc doctor --url http://localhost:8000/profile`.
 
 ## Markup in Rust
