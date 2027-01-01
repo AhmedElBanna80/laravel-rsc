@@ -798,7 +798,7 @@ yours for `pre` needs `tabIndex={0}` itself.
 
 **What has no name.** The build warns in the terminal, with file and line, about an `<img>` without `alt`, and about a button, a link or a field
 that has no name, such as `<button><svg>…</svg></button>`. It says nothing when it cannot know: with an expression, a
-spread or a component in it, or in a component of yours that may bring the name, and with an `id`, for which a `<label>` can be anywhere. A field
+spread or a component in it, or, unless it is a picture, in a component of yours that may bring the name. For a button or a field with an `id`, a `<label>` can be anywhere. A field
 must also be in a `<form>`, or another element that cannot be in a `<label>` of another file. What is hidden is left out, and so is what
 Markdown writes itself. If it is meant so, say why in a comment on the same line, or alone on the line above:
 

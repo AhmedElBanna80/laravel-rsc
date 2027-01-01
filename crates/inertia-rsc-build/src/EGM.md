@@ -115,7 +115,8 @@ The steps for one file:
 ### Warnings about markup
 
 - Only what is sure gets one. An expression, a spread, a component or an element of one's own can bring a name, so they silence it, and so
-  does an app's component around it. The one thing taken for granted: that no `<label>` of another file is around a part with a button.
+  does an app's component around it, or one that gets it in a prop. Not for a picture: nothing around it can give it a text. Taken for granted: that
+  markup in a variable or a function is not put into a `<label>`, or a component that names it, somewhere else.
   [names.rs: `may_say`, `may_have`, `Around`]
 - What is hidden, with all that is in it, gets none, and neither does a tag that Markdown made: nobody wrote it, and its line is not certain.
   [names.rs: `is_hidden`, `warnings`]

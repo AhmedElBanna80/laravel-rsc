@@ -262,7 +262,7 @@ mod request;
 mod start;
 mod stored;
 inertia_rsc::rsx_mod!(pages);
-${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent', 'films'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
+${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent', 'films', 'zoom', 'answer'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
 `,
   'src/readme/data.rs': `pub struct Movie { pub title: String, pub summary: String }
 #[derive(Clone)]

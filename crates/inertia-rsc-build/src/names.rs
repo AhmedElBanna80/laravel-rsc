@@ -1,5 +1,7 @@
 //! Warns about markup that keeps people from using a page: a picture without a text, and a button, link or field without a
 //! name. Only where that is sure. An expression, a spread or a component can bring the name, so those are never named here.
+use std::collections::HashMap;
+
 use crate::emit::only_text;
 use crate::parse::{AttrValue, Child, Element, Parser, Piece, SPREAD};
 use crate::{manifest, suggest, Error, Manifest};
@@ -21,6 +23,7 @@ struct Around {
     never_in_a_label: bool,
     /// A component of the app, which may put a label around it, or give it a name.
     component: bool,
+    hidden: bool,
 }
 
 /// `compiled` is `written`, or what was made of its Markdown, with the same lines.
@@ -33,11 +36,12 @@ pub(crate) fn warnings(
     let mut reader = Reader {
         clients,
         file: &file,
+        tags: HashMap::new(),
         found: Vec::new(),
     };
     reader.pieces(&file, Around::default());
     let lines: Vec<&str> = written.lines().collect();
-    let is_meant = |(name, warning): &(String, Error)| {
+    let is_meant = |(name, number, warning): &(String, usize, Error)| {
         let line = |number: usize| {
             lines
                 .get(number.wrapping_sub(1))
@@ -45,27 +49,40 @@ pub(crate) fn warnings(
                 .unwrap_or_default()
         };
         let (own, above) = (line(warning.line), line(warning.line.wrapping_sub(1)));
-        // Markdown made it, and not the author.
-        !own.contains(&format!("<{name}"))
+        // What Markdown makes has the line of the author's tag before it. So the first ones on a line are the author's.
+        *number > own.matches(&format!("<{name}")).count()
             || reason(own).is_some()
-            || reason(above).is_some_and(|before| matches!(before.trim(), "//" | "/*" | "{/*"))
+            || (is_comment(above) && reason(above).is_some())
     };
     let found = reader.found.into_iter().filter(|one| !is_meant(one));
-    Ok(found.map(|(_, warning)| warning).collect())
+    Ok(found.map(|(_, _, warning)| warning).collect())
 }
 
-/// What is before [`ALLOWED`], if there is a reason after it in the same comment.
+/// Is there a reason after [`ALLOWED`], in the same comment?
 fn reason(line: &str) -> Option<&str> {
-    let (before, after) = line.split_once(ALLOWED)?;
+    let (_, after) = line.split_once(ALLOWED)?;
     let reason = after.split("*/").next().unwrap_or_default();
-    reason.chars().any(char::is_alphanumeric).then_some(before)
+    reason.chars().any(char::is_alphanumeric).then_some(reason)
+}
+
+/// Is a comment all that is on this line?
+fn is_comment(line: &str) -> bool {
+    let line = line.trim();
+    let line = line.strip_prefix('{').unwrap_or(line);
+    line.starts_with("//")
+        || line.strip_prefix("/*").is_some_and(|rest| {
+            let after = rest.split_once("*/").map_or("", |(_, after)| after);
+            matches!(after.trim(), "" | "}")
+        })
 }
 
 struct Reader<'a> {
     clients: &'a Manifest,
     file: &'a [Piece],
-    /// Each with the name of its tag.
-    found: Vec<(String, Error)>,
+    /// How many tags of a name have started on a line.
+    tags: HashMap<(usize, String), usize>,
+    /// Each with the name of its tag, and which one of its line it is.
+    found: Vec<(String, usize, Error)>,
 }
 
 impl Reader<'_> {
@@ -85,28 +102,27 @@ impl Reader<'_> {
     }
 
     fn element(&mut self, e: &Element, around: Around) {
+        let tags = self.tags.entry((e.line, e.name.clone())).or_default();
+        *tags += 1;
+        let number = *tags;
         // Who does not see the page is not told about it, or about what is in it.
-        if is_hidden(e) {
-            return;
-        }
-        if let Some(message) = self.missing(e, around) {
+        let hidden = around.hidden || is_hidden(e);
+        let missing = self.missing(e, around).filter(|_| !hidden);
+        let around = Around { hidden, ..around };
+        if let Some(message) = missing {
             let message = format!(
                 "{message}. If it is meant so, say why in a comment above it: `{ALLOWED} …`"
             );
             let (line, column) = (e.line, e.column);
             self.found.push((
                 e.name.clone(),
+                number,
                 Error {
                     message,
                     line,
                     column,
                 },
             ));
-        }
-        for a in &e.attrs {
-            if let AttrValue::Expr(pieces) = &a.value {
-                self.pieces(pieces, Around::default());
-            }
         }
         let inside = if is_html(&e.name) {
             Around {
@@ -129,6 +145,12 @@ impl Reader<'_> {
                 ..around
             }
         };
+        // Such as `fallback={<p>…</p>}`. A component does with it what it wants, as with its children.
+        for a in &e.attrs {
+            if let AttrValue::Expr(pieces) = &a.value {
+                self.pieces(pieces, inside);
+            }
+        }
         for child in &e.children {
             match child {
                 Child::Text(_) => {}

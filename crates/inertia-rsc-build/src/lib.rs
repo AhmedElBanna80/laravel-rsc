@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn a_warning_about_markdown_has_the_line_of_its_file() {
-        let written = "---\ntitle: A\n---\n# A\n\ntext\n\n<button></button>\n\n{/* allow-unnamed: the map names it */}\n<button></button>\n\n- [ ] to do\n- [x] done\n\n[](/a)\n";
+        let written = "---\ntitle: A\n---\n# A\n\ntext\n\n<button></button>\n\n{/* allow-unnamed: the map names it */}\n<button></button>\n\n<input id=\"q\" /><Link href=\"/a\">A</Link>\n\n- [ ] to do\n- [x] done\n\n[](/a)\n";
         let compiled = mdx::to_rsx(written, mdx::Wishes::default()).unwrap();
         let found = names::warnings(written, &compiled, &Manifest::default()).unwrap();
         let lines: Vec<usize> = found.iter().map(|warning| warning.line).collect();

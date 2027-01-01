@@ -118,6 +118,8 @@ fn nothing_is_said_when_it_is_not_sure() {
         // `Field` may have a label.
         r#"<Field><input name="n" /></Field>"#,
         "<Field><p><button /></p></Field>",
+        "<Tip trigger={<button><svg /></button>} />",
+        "<label>Dark <Suspense fallback={<button />}><p>x</p></Suspense></label>",
         r#"<Tip text="Close"><a href="/a" /></Tip>"#,
         // A label can be anywhere.
         r#"<button id="dark" role="switch" />"#,
@@ -152,6 +154,7 @@ fn one_place_can_be_allowed_with_a_reason() {
     assert_silent("{/* allow-unnamed: the map names it */}<button />");
     for without in [
         "{/* allow-unnamed: */}<button />",
+        "{/* allow-unnamed: the map */}<button />\n<button />",
         "<p>x</p>{/* allow-unnamed: the map */}\n<button />",
         "{/* allow-unnamed: */}\n<button />",
         "{/* allow-unnamed: the map */}\n<p>x</p>\n<button />",
