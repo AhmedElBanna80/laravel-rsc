@@ -188,8 +188,9 @@ const git = (...words) => spawnSync('git', words, { cwd: ROOT, encoding: 'utf8' 
 let running;
 /** Its output. In a group of its own, so that a stop of this script can end the servers too. */
 function run({ app, suites }) {
+  // `loads` measures no time in a browser, and with slower parts it sees fewer pages.
   return new Promise((resolve) => {
-    const child = running = spawn(`examples/${app}/run.sh`, { cwd: ROOT, env: { ...process.env, MODE: 'production', BROWSER: 'chromium', ...(suites && { SUITES: suites }) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = running = spawn(`examples/${app}/run.sh`, { cwd: ROOT, env: { ...process.env, MODE: 'production', BROWSER: 'chromium', ...(suites && { SUITES: suites }), ...(suites === 'loads' && { SLOW_PARTS: '1' }) }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (output += text));
     child.on('close', () => {

@@ -52,31 +52,31 @@ async function stopNode() {
   await ended;
 }
 
-/** Counts pages until the time is over, some at once. `wait`: how long a loader rests after each. */
-async function load(seconds, wait = () => 0) {
+/** Counts pages until the time is over, some at once. With `rest` in rounds: each starts that long after the last page of the one before. */
+async function load(seconds, rest) {
   const until = Date.now() + seconds * 1000;
   const seen = { pages: 0, failed: 0, noHtml: 0, fewParts: 0, fewRows: 0, slowest: 0 };
-  const loader = async (_, at) => {
-    // Not all in one moment: a Mac refuses some of more than 128 new connections to a program, whatever that program is.
-    await pause(at * 5);
-    while (Date.now() < until) {
-      const started = Date.now();
-      const html = await fetch(BASE_URL, { signal: AbortSignal.timeout(LIMIT) }).then((response) => (response.ok ? response.text() : undefined)).catch(() => undefined);
-      seen.pages++;
-      seen.slowest = Math.max(seen.slowest, Date.now() - started);
-      if (html === undefined) seen.failed++;
-      else {
-        const count = (text) => html.split(text).length - 1;
-        const [ratings, free] = [count(/<p class="rating">★ \d/), count('<h2>Free this weekend</h2>')];
-        if (!html.includes('data-server-rendered="true"')) seen.noHtml++;
-        else if (ratings !== RATINGS || free !== 1) seen.fewParts++;
-        // The browser draws from these what has no HTML.
-        if (count('★') - ratings !== RATINGS || count('Free this weekend') - free !== 1) seen.fewRows++;
-      }
-      await pause(wait());
-    }
+  const visit = async () => {
+    const started = Date.now();
+    const html = await fetch(BASE_URL, { signal: AbortSignal.timeout(LIMIT) }).then((response) => (response.ok ? response.text() : undefined)).catch(() => undefined);
+    seen.pages++;
+    seen.slowest = Math.max(seen.slowest, Date.now() - started);
+    if (html === undefined) return seen.failed++;
+    const count = (text) => html.split(text).length - 1;
+    const [ratings, free] = [count(/<p class="rating">★ \d/), count('<h2>Free this weekend</h2>')];
+    if (!html.includes('data-server-rendered="true"')) seen.noHtml++;
+    else if (ratings !== RATINGS || free !== 1) seen.fewParts++;
+    // The browser draws from these what has no HTML.
+    if (count('★') - ratings !== RATINGS || count('Free this weekend') - free !== 1) seen.fewRows++;
   };
-  await Promise.all(Array.from({ length: LOADERS }, loader));
+  const loaders = Array.from({ length: LOADERS }, (_, at) => at);
+  // Not all in one moment: a Mac refuses some of more than 128 new connections to a program, whatever that program is.
+  await Promise.all(loaders.map(async (at) => {
+    await pause(at * 5);
+    do await visit();
+    while (!rest && Date.now() < until);
+  }));
+  while (Date.now() < until) await Promise.all(loaders.map(() => pause(rest()).then(visit)));
   return seen;
 }
 const told = ({ pages, failed, noHtml, fewParts, fewRows, slowest }) => `${pages} pages: ${failed} failed, ${noHtml} without HTML, ${fewParts} without the HTML of a slow part, ${fewRows} without the content of one; the slowest took ${slowest} ms`;
