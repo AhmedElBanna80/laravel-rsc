@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use laravel::testing::prelude::*;
 
 use inertia_rsc::{testing, Heading};
@@ -31,9 +33,21 @@ async fn every_chapter_has_a_page(app: Application) {
     app.get("/nothing").await.assert_not_found();
 }
 
+/// `check_links!` cannot do this: it reads addresses in the markup, and here they depend on `SITE_PATH`.
 #[laravel::test(app = app)]
 async fn links_lead_somewhere(app: Application) {
-    inertia_rsc::check_links!(app);
+    let mut seen = HashSet::new();
+    for at in 0..CHAPTERS.len() {
+        let page = testing::show(site::chapter(at)).await.unwrap();
+        for link in page.find_all("a").iter().chain(&page.find_all("Link")) {
+            let address = link.prop("href").as_str().unwrap_or_default();
+            let path = address.split('#').next().unwrap_or_default();
+            if path.starts_with('/') && seen.insert(path.to_owned()) {
+                app.get(path).await.assert_ok();
+            }
+        }
+    }
+    assert!(seen.len() >= CHAPTERS.len(), "{seen:?}");
 }
 
 #[test]

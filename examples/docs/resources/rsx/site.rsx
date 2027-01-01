@@ -1,7 +1,7 @@
 //! Around the texts: the list of chapters, the search, and what is on the page.
 use inertia_rsc::Node;
 
-use crate::chapters::{Chapter, CHAPTERS};
+use crate::chapters::{at, Chapter, CHAPTERS};
 use crate::search::Found;
 
 const ABOUT: &str =
@@ -68,8 +68,11 @@ fn Site(props: SiteProps) -> Node {
             <meta name="description" content={ABOUT} />
         </Head>
         <header>
-            <Link href="/" className="name">inertia-rsc</Link>
-            <Form action="/search" role="search">
+            <Link href={at("/")} className="name">
+                <img src={at("/images/logo.svg")} alt="" width="20" height="20" />
+                inertia-rsc
+            </Link>
+            <Form action={at("/search")} role="search">
                 <input
                     key={props.question}
                     type="search"
@@ -132,6 +135,21 @@ fn Contents(props: ContentsProps) -> Node {
             </li>)}
         </ul>
     </nav>
+}
+
+pub struct AProps<'a> {
+    pub href: &'a str,
+    pub children: Node,
+}
+
+/// A link in the texts. `build.rs` wrote those to other chapters as `/set-up`.
+pub fn A(props: AProps) -> Node {
+    let href = if props.href.starts_with('/') {
+        at(props.href)
+    } else {
+        props.href.to_owned()
+    };
+    <a href={href}>{props.children}</a>
 }
 
 pub struct PreProps {

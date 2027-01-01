@@ -10,6 +10,7 @@ use serde_json::Value as Json;
 use crate::files::decoded;
 use crate::node;
 use crate::render::FIRST_FUNCTION;
+use crate::site::Escaped;
 use crate::stored::{addresses, Site};
 
 /// Writes the pages of `#[stored_page]` into `folder`, which must be new or empty, with the files of `public`. Any host
@@ -20,8 +21,8 @@ use crate::stored::{addresses, Site};
 /// link. `others` are more addresses, such as `/sitemap.xml`. The page that the app has for an address that does not exist
 /// becomes `404.html`.
 ///
-/// Build the scripts first, and let Inertia's Node process run. Links start at the root of the
-/// host: a site at `https://example.com/docs/` is not possible.
+/// Build the scripts first, and let Inertia's Node process run. The site is for the root of its host. For one at
+/// `https://example.com/docs/` there is [`export_pages_under`].
 ///
 /// ```ignore
 /// // `configure()` is what `main` runs.
@@ -44,7 +45,46 @@ pub async fn export_pages(
     folder: impl AsRef<Path>,
     others: &[&str],
 ) -> Result<Vec<String>> {
-    let folder = folder.as_ref();
+    export(app, "", folder.as_ref(), others).await
+}
+
+/// [`export_pages`] for a host that has the site at a path, such as `https://name.example/project/`: `basePath` in Next.js.
+///
+/// The app has its routes at this path too, in a group with that prefix, and its links and the addresses in `others`
+/// start with it. The files do not: `/project/films/1` becomes `films/1.html`, and the host puts the folder at `/project/`.
+///
+/// Set `ASSET_URL` to the path, both when you build the scripts and here. What is in `public` is at the path as well, so a
+/// picture is `/project/logo.svg`. An `ASSET_URL` on another host, a CDN, is fine too.
+///
+/// ```ignore
+/// inertia_rsc::export_pages_under(&app, "/project", "dist", &["/project/sitemap.xml"]).await?;
+/// ```
+///
+/// # Errors
+///
+/// As [`export_pages`]. Also when a page is not at this path, or `ASSET_URL` leads to another one on the same host.
+pub async fn export_pages_under(
+    app: &Application,
+    path: &str,
+    folder: impl AsRef<Path>,
+    others: &[&str],
+) -> Result<Vec<String>> {
+    let path = path.trim_matches('/');
+    let under = if path.is_empty() {
+        String::new()
+    } else {
+        format!("/{path}")
+    };
+    export(app, &under, folder.as_ref(), others).await
+}
+
+/// `under`: empty, or like `/project`.
+async fn export(
+    app: &Application,
+    under: &str,
+    folder: &Path,
+    others: &[&str],
+) -> Result<Vec<String>> {
     let has_files = folder.is_dir() && fs::read_dir(folder)?.next().is_some();
     if has_files {
         return Err(laravel::Error::msg(format!(
@@ -73,8 +113,15 @@ pub async fn export_pages(
             "Vite's dev server runs, or did not end well (`public/hot` is there). Pages for a host need the built scripts",
         ));
     }
+    let settings = &app.config().app;
+    let assets = settings.asset_url.as_deref().unwrap_or_default();
+    if !under.is_empty() && !has_scripts(under, assets, &settings.url) {
+        return Err(laravel::Error::msg(format!(
+            "the scripts of a site at {under} are there too. Set ASSET_URL={under}, also when you build them"
+        )));
+    }
     // All of them first: without the last one, there is no site.
-    let site = Site::of(app, true)?;
+    let site = Site::of(app, Some(under))?;
     let mut files = Vec::new();
     let (paths, unknown) = addresses(app).await?;
     if let Some(route) = unknown.first() {
@@ -83,6 +130,7 @@ pub async fn export_pages(
         )));
     }
     for path in &paths {
+        let name = inside(under, path)?;
         let (page, visit) = site.page(path).await?;
         needs_no_app(path, &page.1, &visit.1)?;
         // Without a bundle Inertia does not even ask Node. One with `without_ssr()` has none on purpose.
@@ -92,10 +140,11 @@ pub async fn export_pages(
         {
             return Err(site.lacks_html(path, None).await);
         }
-        files.push((file_of(path, "html")?, page.1));
-        files.push((file_of(path, "json")?, visit.1));
+        files.push((file_of(name, "html")?, page.1));
+        files.push((file_of(name, "json")?, visit.1));
     }
     for path in others {
+        let name = inside(under, path)?;
         let (parts, body) = site.ask(path, None).await?;
         if parts.status != StatusCode::OK {
             let status = parts.status;
@@ -103,15 +152,15 @@ pub async fn export_pages(
                 "{path} was not written: it has status {status}"
             )));
         }
-        files.push((relative(path)?, body));
+        files.push((relative(name)?, body));
     }
-    let (parts, body) = site.ask("/404", None).await?;
+    let (parts, body) = site.ask(&format!("{under}/404"), None).await?;
     let html = parts
         .headers
         .get(CONTENT_TYPE)
         .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
     if parts.status == StatusCode::NOT_FOUND && html {
-        files.push((PathBuf::from("404.html"), body));
+        files.push((PathBuf::from("404.html"), knows_files(under, &body).into()));
     }
 
     fs::create_dir_all(folder)?;
@@ -128,6 +177,50 @@ pub async fn export_pages(
     Ok(paths)
 }
 
+/// Does `ASSET_URL` lead to the site at `under`, or to another host, such as a CDN?
+fn has_scripts(under: &str, assets: &str, app: &str) -> bool {
+    // `https://name.example/project` is the host `name.example` and the path `/project`.
+    let parts = |url: &str| -> Option<(String, String)> {
+        let rest = url.split_once("//")?.1;
+        let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        Some((host.to_lowercase(), path.to_owned()))
+    };
+    let path = match parts(assets) {
+        Some((host, _)) if parts(app).is_none_or(|(own, _)| own != host) => return true,
+        Some((_, path)) => path,
+        None => assets.to_owned(),
+    };
+    let path = path.trim_end_matches('/');
+    decoded(path).as_deref().unwrap_or(path) == under
+}
+
+/// The page for what is not there can be one without server content, which would tell the browser that links lead to
+/// files. `mount.tsx` reads this.
+fn knows_files(under: &str, html: &[u8]) -> Vec<u8> {
+    let html = String::from_utf8_lossy(html);
+    let mark = format!(
+        "<meta name=\"inertia-rsc-files\" content=\"{}\"></head>",
+        Escaped(under)
+    );
+    html.replacen("</head>", &mark, 1).into_bytes()
+}
+
+/// The address without the path of the site, which the host adds.
+fn inside<'a>(under: &str, path: &'a str) -> Result<&'a str> {
+    let address = path.trim_start_matches('/');
+    let rest = if under.is_empty() {
+        Some(address)
+    } else {
+        let rest = address.strip_prefix(&under[1..]);
+        rest.filter(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    rest.ok_or_else(|| {
+        laravel::Error::msg(format!(
+            "the address {path} is not in {under}, where the host has this site. Put its route in a group with that prefix"
+        ))
+    })
+}
+
 /// `/films/1` is in the file `films/1.html`. A host decodes the address before it looks for the file.
 fn file_of(path: &str, kind: &str) -> Result<PathBuf> {
     let path = path.trim_matches('/');
@@ -140,8 +233,10 @@ fn file_of(path: &str, kind: &str) -> Result<PathBuf> {
 fn relative(path: &str) -> Result<PathBuf> {
     let file = decoded(path.trim_start_matches('/')).map(PathBuf::from);
     file.filter(|file| {
-        file.components()
-            .all(|part| matches!(part, Component::Normal(_)))
+        file.file_name().is_some()
+            && file
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
     })
     .ok_or_else(|| laravel::Error::msg(format!("the address {path} cannot be the name of a file")))
 }
@@ -198,7 +293,32 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::needs_no_app;
+    use super::{has_scripts, needs_no_app};
+
+    #[test]
+    fn where_the_scripts_are() {
+        let fits = |assets| has_scripts("/my café", assets, "https://name.test/my%20café");
+        for assets in [
+            "/my café",
+            "/my%20caf%C3%A9/",
+            "https://name.test/my%20café",
+            "https://cdn.test",
+            "//cdn.test/a",
+        ] {
+            assert!(fits(assets), "{assets}");
+        }
+        for assets in [
+            "",
+            "/",
+            "my café",
+            "/my",
+            "https://name.test",
+            "https://NAME.test/other",
+            "//name.test/other",
+        ] {
+            assert!(!fits(assets), "{assets}");
+        }
+    }
 
     #[test]
     fn a_picture_that_the_app_makes_is_found_in_the_html() {

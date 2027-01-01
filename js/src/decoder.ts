@@ -37,6 +37,8 @@ export type ServerContent = {
   readonly cdn?: boolean;
   /** This page is a file: see files.ts. */
   readonly as_file?: boolean;
+  /** With `as_file`: the path that the site has on its host, unless it is the root. */
+  readonly files_under?: string;
   /** Where the CSP nonce goes in a script of the app. */
   readonly nonce?: string;
 };

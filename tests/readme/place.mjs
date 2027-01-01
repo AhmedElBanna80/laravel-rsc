@@ -99,6 +99,11 @@ use crate::readme::list_rows as posts;
   '// resources/js/components/ReviewsError.tsx': { file: `${COMPONENTS}/ReviewsError.tsx` },
   '// an .rsx file': { file: rsx('errors'), before: `${REVIEWS}\npub fn errors(venue: i64) -> Node {`, after: '}' },
 
+  'inertia_rsc::export_pages_under(&app, "/project", &folder, &["/project/sitemap.xml"]).await?;': {
+    file: 'src/readme/export_under.rs',
+    before: 'pub async fn export(app: laravel::Application, folder: String) -> laravel::Result<()> {',
+    after: 'Ok(())\n}',
+  },
   '#[command("site:export")]': { file: 'src/readme/export.rs', before: 'use laravel::console::command;\n' },
 
   // Server actions.
@@ -235,6 +240,7 @@ mod accounts;
 mod links;
 pub mod data;
 mod export;
+mod export_under;
 mod list;
 mod live;
 mod node;

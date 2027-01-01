@@ -119,6 +119,9 @@ impl Rsc {
             waited: None,
             cdn: crate::stored::is_any_for_a_cdn(),
             as_file: crate::stored::as_file(),
+            files_under: crate::stored::files_under()
+                .filter(|under| !under.is_empty())
+                .map(|under| under.to_string()),
             nonce: prepared.place_of_nonce(),
         };
         let mut node = node.into_node();

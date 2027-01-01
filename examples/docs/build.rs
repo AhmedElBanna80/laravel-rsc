@@ -93,7 +93,7 @@ fn main() {
     fs::write(Path::new(&out).join("chapters.rs"), source).expect("the list is written");
 
     Compiler::new("resources/rsx")
-        .mdx_components("crate::site", ["pre"])
+        .mdx_components("crate::site", ["a", "pre"])
         .mdx_highlight()
         .mdx_links(move |file, address| place(files[file], address, &places))
         .run_or_exit();

@@ -28,6 +28,7 @@ reach it.
 - since 1.20: `node_at`
 - since 1.21: `text_stream` and `StreamedText`, with the feature `ai` also for the events of Laravel's AI; `export_pages`, but not what is
   in its `.json` files
+- since 1.22: `export_pages_under`
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
