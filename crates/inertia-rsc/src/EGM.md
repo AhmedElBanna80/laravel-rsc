@@ -176,7 +176,8 @@ These are public but hidden. A change needs the same change in the compiler or t
 
 - The address that `page_address` writes is read back by Laravel's `Query` as the same value, except for spaces around a text, and a
   blank value or an empty list, which Laravel reads as the default. What is equal to the default is left out. [page_query.rs: `page_address`]
-- Each route has at most one struct with `#[page_query]`, and the app has that route. Only `check_links!` looks at this. It fails
+- Each route has at most one struct with `#[page_query]`, and the app has that route. Only `check_links!` looks at this, and
+  not at structs in a module called `tests`. It fails
   in a test that sees neither a link nor a query of its own crate. [links.rs: `page_queries`, `check_links`; page_query.rs: `in_test`]
 - `check_links!` tries the default of each query. Another value that cannot be in an address, such as an object, panics in `href`.
   [page_query.rs: `try_query`, `text`]

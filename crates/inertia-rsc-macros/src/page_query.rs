@@ -34,7 +34,9 @@ pub fn expand(path: &LitStr, item: &DeriveInput) -> Result<TokenStream> {
             "#[page_query] is for a struct with named fields",
         ));
     };
+    refuse_two_names(&item.attrs)?;
     for field in fields {
+        refuse_two_names(&field.attrs)?;
         if !has_fallback(&field.attrs, &field.ty) {
             return Err(Error::new(
                 field.span(),
@@ -128,13 +130,32 @@ fn is_default(attribute: &syn::Attribute) -> bool {
     if attribute.path().is_ident("default") {
         return true;
     }
+    serde_options(attribute)
+        .iter()
+        .any(|option| option.path().is_ident("default"))
+}
+
+/// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`.
+fn refuse_two_names(attributes: &[syn::Attribute]) -> Result<()> {
+    let options = attributes.iter().flat_map(serde_options);
+    for option in options.filter(|option| matches!(option, Meta::List(_))) {
+        if option.path().is_ident("rename") || option.path().is_ident("rename_all") {
+            return Err(Error::new(
+                option.span(),
+                "a field has one name in the address: write `rename = \"...\"` or `rename_all = \"...\"`",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn serde_options(attribute: &syn::Attribute) -> Vec<Meta> {
+    if !attribute.path().is_ident("serde") {
+        return Vec::new();
+    }
     let options = Punctuated::<Meta, syn::Token![,]>::parse_terminated;
-    attribute.path().is_ident("serde")
-        && attribute.parse_args_with(options).is_ok_and(|options| {
-            options
-                .iter()
-                .any(|option| option.path().is_ident("default"))
-        })
+    let options = attribute.parse_args_with(options).unwrap_or_default();
+    options.into_iter().collect()
 }
 
 #[cfg(test)]
@@ -239,12 +260,19 @@ mod tests {
             let error = refused(path, item).unwrap_or_else(|| panic!("{path}: no \"{message}\""));
             assert!(error.contains(message), "{error}");
         }
-        let renamed = quote!(
-            struct Search {
-                #[serde(rename(serialize = "p", deserialize = "p"), default)]
-                page: u32,
-            }
+        let named = |name: TokenStream| {
+            quote!(
+                struct Search {
+                    #[serde(#name, default)]
+                    page: u32,
+                }
+            )
+        };
+        assert_eq!(refused("/", named(quote!(rename = "p"))), None);
+        let error = refused(
+            "/",
+            named(quote!(rename(serialize = "p", deserialize = "p"))),
         );
-        assert_eq!(refused("/{type}/{post:slug}", renamed), None);
+        assert!(error.unwrap().contains("one name in the address"));
     }
 }

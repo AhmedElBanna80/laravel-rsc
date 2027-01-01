@@ -27,7 +27,7 @@ inventory::collect!(LinkTo);
 pub fn check_links(app: &Application, folder: &str) {
     assert!(
         inventory::iter::<LinkTo>().next().is_some()
-            || inventory::iter::<PageQuery>().any(|query| query.in_test),
+            || of_this_crate(inventory::iter::<PageQuery>()),
         "this test sees no links. Put it in the crate that has the .rsx files, in `src` and not in `tests/`"
     );
     let patterns: BTreeSet<&str> = app
@@ -69,7 +69,10 @@ pub fn check_links(app: &Application, folder: &str) {
         wrong.is_empty(),
         "these links lead to no route of the app:{wrong}"
     );
-    let all: Vec<_> = inventory::iter::<PageQuery>().collect();
+    // As with actions, those of the tests themselves are left out.
+    let all: Vec<_> = inventory::iter::<PageQuery>()
+        .filter(|query| !query.module.split("::").any(|module| module == "tests"))
+        .collect();
     let (types, queries) = page_queries(&patterns, &all);
     let code = declaration(&patterns, &types, &queries);
     up_to_date(
@@ -172,6 +175,11 @@ fn segment_fits(segment: &str, pattern: &str) -> bool {
         }
     }
     fits[0]
+}
+
+/// A test in `tests/` also sees the queries of the app's library, but not its links.
+fn of_this_crate<'a>(mut queries: impl Iterator<Item = &'a PageQuery>) -> bool {
+    queries.any(|query| query.in_test)
 }
 
 /// The TypeScript types of the page queries, and what each is called, by its route.
@@ -373,6 +381,16 @@ mod tests {
     #[should_panic(expected = "`Filters` in app is the query of /films/{film}, which is no route")]
     fn a_query_of_an_unknown_route() {
         page_queries(&["/", "/films/{id}"].into(), &[&HOME, &FILMS]);
+    }
+
+    #[test]
+    fn a_query_of_another_crate_does_not_show_that_links_are_seen() {
+        static OF_A_LIBRARY: PageQuery = PageQuery {
+            in_test: false,
+            ..of("/")
+        };
+        assert!(!of_this_crate([&OF_A_LIBRARY].into_iter()));
+        assert!(of_this_crate([&OF_A_LIBRARY, &HOME].into_iter()));
     }
 
     mod other {
