@@ -43,5 +43,6 @@ pub fn page(place: Place, location: Location, style: AlarmStyle, detail: &Detail
                 owner_email: String::new(),
             }
         }} />
+        <img src="/map.png" />
     </main>
 }

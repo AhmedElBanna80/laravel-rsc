@@ -37,6 +37,7 @@ const PLACES = {
     file: rsx('consent'),
     before: 'use inertia_rsc::{connection, Consent, Node};\n',
   },
+  'pub fn zoom() -> Node {': { file: rsx('zoom'), before: 'use inertia_rsc::Node;\n' },
   "import { expect, test } from '@playwright/test';": { file: 'tests/browser/venue.spec.ts' },
   '#[laravel::test]': { file: 'src/http/handlers/venue.rs', before: '#[cfg(test)]\nmod tests { use super::*;\n', after: '}' },
   '.with_middleware(|middleware, _| {': {
@@ -261,7 +262,7 @@ mod request;
 mod start;
 mod stored;
 inertia_rsc::rsx_mod!(pages);
-${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent', 'films'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
+${['head', 'slow', 'promise', 'modal', 'errors', 'note', 'sealed', 'cached', 'stored_parts', 'list_rows', 'picture', 'consent', 'films', 'zoom', 'answer'].map((name) => `inertia_rsc::rsx_mod!(readme::${name});`).join('\n')}
 `,
   'src/readme/data.rs': `pub struct Movie { pub title: String, pub summary: String }
 #[derive(Clone)]

@@ -67,6 +67,9 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:8000', ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }) },
 });
 CONFIG
+# Its types too, with Playwright's own.
+echo '{ "compilerOptions": { "strict": true, "noEmit": true, "module": "nodenext", "target": "es2022", "skipLibCheck": true, "types": ["node"] }, "include": ["tests/browser"] }' > tsconfig.browser.json
+quiet npx tsc -p tsconfig.browser.json
 quiet npx playwright test
 grep -q '1 passed' "$WORK/step.log"
 echo 'PASS  the test in a browser'

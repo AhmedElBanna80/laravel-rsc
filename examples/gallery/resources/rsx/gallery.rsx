@@ -123,6 +123,7 @@ pub fn share_card(photo: &Photo) -> Node {
     <div
         style="display: flex; flex-direction: column; justify-content: flex-end; width: 100%; height: 100%; background: #222"
     >
+        {/* allow-unnamed: this markup becomes a picture itself, whose text is in the page that shows it */}
         <img
             src={format!("/images/{}.jpg", photo.file)}
             style="position: absolute; width: 1200px; height: 630px; object-fit: cover"

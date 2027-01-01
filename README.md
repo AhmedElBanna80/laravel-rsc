@@ -345,9 +345,9 @@ test('a venue can be a favorite', async ({ page }) => {
 - `streamed(page)` waits until no `<Suspense>` shows its fallback, and React has taken over all of it. After a click, first wait for
   something of the new page: until that comes, the old one is there, and complete.
 - `barriers(page, axe)` looks with [axe](https://github.com/dequelabs/axe-core) for what keeps people from using the page as it is now:
-  a picture without a text, a button without a name, a text that is hard to read. `found` has what is wrong, and `undecided`
+  a picture without a text, a button without a name, a text that is hard to read. It first waits for what is moving to end. `found` has what is wrong, and `undecided`
   what you have to look at yourself. It does not look into frames, and no tool finds everything.
-- Both that wait take `{ timeout }` in milliseconds as their last argument.
+- `hydrated` and `streamed` take `{ timeout }` in milliseconds as their last argument.
 - `instant` shows [what a click has on screen at once](#pages-that-appear-at-once).
 
 Put it in `tests/browser/venue.spec.ts`. Playwright needs a browser once, `npx playwright install chromium`, and has to know where the app is:
@@ -810,7 +810,22 @@ address. So give each page a `<Head><title>`.
 **The keyboard:** a code block of Markdown can have the focus, so that the arrow keys scroll its long lines. A component of
 yours for `pre` needs `tabIndex={0}` itself.
 
-**Find what is missing:** the linters for JSX do not read `.rsx`. The browser checks of the examples look at their pages with
+**What has no name.** The build warns in the terminal, with file and line, about an `<img>` without `alt`, and about a button, a link or a field
+that has no name, such as `<button><svg>…</svg></button>`. It says nothing when it cannot know: with an expression, a
+spread or a component in it, or, unless it is a picture, in a component of yours that may bring the name. For a button or a field with an `id`, a `<label>` can be anywhere. A field
+must also be in a `<form>`, or another element that cannot be in a `<label>` of another file, but not an `<input>` of the type `button` or `image`. What is hidden is left out, and so is what
+Markdown writes itself. If it is meant so, say why in a comment on the same line, or alone on the line above:
+
+```rust
+pub fn zoom() -> Node {
+    <div id="map">
+        {/* allow-unnamed: the script of the map names it */}
+        <button className="zoom"></button>
+    </div>
+}
+```
+
+**Find the rest in a browser:** the browser checks of the examples look at their pages with
 [axe](https://github.com/dequelabs/axe-core), in light and dark, and at some of them after something has opened. For your app there is
 `barriers`, for [a test in a browser](#in-a-browser). Such a tool finds only some of the faults.
 
