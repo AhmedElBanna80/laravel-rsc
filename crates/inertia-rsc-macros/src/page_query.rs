@@ -134,6 +134,23 @@ fn is_default(attribute: &syn::Attribute) -> bool {
         .any(|(name, _)| name == "default")
 }
 
+/// The options of serde that ts-rs 12 reads. Beside any other one it leaves out the whole attribute.
+const READ_BY_TS: &[&str] = &[
+    "borrow",
+    "bound",
+    "crate",
+    "default",
+    "deny_unknown_fields",
+    "flatten",
+    "rename",
+    "rename_all",
+    "skip",
+    "skip_serializing",
+    "skip_serializing_if",
+    "tag",
+    "with",
+];
+
 /// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`, and Laravel no `#[ts(...)]`.
 fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Result<()> {
     for attribute in attributes {
@@ -148,10 +165,13 @@ fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Resul
         }
         let serde = options(attribute, "serde");
         let has = |option: &str| serde.iter().any(|(name, _)| name == option);
-        if has("alias") && (has("rename") || has("rename_all")) {
+        let unknown = serde
+            .iter()
+            .find(|(name, _)| !READ_BY_TS.iter().any(|read| name == read));
+        if let Some((name, _)) = unknown.filter(|_| has("rename") || has("rename_all")) {
             return Err(Error::new(
                 attribute.span(),
-                "TypeScript does not see the new name beside an `alias`: write that in its own `#[serde(...)]`",
+                format!("TypeScript does not see the new name beside `{name}`: write that in its own `#[serde(...)]`"),
             ));
         }
         for (name, is_list) in serde {
@@ -317,7 +337,7 @@ mod tests {
             (
                 quote!(),
                 quote!(#[serde(rename = "p", alias = "q")]),
-                "beside an `alias`",
+                "beside `alias`",
             ),
             (
                 quote!(),

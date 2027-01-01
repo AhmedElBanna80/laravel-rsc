@@ -15,7 +15,7 @@ folder is in this one.
 | `node scripts/example-packages.mjs` | Installs the packages of `examples/venues` if `inertia-rsc` is missing there. [example-packages.mjs:`folder`] | That of `npm ci`, or 0 if there is nothing to do. | `npm test`, `tests.yml`, `deploy/check.sh`, and the `run.sh` of most examples and tests |
 | `node scripts/new-versions.mjs` | Prints `ok` or `NEW` for each npm peer dependency, `laravel-rust` and `takumi`. [new-versions.mjs:`found`] | 1: a newest version is not accepted, or a request failed. | The job `accepted` in `versions.yml` |
 | `node scripts/nextjs-pages.mjs` | Compares `docs/nextjs-audit.md` with the page list of Next.js. [nextjs-pages.mjs:`added`, `gone`] | 1: a page is new or gone, or a request failed. | The job `nextjs` in `versions.yml` |
-| `scripts/old-chromium.sh` | Installs Chromium 112 in `target/old-chromium` and prints where it is, for `CHROME_PATH`. With `OLDEST=true` the checks leave out what that browser or Playwright cannot do there. [old-chromium.sh:`playwright-core`; examples/teams/e2e/live.mjs:`OLDEST`; examples/gallery/e2e/parts.mjs:`OLDEST`] | 1: it could not be fetched. | You, and the job `oldest` in `versions.yml` |
+| `scripts/old-browsers.sh chromium\|firefox` | Installs Chromium 112 or Firefox 113 in `target/old-browsers`, with the older Playwright that brings it. With `OLDEST=true` the checks run in that browser and in no other, and leave out what it or Playwright cannot do there. [old-browsers.sh:`PLAYWRIGHT`; examples/venues/e2e/support.mjs:`launchOldest`, `isOldest`] | 1: it could not be fetched. 2: no browser named. | You, and the job `oldest` in `versions.yml` |
 | `scripts/plan-sprint.py [--capacity N]` | Ranks the open items of the backlog and marks those for the next sprint. `N` is points of work, 8 if not given; the last item may go over it. [plan-sprint.py:`main`] | 1: `jev` failed. 2: wrong option. | You, see [SPRINTS.md](../docs/SPRINTS.md) |
 
 The workflows are [versions.yml](../.github/workflows/versions.yml), each week or by hand, and
@@ -37,7 +37,7 @@ It publishes nothing to crates.io, npm or the Marketplace.
 - A test without a result has not passed. So each test must be counted in `ASKED`; `run` and `page` do that. For a test in the
   background, raise `ASKED` yourself and call `result_of`. [test.sh:`all_passed`, `result_of`]
 - Start a test that uses the ports with `page`, not `run`: it waits until they are free. [test.sh:`page`]
-- It drops `MODE`, `BROWSER` and `SLOW_PARTS` from your environment, but not `SUITES`. With `SUITES` set, the gallery
+- It drops `MODE`, `BROWSER`, `SLOW_PARTS` and `OLDEST` from your environment, but not `SUITES`. With `SUITES` set, the gallery
   and the venues run only those suites, and a name that one of them does not have fails there. [test.sh:`unset`; examples/gallery/run.sh:`SUITES`; examples/venues/run.sh:`SUITES`]
 - The list of folders in `RSX` is also in `tests.yml`. Change both. [test.sh:`RSX`; tests.yml:`fmt --check`]
 - On GitHub, Firefox and WebKit come from a cache, with the packages of Ubuntu that they need. A new image of GitHub or a change of

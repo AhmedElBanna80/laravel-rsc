@@ -1,10 +1,8 @@
 // Two people look at the same team: what one changes appears for the other.
-import { BASE_URL, check, finish, happens, launch, watch } from '../../venues/e2e/support.mjs';
+import { BASE_URL, check, finish, happens, info, isOldest, launch, watch } from '../../venues/e2e/support.mjs';
 
 const browser = await launch();
 const problems = [];
-/** See scripts/old-chromium.sh. */
-const isOldest = process.env.OLDEST === 'true';
 const listening = async (page) => { for (let i = 0; i < 80 && !page.listens; i++) await page.waitForTimeout(100); };
 /** Firefox says that a page could not subscribe when it is left before that has ended. */
 const goTo = async (page, path) => {
@@ -133,6 +131,7 @@ try {
   check('what an action has said stays when someone else changes the page', await status.isVisible());
 
   if (isOldest) {
+    info('not tested in an old browser', 'a lost connection: Playwright cannot cut one there');
     await add(robin, 'A task to look at');
     await robin.waitForTimeout(5000); // It is removed below. Sooner than this it would count as flicker.
   } else {

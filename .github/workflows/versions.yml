@@ -76,8 +76,13 @@ jobs:
       fail-fast: false
       matrix:
         app: [venues, movies, gallery, docs, teams]
+        browser: [chromium]
+        include:
+          - { app: docs, browser: firefox }
+          - { app: gallery, browser: firefox }
     env:
       OLDEST: true
+      BROWSER: ${{ matrix.browser }}
       SLOW_PARTS: 3
     steps:
       - uses: actions/checkout@v7
@@ -85,10 +90,9 @@ jobs:
         with:
           node-version: 24
       - run: rustup show active-toolchain || rustup toolchain install
-      - run: |
-          program=$(scripts/old-chromium.sh)
-          "$program" --version
-          echo "CHROME_PATH=$program" >> "$GITHUB_ENV"
+      - if: matrix.browser == 'firefox'
+        run: sudo apt-get update -q && sudo apt-get install -qy libdbus-glib-1-2 # Firefox 113 needs it, and the image does not have it.
+      - run: scripts/old-browsers.sh ${{ matrix.browser }}
       - run: examples/${{ matrix.app }}/run.sh
 
   nextjs:
