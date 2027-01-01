@@ -1,0 +1,7 @@
+item                    value  often  lesson  protects  points  priority
+*app-browser-tests       0.56   0.46    0.89      0.06     2.4      2.88
+*errors-on-page          0.54   0.50    0.91      0.04     2.5      2.87
+*lint-markup             0.43   0.33    0.76      0.05     2.4      2.30
+*upgrade                 0.47   0.30    0.29      0.04     2.6      1.65
+
+* for 8 points: app-browser-tests, errors-on-page, lint-markup, upgrade (9.9)

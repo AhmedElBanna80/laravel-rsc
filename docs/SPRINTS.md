@@ -312,6 +312,29 @@ In the order of [these numbers](sprints/15-plan.txt). Together these are 9 point
       a `run.sh` leads to. That tool finds only some faults, and a run says in how many places it could not decide. Nobody has tried the examples with a
       screen reader.
 
+**Repaired besides:** a component with a TypeScript error stopped the Rust build when a page gave it an enum or a struct (#96). Now it
+compiles. What has fields stops the page instead, because only the component says which of them the browser may have.
+
+**To change in an app:** an enum with `#[typescript]` now brings its own way to a client component, under the names that serde gives it.
+An app that wrote that itself, with `impl Accepts<ts::string>`, takes it out. That is not so for an enum that the README does not accept there,
+such as one with data or with a skipped name.
+
+**What it taught:** a check can see nothing and still pass. The one for accessibility looked at an error page, at a sign-in page instead of the
+list behind it, and passed over links that did not open, until it had to say where it was. A text in this repository can stop a build, because
+the documentation site compiles it: a name in `<…>` outside of code did. What is easy to read in one browser may not be in another: plain
+buttons in the dark were not, in WebKit on Linux only. And the quickest repair for #96 would have sent whole structs to the browser. Reviews
+found that it still did so for a struct without names for its fields. They also found a task in the next plan that had been built in 1.16.
+
+## Sprint 17 (1.25): see what is wrong, sooner
+
+In the order of [these numbers](sprints/16-plan.txt). Together these are 10 points where a sprint has 8, so the last one may wait. What "done"
+means is in each issue.
+
+- [ ] `inertia-rsc/playwright` brings more helpers for an app's own tests in a browser (#100).
+- [ ] Warnings of the build are on the page while you develop (#99).
+- [ ] The `.rsx` compiler warns about markup that keeps people from using a page (#102).
+- [ ] A command brings an app to a new version of the library (#104).
+
 ## Not in the list
 
 - A real app outside this repository, used by real people.

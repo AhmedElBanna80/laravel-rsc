@@ -18,6 +18,14 @@ Made on 2026-12-28 from the 318 pages for the App Router in <https://nextjs.org/
 part of a stored page comes with a second request, and a shell is fetched for each address.
 What Laravel, Inertia and Vite do was read in their documentation or source, and mostly not tested here.
 
+## Built in 1.24
+
+| Next.js | Here |
+|---|---|
+| Sizes of the scripts in `next build` | Each build prints them, and `scriptLimit` stops it. Pages written in Rust add none, and Vite does not know their names |
+| Supported browsers | Chromium 112 and Firefox 113 are tested each week. No old Safari is |
+| Accessibility | The examples are checked with axe. Nobody has tried them with a screen reader |
+
 ## Built in 1.23
 
 | Next.js | Here |
@@ -465,7 +473,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `architecture/accessibility` | Here | Page changes are read out by `announcer.ts`. Lint rules for JSX do not read `.rsx`: the browser checks of the examples use axe instead |
 | `architecture/fast-refresh` | Vite | `@vitejs/plugin-react`; for `.rsx`, the option `serve` |
 | `architecture/nextjs-compiler` | Not for us | SWC. Here `.rsx` is compiled by `inertia-rsc-build`, and `.tsx` by Vite |
-| `architecture/supported-browsers` | Vite | `build.target` |
+| `architecture/supported-browsers` | Vite | `build.target`. Tested each week in Chromium 112 and Firefox 113 |
 | `community` | Not for us | About the Next.js project |
 | `community/contribution-guide` | Not for us | About the Next.js project |
 | `community/rspack` | Not for us | Another bundler for Next.js |
