@@ -1,7 +1,7 @@
 // Which functions of the browser does the package use, and since when do browsers have them? MDN's data says so. The checks
 // in a browser run in new ones, and would not notice. What is newer in JavaScript itself, such as `toSorted`, TypeScript
-// refuses: `lib` in tsconfig.json is ES2022. Not compared: newer arguments and options of an older function, and the scripts that
-// Rust writes into the document (crates/inertia-rsc/src/stream.rs).
+// refuses: `lib` in tsconfig.json is ES2022. Not compared: newer arguments and options of an older function, names in a text such as
+// `'scrollend'` and `params['size']`, what is `any`, and the scripts that Rust writes into the document (crates/inertia-rsc/src/stream.rs).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

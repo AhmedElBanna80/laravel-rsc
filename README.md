@@ -195,7 +195,7 @@ broken build, no more are started, and the command ends with an error after the 
 Chrome and Edge from 112, Firefox from 114, and Safari from 16.4: almost the same as Vite builds for. Each week the checks of the
 examples run in Chromium 112 as well, and those of two of them in Firefox 113. Left out there: what happens after a lost live connection, which our tool cannot
 cut in an old browser, and the types of a change of page, which these browsers do not have. Safari is tried in a new version only. For all of them a test
-compares the browser functions that this package uses with MDN's data. That says nothing about the packages that it uses, and nothing about your own code.
+compares the browser functions that this package's TypeScript uses with MDN's data. That says nothing about the packages that it uses, and nothing about your own code.
 
 In Chrome 111, which Vite still builds for, React does not see which button of a form was pressed.
 
