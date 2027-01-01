@@ -164,9 +164,9 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
   is in the Node build. [vite.ts:`config`]
 - Files are watched by polling when `CHOKIDAR_USEPOLLING` is set, and not `0` or `false`. [vite.ts:`config`]
 
-- After a build for the browser, the plugin tells the compressed size of each entry file with all that it imports, and what each file that is
-  fetched later adds. What two of these share counts for both. Over `scriptLimit`, in kB of 1000 bytes, the build fails before it writes a
-  file. Files of packages are not named. [vite.ts:`generateBundle`; script-sizes.ts:`sizesOf`, `overLimit`, `inWords`]
+- After a build for the browser, the plugin tells the compressed size of each entry file with all that it imports, and what each thing that
+  is fetched later adds. What two of these share counts for both. When the entry file with one of them is over `scriptLimit`, in kB of 1000
+  bytes, the build fails before it writes a file. [vite.ts:`generateBundle`; script-sizes.ts:`sizesOf`, `overLimit`, `inWords`]
 
 **Tools**
 

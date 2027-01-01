@@ -41,7 +41,7 @@ export type InertiaRscOptions = {
   serve?: string;
   /**
    * In kB, compressed: the build fails when a page needs more scripts than this, and says which. Counted are the entry file and
-   * one file that is fetched later: a page of Inertia, or a component of `lazy`.
+   * one thing that is fetched later: a page of Inertia, a component of `lazy`, or what `dynamic` and `import()` name.
    */
   scriptLimit?: number;
 };
@@ -160,10 +160,11 @@ export default function inertiaRsc(options: InertiaRscOptions = {}): Plugin {
       handler(_, bundle) {
         if (this.environment.config.consumer !== 'client') return;
         const sizes = sizesOf(bundle, (module) => {
-          const file = normalizePath(relative(root, module));
-          // Some modules are no file: Vite makes one for a package that may be missing.
-          if (!existsSync(module) || /(^|\/)node_modules\//.test(file) || normalizePath(module).startsWith(PACKAGE)) return undefined;
-          return isClient(module) ? `<${basename(module).replace(/\.[^.]+$/, '')}>` : file;
+          if (module.startsWith('__vite-optional-peer-dep')) return undefined; // A package that is not there.
+          const path = normalizePath(module.replace(/\?.*$/, ''));
+          const inPackage = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path);
+          if (inPackage) return `the package ${inPackage[1]}`;
+          return isClient(path) ? `<${basename(path).replace(/\.[^.]+$/, '')}>` : normalizePath(relative(root, path));
         });
         if (sizes.length === 0) return;
         const over = scriptLimit === undefined ? [] : overLimit(sizes, scriptLimit);

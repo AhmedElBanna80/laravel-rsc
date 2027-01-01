@@ -7,8 +7,8 @@ export type Chunk = { type: string; code?: string; isEntry?: boolean; isDynamicE
 export type Sizes = { entry: string; size: number; later: { name: string; more: number }[] };
 
 /**
- * Of each entry file, largest additions first. `nameOf` gives the name to show for a module, or nothing for one that is not
- * the app's own, such as a part of a package.
+ * Of each entry file, largest additions first. `nameOf` gives the name to show for a module, or nothing for one that does
+ * not count.
  */
 export function sizesOf(bundle: Record<string, Chunk>, nameOf: (module: string) => string | undefined): Sizes[] {
   const compressed = new Map<string, number>();
@@ -52,25 +52,22 @@ export function sizesOf(bundle: Record<string, Chunk>, nameOf: (module: string) 
 
 /** As Vite counts: 1 kB is 1000 bytes. */
 const kB = (bytes: number) => `${(bytes / 1000).toFixed(1)} kB`;
-/** So many additions are shown. */
-const SHOWN = 10;
 
 export function inWords(sizes: Sizes[]): string {
   const lines = ['inertia-rsc: the scripts of a page, compressed'];
   for (const { entry, size, later } of sizes) {
-    lines.push(`${kB(size).padStart(12)}  ${entry}, on every page`);
-    for (const { name, more } of later.slice(0, SHOWN)) lines.push(`${`+ ${kB(more)}`.padStart(12)}  ${name}`);
-    if (later.length > SHOWN) lines.push(`${' '.repeat(14)}and ${later.length - SHOWN} that add no more than the last`);
+    lines.push(`${kB(size).padStart(12)}  ${entry}, on every page${sizes.length > 1 ? ' that has it' : ''}`);
+    for (const { name, more } of later) lines.push(`${`+ ${kB(more)}`.padStart(12)}  ${name}`);
   }
   return lines.join('\n');
 }
 
-/** What needs more than `limit` kB, in words. */
+/** What needs more than `limit` kB, in words: the entry file with one addition. Which of them a page shows together, Vite cannot know. */
 export function overLimit(sizes: Sizes[], limit: number): string[] {
   return sizes.flatMap(({ entry, size, later }) => {
     if (size > limit * 1000) return [`every page of ${entry} loads ${kB(size)}`];
     return later
       .filter(({ more }) => size + more > limit * 1000)
-      .map(({ name, more }) => `a page with ${name} loads ${kB(size + more)}: ${kB(size)} as every page, and ${kB(more)} more`);
+      .map(({ name, more }) => `a page with ${name} loads at least ${kB(size + more)}: ${kB(size)} as every page, and ${kB(more)} more`);
   });
 }

@@ -30,14 +30,18 @@ function app(t) {
     'resources/js/pages/Small.tsx': "import shared from '../shared'; console.log(shared);",
     'resources/js/shared.ts': `export default ${noise(5, 3)};`,
     'resources/js/components/Chart.tsx': `export default function Chart() { return ${noise(9, 4)}; }`,
-    'resources/js/components/Plain.tsx': 'export default function Plain() { return null; }',
+    'resources/js/components/Plain.tsx': "export default function Plain() { void import('heavy'); return null; }",
+    'node_modules/heavy/index.js': `export default ${noise(12, 5)};`,
+    'node_modules/heavy/index.d.ts': 'declare const text: string; export default text;',
+    'node_modules/heavy/package.json': '{ "name": "heavy", "type": "module", "exports": "./index.js" }',
     'resources/css/app.css': 'p { color: red }',
   };
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, name)), { recursive: true });
     writeFileSync(join(root, name), content);
   }
-  symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(root, 'node_modules'));
+  const packages = fileURLToPath(new URL('../../node_modules', import.meta.url));
+  for (const name of readdirSync(packages).filter((name) => !name.startsWith('.'))) symlinkSync(join(packages, name), join(root, 'node_modules', name));
   const told = [];
   const logger = { ...createLogger('silent'), info: (text) => void told.push(text) };
   const run = (options, ssr = false) =>
@@ -53,7 +57,7 @@ test('a build tells what every page loads, and what a page and a lazy component 
   await run();
   const [text] = told();
   const sizes = Object.fromEntries([...text.matchAll(/^ *(?:\+ )?([\d.]+) kB {2}(.+)$/gm)].map(([, size, name]) => [name, Number(size)]));
-  assert.deepEqual(Object.keys(sizes), ['resources/js/app.tsx, on every page', 'resources/js/pages/Big.tsx', '<Chart>', 'resources/js/pages/Small.tsx']);
+  assert.deepEqual(Object.keys(sizes), ['resources/js/app.tsx, on every page', 'resources/js/pages/Big.tsx', 'the package heavy', '<Chart>', 'resources/js/pages/Small.tsx']);
   // What two pages share counts for both.
   const files = readdirSync(join(root, 'out/assets')).filter((file) => file.endsWith('.js'));
   const size = (name) => gzipSync(readFileSync(join(root, 'out/assets', files.find((file) => file.startsWith(name))))).length / 1000;
@@ -62,6 +66,7 @@ test('a build tells what every page loads, and what a page and a lazy component 
   near('resources/js/pages/Big.tsx', size('Big') + size('shared'));
   near('resources/js/pages/Small.tsx', size('Small') + size('shared'));
   near('<Chart>', size('Chart'));
+  near('the package heavy', size('heavy'));
 });
 
 test('a page over the limit stops the build, which names it', async (t) => {
@@ -69,8 +74,8 @@ test('a page over the limit stops the build, which names it', async (t) => {
   const whole = Number(/([\d.]+) kB {2}resources\/js\/app/.exec((await run(), told()[0]))[1]);
   rmSync(join(root, 'out'), { recursive: true });
   await assert.rejects(run({ scriptLimit: Math.ceil(whole) + 15 }), ({ message }) => {
-    assert.match(message, /more scripts than the \d+ kB of `scriptLimit`:\n {0,2}a page with resources\/js\/pages\/Big\.tsx loads [\d.]+ kB: [\d.]+ kB as every page, and [\d.]+ kB more/);
-    assert.doesNotMatch(message, /Small|Chart/);
+    assert.match(message, /more scripts than the \d+ kB of `scriptLimit`:\n {0,2}a page with resources\/js\/pages\/Big\.tsx loads at least [\d.]+ kB: [\d.]+ kB as every page, and [\d.]+ kB more/);
+    assert.doesNotMatch(message, /Small|Chart|heavy/);
     return true;
   });
   assert.throws(() => readdirSync(join(root, 'out/assets')), 'nothing is written');
@@ -102,7 +107,9 @@ test('files that import each other, and many pages', () => {
   const one = gzipSync('x').length;
   assert.equal(sizes[0].size, 3 * one);
   assert.equal(sizes[0].later.length, 13);
-  assert.match(inWords(sizes), /and 3 that add no more than the last$/);
-  assert.equal(overLimit(sizes, (4 * one - 1) / 1000).length, 13, 'also those that are not shown');
+  assert.equal(inWords(sizes).split('\n').length, 2 + 13);
+  assert.doesNotMatch(inWords(sizes), /that has it/);
+  assert.match(inWords([...sizes, { entry: 'admin.tsx', size: 1, later: [] }]), /admin\.tsx, on every page that has it$/);
+  assert.equal(overLimit(sizes, (4 * one - 1) / 1000).length, 13);
   assert.deepEqual(overLimit(sizes, (4 * one) / 1000), []);
 });

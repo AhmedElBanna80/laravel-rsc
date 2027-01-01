@@ -187,7 +187,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `app/guides/open-telemetry` | Laravel | Laravel's `tracing` |
 | `app/guides/optimizing-prefetching` | Here | `<Link prefetch>`, `router.prefetch` |
 | `app/guides/optimizing-the-static-shell` | Here | `<Suspense>` low in the page, `#[use_cache]` |
-| `app/guides/package-bundling` | Vite | Each build tells how large the scripts of each page are, and `scriptLimit` stops one that grew too large. To look inside, any analyzer for Rolldown |
+| `app/guides/package-bundling` | Vite | Each build tells what every page loads and what is fetched later, and `scriptLimit` stops one that grew too large. To look inside, any analyzer for Rolldown |
 | `app/guides/ppr-platform-guide` | Not for us | For hosting companies |
 | `app/guides/prefetching` | Here | `<Link prefetch>`, `router.prefetch` |
 | `app/guides/preserving-ui-state` | Here | `keepPages` |
