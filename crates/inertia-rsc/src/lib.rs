@@ -38,7 +38,7 @@ mod og;
 mod once;
 #[doc(hidden)]
 pub mod props;
-mod quick_texts;
+mod quick_markup;
 mod render;
 mod report;
 #[doc(hidden)]
@@ -90,7 +90,7 @@ pub use og::ImageResponse;
 #[doc(hidden)]
 pub use once::OnceCall;
 #[doc(hidden)]
-pub use quick_texts::{quick, quick_text};
+pub use quick_markup::{quick_list, quick_markup, Hole};
 pub use render::{RenderFailed, Rsc};
 pub use report::{on_request_error, ErrorKind, RequestError};
 pub use sealed::Sealed;

@@ -46,7 +46,7 @@ pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
     emit::Emitter::new(clients, &pieces).file()
 }
 
-/// The same for a debug build, whose texts can change without a build: see quick-texts.ts.
+/// The same for a debug build, whose markup can change without a build: see quick-texts.ts.
 fn compile_quick(source: &str, clients: &Manifest, module: &str) -> Result<emit::Quick, Error> {
     let pieces = parse::Parser::new(source).file()?;
     emit::Emitter::new(clients, &pieces).quick_file(module)
@@ -233,11 +233,11 @@ impl Compiler {
                 };
                 source = mdx::to_rsx(&source, wishes).map_err(failed)?;
             }
-            // The emitter marks the places of texts with this character.
+            // The emitter marks the places of templates with this character.
             let code = if quick && !source.contains('\0') {
                 let name = module.to_string_lossy();
                 let made = compile_quick(&source, &clients, &name).map_err(failed)?;
-                texts.insert(made.module, made.texts);
+                texts.insert(made.module, made.templates);
                 made.code
             } else {
                 compile(&source, &clients).map_err(failed)?
@@ -360,31 +360,71 @@ fn files(dir: &Path, extensions: &[&str]) -> io::Result<Vec<PathBuf>> {
 mod tests {
     use super::*;
 
+    fn quick(markup: &str) -> emit::Quick {
+        let source = format!("fn page() -> Node {{\n    {markup}\n}}");
+        super::compile_quick(&source, &Manifest::default(), "pages").unwrap()
+    }
+
     #[test]
-    fn only_a_debug_build_has_texts_that_can_change() {
-        let clients = super::Manifest::default();
-        let page = |tag: &str, class: &str, text: &str| {
-            format!("fn page() -> Node {{ <{tag} className=\"{class}\">{text} {{1}}</{tag}> }}")
-        };
-        let quick = |source: &str| super::compile_quick(source, &clients, "pages").unwrap();
-        let [old, new] =
-            [page("p", "a", "Old"), page("p", "b", "New \u{1f3ac}")].map(|page| quick(&page));
-        assert_eq!(old.module, new.module);
-        assert_eq!(old.texts, ["a", "Old "]);
-        assert_eq!(new.texts, ["b", "New \u{1f3ac} "]);
-        assert!(
-            new.code
-                .contains(&format!("::inertia_rsc::quick({:?}, 0, \"b\")", new.module)),
-            "{}",
-            new.code
+    fn only_a_debug_build_has_templates() {
+        let made = quick(r#"<p className='a "b"' hidden title={t}>New 🎬 {1}</p>"#);
+        let template = r#"["p",[["className","a \"b\""],["hidden",true],0],["New 🎬 ",1]]"#;
+        assert_eq!(made.templates, [template], "{}", made.code);
+        let call = format!(
+            "::inertia_rsc::quick_markup({:?}, 0, {template:?}, [",
+            made.module
         );
-        assert_ne!(
-            old.module,
-            quick(&page("b", "a", "Old")).module,
-            "another tag"
-        );
-        let release = super::compile(&page("p", "a", "Old"), &clients).unwrap();
+        assert!(made.code.contains(&call), "{}", made.code);
+        let release =
+            super::compile("fn page() -> Node { <p>Old</p> }", &Manifest::default()).unwrap();
         assert!(!release.contains("quick"), "{release}");
+    }
+
+    /// Then the running app can draw the second with the holes of the first. What it draws: tests/fixture/tests/quick_markup.rs.
+    #[test]
+    fn the_name_of_a_module_says_whether_only_markup_has_changed() {
+        let same = [
+            ("<p>{a}</p>", "<b id=\"x\">{a}</b>"),
+            ("<p>{a}</p>", "<div>\n<hr/>\n<p>\n{a}</p></div>"),
+            ("<p>{a + b}</p>", "<p>{a // tax\n + b}</p>"),
+            ("<p>{x.map(|i|\n i)}</p>", "<p>{x.map(|i| i)}</p>"),
+            ("<><hr/>{a}</>", "<>{a}<hr/></>"),
+            (
+                "<ul>{x.map(|i| <Card i={i} />)}</ul>",
+                "<ul>{x.map(|i| <li><Card i={i} /></li>)}</ul>",
+            ),
+            ("<Card>New</Card>", "<Card><b>Newer</b> and more</Card>"),
+            (
+                "<Link href=\"/a\">A</Link>",
+                "<p>\n<Link href=\"/a\">A</Link></p>",
+            ),
+            (
+                "<a className=\"x\" {...r} />",
+                "<a {...r} className=\"x\" />",
+            ),
+        ];
+        for (old, new) in same {
+            assert_eq!(quick(old).module, quick(new).module, "{old} and {new}");
+        }
+        let others = [
+            ("<p>{a}</p>", "<p>{b}</p>"),
+            ("<p>{a}{b}</p>", "<p>{b}{a}</p>"),
+            ("<p>{a}</p>", "<p title={a}></p>"),
+            ("<p title={a} />", "<p lang={a} />"),
+            ("<p>{a // tax\n + b}</p>", "<p>{a // tax + b\n}</p>"),
+            ("<p>{\"a b\"}</p>", "<p>{\"a  b\"}</p>"),
+            ("<p>{\"/* a */\"}</p>", "<p>{\"\"}</p>"),
+            ("<p>{r#\"a // b\"#}</p>", "<p>{r#\"a \"#}</p>"),
+            ("<p>{a & &b}</p>", "<p>{a && b}</p>"),
+            ("<p>{return a}</p>", "<p>{returna}</p>"),
+            ("<Card i={1} />", "<Card i={2} />"),
+            ("<Card i=\"1\" />", "<Card i=\"2\" />"),
+            ("<Link href=\"/a\">A</Link>", "<Link href=\"/b\">A</Link>"),
+            ("<p>{x.map(|i| i)}</p>", "<p>{x.map(|i| <b>{i}</b>)}</p>"),
+        ];
+        for (old, new) in others {
+            assert_ne!(quick(old).module, quick(new).module, "{old} and {new}");
+        }
     }
 
     #[test]

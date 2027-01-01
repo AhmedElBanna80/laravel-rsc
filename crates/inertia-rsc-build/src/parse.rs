@@ -106,6 +106,65 @@ impl Parser {
         Ok(self.rust(None)?.0)
     }
 
+    /// The same for two sources with the same tokens: without comments, and with white space only where it matters.
+    pub fn tokens(mut self) -> String {
+        const OPERATORS: &str = "&|=<>-+*/!.:%^";
+        let mut out = String::with_capacity(self.src.len());
+        let mut is_apart = false;
+        while !self.eof() {
+            let (from, c) = (self.pos, self.cur());
+            if c.is_whitespace() {
+                self.pos += 1;
+                is_apart = true;
+                continue;
+            }
+            let read = match c {
+                '/' if matches!(self.at(from + 1), '/' | '*') => {
+                    is_apart = true;
+                    if self.comment().is_ok() {
+                        continue;
+                    }
+                    Err(())
+                }
+                '"' => self.string().map_err(drop),
+                '\'' => {
+                    self.char_or_lifetime();
+                    Ok(())
+                }
+                _ if ident_start(c) => {
+                    while ident_part(self.cur()) {
+                        self.pos += 1;
+                    }
+                    let is_raw = matches!(self.src[from..self.pos], ['r'] | ['b' | 'c', 'r']);
+                    if is_raw {
+                        self.raw_string().map(drop).map_err(drop)
+                    } else {
+                        Ok(())
+                    }
+                }
+                _ => {
+                    self.pos += 1;
+                    Ok(())
+                }
+            };
+            // Never closed. Rust will say so.
+            if read.is_err() {
+                self.pos = self.src.len();
+            }
+            let before = out.chars().next_back().unwrap_or(' ');
+            let is_word = |c: char| ident_part(c) || matches!(c, '"' | '\'');
+            if is_apart
+                && (is_word(before) && is_word(c)
+                    || OPERATORS.contains(before) && OPERATORS.contains(c))
+            {
+                out.push(' ');
+            }
+            is_apart = false;
+            out.extend(&self.src[from..self.pos.min(self.src.len())]);
+        }
+        out
+    }
+
     /// Reads Rust. With `open`, stops after the `}` matching that position.
     /// The bool says whether there was anything besides whitespace and comments.
     fn rust(&mut self, open: Option<usize>) -> Result<(Vec<Piece>, bool)> {

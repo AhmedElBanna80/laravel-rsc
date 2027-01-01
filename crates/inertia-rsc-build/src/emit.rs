@@ -3,8 +3,10 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use serde_json::{json, Value as Json};
+
 use crate::manifest::{Component, Manifest, Prop, Ty};
-use crate::parse::{Attr, AttrValue, Child, Element, Piece, SPREAD};
+use crate::parse::{Attr, AttrValue, Child, Element, Parser, Piece, SPREAD};
 use crate::{manifest, suggest, Error};
 
 const RAW: &str = "dangerouslySetInnerHTML";
@@ -33,16 +35,19 @@ pub struct Emitter<'a> {
     head: bool,
     /// The addresses of the built-in `<Link>` that are written in the file, and their lines.
     links: Vec<(String, usize)>,
-    /// For a debug build: the texts that can change without a build. Until the end, `\0` is in their place.
-    quick: Option<Vec<String>>,
+    /// For a debug build: the templates of the markup, which can change without a build. Until the end, `\0` is in their place.
+    quick: Option<Vec<Json>>,
+    /// How many the current template has.
+    holes: usize,
 }
 
 /// Compiled for a debug build.
 pub struct Quick {
     pub code: String,
-    /// The module, and what its code is without the texts: with the same one, the numbers of the texts mean the same.
+    /// The module, and what its code is without the templates: with the same one, their numbers and holes mean the same.
     pub module: String,
-    pub texts: Vec<String>,
+    /// What quick_markup.rs draws: a text, the number of a hole, or `[tag, attributes, children]`.
+    pub templates: Vec<String>,
 }
 
 /// Rust has `//!` at the top of a file, but not in a file that `include!` brings in.
@@ -84,42 +89,104 @@ impl<'a> Emitter<'a> {
             head: false,
             links: Vec::new(),
             quick: None,
+            holes: 0,
         }
     }
 
     pub fn quick_file(mut self, module: &str) -> Result<Quick> {
         self.quick = Some(Vec::new());
-        let (without, texts) = self.whole_file()?;
+        let (without, links, templates) = self.whole_file()?;
         let mut hasher = DefaultHasher::new();
-        without.hash(&mut hasher);
+        // A new tag moves what is below it, so neither lines nor the links with theirs.
+        Parser::new(&without).tokens().hash(&mut hasher);
         let module = format!("{module} {:016x}", hasher.finish());
+        let templates: Vec<String> = templates.iter().map(Json::to_string).collect();
         let mut parts = without.split('\0');
         let mut code = parts.next().unwrap_or_default().to_owned();
-        for (number, (text, part)) in texts.iter().zip(parts).enumerate() {
-            code.push_str(&format!("({module:?}, {number}, {text:?}){part}"));
+        for (number, (template, part)) in templates.iter().zip(parts).enumerate() {
+            code.push_str(&format!("{module:?}, {number}, {template:?}{part}"));
         }
         Ok(Quick {
-            code,
+            code: code + &links,
             module,
-            texts,
+            templates,
         })
     }
 
     pub fn file(self) -> Result<String> {
-        Ok(self.whole_file()?.0)
+        let (code, links, _) = self.whole_file()?;
+        Ok(code + &links)
     }
 
-    fn whole_file(mut self) -> Result<(String, Vec<String>)> {
+    /// The code, what `check_links!` reads, and the templates.
+    fn whole_file(mut self) -> Result<(String, String, Vec<Json>)> {
         self.pieces(self.file)?;
         self.out = without_inner_docs(&self.out);
         self.out.push_str(&self.clients.objects());
-        for (address, line) in &self.links {
-            // For `check_links!`.
-            self.out.push_str(&format!(
+        let links = self.links.iter().map(|(address, line)| {
+            format!(
                 "\n#[cfg(test)] {RT}::inventory::submit! {{ {RT}::LinkTo {{ address: {address:?}, module: ::core::module_path!(), line: {line} }} }}"
-            ));
+            )
+        });
+        let links = links.collect();
+        Ok((self.out, links, self.quick.unwrap_or_default()))
+    }
+
+    /// For a debug build: a call of `name` with a template and its holes, which `draw` writes.
+    fn template(&mut self, name: &str, draw: impl FnOnce(&mut Self) -> Result<Json>) -> Result<()> {
+        let templates = self.quick.as_mut().expect("only for a debug build");
+        let number = templates.len();
+        templates.push(Json::Null);
+        let around = std::mem::take(&mut self.holes);
+        self.put(&format!("{RT}::{name}(\0, ["));
+        let template = draw(self)?;
+        self.put("])");
+        self.holes = around;
+        self.quick.as_mut().expect("was there")[number] = template;
+        Ok(())
+    }
+
+    fn hole(&mut self, open: &str, write: impl FnOnce(&mut Self) -> Result<()>) -> Result<Json> {
+        self.put(&format!("{RT}::{open}"));
+        write(self)?;
+        self.put("), ");
+        self.holes += 1;
+        Ok(json!(self.holes - 1))
+    }
+
+    fn drawn(&mut self, child: &Child) -> Result<Json> {
+        match child {
+            Child::Text(text) => Ok(json!(text)),
+            Child::Element(e) => self.drawn_element(e),
+            Child::Expr(_) => self.hole("Hole::node(", |it| it.code_of(child)),
         }
-        Ok((self.out, self.quick.unwrap_or_default()))
+    }
+
+    fn drawn_element(&mut self, e: &Element) -> Result<Json> {
+        if e.name.is_empty() {
+            return Ok(json!(["", [], self.drawn_children(&e.children)?]));
+        }
+        if !self.is_html(&e.name) {
+            return self.hole("Hole::node(", |it| it.element(e));
+        }
+        self.check_html(e)?;
+        let mut attrs = Vec::new();
+        for a in &e.attrs {
+            attrs.push(match &a.value {
+                AttrValue::True if a.name != RAW => json!([a.name, true]),
+                AttrValue::Text(text) => json!([a.name, text]),
+                _ => self.hole(&format!("Hole::props({RSC}::Props::new()"), |it| it.prop(a))?,
+            });
+        }
+        let svg = usize::from(SVG.contains(&e.name.as_str()));
+        self.svg += svg;
+        let children = self.drawn_children(&e.children)?;
+        self.svg -= svg;
+        Ok(json!([e.name, attrs, children]))
+    }
+
+    fn drawn_children(&mut self, children: &[Child]) -> Result<Json> {
+        children.iter().map(|child| self.drawn(child)).collect()
     }
 
     fn put(&mut self, code: &str) {
@@ -135,6 +202,9 @@ impl<'a> Emitter<'a> {
                         self.put("\n");
                     }
                     self.put(code);
+                }
+                Piece::Jsx(element) if self.quick.is_some() => {
+                    self.template("quick_markup", |it| it.drawn_element(element))?;
                 }
                 Piece::Jsx(element) => self.element(element)?,
             }
@@ -180,7 +250,9 @@ impl<'a> Emitter<'a> {
                         let path = only.name.replace('.', "::");
                         self.put(", { let __props = ");
                         self.props_of(only)?;
-                        self.put(&format!("; async move {{ {RT}::component!({path}(__props)) }} }})"));
+                        self.put(&format!(
+                            "; async move {{ {RT}::component!({path}(__props)) }} }})"
+                        ));
                         return self.key(e);
                     }
                 }
@@ -203,13 +275,7 @@ impl<'a> Emitter<'a> {
                 let component = self.client(&e.name).expect("was found");
                 self.client_component(e, component)
             }
-            Some(c)
-                if c.is_uppercase()
-                    || e.name
-                        .rsplit('.')
-                        .next()
-                        .is_some_and(|n| n.starts_with(char::is_uppercase)) =>
-            {
+            _ if is_component(&e.name) => {
                 if let Some(meant) = suggest::tag(&e.name, self.file, self.clients) {
                     return fail(format!(
                         "there is no <{}>. Did you mean <{meant}>? For a server component, define the function in this file or name it in a `use` line",
@@ -218,17 +284,8 @@ impl<'a> Emitter<'a> {
                 }
                 self.server_component(e)
             }
-            Some(_) if e.name.contains(['.', ':']) => {
-                fail(format!("<{}>: namespaced tags are not supported", e.name))
-            }
-            // In an SVG picture it is a description, not the title of the page.
-            Some(_) if e.name == "title" && self.svg == 0 && !self.head => fail(
-                "put <title> in a <Head>: <Head><title>…</title></Head>. On its own it is not updated on navigation".into(),
-            ),
             Some(_) => {
-                if let Some(html) = attr(e, RAW) {
-                    raw_html(e, html).or_else(fail)?;
-                }
+                self.check_html(e)?;
                 self.put(&format!("{RSC}::known::el({:?}, ", e.name));
                 self.props(e)?;
                 self.put(", ");
@@ -240,6 +297,28 @@ impl<'a> Emitter<'a> {
                 Ok(())
             }
         }
+    }
+
+    fn is_html(&self, name: &str) -> bool {
+        name != "Suspense" && !is_component(name) && self.client(name).is_none()
+    }
+
+    fn check_html(&self, e: &Element) -> Result<()> {
+        let fail = |message: String| {
+            Err(Error {
+                message,
+                line: e.line,
+                column: e.column,
+            })
+        };
+        if e.name.contains(['.', ':']) {
+            return fail(format!("<{}>: namespaced tags are not supported", e.name));
+        }
+        // In an SVG picture it is a description, not the title of the page.
+        if e.name == "title" && self.svg == 0 && !self.head {
+            return fail("put <title> in a <Head>: <Head><title>…</title></Head>. On its own it is not updated on navigation".into());
+        }
+        attr(e, RAW).map_or(Ok(()), |html| raw_html(e, html).or_else(fail))
     }
 
     /// One of the app's client components, or a built-in one, such as `<Link>`, if neither the app
@@ -485,23 +564,25 @@ impl<'a> Emitter<'a> {
     fn props(&mut self, e: &Element) -> Result<()> {
         self.put(&format!("{RSC}::Props::new()"));
         for a in &e.attrs {
-            if a.name == SPREAD {
-                self.put(".with_all(");
-            } else {
-                self.put(&format!(".named({:?}, ", a.name));
-            }
-            if a.name == RAW {
-                self.put(&format!("{CHECK}::raw_html("));
-                self.value(a)?;
-                self.put(")");
-            } else if let (AttrValue::Text(text), Some(texts)) = (&a.value, &mut self.quick) {
-                texts.push(text.clone());
-                self.put(&format!("{RT}::quick\0"));
-            } else {
-                self.value(a)?;
-            }
-            self.put(")");
+            self.prop(a)?;
         }
+        Ok(())
+    }
+
+    fn prop(&mut self, a: &Attr) -> Result<()> {
+        if a.name == SPREAD {
+            self.put(".with_all(");
+        } else {
+            self.put(&format!(".named({:?}, ", a.name));
+        }
+        if a.name == RAW {
+            self.put(&format!("{CHECK}::raw_html("));
+            self.value(a)?;
+            self.put(")");
+        } else {
+            self.value(a)?;
+        }
+        self.put(")");
         Ok(())
     }
 
@@ -525,6 +606,11 @@ impl<'a> Emitter<'a> {
     }
 
     fn fragment(&mut self, children: &[Child]) -> Result<()> {
+        if self.quick.is_some() {
+            return self.template("quick_markup", |it| {
+                Ok(json!(["", [], it.drawn_children(children)?]))
+            });
+        }
         self.put(&format!("{RSC}::fragment("));
         self.children(children)?;
         self.put(")");
@@ -535,6 +621,9 @@ impl<'a> Emitter<'a> {
         if children.is_empty() {
             self.put("()");
             return Ok(());
+        }
+        if self.quick.is_some() {
+            return self.template("quick_list", |it| it.drawn_children(children));
         }
         self.put("[");
         for child in children {
@@ -547,14 +636,15 @@ impl<'a> Emitter<'a> {
 
     /// Always an expression of type `Node`.
     fn child(&mut self, child: &Child) -> Result<()> {
+        if self.quick.is_some() {
+            return self.template("quick_markup", |it| it.drawn(child));
+        }
+        self.code_of(child)
+    }
+
+    fn code_of(&mut self, child: &Child) -> Result<()> {
         match child {
-            Child::Text(text) => match &mut self.quick {
-                Some(texts) => {
-                    texts.push(text.clone());
-                    self.put(&format!("{RT}::quick_text\0"));
-                }
-                None => self.put(&format!("{RSC}::known::text({text:?})")),
-            },
+            Child::Text(text) => self.put(&format!("{RSC}::known::text({text:?})")),
             Child::Element(element) => self.element(element)?,
             Child::Expr(pieces) => {
                 self.put(&format!("{RT}::child!("));
@@ -564,6 +654,12 @@ impl<'a> Emitter<'a> {
         }
         Ok(())
     }
+}
+
+/// `<Card>` or `<cards.Card>`.
+fn is_component(name: &str) -> bool {
+    let last = name.rsplit('.').next().unwrap_or_default();
+    name.starts_with(char::is_uppercase) || last.starts_with(char::is_uppercase)
 }
 
 /// React takes an object with `__html`, which Rust cannot write.

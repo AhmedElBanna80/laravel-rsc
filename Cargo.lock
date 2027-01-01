@@ -3173,6 +3173,7 @@ dependencies = [
  "inertia-rsc-build",
  "laravel-rust",
  "serde",
+ "serde_json",
  "tokio",
 ]
 

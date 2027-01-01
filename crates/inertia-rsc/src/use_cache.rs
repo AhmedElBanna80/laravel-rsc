@@ -209,7 +209,7 @@ pub(crate) fn build() -> u64 {
         hasher.finish()
     });
     // While you develop, its texts can change without a build.
-    build ^ crate::quick_texts::version()
+    build ^ crate::quick_markup::version()
 }
 
 /// The functions with `#[use_cache]` that were called, by [`function_of`].
