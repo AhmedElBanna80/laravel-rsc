@@ -208,7 +208,7 @@ pub(crate) fn build() -> u64 {
         }
         hasher.finish()
     });
-    // While you develop, its texts can change without a build.
+    // While you develop, its markup can change without a build.
     build ^ crate::quick_markup::version()
 }
 

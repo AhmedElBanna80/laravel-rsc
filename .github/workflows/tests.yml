@@ -35,6 +35,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace
       - run: cargo test -p inertia-rsc --all-features
+      # Draws markup as a release build does, which must be the same.
+      - run: cargo test -p prop-cases
+        env:
+          INERTIA_RSC_QUICK: 'false'
 
   npm:
     runs-on: ubuntu-latest

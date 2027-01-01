@@ -39,7 +39,12 @@ pub struct Emitter<'a> {
     quick: Option<Vec<Json>>,
     /// How many the current template has.
     holes: usize,
+    /// How many tags of the current template are around the current one.
+    depth: usize,
 }
+
+/// So many tags can be in each other in one template. What reads it allows 128 lists in each other, and a tag is two.
+const DEEPEST: usize = 50;
 
 /// Compiled for a debug build.
 pub struct Quick {
@@ -90,6 +95,7 @@ impl<'a> Emitter<'a> {
             links: Vec::new(),
             quick: None,
             holes: 0,
+            depth: 0,
         }
     }
 
@@ -137,11 +143,14 @@ impl<'a> Emitter<'a> {
         let templates = self.quick.as_mut().expect("only for a debug build");
         let number = templates.len();
         templates.push(Json::Null);
-        let around = std::mem::take(&mut self.holes);
+        let around = (
+            std::mem::take(&mut self.holes),
+            std::mem::take(&mut self.depth),
+        );
         self.put(&format!("{RT}::{name}(\0, ["));
         let template = draw(self)?;
         self.put("])");
-        self.holes = around;
+        (self.holes, self.depth) = around;
         self.quick.as_mut().expect("was there")[number] = template;
         Ok(())
     }
@@ -166,6 +175,11 @@ impl<'a> Emitter<'a> {
     }
 
     fn drawn_element(&mut self, e: &Element) -> Result<Json> {
+        if self.depth == DEEPEST {
+            return self.hole("Hole::node(", |it| {
+                it.template("quick_markup", |it| it.drawn_element(e))
+            });
+        }
         if e.name.is_empty() {
             return Ok(json!(["", [], self.drawn_children(&e.children)?]));
         }
@@ -192,7 +206,10 @@ impl<'a> Emitter<'a> {
     }
 
     fn drawn_children(&mut self, children: &[Child]) -> Result<Json> {
-        children.iter().map(|child| self.drawn(child)).collect()
+        self.depth += 1;
+        let drawn = children.iter().map(|child| self.drawn(child)).collect();
+        self.depth -= 1;
+        drawn
     }
 
     fn put(&mut self, code: &str) {
@@ -200,16 +217,21 @@ impl<'a> Emitter<'a> {
         self.out.push_str(code);
     }
 
+    fn go_to(&mut self, line: usize) {
+        while self.line < line {
+            self.put("\n");
+        }
+    }
+
     fn pieces(&mut self, pieces: &[Piece]) -> Result<()> {
         for piece in pieces {
             match piece {
                 Piece::Rust { code, line, .. } => {
-                    while self.line < *line {
-                        self.put("\n");
-                    }
+                    self.go_to(*line);
                     self.put(code);
                 }
                 Piece::Jsx(element) if self.quick.is_some() => {
+                    self.go_to(element.line);
                     self.template("quick_markup", |it| it.drawn_element(element))?;
                 }
                 Piece::Jsx(element) => self.element(element)?,
@@ -221,9 +243,7 @@ impl<'a> Emitter<'a> {
     fn element(&mut self, e: &Element) -> Result<()> {
         // An element starts on its own source line, so an error in a value
         // written without `{ }` is reported on the right line too.
-        while self.line < e.line {
-            self.put("\n");
-        }
+        self.go_to(e.line);
         let fail = |message: String| {
             Err(Error {
                 message,

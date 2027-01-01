@@ -59,7 +59,8 @@ names the old line.
 
 ## What could go wrong
 
-1. Debug and release draw differently. Against it: the tests of the library and the examples' browser checks run both ways already.
+1. Debug and release draw differently. Against it: both must draw `tests/after.txt` of the fixture, which a release build has written, and the
+   examples' browser checks run both ways.
 2. A new template is put into the holes of another file. Against it: a test with pairs of sources. Where the hash is the same, the old holes with the new template
    must render what a release build of the new source renders; where it must not be the same, it is not.
 3. The debug build or a debug page gets slower. To measure: the build of the largest example, and a page with 1000 rows, before and after.

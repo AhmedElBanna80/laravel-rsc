@@ -18,8 +18,11 @@ async fn drawn(page: fn(u32, Option<&str>, &[&str], Props) -> Node) -> String {
 
 #[tokio::test]
 async fn new_markup_goes_into_the_holes_of_the_running_app() {
+    // Written by a release build, and a debug build draws the same.
+    let wanted = drawn(after::page).await;
+    assert_eq!(wanted.trim_end(), include_str!("after.txt").trim_end());
     let Ok(templates) = std::fs::read_to_string(format!("{MADE}markup.json")) else {
-        // With INERTIA_RSC_QUICK=false, or as a release build.
+        // With INERTIA_RSC_QUICK=false, or in a release build.
         let code = std::fs::read_to_string(format!("{MADE}before.rs")).unwrap();
         assert!(!code.contains("quick"), "{code}");
         return;
@@ -41,7 +44,7 @@ async fn new_markup_goes_into_the_holes_of_the_running_app() {
     // SAFETY: the only test in this process, and nothing else reads the environment yet.
     unsafe { std::env::set_var("INERTIA_RSC_MARKUP", &file) };
     let wait = || std::thread::sleep(Duration::from_millis(15));
-    let (was, wanted) = (drawn(before::page).await, drawn(after::page).await);
+    let was = drawn(before::page).await;
     assert_ne!(was, wanted);
 
     let numbered: BTreeMap<_, _> = templates.iter().enumerate().collect();

@@ -380,6 +380,24 @@ mod tests {
         assert!(!release.contains("quick"), "{release}");
     }
 
+    #[test]
+    fn a_template_starts_on_its_own_line() {
+        let made = quick("<Card\n title=\"x\"\n name={<b>hi</b>}\n>\n\n<i>{a}</i></Card>");
+        let lines: Vec<&str> = made.code.lines().collect();
+        assert!(lines[3].contains("quick_markup("), "{}", made.code);
+        assert!(lines[6].starts_with("a)"), "{}", made.code);
+    }
+
+    /// What reads a template allows 128 lists in each other, and a tag is two.
+    #[test]
+    fn very_deep_markup_is_in_more_than_one_template() {
+        let made = quick(&format!("{}{{1}}{}", "<b>".repeat(120), "</b>".repeat(120)));
+        assert!(made.templates.len() > 1);
+        for template in &made.templates {
+            serde_json::from_str::<serde_json::Value>(template).unwrap();
+        }
+    }
+
     /// Then the running app can draw the second with the holes of the first. What it draws: tests/fixture/tests/quick_markup.rs.
     #[test]
     fn the_name_of_a_module_says_whether_only_markup_has_changed() {
