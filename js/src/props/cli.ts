@@ -2,6 +2,7 @@
 // inertia-rsc init            add the library to the app in this folder
 // inertia-rsc make page Venue   markup, handler, client page and route
 // inertia-rsc doctor          is everything in this app as the library needs it?
+// inertia-rsc upgrade         bring the app to the version of this package
 // inertia-rsc lsp             a language server for .rsx files, which an editor starts
 // inertia-rsc fmt             format the .rsx files, or those that are named
 // inertia-rsc fmt --check     only name those that are not formatted, for CI
@@ -10,7 +11,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { examine, examinePage, type Own } from '../doctor.js';
@@ -19,9 +20,10 @@ import { format, FormatError, optionsFor } from '../format.js';
 import { init, type Outcome } from '../init.js';
 import { serve } from '../lsp.js';
 import { makePage } from '../make.js';
+import { upgrade } from '../upgrade.js';
 import { describe, isWritten, write } from './reader.js';
 
-const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc lsp\n       inertia-rsc fmt [--check] [files or folders]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
+const USAGE = 'Usage: inertia-rsc init [--no-install]\n       inertia-rsc make page Venue [--path /venue]\n       inertia-rsc doctor [--url http://localhost:8000/a-page]\n       inertia-rsc upgrade [--no-install]\n       inertia-rsc lsp\n       inertia-rsc fmt [--check] [files or folders]\n       inertia-rsc props [--check] [--client-dir resources/js/components]';
 
 const { values, positionals } = read(() => parseArgs({
   allowPositionals: true,
@@ -33,6 +35,10 @@ if (values.help || positionals.join() === 'help') {
 }
 if (positionals.join() === 'init') {
   setUp();
+  process.exit();
+}
+if (positionals.join() === 'upgrade') {
+  bringUp();
   process.exit();
 }
 if (positionals[0] === 'make' && positionals[1] === 'page' && positionals.length === 3) {
@@ -124,19 +130,48 @@ function setUp(): void {
   }
   // React's decoder must be of the very version of React.
   const packages = ['react', 'react-dom', 'react-server-dom-webpack'].map((name) => `${name}@${own.peerDependencies[name]}`);
-  const managers: [string, string[]][] = [
-    ['pnpm-lock.yaml', ['pnpm', 'add', '--save-exact']],
-    ['yarn.lock', ['yarn', 'add', '--exact']],
-    ['bun.lock', ['bun', 'add', '--exact']],
-  ];
-  const [name, ...args] = [...(managers.find(([lock]) => existsSync(lock))?.[1] ?? ['npm', 'install', '--save-exact']), ...packages];
-  if (values['no-install']) outcome.left.unshift(`install the packages: ${[name, ...args].join(' ')}`);
-  else if (spawnSync(name!, args, { stdio: 'inherit', shell: process.platform === 'win32' }).status !== 0) {
-    outcome.left.unshift(`the packages could not be installed. Run: ${[name, ...args].join(' ')}`);
-  }
+  const add = { npm: ['install', '--save-exact'], pnpm: ['add', '--save-exact'], yarn: ['add', '--exact'], bun: ['add', '--exact'] }[manager()];
+  install([...add, ...packages], outcome);
 
   report(outcome);
   console.log('\nNext: `npx inertia-rsc make page Venue`, and then your `dev` script.');
+}
+
+function bringUp(): void {
+  const own = ownPackage();
+  let outcome;
+  try {
+    outcome = upgrade(process.cwd(), own);
+  } catch (error) {
+    fail((error as Error).message);
+  }
+  if (outcome.changed.length === 0 && outcome.left.length === 0) {
+    console.log(`The app is at ${own.version}, the version of this command. For the newest one: npx inertia-rsc@latest upgrade`);
+    return;
+  }
+  // It brings the lock file up to date too.
+  if (outcome.changed.includes('package.json')) install(['install'], outcome);
+  report(outcome);
+  if (outcome.byHand.length > 0) console.log(`\nTo change by hand, from ${outcome.from} to ${own.version}, where your app has it:\n${outcome.byHand.map((step) => `  - ${step}`).join('\n')}`);
+  console.log('\nNext: `npx inertia-rsc props`, `cargo build`, which brings Cargo.lock up to date, and `npx inertia-rsc doctor`.');
+}
+
+type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun';
+
+/** What the app installs its packages with. */
+function manager(): Manager {
+  const locks: [string, Manager][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun'], ['bun.lockb', 'bun'], ['package-lock.json', 'npm']];
+  // In a workspace it is in a folder above, but not outside of the repository.
+  const folders = [process.cwd()];
+  while (!existsSync(join(folders.at(-1)!, '.git')) && folders.at(-1) !== dirname(folders.at(-1)!)) folders.push(dirname(folders.at(-1)!));
+  const inside = existsSync(join(folders.at(-1)!, '.git')) ? folders : folders.slice(0, 1);
+  return inside.flatMap((folder) => locks.filter(([lock]) => existsSync(join(folder, lock))))[0]?.[1] ?? 'npm';
+}
+
+function install(args: string[], outcome: Outcome): void {
+  const command = [manager(), ...args].join(' ');
+  if (values['no-install']) outcome.left.unshift(`install the packages: ${command}`);
+  else if (spawnSync(manager(), args, { stdio: 'inherit', shell: process.platform === 'win32' }).status !== 0) outcome.left.unshift(`the packages could not be installed. Run: ${command}`);
 }
 
 function make(name: string): void {

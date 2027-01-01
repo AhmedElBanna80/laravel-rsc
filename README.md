@@ -35,7 +35,7 @@ install it from this repository.
 1. **Install it.** The second command changes the files of your app; look at them with `git diff`.
 
    ```sh
-   npm install inertia-rsc
+   npm install --save-exact inertia-rsc
    npx inertia-rsc init
    ```
 
@@ -158,6 +158,21 @@ To do it by hand, or to check it:
 The client folder is `resources/js/components`. When there are files in it that are no client components,
 `init` takes `resources/js/client`: the same path in `.client_dir(...)` in `build.rs` and in `clientDir` in
 `vite.config.ts`.
+
+### A new version
+
+The version is in `package.json` and twice in `Cargo.toml`, and all must agree. This changes them together, from the newest version or
+one that you name, from 1.25.0 on, as in `inertia-rsc@1.25.0`:
+
+```sh
+npx inertia-rsc@latest upgrade
+```
+
+- It writes the exact versions, and that of React where this library needs another one. Then it installs the packages (`--no-install` leaves that to you). After that, run `npx inertia-rsc props` and `cargo build`, which brings `Cargo.lock` up to date.
+- It tells what your app may have to change by hand between the two versions.
+- It stops, before it changes anything, when a file that it would change has changes that are not committed, so that `git diff` shows what it did. Without git it cannot know.
+- It also stops when the app is on another version of Laravel than this library needs, when the app has a newer version of the library already, and when `package.json` or `Cargo.toml` does not have the library.
+- What is not written as a version, such as a folder, is left to you, and it says so.
 
 ### How large the scripts are
 
@@ -333,7 +348,7 @@ test('a venue can be a favorite', async ({ page }) => {
 - `barriers(page, axe)` looks with [axe](https://github.com/dequelabs/axe-core) for what keeps people from using the page as it is now:
   a picture without a text, a button without a name, a text that is hard to read. It first waits for what is moving to end. `found` has what is wrong, and `undecided`
   what you have to look at yourself. It does not look into frames, and no tool finds everything.
-- Both that wait take `{ timeout }` in milliseconds as their last argument.
+- `hydrated` and `streamed` take `{ timeout }` in milliseconds as their last argument.
 - `instant` shows [what a click has on screen at once](#pages-that-appear-at-once).
 
 Put it in `tests/browser/venue.spec.ts`. Playwright needs a browser once, `npx playwright install chromium`, and has to know where the app is:
@@ -799,7 +814,7 @@ yours for `pre` needs `tabIndex={0}` itself.
 **What has no name.** The build warns in the terminal, with file and line, about an `<img>` without `alt`, and about a button, a link or a field
 that has no name, such as `<button><svg>…</svg></button>`. It says nothing when it cannot know: with an expression, a
 spread or a component in it, or, unless it is a picture, in a component of yours that may bring the name. For a button or a field with an `id`, a `<label>` can be anywhere. A field
-must also be in a `<form>`, or another element that cannot be in a `<label>` of another file. What is hidden is left out, and so is what
+must also be in a `<form>`, or another element that cannot be in a `<label>` of another file, but not an `<input>` of the type `button` or `image`. What is hidden is left out, and so is what
 Markdown writes itself. If it is meant so, say why in a comment on the same line, or alone on the line above:
 
 ```rust

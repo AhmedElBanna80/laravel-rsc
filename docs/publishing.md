@@ -17,12 +17,13 @@ These steps are left to the author, because they cannot be undone or are a choic
    uses the library.
 5. **Allow it:** `publish = true` in `[workspace.package]`, and remove `"private": true`
    from `package.json`.
-6. **Run everything once more:** `cargo test --workspace`, `npm test`,
+6. **What must an app change by hand?** It is in `CHANGES` in `js/src/upgrade.ts`, which `npx inertia-rsc upgrade` tells.
+7. **Run everything once more:** `cargo test --workspace`, `npm test`,
    `examples/venues/run.sh` in both modes, `tests/fresh-app/run.sh`, `tests/starter/run.sh`. Then commit and tag:
    cargo does not publish changes that are not committed.
    A pushed tag `v1.24.0` makes a release on GitHub with the crates, the npm package and the editor's extension as files
    (`.github/workflows/release.yml`). It publishes nothing. The tag must be the version in `Cargo.toml`, `package.json` and
    `editors/vscode/package.json` (the test of `editors/zed` compares its own), on a commit of `master` for which `Tests` has passed on GitHub. They
    start with each merge: wait for them, then push the tag. If it was too early, run the release again.
-7. **Publish:** `cargo publish -p inertia-rsc-macros -p inertia-rsc-build -p inertia-rsc`,
+8. **Publish:** `cargo publish -p inertia-rsc-macros -p inertia-rsc-build -p inertia-rsc`,
    then `npm publish`. A version can be withdrawn afterwards, not replaced.

@@ -152,6 +152,7 @@ fn nothing_is_said_when_it_is_not_sure() {
 fn one_place_can_be_allowed_with_a_reason() {
     assert_silent("{/* allow-unnamed: the script of the map names it */}\n<button />");
     assert_silent("{/* allow-unnamed: the map names it */}<button />");
+    assert_silent("{ /* allow-unnamed: the map names it */ }\n<button />");
     for without in [
         "{/* allow-unnamed: */}<button />",
         "{/* allow-unnamed: the map */}<button />\n<button />",

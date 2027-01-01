@@ -335,7 +335,7 @@ means is in each issue.
 - [x] Warnings of the build are on the page while you develop (#99): a TypeScript error in a client component, because of which Rust does not
       check what the component is given. Not the warnings of the Rust compiler, which are in the terminal.
 - [x] The `.rsx` compiler warns about markup that keeps people from using a page (#102).
-- [ ] A command brings an app to a new version of the library (#104).
+- [x] A command brings an app to a new version of the library (#104).
 
 ## Not in the list
 
