@@ -199,12 +199,13 @@ line in your `.rsx` file, until it is repaired.
 
 - Start only Vite then, not the app. The command must start with `cargo run`; its options are used
   for the build too.
-- **A change of only a text or a plain attribute, such as `className`, is on the page in 0.1 to 0.4 seconds**, before the app is built
-  again. Vite gives the new text to the running app, and the build follows as always. Only a debug build can do this: a release
-  build has its texts in the program. It works for what is written in the markup of an `.rsx` or Markdown file, and not for a text
-  in Rust code, such as `{format!("…")}`, or for what a client component is given, whose type is checked. While a change of Rust code is
-  still being built, a new text is shown with the old code for a moment. A `build.rs` that is slow, or that makes something else without
-  cargo, turns this off, and Vite says so. Not tried on Windows.
+- **A change of only the markup is on the page in less than half a second**, before the app is built again: new, other and removed tags,
+  also around `{…}` and components, texts, and plain attributes such as `className`. Vite gives the running app the new markup, and the
+  build follows as always. Only a debug build can do this: a release build has its markup in the program.
+- **These still wait for the build:** Rust code, also a new, changed or moved `{…}`; components and their props; a tag around the only
+  `{…}` or component in a `<Suspense>`; the first child of a component that had none; headings in Markdown; and everything around the markup. While a change
+  of Rust code is still being built, new markup is shown with the old code for a moment. A `build.rs` that is slow, or that makes
+  something else without cargo, turns this off, and Vite says so. Not tried on Windows.
 - Any other change in the movie app is on the page after about 4 seconds, half of it for
   the build. Put `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`: it made that
   build about a third faster.

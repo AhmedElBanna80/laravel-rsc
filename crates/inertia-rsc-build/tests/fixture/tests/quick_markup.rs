@@ -18,7 +18,7 @@ async fn drawn(page: fn(u32, Option<&str>, &[&str], Props) -> Node) -> String {
 
 #[tokio::test]
 async fn new_markup_goes_into_the_holes_of_the_running_app() {
-    let Ok(templates) = std::fs::read_to_string(format!("{MADE}texts.json")) else {
+    let Ok(templates) = std::fs::read_to_string(format!("{MADE}markup.json")) else {
         // With INERTIA_RSC_QUICK=false, or as a release build.
         let code = std::fs::read_to_string(format!("{MADE}before.rs")).unwrap();
         assert!(!code.contains("quick"), "{code}");
@@ -39,7 +39,7 @@ async fn new_markup_goes_into_the_holes_of_the_running_app() {
 
     let file = std::env::temp_dir().join(format!("quick-markup-{}.json", std::process::id()));
     // SAFETY: the only test in this process, and nothing else reads the environment yet.
-    unsafe { std::env::set_var("INERTIA_RSC_TEXTS", &file) };
+    unsafe { std::env::set_var("INERTIA_RSC_MARKUP", &file) };
     let wait = || std::thread::sleep(Duration::from_millis(15));
     let (was, wanted) = (drawn(before::page).await, drawn(after::page).await);
     assert_ne!(was, wanted);

@@ -1,6 +1,6 @@
 //! While you develop, a change of the markup in an `.rsx` file is on the page before the app is built again. In a debug build each piece of
 //! markup is a template, and what only Rust can make are its holes. Vite writes new templates for the same holes into a file, see
-//! quick-texts.ts. In a release build there are no templates, and no file is read.
+//! quick-markup.ts. In a release build there are no templates, and no file is read.
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
@@ -13,7 +13,7 @@ use crate::rust_rsc::{el, fragment, text, IntoNode, Node, Props, Value};
 
 /// Vite sets it for the app that it starts.
 static FILE: LazyLock<Option<String>> = LazyLock::new(|| {
-    let file = std::env::var("INERTIA_RSC_TEXTS").ok();
+    let file = std::env::var("INERTIA_RSC_MARKUP").ok();
     file.filter(|_| cfg!(debug_assertions))
 });
 

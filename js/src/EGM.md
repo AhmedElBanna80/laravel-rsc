@@ -51,7 +51,7 @@ The options of the plugin are `clientDir`, `lazy`, `keepPages`, `offline`, `imag
 | Extend Inertia's requests | `http.ts` around `files.ts` (pages as files) and `cdn.ts` (addresses for a CDN) |
 | Move between pages | `link.tsx`, `shells.ts` (fetched in advance), `slots.tsx` and `slot-state.ts` (a page in a page), `pages.tsx` (pages that keep their state), `long-list.ts`, `on-screen.ts`, `announcer.ts` |
 | Find the components | `vite.ts`, [props/reader.ts](props/EGM.md). `clients.ts` and `image-loader.ts` are places that the plugin fills |
-| Build Rust in development | `rust.ts`, `quick-texts.ts` (shows changed texts before the build) |
+| Build Rust in development | `rust.ts`, `quick-markup.ts` (shows changed markup before the build) |
 | Serve editors | `lsp.ts`, `editor.ts`, `analyzer.ts` (rust-analyzer), `rust-view.ts`, `format.ts`, `messages.ts`, `process-group.ts` |
 | Change or check an app | `init.ts`, `make.ts`, `doctor.ts` |
 
@@ -68,7 +68,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 | `X-Rsc-Action`, `_rsc_action`, `_rsc_args`, `$args`, `$form` | actions.ts:`run`, `bodyOf`, action.ts:`formFields`, arguments.ts:`query`, `ARGS` | call.rs:`x-rsc-action`, `ACTION`, `ARGS`, `ARGS_FIELD`, actions.rs:`MARK` |
 | An action in the content: its id, a space, and the bound arguments as JSON | registry.ts:`parseId` | actions.rs:`row` |
 | The first line of an answer to an action, which has `X-Rsc-Action` too, with `result`, `redirect`, `state`, `page` and `content` | actions.ts:`run` | stream.rs:`ACTION`, `answer`, `with_page`, middleware.rs:`answer` |
-| `texts.json`, in the folder `rsx` | quick-texts.ts:`readTexts` | inertia-rsc-build/src/lib.rs:`texts.json` |
+| `markup.json`, in the folder `rsx` | quick-markup.ts:`readTemplates` | inertia-rsc-build/src/lib.rs:`markup.json` |
 | `__rsc`, the rows in the document | rows.ts:`followDocument` | stream.rs:`after_html` |
 | `<!--rsc-html:…-->`, `done`, `gone`, and the message in `$rsc` | server.tsx:`renderPages`, `DONE`, `GONE`, `Message` | node.rs:`STORED`, `take_mark`, `DONE`, `GONE`, `ask` |
 | The id of the content as the `nonce` of a script, until Rust puts the real one there. The text must be the same to the letter, or a content security policy stops the scripts | server-inserted.ts:`NoncePlace`, server.tsx:`nonce` | middleware.rs:`place_of_nonce`, `with_nonce`, stream.rs:`nonce_attribute` |
@@ -82,7 +82,7 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 | `inertia-rsc-files`, the mark in an exported `404.html` | mount.tsx:`inertia-rsc-files` | export.rs:`knows_files` |
 | `/_image`, and the allowed widths | image.tsx:`optimized`, `SMALL`, `DEVICES` | images.rs:`PATH`, `WIDTHS` |
 | Cookie `rsc_consent` | third-parties.tsx:`COOKIE` | consent.rs:`NAME` |
-| `INERTIA_RSC_TEXTS`, a file with the changed texts by module and number. The app looks again after 10 ms, and Vite must wait longer before it tells the browser | rust.ts:`serveRust`, quick-texts.ts:`give`, `SEEN` | quick_texts.rs:`FILE`, `Texts`, `LOOK_AGAIN` |
+| `INERTIA_RSC_MARKUP`, a file with the changed templates by module and number. The app looks again after 10 ms, and Vite must wait longer before it tells the browser | rust.ts:`serveRust`, quick-markup.ts:`give`, `SEEN` | quick_markup.rs:`FILE`, `Templates`, `LOOK_AGAIN` |
 | What the generated TypeScript imports and extends | action.ts:`serverAction`, navigation.ts:`Addresses` | typescript.rs:`HEAD`, links.rs:`declaration` |
 | `app-routes.d.ts`, in the folder `server` | props/reader.ts:`ADDRESSES` | links.rs:`FILE`, typescript.rs:`FOLDER` |
 | `client-props.json`: its format `1`, and the hash of a file, which is FNV-1a without the `\r` of a line end | props/reader.ts:`FORMAT`, `Shape`, `describe`, `hash` | inertia-rsc-build/src/manifest.rs:`FORMAT`, `parse`, `file_hash`, inertia-rsc-build/src/lib.rs:`client_components` |
@@ -201,8 +201,8 @@ Change these on both sides, in one commit. Add what is missing: no other file ha
 
 - The plugin writes `client-props.json` beside `clientDir`. [vite.ts:`inertiaRsc`]
 - With `serve`, it runs Cargo and the app, and ends both when Vite ends. [rust.ts:`serveRust`]
-- `quick-texts.ts` runs the app's compiled `build.rs`, and has a temporary folder. After two runs that were too slow or made something
-  else, it leaves that `build.rs` alone. [quick-texts.ts:`QuickTexts`, `TRIES`]
+- `quick-markup.ts` runs the app's compiled `build.rs`, and has a temporary folder. After two runs that were too slow or made something
+  else, it leaves that `build.rs` alone. [quick-markup.ts:`QuickMarkup`, `TRIES`]
 - The language server builds the app with Cargo, and starts `rust-analyzer` and `rustfmt`.
   [lsp.ts:`Check`, `serve`; analyzer.ts:`Analyzer`; format.ts:`rustfmt`]
 - `init` and `makePage` write files of the app. [init.ts:`init`; make.ts:`makePage`]

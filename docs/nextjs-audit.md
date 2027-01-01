@@ -22,7 +22,7 @@ What Laravel, Inertia and Vite do was read in their documentation or source, and
 
 | Next.js | Here |
 |---|---|
-| Fast Refresh | A changed text or plain attribute of the markup is on the page in 0.1 to 0.4 seconds. Other changes still wait for the build |
+| Fast Refresh | A new tag, a changed text or a plain attribute is on the page in less than half a second. Rust code and components still wait for the build |
 | `basePath` with `output: 'export'` | `export_pages_under`. Not tried with a real host |
 
 ## Built in 1.21

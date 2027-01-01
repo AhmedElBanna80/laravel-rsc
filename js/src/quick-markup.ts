@@ -1,30 +1,30 @@
-// While you develop: a text or a plain attribute that you change in an `.rsx` file is on the page before the Rust app is
-// built again. The app's own `build.rs` compiles the file, without cargo. When only texts differ from what the running
-// app was built from, the app gets them in a file: see quick_texts.rs. The build follows as always.
+// While you develop: a tag, a text or a plain attribute that you change in an `.rsx` file is on the page before the Rust app is
+// built again. The app's own `build.rs` compiles the file, without cargo. When only markup differs from what the running
+// app was built from, the app gets it in a file: see quick_markup.rs. The build follows as always.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-/** By module, whose name has what its code is without the texts. */
-type Texts = Record<string, string[]>;
+/** By module, whose name has what its code is without the markup. Each template is JSON that only the app reads. */
+type Templates = Record<string, string[]>;
 
 /** A `build.rs` can do more than compile `.rsx` files. One that takes longer is not run here again. */
 const TOO_LONG = 1_000;
 /** So often a `build.rs` is tried. Not after each build: what it writes into `src` would start the next one, without end. */
 const TRIES = 2;
-/** The app looks for new texts again after 10 ms. */
+/** The app looks for new templates again after 10 ms. */
 const SEEN = 15;
 
-const isSame = (one: Texts, other: Texts): boolean => {
+const isSame = (one: Templates, other: Templates): boolean => {
   const [modules, others] = [Object.keys(one), Object.keys(other)];
   return modules.length === others.length && modules.every((module) => module in other);
 };
 
-const readTexts = (out: string): Texts | undefined => {
+const readTemplates = (out: string): Templates | undefined => {
   try {
-    return JSON.parse(readFileSync(join(out, 'rsx/texts.json'), 'utf8')) as Texts;
+    return JSON.parse(readFileSync(join(out, 'rsx/markup.json'), 'utf8')) as Templates;
   } catch {
     return undefined; // For example a release build.
   }
@@ -38,18 +38,18 @@ export function buildScriptIn(messages: string, root: string): { program: string
   return made && ran && { program: made.filenames[0], out: ran.out_dir };
 }
 
-export class QuickTexts {
+export class QuickMarkup {
   readonly #root: string;
-  readonly #work = mkdtempSync(join(tmpdir(), 'inertia-rsc-texts-'));
+  readonly #work = mkdtempSync(join(tmpdir(), 'inertia-rsc-markup-'));
   /** The app is told where this is. */
-  readonly file = join(this.#work, 'texts.json');
+  readonly file = join(this.#work, 'markup.json');
   #program: string | undefined;
   /** Of `build.rs` as it is now: it was fit for this, or how often it was not. */
   #tried: { version: string; isFit: boolean; times: number; late: number } | undefined;
   readonly #say: (line: string) => void;
   /** What the newest build has, and what the running app has. */
-  #built: Texts | undefined;
-  #running: Texts | undefined;
+  #built: Templates | undefined;
+  #running: Templates | undefined;
 
   constructor(root: string, say: (line: string) => void = () => {}) {
     this.#root = root;
@@ -58,7 +58,7 @@ export class QuickTexts {
 
   hasBuilt(messages: string): void {
     const script = buildScriptIn(messages, this.#root);
-    this.#built = script && readTexts(script.out);
+    this.#built = script && readTemplates(script.out);
     this.#program = this.#built && this.#isFit(script!.program) ? script!.program : undefined;
   }
 
@@ -72,25 +72,25 @@ export class QuickTexts {
     // The second time is for a file that was saved between the build and this.
     if (!tried.isFit && tried.times < TRIES) {
       tried.times++;
-      const texts = this.#compile(program);
-      tried.isFit = !!texts && JSON.stringify(texts) === JSON.stringify(this.#built);
+      const made = this.#compile(program);
+      tried.isFit = !!made && JSON.stringify(made) === JSON.stringify(this.#built);
       if (!tried.isFit && tried.times === TRIES) this.#giveUp();
     }
     return tried.isFit;
   }
 
   #giveUp(): void {
-    this.#say('inertia-rsc: a changed text is on the page after the build, and not before it. Either `build.rs` is slow or makes something else without cargo, or files were saved during the builds. It is tried again when `build.rs` has changed, or after a restart');
+    this.#say('inertia-rsc: changed markup is on the page after the build, and not before it. Either `build.rs` is slow or makes something else without cargo, or files were saved during the builds. It is tried again when `build.rs` has changed, or after a restart');
   }
 
   /** What the files have now. `null` when it took too long. */
-  #compile(program: string): Texts | null | undefined {
+  #compile(program: string): Templates | null | undefined {
     const { status, error } = spawnSync(program, { cwd: this.#root, env: { ...process.env, OUT_DIR: this.#work, PROFILE: 'debug', CARGO_MANIFEST_DIR: this.#root }, stdio: 'ignore', timeout: TOO_LONG });
     if (error) return null;
-    return status === 0 ? readTexts(this.#work) : undefined;
+    return status === 0 ? readTemplates(this.#work) : undefined;
   }
 
-  /** From here on the app has the texts of its build. */
+  /** From here on the app has the markup of its build. */
   starts(): void {
     this.#running = this.#built;
     rmSync(this.file, { force: true });
@@ -100,8 +100,8 @@ export class QuickTexts {
   async give(): Promise<boolean> {
     const running = this.#running;
     if (running === undefined || this.#program === undefined) return false;
-    const texts = this.#compile(this.#program);
-    if (texts === null) {
+    const made = this.#compile(this.#program);
+    if (made === null) {
       // A busy computer, perhaps. It is tried once more, after the next build. Each time costs a second.
       this.#program = undefined;
       const tried = this.#tried!;
@@ -109,10 +109,10 @@ export class QuickTexts {
       tried.times = ++tried.late < TRIES ? TRIES - 1 : TRIES;
       if (tried.late === TRIES) this.#giveUp();
     }
-    if (texts) this.#tried!.late = 0;
-    if (!texts || !isSame(texts, running)) return false;
-    const changed = Object.entries(texts).flatMap(([module, now]) => {
-      const entries = now.flatMap((text, number) => (text === running[module]![number] ? [] : [[number, text] as const]));
+    if (made) this.#tried!.late = 0;
+    if (!made || !isSame(made, running)) return false;
+    const changed = Object.entries(made).flatMap(([module, now]) => {
+      const entries = now.flatMap((template, number) => (template === running[module]![number] ? [] : [[number, template] as const]));
       return entries.length === 0 ? [] : [[module, Object.fromEntries(entries)] as const];
     });
     // As a whole: the app may read it at any time.

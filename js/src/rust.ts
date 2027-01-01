@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { normalizePath, type ViteDevServer } from 'vite';
 
-import { QuickTexts } from './quick-texts.js';
+import { QuickMarkup } from './quick-markup.js';
 
 export const CHANGED = 'inertia-rsc:rust';
 /** For a server that does not say that it is running. */
@@ -79,11 +79,11 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
   // runs, without what Cargo's own settings give to `cargo run`.
   let program: string | undefined;
   let hasMistake = false;
-  const quick = new QuickTexts(root, (line) => logger.info(line, { timestamp: true }));
+  const quick = new QuickMarkup(root, (line) => logger.info(line, { timestamp: true }));
   let isReady = false;
   const isRunning = () => app !== undefined && app.exitCode === null && app.signalCode === null;
 
-  const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio, env: { ...process.env, INERTIA_RSC_TEXTS: quick.file } });
+  const run = ([name, ...args]: string[], stdio: 'pipe' | ['inherit', 'pipe', 'pipe']) => spawn(name!, args, { cwd: root, stdio, env: { ...process.env, INERTIA_RSC_MARKUP: quick.file } });
 
   const stop = () =>
     new Promise<void>((resolve) => {
@@ -187,7 +187,7 @@ export function serveRust(server: ViteDevServer, serve: string, props: string): 
       // The browser takes the message about a mistake away when it is told.
       if (!(await given) || closed || !isReady || hasMistake) return;
       tell();
-      logger.info(`inertia-rsc: new texts are on the page after ${Math.round(performance.now() - began)} ms, and the build follows`, { timestamp: true });
+      logger.info(`inertia-rsc: the new markup is on the page after ${Math.round(performance.now() - began)} ms, and the build follows`, { timestamp: true });
     }, 30);
   };
   for (const event of ['add', 'change', 'unlink'] as const) server.watcher.on(event, changed);

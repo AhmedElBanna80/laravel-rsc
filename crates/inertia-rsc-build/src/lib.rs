@@ -46,7 +46,7 @@ pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
     emit::Emitter::new(clients, &pieces).file()
 }
 
-/// The same for a debug build, whose markup can change without a build: see quick-texts.ts.
+/// The same for a debug build, whose markup can change without a build: see quick-markup.ts.
 fn compile_quick(source: &str, clients: &Manifest, module: &str) -> Result<emit::Quick, Error> {
     let pieces = parse::Parser::new(source).file()?;
     emit::Emitter::new(clients, &pieces).quick_file(module)
@@ -205,7 +205,7 @@ impl Compiler {
         // So that this repository tests what a release build gets.
         println!("cargo:rerun-if-env-changed=INERTIA_RSC_QUICK");
         let quick = is_debug && env::var("INERTIA_RSC_QUICK").as_deref() != Ok("false");
-        let mut texts = BTreeMap::new();
+        let mut templates = BTreeMap::new();
         println!("cargo:rerun-if-changed={}", self.source_dir.display());
         for path in files(&self.source_dir, &["rsx", "mdx"])? {
             println!("cargo:rerun-if-changed={}", path.display());
@@ -237,7 +237,7 @@ impl Compiler {
             let code = if quick && !source.contains('\0') {
                 let name = module.to_string_lossy();
                 let made = compile_quick(&source, &clients, &name).map_err(failed)?;
-                texts.insert(made.module, made.templates);
+                templates.insert(made.module, made.templates);
                 made.code
             } else {
                 compile(&source, &clients).map_err(failed)?
@@ -255,7 +255,7 @@ impl Compiler {
             fs::write(compiled, code)?;
         }
         if quick {
-            fs::write(out_dir.join("texts.json"), serde_json::to_vec(&texts)?)?;
+            fs::write(out_dir.join("markup.json"), serde_json::to_vec(&templates)?)?;
         }
         println!("cargo:rustc-env=INERTIA_RSC_BUILD={}", clients.build);
         Ok(())

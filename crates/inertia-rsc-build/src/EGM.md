@@ -32,6 +32,8 @@ The steps for one file:
 - `Parser::file` gives the `Piece`s. [parse.rs: `Parser`, `file`, `Piece`, `Element`, `Attr`, `AttrValue`, `Child`]
 - `Emitter::file` writes normal code. `Emitter::quick_file` writes code for a debug build, as `Quick`.
   [emit.rs: `Emitter`, `file`, `quick_file`, `Quick`]
+  - `template` writes a call with the template of a piece of markup, as JSON, and its holes: what only Rust can make. `drawn` makes the
+    JSON, and `hole` the code. `crates/inertia-rsc/src/quick_markup.rs` draws it. [emit.rs: `template`, `drawn`, `hole`]
 - `Manifest::parse` and `Manifest::stale` read `client-props.json` and compare it with the files. `built_in` has the props of `Link`,
   `Head`, `Form`, `Image`, `Slot` and `Script`. [manifest.rs: `Manifest`, `parse`, `stale`, `built_in`]
 - `to_rsx` translates an `.mdx` file, with the options in `Wishes`. [mdx.rs: `to_rsx`, `Wishes`]
@@ -62,6 +64,12 @@ The steps for one file:
 - Lines of text are joined with one space, and empty lines are dropped. Spaces in a line stay. [parse.rs: `collapse`]
 - A `}` or a lone `<` in text, an unknown entity, and a name that is set twice are errors.
   [parse.rs: `children`, `entities`, `element`]
+
+### Debug builds
+
+- The name of a module has a hash of its code without the templates. The same hash must mean: the same holes, in the same order, with the
+  same code. Otherwise a running app puts a value into the wrong place. [emit.rs: `quick_file`]
+- Both builds must draw the same. What is checked or read in one way for a release build is so in a template. [emit.rs: `check_html`, `drawn_element`]
 
 ### Tags
 
@@ -113,7 +121,7 @@ in backticks. When you find one that is missing there, add it.
 ## Side Effects
 
 - Removes the folder `rsx` in `OUT_DIR` and makes it again, with one `.rs` file for each source. [lib.rs: `run_to`]
-- In a debug build it also writes `rsx/texts.json`, for texts that change without a build. `INERTIA_RSC_QUICK=false` turns that
+- In a debug build it also writes `rsx/markup.json`, with the templates of the markup: a running app can be given others without a build. `INERTIA_RSC_QUICK=false` turns that
   off. [lib.rs: `run_to`]
 - Reads `OUT_DIR`, `PROFILE` and `INERTIA_RSC_QUICK`. [lib.rs: `run`, `run_to`]
 - Tells cargo which files to watch, and sets `INERTIA_RSC_BUILD`, which `inertia_rsc::install!` needs.

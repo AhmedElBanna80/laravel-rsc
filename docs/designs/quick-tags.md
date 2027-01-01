@@ -47,11 +47,11 @@ quick_markup("venues 5f3a…", 0, "[\"p\",[[\"className\",\"card\"],0],[[\"b\",[
 - **The running app** parses a template once, and builds its nodes with the same functions as a release build, which also look at `key`, `ref` and `style`.
 - **A text or a plain attribute** is part of a template. `quick` and `quick_text` go.
 - **Mistakes** in the markup are found by the same compiler, before a template is given to the app. Then nothing is given, and the build shows the error.
-- **Vite** stays as it is: `texts.json` has templates instead of texts, by module and number.
+- **Vite** stays as it is: `markup.json` has templates instead of texts, by module and number.
 
 ## What still waits for the build, in the README
 
-Rust code, components and their props, the first child of a component and the direct child of a `<Suspense>`, a heading in Markdown, and anything outside markup.
+Rust code, components and their props, the first child of a component that had none, a tag around the only `{…}` or component in a `<Suspense>`, a heading in Markdown, and anything outside markup.
 
 A tag around a client component makes a new one of it, so it loses its state, as it does after a build today. Until the build is done, an error when a page is drawn
 names the old line.

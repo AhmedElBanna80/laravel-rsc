@@ -22,25 +22,36 @@ try {
   const title = (text) => happens(page.waitForFunction((text) => document.querySelector('h1')?.textContent === text, text, { timeout: 60_000 }));
   const overlay = page.locator('vite-error-overlay');
 
-  // Only texts change, so they are there while the program is still the one from before.
+  // Only markup changes, so it is there while the program is still the one from before.
   const program = new URL('../../../target/debug/movies', import.meta.url);
   const shows = (selector, text) => happens(page.waitForFunction(([selector, text]) => document.querySelector(selector)?.textContent === text, [selector, text], { timeout: 60_000 }));
+  let took = '';
   const isQuick = async (from, to, selector, text) => {
     const old = statSync(program).mtimeMs;
+    const began = Date.now();
     save(from, to);
-    return (await shows(selector, text)) && statSync(program).mtimeMs === old;
+    const isThere = await shows(selector, text);
+    took = `${Date.now() - began} ms`;
+    return isThere && statSync(program).mtimeMs === old;
   };
-  check('a changed text is there before the app is built again', await isQuick(HEADING, '<h1>Movies “now” 🎬</h1>', 'h1', 'Movies “now” 🎬'));
-  check('also in what is cached', await isQuick('<h2>Most loved</h2>', '<h2>Loved by all</h2>', '.most-loved h2', 'Loved by all'));
-  check('and an attribute of a plain tag', await isQuick('<aside className="most-loved">', '<aside className="best">', '.best h2', 'Most loved'));
-  const built = statSync(program).mtimeMs;
-  for (const end = Date.now() + 60_000; Date.now() < end && statSync(program).mtimeMs === built; ) await page.waitForTimeout(100);
-  await page.waitForTimeout(3000); // It starts.
-  check('the build follows, and the page stays', (await shows('.best h2', 'Most loved')) && (await page.evaluate(() => window.__same === true)) && statSync(program).mtimeMs !== built);
+  const isBuilt = async () => {
+    const built = statSync(program).mtimeMs;
+    for (const end = Date.now() + 60_000; Date.now() < end && statSync(program).mtimeMs === built; ) await page.waitForTimeout(100);
+    await page.waitForTimeout(3000); // It starts.
+    return statSync(program).mtimeMs !== built;
+  };
+  check('a changed text is there before the app is built again', await isQuick(HEADING, '<h1>Movies “now” 🎬</h1>', 'h1', 'Movies “now” 🎬'), took);
+  check('also in what is cached', await isQuick('<h2>Most loved</h2>', '<h2>Loved by all</h2>', '.most-loved h2', 'Loved by all'), took);
+  check('and an attribute of a plain tag', await isQuick('<aside className="most-loved">', '<aside className="best">', '.best h2', 'Most loved'), took);
+  check('the build follows, and the page stays', (await isBuilt()) && (await shows('.best h2', 'Most loved')) && (await page.evaluate(() => window.__same === true)));
+  check('a new tag is there before the build', await isQuick(HEADING, '<h1><b>Films</b></h1>', 'h1 > b', 'Films'), took);
+  const summary = await page.locator('.card p:not(.muted)').first().textContent();
+  check('also one around Rust code', await isQuick('<p>{&movie.summary}</p>', '<blockquote><p>It is: {&movie.summary}</p></blockquote>', '.card blockquote > p', `It is: ${summary}`), took);
+  check('and the page is the same after the build', (await isBuilt()) && (await shows('.card blockquote > p', `It is: ${summary}`)));
 
   const began = Date.now();
-  save(HEADING, '<h1><b>Films</b></h1>');
-  check('a change to markup shows by itself', await title('Films'), `${((Date.now() - began) / 1000).toFixed(1)} s`);
+  save(HEADING, '<h1>{"FILMS".to_lowercase()}</h1>');
+  check('a change of Rust code shows by itself', await title('films'), `${((Date.now() - began) / 1000).toFixed(1)} s`);
   const kept = async () => (await page.evaluate(() => window.__same === true)) && (await page.getByRole('searchbox').inputValue()) === 'heat';
   check('what was typed is still there, on the same document', await kept());
 
