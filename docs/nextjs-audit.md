@@ -473,7 +473,7 @@ metadata, `after`, `refresh`, error boundaries, Fast Refresh. See [from-nextjs.m
 | `architecture/accessibility` | Here | Page changes are read out by `announcer.ts`. Lint rules for JSX do not read `.rsx`: the browser checks of the examples use axe instead |
 | `architecture/fast-refresh` | Vite | `@vitejs/plugin-react`; for `.rsx`, the option `serve` |
 | `architecture/nextjs-compiler` | Not for us | SWC. Here `.rsx` is compiled by `inertia-rsc-build`, and `.tsx` by Vite |
-| `architecture/supported-browsers` | Vite | `build.target` |
+| `architecture/supported-browsers` | Vite | `build.target`. Tested each week in Chromium 112 and Firefox 113 |
 | `community` | Not for us | About the Next.js project |
 | `community/contribution-guide` | Not for us | About the Next.js project |
 | `community/rspack` | Not for us | Another bundler for Next.js |

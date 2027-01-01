@@ -30,6 +30,7 @@ reach it.
   in its `.json` files
 - since 1.22: `export_pages_under`
 - since 1.23: `#[page_query]`, its `href` and its `Default`
+- since 1.24: an enum without data and with `#[typescript]` as the prop of a client component, and `Clone` of `Action`
 - `cached`, `update_tag` and `revalidate_tag`, since 1.1. `#[use_cache]`, `cache_tag`,
   `cache_life`, `CacheLife` and `#[derive(CacheProps)]`, since 1.2. How they are stored is not covered:
   after an update, cached data may be made again
@@ -53,6 +54,7 @@ reach it.
 - since 1.8: `inertia-rsc/playwright`, `useServerInsertedHTML`, `loader` of `<Image>`, and `imageLoader` and
   `webVitalsAttribution` of the plugin. The texts of warnings are not covered
 - since 1.23: `href` of `inertia-rsc/navigation`
+- since 1.24: `scriptLimit` of the plugin. The text with the sizes is not covered
 - the command `inertia-rsc props`, with `--check` and `--client-dir`
 
 **In `.rsx` files**
