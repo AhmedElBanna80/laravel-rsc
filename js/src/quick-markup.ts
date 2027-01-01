@@ -43,6 +43,8 @@ export class QuickMarkup {
   readonly #work = mkdtempSync(join(tmpdir(), 'inertia-rsc-markup-'));
   /** The app is told where this is. */
   readonly file = join(this.#work, 'markup.json');
+  /** In milliseconds. A test sets it, so that it does not depend on how busy the computer is. */
+  tooLong = TOO_LONG;
   #program: string | undefined;
   /** Of `build.rs` as it is now: it was fit for this, or how often it was not. */
   #tried: { version: string; isFit: boolean; times: number; late: number } | undefined;
@@ -85,7 +87,7 @@ export class QuickMarkup {
 
   /** What the files have now. `null` when it took too long. */
   #compile(program: string): Templates | null | undefined {
-    const { status, error } = spawnSync(program, { cwd: this.#root, env: { ...process.env, OUT_DIR: this.#work, PROFILE: 'debug', CARGO_MANIFEST_DIR: this.#root }, stdio: 'ignore', timeout: TOO_LONG });
+    const { status, error } = spawnSync(program, { cwd: this.#root, env: { ...process.env, OUT_DIR: this.#work, PROFILE: 'debug', CARGO_MANIFEST_DIR: this.#root }, stdio: 'ignore', timeout: this.tooLong });
     if (error) return null;
     return status === 0 ? readTemplates(this.#work) : undefined;
   }
