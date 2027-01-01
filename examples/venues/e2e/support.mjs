@@ -2,7 +2,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 import { noticeFlicker } from './steady.mjs';
@@ -25,7 +24,7 @@ async function launchOldest() {
   if (!OLD_MAJOR[BROWSER] || !existsSync(at)) throw new Error(`no old ${BROWSER} here: run scripts/old-browsers.sh ${BROWSER}`);
   const executablePath = readFileSync(at, 'utf8').trim();
   // Playwright speaks to each Firefox in its own way, so an old one needs the old Playwright. Chromium understands the new one.
-  const from = BROWSER === 'firefox' ? (await import(pathToFileURL(join(old.pathname, 'node_modules/playwright-core/index.js')))).default : { chromium };
+  const from = BROWSER === 'firefox' ? (await import(new URL('node_modules/playwright-core/index.js', old))).default : { chromium };
   const browser = await from[BROWSER].launch({ executablePath });
   const version = browser.version();
   if (version.split('.')[0] !== OLD_MAJOR[BROWSER]) throw new Error(`${BROWSER} ${version} is not the old one, ${OLD_MAJOR[BROWSER]}`);

@@ -43,6 +43,8 @@ pub fn expand(path: &LitStr, item: &DeriveInput) -> Result<TokenStream> {
             ));
         }
     }
+    let mut item = item.clone();
+    without_last_commas(&mut item);
     let parameters = parameters(path)?;
     let (name, visibility) = (&item.ident, &item.vis);
     let text = name.to_string();
@@ -134,22 +136,25 @@ fn is_default(attribute: &syn::Attribute) -> bool {
         .any(|(name, _)| name == "default")
 }
 
-/// The options of serde that ts-rs 12 reads. Beside any other one it leaves out the whole attribute.
-const READ_BY_TS: &[&str] = &[
-    "borrow",
-    "bound",
-    "crate",
-    "default",
-    "deny_unknown_fields",
-    "flatten",
-    "rename",
-    "rename_all",
-    "skip",
-    "skip_serializing",
-    "skip_serializing_if",
-    "tag",
-    "with",
-];
+/// As in `#[serde(rename = "p",)]`, which rustfmt writes when it breaks a line: ts-rs forgets the whole attribute then.
+fn without_last_commas(item: &mut DeriveInput) {
+    let Data::Struct(data) = &mut item.data else {
+        return;
+    };
+    let of_fields = data.fields.iter_mut().flat_map(|field| &mut field.attrs);
+    for attribute in item.attrs.iter_mut().chain(of_fields) {
+        let Meta::List(list) = &mut attribute.meta else {
+            continue;
+        };
+        let mut tokens: Vec<_> = list.tokens.clone().into_iter().collect();
+        if list.path.is_ident("serde")
+            && matches!(tokens.last(), Some(TokenTree::Punct(last)) if last.as_char() == ',')
+        {
+            tokens.pop();
+            list.tokens = tokens.into_iter().collect();
+        }
+    }
+}
 
 /// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`, and Laravel no `#[ts(...)]`.
 fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Result<()> {
@@ -164,17 +169,14 @@ fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Resul
             }
         }
         let serde = options(attribute, "serde");
-        let has = |option: &str| serde.iter().any(|(name, _)| name == option);
-        let unknown = serde
-            .iter()
-            .find(|(name, _)| !READ_BY_TS.iter().any(|read| name == read));
-        if let Some((name, _)) = unknown.filter(|_| has("rename") || has("rename_all")) {
-            return Err(Error::new(
-                attribute.span(),
-                format!("TypeScript does not see the new name beside `{name}`: write that in its own `#[serde(...)]`"),
-            ));
-        }
         for (name, is_list) in serde {
+            if is_list && name == "bound" {
+                // ts-rs cannot read it, and forgets the whole attribute.
+                return Err(Error::new(
+                    name.span(),
+                    "a struct without generics needs no `bound(...)`",
+                ));
+            }
             if is_list && (name == "rename" || name == "rename_all") {
                 return Err(Error::new(
                     name.span(),
@@ -330,14 +332,14 @@ mod tests {
                 "one name in the address",
             ),
             (
+                quote!(#[serde(rename_all = "camelCase", bound(deserialize = ""))]),
+                quote!(),
+                "needs no `bound(...)`",
+            ),
+            (
                 quote!(#[ts(rename_all = "camelCase")]),
                 quote!(),
                 "does not see this name",
-            ),
-            (
-                quote!(),
-                quote!(#[serde(rename = "p", alias = "q")]),
-                "beside `alias`",
             ),
             (
                 quote!(),

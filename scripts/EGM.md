@@ -46,6 +46,10 @@ It publishes nothing to crates.io, npm or the Marketplace.
   [examples/venues/e2e/support.mjs:`CHROME_PATH`; checks-can-fail.mjs:`run`]
 - It needs 8 GB of free disk. The comment at its top names what to install once. [test.sh:`ready`]
 
+**old-browsers.sh**
+
+- Uses the network: npm and Playwright's downloads. Writes only to `target/old-browsers`. [old-browsers.sh:`HERE`]
+
 **checks-can-fail.mjs**
 
 - Commit first: it refuses to start with any change, also an untracked file. Edit nothing while it runs.
