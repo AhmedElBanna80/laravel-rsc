@@ -84,8 +84,10 @@ export function renderPages({ setup = ({ App, props }) => <App {...props} />, ..
     if (nonce !== undefined) app = <NoncePlace value={nonce}>{app}</NoncePlace>;
     const rendering = new Rendering(rows, id ?? waiting?.id, stored !== undefined);
     const html = await rendering.start(app);
-    const own = id !== undefined && !stored && cluster.isWorker ? await ownPort().then((port) => `:${port}`, () => '') : ''; // At worst another process is asked.
-    const mark = stored ? '<!--rsc-html:stored-->' : id === undefined ? '' : `<!--rsc-html:${id}${own}-->`;
+    // Without a mark Rust asks for nothing more. A slow part may be where nothing is drawn yet, such as in a closed dialog.
+    const goesOn = id !== undefined && renderings.has(id);
+    const own = goesOn && !stored && cluster.isWorker ? await ownPort().then((port) => `:${port}`, () => '') : ''; // At worst another process is asked.
+    const mark = stored ? '<!--rsc-html:stored-->' : !goesOn ? '' : `<!--rsc-html:${id}${own}-->`;
     return { head: [...head, ...rendering.inserted()], body: rendered.body.replace(PLACE, () => html) + mark };
   });
 }
