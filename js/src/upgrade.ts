@@ -16,7 +16,7 @@ export const CHANGES: { version: string; change: string }[] = [
   { version: '1.22.0', change: '`export_pages` stops at a page whose first HTML failed, and names it. Before, the page was written without it.' },
   {
     version: '1.24.0',
-    change: 'An enum with `#[typescript]` and without data goes to a client component by itself. Take out your own `impl Accepts<ts::string>` for such an enum, or for a reference to it: Rust says "conflicting implementations".',
+    change: 'An enum with `#[typescript]` and without data goes to a client component by itself. Take out your own `impl Accepts<ts::string>` for such an enum, or for a reference to it, where Rust says "conflicting implementations".',
   },
 ];
 
@@ -32,7 +32,7 @@ export function compare(a: string, b: string): number {
   return left!.map((part, at) => part - right![at]!).find((difference) => difference !== 0) ?? 0;
 }
 
-/** The versions of some packages in a file: each match has what is before the version, and the version as it is written. */
+/** The versions of some packages in a file: each has where the version is, and the version as it is written. */
 type Place = { name: string; at: number; written: string };
 
 /** In the dependencies of package.json. */
@@ -63,7 +63,8 @@ export function inCargoToml(text: string, names: string[]): Place[] {
       const name = /^(?:.*\.)?(?:build-|dev-)?dependencies\.([\w-]+)$/.exec(table)?.[1];
       if (name && names.includes(name) && !table.startsWith('patch')) own = { name, lines: [] };
     }
-    const key = /^\s*([\w-]+)((?:\.[\w-]+)?\s*=\s*)(.*?)\s*$/d.exec(line);
+    // `inertia-rsc.features = […]` stands next to a line with the version, or with the workspace.
+    const key = /^\s*([\w-]+)((?:\.(?:version|workspace|path|git))?\s*=\s*)(.*?)\s*$/d.exec(line);
     const add = (name: string, found: RegExpExecArray) => places.push({ name, at: start + key!.indices![3]![0] + found.indices![1]![0], written: found[1]! });
     if (key && own) {
       const found = key[1] === 'version' && /^["']([^"']*)["']/d.exec(key[3]!);
@@ -99,7 +100,7 @@ export function upgrade(root: string, own: Own): Upgrade {
   const shared = workspace && readFileSync(workspace, 'utf8');
   const asked = (text: string) => inCargoToml(text, ['laravel-rust']);
   const [framework] = asked(cargo);
-  const laravel = VERSION.exec((framework && isShared(framework) ? asked(shared ?? '')[0] : framework)?.written ?? '')?.[1];
+  const laravel = VERSION.exec((framework && isShared(framework) ? asked(shared ?? '').find((place) => !isShared(place)) : framework)?.written ?? '')?.[1];
   if (laravel !== undefined && laravel !== LARAVEL && !laravel.startsWith(`${LARAVEL}.`)) {
     throw new Error(`inertia-rsc ${to} needs laravel-rust ${LARAVEL}, and the app asks for ${laravel}. Upgrade the app first: https://laravel.com/rust/docs/upgrade`);
   }

@@ -111,8 +111,10 @@ test('an app that is its own workspace, and one on another Laravel', (t) => {
   const { left, from } = upgrade(folder, own);
   assert.deepEqual([left, compare(from, '1.13')], [[], 0]);
   assert.equal(read('Cargo.toml'), shared.replace('"1.13"', `"=${own.version}"`).replace('1.13.0', own.version) + mine);
-  write('Cargo.toml', shared.replace('0.7', '0.6') + mine);
-  assert.throws(() => upgrade(folder, own), /needs laravel-rust 0\.7/);
+  for (const text of [shared.replace('0.7', '0.6') + mine, mine + shared.replace('0.7', '0.6')]) {
+    write('Cargo.toml', text);
+    assert.throws(() => upgrade(folder, own), /needs laravel-rust 0\.7/);
+  }
 });
 
 test('a workspace above that is not that of the app does not count', (t) => {
@@ -152,6 +154,15 @@ test('the command names what it changed, and the package manager of the reposito
   assert.match(run(member), /install the packages: npm install\n/);
 });
 
+test('`init` uses the package manager of the repository too', (t) => {
+  const { folder, write } = app(t);
+  const member = join(folder, 'web');
+  cpSync(join(root, 'js/test/starter'), member, { recursive: true });
+  write('bun.lockb', '');
+  const { stdout } = spawnSync(process.execPath, [join(root, 'js/dist/props/cli.js'), 'init', '--no-install'], { cwd: member, encoding: 'utf8' });
+  assert.match(stdout, /install the packages: bun add --exact react@/);
+});
+
 test('without git, and with the line ends of Windows', (t) => {
   const { folder, read, write } = app(t);
   rmSync(join(folder, '.git'), { recursive: true });
@@ -178,6 +189,8 @@ inertia-rsc = { path = "../y", version = "5.0.0" }
   assert.deepEqual(places.map(({ name, written }) => [name, written]), [['inertia-rsc', '=1.2.3'], ['inertia-rsc-build', '1.2.4'], ['inertia-rsc', '{ path = "../x" }']]);
   const table = inCargoToml("[dependencies.inertia-rsc]\ngit = \"https://a.be\"\n\n[build-dependencies.inertia-rsc-build]\nversion = '1.2.3'\n[dependencies.inertia-rsc]\nworkspace = true", ['inertia-rsc', 'inertia-rsc-build']);
   assert.deepEqual(table.map(({ written }) => written), ['git = "https://a.be"', '1.2.3', 'workspace = true']);
+  const dotted = inCargoToml('[dependencies]\ninertia-rsc.workspace = true\ninertia-rsc.features = ["ai"]\n[build-dependencies]\ninertia-rsc-build.version = "1.2.3"\ninertia-rsc-build.default-features = false\n', ['inertia-rsc', 'inertia-rsc-build']);
+  assert.deepEqual(dotted.map(({ written }) => written), ['workspace = true', '1.2.3']);
   for (const { at, written } of places.slice(0, 2)) assert.equal(text.slice(at, at + written.length), written);
 });
 

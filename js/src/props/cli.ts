@@ -160,7 +160,7 @@ type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun';
 
 /** What the app installs its packages with. */
 function manager(): Manager {
-  const locks: [string, Manager][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
+  const locks: [string, Manager][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun'], ['bun.lockb', 'bun'], ['package-lock.json', 'npm']];
   // In a workspace it is in a folder above, but not outside of the repository.
   const folders = [process.cwd()];
   while (!existsSync(join(folders.at(-1)!, '.git')) && folders.at(-1) !== dirname(folders.at(-1)!)) folders.push(dirname(folders.at(-1)!));
