@@ -13,7 +13,8 @@ let under = '';
 export function seenFile(content: { as_file?: boolean; files_under?: string }): void {
   if (content.as_file !== true) return;
   inUse = true;
-  under = content.files_under ?? '';
+  // As the browser writes addresses: `/caf%C3%A9`.
+  under = content.files_under ? new URL(content.files_under, location.href).pathname : '';
 }
 
 /** The address of the file for a visit, when there is one. */

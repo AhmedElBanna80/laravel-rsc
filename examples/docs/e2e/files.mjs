@@ -83,6 +83,18 @@ try {
   await next.click();
   check('a page without a file for visits is loaded by the browser, at the first click', (await title(chapters[1])) && documents === before + 1, page.url());
 
+  // The page of the app for what is not there, far from the folder that its files are in.
+  const lost = await browser.newPage();
+  const faults = watch(lost);
+  await lost.goto(`${origin}/not/here`);
+  const home = lost.getByRole('link', { name: 'To the first page' });
+  await lost.waitForFunction(hydrated('a'));
+  const styled = await home.evaluate((link) => getComputedStyle(link).textUnderlineOffset !== 'auto');
+  check('an unknown address has the page of the app, with its scripts and styles', styled && (await lost.locator('h1').textContent()) === 'Not Found', lost.url());
+  await home.click();
+  check('and its link leads to the first page', (await happens(lost.locator('.chapters').waitFor({ timeout: 5000 }))) && (await lost.locator('dialog, iframe').count()) === 0, lost.url());
+  check('with no other error than the 404', faults.every((fault) => fault.includes('404')) && faults.length <= 1, faults.join(' | ').slice(0, 400));
+
   await page.waitForFunction(hydrated('a'));
   await page.getByRole('searchbox').fill('neovim');
   await page.getByRole('searchbox').press('Enter');

@@ -998,6 +998,14 @@ fn at_a_path(assets: &'static str) -> Application {
                     route.get("/sitemap.xml", async || {
                         inertia_rsc::Sitemap::new().url("/project/about")
                     });
+                    // Only at this path: elsewhere the app has Laravel's own page.
+                    route.fallback(async || {
+                        let page = "<html><head><title>Lost</title></head></html>";
+                        (
+                            laravel::axum::http::StatusCode::NOT_FOUND,
+                            laravel::axum::response::Html(page),
+                        )
+                    });
                 });
             });
         })
@@ -1024,6 +1032,10 @@ async fn files_for_a_host_that_has_the_site_at_a_path() {
         assert_eq!(visit["url"], url);
         assert_eq!(visit["props"]["content"]["files_under"], "/project");
     }
+    assert_eq!(
+        folder.read("404.html"),
+        "<html><head><title>Lost</title><meta name=\"inertia-rsc-files\" content=\"/project\"></head></html>"
+    );
     let sitemap = folder.read("sitemap.xml");
     assert!(
         sitemap.contains("<loc>https://name.test/project/about</loc>"),
@@ -1035,6 +1047,18 @@ async fn files_for_a_host_that_has_the_site_at_a_path() {
     for (assets, path, others, expected) in [
         ("", "/project", &[][..], "Set ASSET_URL=/project"),
         ("/other", "/project", &[], "Set ASSET_URL=/project"),
+        (
+            "https://name.test",
+            "/project",
+            &[],
+            "Set ASSET_URL=/project",
+        ),
+        (
+            "/project",
+            "/project",
+            &["/project"],
+            "cannot be the name of a file",
+        ),
         ("/proj", "/proj", &[], "/project is not in /proj,"),
         (
             "https://cdn.test",

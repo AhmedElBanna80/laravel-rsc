@@ -32,6 +32,9 @@ test('on a host that has the site at a path, its first page has one too', () => 
   seenFile({}); // Content inside the page says nothing about it.
   const files = { '/project': '/project/index', '/project/': '/project/index', '/project/index.html': '/project/index', '/project/films/1': '/project/films/1', '/projects': '/projects' };
   for (const [url, file] of Object.entries(files)) assert.equal(fileFor(visit(url)), `http://site.test${file}.json`, url);
+  seenFile({ as_file: true, files_under: '/my café' });
+  assert.equal(fileFor(visit('/my café')), 'http://site.test/my%20caf%C3%A9/index.json');
+  assert.equal(fileFor(visit('/my%20caf%C3%A9/a')), 'http://site.test/my%20caf%C3%A9/a.json');
   seenFile({ as_file: true });
 });
 

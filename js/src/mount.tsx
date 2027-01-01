@@ -43,6 +43,9 @@ async function mount<Props extends AppProps>({ el, App, props }: Setup<Props>): 
   const contents = Object.values(props.initialPage.props).filter(isServerContent);
   contents.forEach(seen);
   contents.forEach(seenFile);
+  // `404.html` of a site that `export_pages` wrote. It may have no server content.
+  const files = document.querySelector<HTMLMetaElement>('meta[name=inertia-rsc-files]');
+  if (files) seenFile({ as_file: true, files_under: files.content });
   extendClient();
   if (scripts.offline) watchConnection();
   // It may have signed someone in or out.

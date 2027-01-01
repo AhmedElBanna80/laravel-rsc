@@ -236,7 +236,7 @@ impl RobotsTxt {
 #[derive(Debug, Clone)]
 pub struct WebManifest<T>(pub T);
 
-struct Escaped<'a>(&'a str);
+pub(crate) struct Escaped<'a>(pub(crate) &'a str);
 impl Display for Escaped<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for letter in self.0.chars() {

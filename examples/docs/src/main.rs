@@ -11,14 +11,22 @@ use std::process::ExitCode;
 use inertia_rsc::{stored_page, RobotsTxt, Rsc, Sitemap};
 use laravel::axum::extract::Query;
 use laravel::foundation::ApplicationBuilder;
-use laravel::inertia::{self, props, Page};
+use laravel::inertia::{self, props, Page, Props};
 use laravel::prelude::*;
 
 use chapters::{at, site_path, CHAPTERS};
 
 struct HandleInertiaRequests;
 
-impl inertia::Middleware for HandleInertiaRequests {}
+impl inertia::Middleware for HandleInertiaRequests {
+    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+        Ok(props! { home => at("/") })
+    }
+
+    fn error_page(&self) -> Option<&str> {
+        Some("Error")
+    }
+}
 
 /// The same for everyone, so it is made once.
 #[stored_page(static, paths = addresses)]

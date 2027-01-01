@@ -1136,14 +1136,15 @@ pub async fn export(folder: String) -> laravel::Result<()> {
   address from the host.
 - **For a host that has the site at a path,** such as `https://name.github.io/project/`, which is `basePath` in Next.js: put the
   routes in a group with that prefix, and start links, pictures of `public` and your other addresses with it. Nothing adds it for
-  you, as Next.js does for a `<Link>`; `check_links!` finds one without it. Set `ASSET_URL=/project` when you build the scripts and
-  when you run the command, and write the files with:
+  you, as Next.js does for a `<Link>`. `check_links!` finds a `<Link>` to a page without it, and nothing else. Set
+  `ASSET_URL=/project` when you build the scripts and when you run the command, and write the files with:
 
   ```rust
   inertia_rsc::export_pages_under(&app, "/project", &folder, &["/project/sitemap.xml"]).await?;
   ```
 
-  `/project/films/1` is then `films/1.html` in the folder. Search engines read `robots.txt` only at the root of a host.
+  `/project/films/1` is then `films/1.html` in the folder. The app itself has `public` at its root, so read the prefix from a
+  setting that is empty while you develop, as [examples/docs](examples/docs) does with `SITE_PATH`. Search engines read `robots.txt` only at the root of a host.
 - [examples/docs](examples/docs) does this, and its tests open the files in a browser. No real host was tried.
 
 **A page that must stay the same for everyone:** with `#[stored_page(static)]` it is an error when a part of it calls
