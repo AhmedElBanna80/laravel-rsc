@@ -11,6 +11,7 @@ mod emit;
 mod highlight;
 mod manifest;
 mod mdx;
+mod names;
 mod parse;
 mod suggest;
 
@@ -46,7 +47,13 @@ pub fn compile(source: &str, clients: &Manifest) -> Result<String, Error> {
     emit::Emitter::new(clients, &pieces).file()
 }
 
-/// The same for a debug build, whose markup can change without a build: see quick-markup.ts.
+#[doc(hidden)] // For the tests.
+/// What in an `.rsx` source keeps people from using the page.
+pub fn warnings(source: &str, clients: &Manifest) -> Result<Vec<Error>, Error> {
+    names::warnings(source, source, clients)
+}
+
+/// [`compile`] for a debug build, whose markup can change without a build: see quick-markup.ts.
 fn compile_quick(source: &str, clients: &Manifest, module: &str) -> Result<emit::Quick, Error> {
     let pieces = parse::Parser::new(source).file()?;
     emit::Emitter::new(clients, &pieces).quick_file(module)
@@ -220,7 +227,8 @@ impl Compiler {
                 }
             }
             let failed = |error: Error| invalid(format!("{}:{error}", path.display()));
-            let mut source = fs::read_to_string(&path)?;
+            let written = fs::read_to_string(&path)?;
+            let mut source = written.clone();
             if path.extension().is_some_and(|extension| extension == "mdx") {
                 let mdx = self.mdx.as_ref();
                 let find = self.link.as_ref();
@@ -242,6 +250,9 @@ impl Compiler {
             } else {
                 compile(&source, &clients).map_err(failed)?
             };
+            for warning in names::warnings(&written, &source, &clients).map_err(failed)? {
+                println!("cargo:warning={}:{warning}", path.display());
+            }
             let compiled = out_dir.join(module).with_extension("rs");
             if compiled.exists() {
                 return Err(invalid(format!(

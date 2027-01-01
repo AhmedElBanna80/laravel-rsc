@@ -11,6 +11,8 @@ The steps for one file:
 2. `parse.rs` splits the source into pieces of Rust and JSX.
 3. `emit.rs` writes Rust for each piece, and checks the props with `manifest.rs`. `suggest.rs` finds typing mistakes in tags.
 
+4. `names.rs` warns about markup that keeps people from using the page.
+
 `lib.rs` finds the files and writes the results. The app includes them with `inertia_rsc::rsx_mod!`.
 
 ## Interface
@@ -24,8 +26,8 @@ The steps for one file:
   - `run` writes to `OUT_DIR`. `run_or_exit` prints the error and ends with code 1.
   - [lib.rs: `new`, `client_dir`, `mdx_components`, `mdx_heading_ids`, `mdx_highlight`, `mdx_links`, `run`, `run_or_exit`]
 - `headings` gives the headings of a Markdown text, as `Heading`. [lib.rs: `headings`, `Heading`]
-- Public for tests only, and hidden: `compile`, `Error`, `Manifest`, `Compiler::run_to`.
-  [lib.rs: `compile`, `Error`, `Manifest`, `run_to`]
+- Public for tests only, and hidden: `compile`, `warnings`, `Error`, `Manifest`, `Compiler::run_to`.
+  [lib.rs: `compile`, `warnings`, `Error`, `Manifest`, `run_to`]
 
 ### In this crate
 
@@ -38,6 +40,7 @@ The steps for one file:
   `Head`, `Form`, `Image`, `Slot` and `Script`. [manifest.rs: `Manifest`, `parse`, `stale`, `built_in`]
 - `to_rsx` translates an `.mdx` file, with the options in `Wishes`. [mdx.rs: `to_rsx`, `Wishes`]
 - `pieces` and `html` colour code. [highlight.rs: `pieces`, `html`]
+- `warnings` finds pictures, buttons, links and fields without a name. [names.rs: `warnings`]
 - `tag` and `is_defined` look for names in a file. [suggest.rs: `tag`, `is_defined`]
 
 ## Invariants
@@ -109,6 +112,15 @@ The steps for one file:
 - So are the names of an enum with the texts that a prop, or a field of its object, allows. Of an enum that is itself the value of a
   promise, or in a list there, only the running app checks it.
   [manifest.rs: `knows`, `objects`; emit.rs: `checked_value`]
+
+### Warnings about markup
+
+- Only what is sure gets one. An expression, a spread, a component or an element of one's own can bring a name, so they silence it. [names.rs: `may_say`, `may_have`]
+- A field gets one only inside an element that no `<label>` can have in it, because the label can be in another file. An `id` silences it
+  too. [names.rs: `field`, `NEVER_IN_A_LABEL`]
+- `allow-unnamed:` with a reason, on the line of the tag or the one above, silences it. The lines are those of the file as it is
+  written, also of an `.mdx` file. [names.rs: `ALLOWED`, `is_allowed`]
+- They never stop a build. [lib.rs: `run_to`]
 
 ### MDX
 

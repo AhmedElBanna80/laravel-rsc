@@ -795,7 +795,21 @@ address. So give each page a `<Head><title>`.
 **The keyboard:** a code block of Markdown can have the focus, so that the arrow keys scroll its long lines. A component of
 yours for `pre` needs `tabIndex={0}` itself.
 
-**Find what is missing:** the linters for JSX do not read `.rsx`. The browser checks of the examples look at their pages with
+**What has no name.** The build warns, with file and line, about an `<img>` without `alt`, and about a button, a link or a field
+that surely has no name, such as `<button><svg>…</svg></button>`. It says nothing when it cannot know: with an expression, a
+spread or a component in it, and for a field that a `<label>` in another file may name, as one with an `id`. If it is meant so, say why in a comment on the
+line above, or on the same one:
+
+```rust
+pub fn zoom() -> Node {
+    <div id="map">
+        {/* allow-unnamed: the script of the map names it */}
+        <button className="zoom"></button>
+    </div>
+}
+```
+
+**Find the rest in a browser:** the browser checks of the examples look at their pages with
 [axe](https://github.com/dequelabs/axe-core), in light and dark, and at some of them after something has opened. For your app there is
 `barriers`, for [a test in a browser](#in-a-browser). Such a tool finds only some of the faults.
 

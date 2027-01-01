@@ -92,6 +92,13 @@ fn a_component_with_a_typescript_error_stops_no_build() {
     assert!(build.status.success(), "{output}");
     let warning = "what <VenueMap> is given is not checked, because of an error in its file";
     assert!(output.contains(warning), "{output}");
+    let unnamed = "resources/unchecked/pages.rsx:";
+    let found = output.lines().filter(|line| line.contains(unnamed));
+    let found: Vec<&str> = found.collect();
+    assert!(
+        found.len() == 1 && found[0].contains("<img> has no `alt`"),
+        "{output}"
+    );
 }
 
 fn all_reported(command: &str, folder: &str, expected_cases: usize) {

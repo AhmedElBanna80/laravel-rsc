@@ -717,7 +717,7 @@ impl<'a> Emitter<'a> {
 }
 
 /// What `{"…"}` says, when that is all. Every text of a Markdown file is written so.
-fn only_text(pieces: &[Piece]) -> Option<String> {
+pub(crate) fn only_text(pieces: &[Piece]) -> Option<String> {
     let [Piece::Rust { code, .. }] = pieces else {
         return None;
     };
