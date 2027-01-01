@@ -1,10 +1,9 @@
 //! `#[page_query("/films/{film}")]`.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{TokenStream, TokenTree};
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
 use syn::parse::Parser;
-use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Fields, Ident, LitStr, Meta, Result, Type};
 
@@ -132,46 +131,52 @@ fn is_default(attribute: &syn::Attribute) -> bool {
     }
     options(attribute, "serde")
         .iter()
-        .any(|option| option.path().is_ident("default"))
+        .any(|(name, _)| name == "default")
 }
 
 /// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`, and Laravel no `#[ts(...)]`.
 fn refuse_two_names(attributes: &[syn::Attribute], of_the_struct: bool) -> Result<()> {
-    let is_rename =
-        |option: &Meta| option.path().is_ident("rename") || option.path().is_ident("rename_all");
-    for option in attributes
-        .iter()
-        .flat_map(|attribute| options(attribute, "ts"))
-    {
-        // `#[ts(rename = "...")]` above a struct is the name of its type.
-        if is_rename(&option) && !(of_the_struct && option.path().is_ident("rename")) {
-            return Err(Error::new(
-                option.span(),
-                "Laravel does not see this name: use `#[serde(...)]`, which TypeScript follows",
-            ));
+    for attribute in attributes {
+        for (name, _) in options(attribute, "ts") {
+            // `#[ts(rename = "...")]` above a struct is the name of its type.
+            if name == "rename_all" || (name == "rename" && !of_the_struct) {
+                return Err(Error::new(
+                    name.span(),
+                    "Laravel does not see this name: use `#[serde(...)]`, which TypeScript follows",
+                ));
+            }
         }
-    }
-    let options = attributes
-        .iter()
-        .flat_map(|attribute| options(attribute, "serde"));
-    for option in options.filter(|option| matches!(option, Meta::List(_))) {
-        if is_rename(&option) {
-            return Err(Error::new(
-                option.span(),
-                "a field has one name in the address: write `rename = \"...\"` or `rename_all = \"...\"`",
-            ));
+        for (name, is_list) in options(attribute, "serde") {
+            if is_list && (name == "rename" || name == "rename_all") {
+                return Err(Error::new(
+                    name.span(),
+                    "a field has one name in the address: write `rename = \"...\"` or `rename_all = \"...\"`",
+                ));
+            }
         }
     }
     Ok(())
 }
 
-fn options(attribute: &syn::Attribute, of: &str) -> Vec<Meta> {
-    if !attribute.path().is_ident(of) {
+/// The names of the options, and whether each is a list, as in `name(...)`. Not read as `Meta`: that refuses `#[ts(type = "...")]`.
+fn options(attribute: &syn::Attribute, of: &str) -> Vec<(Ident, bool)> {
+    let Meta::List(list) = &attribute.meta else {
+        return Vec::new();
+    };
+    if !list.path.is_ident(of) {
         return Vec::new();
     }
-    let options = Punctuated::<Meta, syn::Token![,]>::parse_terminated;
-    let options = attribute.parse_args_with(options).unwrap_or_default();
-    options.into_iter().collect()
+    let mut options = Vec::new();
+    let mut is_start = true;
+    let mut tokens = list.tokens.clone().into_iter().peekable();
+    while let Some(token) = tokens.next() {
+        if let (true, TokenTree::Ident(name)) = (is_start, &token) {
+            let is_list = matches!(tokens.peek(), Some(TokenTree::Group(_)));
+            options.push((name.clone(), is_list));
+        }
+        is_start = matches!(&token, TokenTree::Punct(punct) if punct.as_char() == ',');
+    }
+    options
 }
 
 #[cfg(test)]
@@ -304,6 +309,16 @@ mod tests {
             (
                 quote!(),
                 quote!(#[ts(rename = "p")]),
+                "does not see this name",
+            ),
+            (
+                quote!(),
+                quote!(#[ts(type = "number", rename = "p")]),
+                "does not see this name",
+            ),
+            (
+                quote!(),
+                quote!(#[ts(as = "Option<u32>", rename = "p")]),
                 "does not see this name",
             ),
         ] {

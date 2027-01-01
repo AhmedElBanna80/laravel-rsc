@@ -697,6 +697,7 @@ a change of the struct. [examples/movies](examples/movies) has a whole page with
   reads `?language=` as `nl`. Use an `Option` for that. An empty list is the default too.
 - **Fields** are numbers, texts, bools, enums without data, and `Option` and `Vec` of these. An enum needs
   `#[inertia_rsc::typescript]` above `#[derive(Clone, Serialize, Deserialize, Enum)]`. `Enum` is in `laravel::prelude`.
+  Another name in the address: `#[serde(rename = "p")]`, and not `#[ts(rename)]`.
 - For a prop of a client component write the names of an enum there, `sort: 'title' | 'rating'`. With a type that is imported from
   `app-routes.d.ts`, each new page makes `client-props.json` out of date.
 - One struct for each route. `check_links!` fails when the app does not have that route. It does not see whether the handler

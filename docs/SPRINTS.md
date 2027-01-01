@@ -270,7 +270,7 @@ the documentation is not among them: whether it goes online is the author's deci
 each is done is in its issue.
 
 - [x] A guide and a tested container file that bring an app and its Node process to a server, from a real release build (#80). GitHub
-      builds it for the gallery and for Laravel's starter app.
+      builds it for the gallery and for Laravel's starter app. Not tried on a real host.
 - [x] A script loads pages thousands of times, also while Node is started again, and fails when one lacks a part,
       a request hangs or the memory keeps growing (#81). Without the repair of #68,
       39 of 1280 pages lacked the HTML of a slow part, and with it none. It also found that a page whose Node process was started again
@@ -293,10 +293,10 @@ Still open from it: a photo that once was not there after a reload in WebKit (#5
 
 In the order of [these numbers](sprints/15-plan.txt). Together these are 9 points where a sprint has 8, so the last one may wait.
 
-- [ ] The checks also run in the oldest browsers that Vite builds for, and what fails there is repaired.
-- [ ] An enum of Rust goes to a client component as it is, and a name that only one side has does not compile.
+- [ ] The checks also run in the oldest browsers that Vite builds for, and what fails there is repaired (#90).
+- [ ] An enum of Rust goes to a client component as it is, and a name that only one side has does not compile (#91).
 - [ ] A build shows how large the scripts of each page are, and a test can fail when a page grows over a limit (#83).
-- [ ] The examples and the library's own components are checked for accessibility in the browser tests.
+- [ ] The examples and the library's own components are checked for accessibility in the browser tests, and what is found is repaired (#92).
 
 ## Not in the list
 
