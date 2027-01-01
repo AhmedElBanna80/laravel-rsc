@@ -47,6 +47,8 @@ pub trait Accepts<Ts> {
     /// Computing it stops the build when the objects of an action do not fit. Generated code does
     /// that, so that the error names a line of its own.
     const FITS: () = ();
+    /// All that it can be, when that is known: the names of an enum.
+    const TEXTS: &'static [&'static str] = &[];
     fn into_value(self) -> Value;
 }
 
@@ -108,26 +110,31 @@ impl<T: Serialize> Accepts<ts::any> for T {
 }
 
 impl<Ts, T: Accepts<Ts>> Accepts<ts::Array<Ts>> for Vec<T> {
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value(self) -> Value {
         Value::Array(self.into_iter().map(Accepts::into_value).collect())
     }
 }
 impl<Ts, T: Accepts<Ts>, const N: usize> Accepts<ts::Array<Ts>> for [T; N] {
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value(self) -> Value {
         Value::Array(self.into_iter().map(Accepts::into_value).collect())
     }
 }
 impl<Ts, T: Accepts<Ts> + Clone> Accepts<ts::Array<Ts>> for &[T] {
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value(self) -> Value {
         Value::Array(self.iter().cloned().map(Accepts::into_value).collect())
     }
 }
 impl<Ts, T: Accepts<Ts> + Clone> Accepts<ts::Array<Ts>> for &Vec<T> {
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value(self) -> Value {
         self.as_slice().into_value()
     }
 }
 impl<Ts, T: Accepts<Ts>> Accepts<ts::Nullable<Ts>> for Option<T> {
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value(self) -> Value {
         self.map_or(Value::Null, Accepts::into_value)
     }
@@ -141,6 +148,7 @@ impl<Ts, T: Accepts<Ts>> Accepts<ts::Nullable<Ts>> for Option<T> {
 )]
 pub trait MaybeAccepts<Ts, Kind> {
     const FITS: () = ();
+    const TEXTS: &'static [&'static str] = &[];
     fn into_value_or(self, none: Value) -> Value;
 }
 #[derive(Debug)]
@@ -150,12 +158,14 @@ pub struct Opt;
 
 impl<Ts, T: Accepts<Ts>> MaybeAccepts<Ts, Plain> for T {
     const FITS: () = T::FITS;
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value_or(self, _: Value) -> Value {
         self.into_value()
     }
 }
 impl<Ts, T: Accepts<Ts>> MaybeAccepts<Ts, Opt> for Option<T> {
     const FITS: () = T::FITS;
+    const TEXTS: &'static [&'static str] = T::TEXTS;
     fn into_value_or(self, none: Value) -> Value {
         self.map_or(none, Accepts::into_value)
     }
@@ -228,7 +238,7 @@ where
 }
 
 /// A text from a fixed set. One that is written in the `.rsx` file was checked
-/// by the build. This checks the others, in debug builds.
+/// by the build, and the names of an enum by [`knows`](crate::shapes::knows). This checks the others, in debug builds.
 ///
 /// # Panics
 ///

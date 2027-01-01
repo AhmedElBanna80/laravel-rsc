@@ -91,8 +91,9 @@ These are public but hidden. A change needs the same change in the compiler or t
 
 - For `.rsx` files: `child!`, `component!`, `later!`, `content!`, `Slot`, the `Via...` traits, `keyed`, `LinkTo`, `quick_markup`, `quick_list` and `Hole`.
   [lib.rs: `child`, `component`, `later`, `content`, `Slot`, `ViaNode`, `keyed`; links.rs: `LinkTo`; quick_markup.rs: `quick_markup`, `quick_list`, `Hole`]
-- `props` checks the props of client components by their type. `shapes` compares the objects of actions while the app is compiled.
-  [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`]
+- `props` checks the props of client components by their type. `shapes` compares the objects of actions, and the names of an enum in a prop,
+  while the app is compiled.
+  [props.rs: `Accepts`, `MaybeAccepts`, `Takes`, `Gives`; shapes.rs: `Shape`, `Described`, `Declared`, `knows`]
 - For `#[page_query]`: `PageQuery`, `empty_query`, `try_query`, `page_address`, `serde` and `Types::name`.
   [page_query.rs: `PageQuery`, `empty_query`, `try_query`, `page_address`; typescript.rs: `Types`, `name`]
 - For the macros: `Registered`, `ActionFn`, `run_action`, `action_types`, `action_state`, `CacheCall`, `OnceCall`, `StoredHandler` and

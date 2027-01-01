@@ -1,7 +1,7 @@
 {
   "note": "Written by inertia-rsc from the client components. Commit it. Do not edit.",
   "format": 1,
-  "build": "7f5d92046ee164aa",
+  "build": "9baa5eabad936024",
   "inputs": {
     "../../tsconfig.json": "881f2c08c8b986db",
     "components/Badge.tsx": "cfe051906c3ef7d4",
@@ -10,6 +10,7 @@
     "components/Dialog.tsx": "40972885427d9580",
     "components/FavoriteButton.tsx": "7363270953e678ca",
     "components/Forecast.tsx": "740ac84a41c8207a",
+    "components/Lamp.tsx": "420e26404e19fd01",
     "components/Meta.tsx": "dbec11a5d86c07b8",
     "components/NoteForm.tsx": "29bb56afc063681f",
     "components/Panel.tsx": "2e4460f4ebdf2cf9",
@@ -293,6 +294,21 @@
             "value": {
               "kind": "json"
             }
+          }
+        }
+      ]
+    },
+    "Lamp": {
+      "props": [
+        {
+          "name": "tone",
+          "optional": false,
+          "type": {
+            "kind": "strings",
+            "values": [
+              "info",
+              "warning"
+            ]
           }
         }
       ]

@@ -2,7 +2,7 @@ use inertia_rsc::{cache_life, cache_tag, text_stream, use_cache, CacheLife, Node
 
 use crate::actions::{add_review, rate};
 use crate::ask::{self, LONGEST};
-use crate::data::{self, Movie, Score, Sort};
+use crate::data::{self, Movie, Score};
 use crate::Search;
 
 pub fn movies(search: &Search, genres: &[String], found: &[Movie]) -> Node {
@@ -11,7 +11,7 @@ pub fn movies(search: &Search, genres: &[String], found: &[Movie]) -> Node {
         <Head><title>Movies</title></Head>
         <h1>Movies</h1>
         <p><Link href="/ask">Ask about the movies</Link></p>
-        <SearchBox query={&search.q} genre={genre} sort={sort_name(search.sort)} />
+        <SearchBox query={&search.q} genre={genre} sort={search.sort} />
         <nav className="genres" aria-label="Genres">
             <Genre name="" label="All" search={search} />
             {genres.iter().map(|name| <Genre key={name} name={name} label={name} search={search} />)}
@@ -55,14 +55,6 @@ fn Genre(
     >
         {label}
     </Link>
-}
-
-fn sort_name(sort: Sort) -> &'static str {
-    match sort {
-        Sort::Title => "title",
-        Sort::Rating => "rating",
-        Sort::Reviews => "reviews",
-    }
 }
 
 /// Reads all movies to show three.

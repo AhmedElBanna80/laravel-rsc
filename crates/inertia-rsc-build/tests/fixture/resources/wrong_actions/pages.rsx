@@ -18,3 +18,17 @@ pub fn unanswered() -> Node { <NoteForm save={notes::unanswered::save} /> }
 pub fn null_answer() -> Node { <NoteForm save={notes::null_answer::save} /> }
 // expect: `tone` of `Saved`: the text "Dark" is not one that the component knows
 pub fn other_text() -> Node { <NoteForm save={notes::other_text::save} /> }
+
+// An enum with a name that the component does not know.
+// expect: prop `tone`: the text "danger" is not one that the component knows
+pub fn unknown_name(tone: crate::Alarm) -> Node { <Badge label="x" tone={tone} /> }
+// expect: prop `tone`: the text "danger" is not one that the component knows
+pub fn in_an_option(tone: Option<crate::Alarm>) -> Node { <Badge label="x" tone={tone} /> }
+// expect: prop `tones`: the text "danger" is not one that the component knows
+pub fn in_a_list(style: crate::Style, tones: Vec<crate::Alarm>) -> Node { <Panel style={&style} tones={tones}>x</Panel> }
+// expect: prop `tones`: the text "danger" is not one that the component knows
+pub fn in_a_slice(style: crate::Style, tones: &[crate::Alarm]) -> Node { <Panel style={&style} tones={tones}>x</Panel> }
+// expect: `tone` of `Style`: the text "danger" is not one that the component knows
+pub fn in_an_object(style: crate::AlarmStyle) -> Node { <Panel style={&style}>x</Panel> }
+// expect: prop `tone`: the text "danger" is not one that the component knows
+pub fn must_be_given(tone: crate::Alarm) -> Node { <Lamp tone={tone} /> }

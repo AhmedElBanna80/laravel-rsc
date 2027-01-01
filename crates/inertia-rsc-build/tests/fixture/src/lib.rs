@@ -43,6 +43,40 @@ pub struct Style {
     pub size: Option<&'static str>,
 }
 
+/// Goes to a component as it is: each name is one that the component knows.
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mood {
+    Info,
+    #[serde(rename = "warning")]
+    Careful,
+}
+pub struct MoodStyle {
+    pub tone: Mood,
+    pub size: Option<&'static str>,
+}
+/// What the macro writes about the old name is no warning: clippy refuses each in this repository.
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, serde::Serialize)]
+pub enum Dated {
+    Now,
+    #[deprecated]
+    Former,
+}
+/// Has a name that the components do not know.
+#[inertia_rsc::typescript]
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alarm {
+    Info,
+    Danger,
+}
+pub struct AlarmStyle {
+    pub tone: Alarm,
+    pub size: Option<&'static str>,
+}
+
 #[derive(serde::Serialize)]
 pub struct Opening {
     pub day: &'static str,
@@ -239,7 +273,9 @@ pub async fn places(waits: bool) -> laravel::Result<Vec<Place>> {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
-    use inertia_rsc::{rust_rsc, Node};
+    use inertia_rsc::props::{ts, Accepts};
+    use inertia_rsc::rust_rsc::{self, Value};
+    use inertia_rsc::Node;
 
     use super::*;
 
@@ -388,6 +424,75 @@ mod tests {
                 r#""tones":["warning"],"extra":1"#,
                 r#""extra":null"#,
                 r#""extra":"x""#,
+            ],
+        );
+    }
+
+    /// The name that is sent is the one that serde writes, and TypeScript has it too.
+    #[test]
+    fn the_names_of_an_enum_are_those_of_serde() {
+        #[inertia_rsc::typescript]
+        #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        #[allow(non_camel_case_types)]
+        enum Kind {
+            r#type,
+            TwoWords,
+            #[serde(alias = "former")]
+            Now,
+            #[cfg(test)]
+            #[rustfmt::skip]
+            #[serde(rename = "Only In-Tests",)]
+            InTests,
+            #[cfg(not(test))]
+            Never,
+        }
+        // What stays of it is an enum without a name, and it compiles as before.
+        #[inertia_rsc::typescript]
+        #[derive(serde::Serialize)]
+        enum Nothing {
+            #[cfg(not(test))]
+            Gone,
+        }
+        #[inertia_rsc::typescript]
+        #[derive(Clone, Copy, serde::Serialize)]
+        enum Level<const N: usize> {
+            Low,
+        }
+        fn sent<T: Accepts<ts::string>>(value: T) -> (String, &'static [&'static str]) {
+            let Value::String(text) = value.into_value() else {
+                panic!("no text");
+            };
+            (text.to_string(), T::TEXTS)
+        }
+        let all = ["type", "two_words", "now", "Only In-Tests"];
+        for (kind, name) in [Kind::r#type, Kind::TwoWords, Kind::Now, Kind::InTests]
+            .into_iter()
+            .zip(all)
+        {
+            assert_eq!(serde_json::to_value(kind).unwrap(), name);
+            assert_eq!(sent(kind), (name.to_string(), &all[..]));
+            let borrowed: &Kind = &kind;
+            assert_eq!(sent(borrowed), sent(kind));
+        }
+        assert_eq!(sent(Level::<3>::Low).0, "Low");
+        assert!(<Nothing as Accepts<ts::string>>::TEXTS.is_empty());
+        let typed =
+            <Kind as inertia_rsc::ts_rs::TS>::inline(&inertia_rsc::ts_rs::Config::default());
+        assert_eq!(typed, r#""type" | "two_words" | "now" | "Only In-Tests""#);
+    }
+
+    #[test]
+    fn an_enum_goes_as_its_name() {
+        has(
+            &flight(pages::mood_page(crate::Mood::Careful)),
+            &[
+                r#""label":"plain","tone":"warning""#,
+                r#""label":"maybe","tone":"warning""#,
+                r#""label":"Careful","tone":"info""#,
+                r#""style":{"tone":"warning""#,
+                r#""tones":["info","warning"]"#,
+                r#"["$","$L4",null,{"tone":"warning"}]"#,
             ],
         );
     }

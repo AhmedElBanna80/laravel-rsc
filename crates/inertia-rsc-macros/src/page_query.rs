@@ -44,7 +44,7 @@ pub fn expand(path: &LitStr, item: &DeriveInput) -> Result<TokenStream> {
         }
     }
     let mut item = item.clone();
-    without_last_commas(&mut item);
+    crate::without_last_commas(&mut item);
     let parameters = parameters(path)?;
     let (name, visibility) = (&item.ident, &item.vis);
     let text = name.to_string();
@@ -134,26 +134,6 @@ fn is_default(attribute: &syn::Attribute) -> bool {
     options(attribute, "serde")
         .iter()
         .any(|(name, _)| name == "default")
-}
-
-/// As in `#[serde(rename = "p",)]`, which Rust and serde allow: ts-rs forgets the whole attribute then.
-fn without_last_commas(item: &mut DeriveInput) {
-    let Data::Struct(data) = &mut item.data else {
-        return;
-    };
-    let of_fields = data.fields.iter_mut().flat_map(|field| &mut field.attrs);
-    for attribute in item.attrs.iter_mut().chain(of_fields) {
-        let Meta::List(list) = &mut attribute.meta else {
-            continue;
-        };
-        let mut tokens: Vec<_> = list.tokens.clone().into_iter().collect();
-        if list.path.is_ident("serde")
-            && matches!(tokens.last(), Some(TokenTree::Punct(last)) if last.as_char() == ',')
-        {
-            tokens.pop();
-            list.tokens = tokens.into_iter().collect();
-        }
-    }
 }
 
 /// A field has one name, in the address and in TypeScript. ts-rs does not read `rename(...)`, and Laravel no `#[ts(...)]`.

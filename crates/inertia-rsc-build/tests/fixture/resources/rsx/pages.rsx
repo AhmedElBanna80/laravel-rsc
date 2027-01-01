@@ -105,3 +105,19 @@ struct InnerProps {
 async fn Inner(props: InnerProps) -> laravel::Result<Node> {
     Err(laravel::Error::msg(format!("no row {}", props.id)))
 }
+
+/// An enum of Rust for a prop that takes one of a few texts.
+pub fn mood_page(mood: crate::Mood) -> Node {
+    let style = crate::MoodStyle { tone: mood, size: None };
+    <main>
+        <Badge label="plain" tone={mood} />
+        <Badge label="maybe" tone={Some(mood)} />
+        <Badge label={mood_label()} tone={crate::Mood::Info} />
+        <Panel style={&style} tones={vec![crate::Mood::Info, mood]}>text</Panel>
+        <Lamp tone={mood} />
+    </main>
+}
+
+fn mood_label() -> &'static str {
+    "Careful"
+}

@@ -4,7 +4,9 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::meta::ParseNestedMeta;
-use syn::{Attribute, Data, DeriveInput, Expr, Fields, FieldsNamed, Ident, LitStr, Result, Token};
+use syn::{
+    Attribute, Data, DeriveInput, Expr, Fields, FieldsNamed, Ident, LitStr, Result, Token, Variant,
+};
 
 /// The implementations of `Described`: one for each depth, because types can contain each other.
 pub fn of(item: &DeriveInput) -> TokenStream {
@@ -41,6 +43,55 @@ pub fn of(item: &DeriveInput) -> TokenStream {
     quote!(#deepest #(#others)*)
 }
 
+/// An enum without data as the prop of a client component. Nothing when a name of it is not known for sure.
+pub fn prop(item: &DeriveInput) -> Option<TokenStream> {
+    let Data::Enum(data) = &item.data else {
+        return None;
+    };
+    let container = Options::read(&item.attrs)?;
+    if container.skip || container.other || container.optional || data.variants.is_empty() {
+        return None;
+    }
+    let ident = &item.ident;
+    let (mut names, mut arms) = (Vec::new(), Vec::new());
+    for variant in &data.variants {
+        let mut options = Options::read(&variant.attrs)?;
+        if options.skip || options.other {
+            return None;
+        }
+        options.default = false; // An `alias` counts only when it is read.
+        let name = name_of(variant, options, &container)?;
+        let (variant, conditions) = (&variant.ident, conditions(&variant.attrs));
+        names.push(quote!(#(#conditions)* #name));
+        arms.push(quote!(#(#conditions)* #ident::#variant => #name));
+    }
+    let (generics, arguments, bounds) = item.generics.split_for_impl();
+    let implementations = [(quote!(), quote!(self)), (quote!(&), quote!(*self))].map(|(reference, value)| {
+        quote! {
+            #[automatically_derived]
+            #[allow(deprecated, unreachable_code)] // `cfg` can take every name away.
+            impl #generics ::inertia_rsc::props::Accepts<::inertia_rsc::props::ts::string> for #reference #ident #arguments #bounds {
+                const TEXTS: &'static [&'static str] = &[#(#names),*];
+                fn into_value(self) -> ::inertia_rsc::rust_rsc::Value {
+                    let name: &'static str = match #value { #(#arms),* };
+                    ::inertia_rsc::rust_rsc::Value::from(name)
+                }
+            }
+        }
+    });
+    Some(quote!(#(#implementations)*))
+}
+
+/// The text for a variant without data.
+fn name_of(variant: &Variant, options: Options, container: &Options) -> Option<String> {
+    if !matches!(variant.fields, Fields::Unit) || options.default || options.optional {
+        return None;
+    }
+    let ident = variant.ident.to_string();
+    let name = || container.case.variant(ident.trim_start_matches("r#"));
+    Some(options.name.unwrap_or_else(name))
+}
+
 fn known(item: &DeriveInput) -> Option<TokenStream> {
     let container = Options::read(&item.attrs)?;
     if container.skip || container.other || container.optional {
@@ -65,14 +116,9 @@ fn known(item: &DeriveInput) -> Option<TokenStream> {
             let mut names = Vec::new();
             for variant in &data.variants {
                 let options = Options::read(&variant.attrs)?;
-                if !matches!(variant.fields, Fields::Unit) || options.default || options.optional {
-                    return None;
-                }
-                if !options.skip {
-                    let name = variant.ident.to_string();
-                    let name = options
-                        .name
-                        .unwrap_or_else(|| container.case.variant(&name));
+                let skip = options.skip;
+                let name = name_of(variant, options, &container)?;
+                if !skip {
                     let conditions = conditions(&variant.attrs);
                     names.push(quote!(#(#conditions)* #name));
                 }

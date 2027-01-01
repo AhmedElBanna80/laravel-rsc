@@ -218,15 +218,33 @@ impl Manifest {
                 let rust = rust_name(&field.name);
                 let (inner, none) = field.absent();
                 let marker = inner.marker();
+                let compare = |fits: &str| {
+                    let texts = inner.texts();
+                    texts.map_or(String::new(), |texts| {
+                        format!(
+                            "const {{ {} }}; ",
+                            knows(
+                                &format!("`{}` of `{name}`: ", field.name),
+                                &format!("<T as {CHECK}::{fits}>::TEXTS"),
+                                texts
+                            )
+                        )
+                    })
+                };
                 checks.push_str(&match none {
-                    Some(none) => format!("            pub fn {rust}<K, T: {CHECK}::MaybeAccepts<{marker}, K>>(value: T) -> {VALUE} {{ value.into_value_or({VALUE}::{none}) }}\n"),
-                    None => format!("            pub fn {rust}<T: {CHECK}::Accepts<{marker}>>(value: T) -> {VALUE} {{ value.into_value() }}\n"),
+                    Some(none) => format!("            pub fn {rust}<K, T: {CHECK}::MaybeAccepts<{marker}, K>>(value: T) -> {VALUE} {{ {}value.into_value_or({VALUE}::{none}) }}\n", compare(&format!("MaybeAccepts<{marker}, K>"))),
+                    None => format!("            pub fn {rust}<T: {CHECK}::Accepts<{marker}>>(value: T) -> {VALUE} {{ {}value.into_value() }}\n", compare(&format!("Accepts<{marker}>"))),
                 });
             }
             checks.push_str("        }\n");
         }
         format!("\n#[allow(dead_code, non_snake_case)]\npub mod client {{\n    pub mod field {{\n{checks}    }}\n{structs}}}\n")
     }
+}
+
+/// A call for a constant: does the component know each of `sent`? `place` is where the error says it is.
+pub(crate) fn knows(place: &str, sent: &str, texts: &[String]) -> String {
+    format!("{SHAPES}::knows({place:?}, {sent}, &{texts:?})")
 }
 
 impl Prop {

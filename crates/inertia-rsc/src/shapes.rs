@@ -1,5 +1,6 @@
 //! Compares the objects that an action takes and returns with the types that a client component
-//! declares for them, while the app is compiled. Only generated code uses these.
+//! declares for them, while the app is compiled, and the names of an enum with the texts that a prop
+//! takes. Only generated code uses these.
 //!
 //! `#[typescript]` writes down the [`Shape`] of a Rust struct, and the `.rsx` compiler that of the
 //! component's type. Rust's own trait errors cannot name a field, so the two are compared in
@@ -298,6 +299,14 @@ const fn misfit(from: &Shape, to: &Shape, sender: Sender, place: Text) -> Option
                 .and(", and the component expects ")
                 .and(kind(to)),
         }),
+    }
+}
+
+/// Stops the build when a prop that takes a few texts does not know a name of the enum.
+pub const fn knows(place: &str, sent: &'static [&'static str], known: &'static [&'static str]) {
+    let (sent, known) = (Shape::Strings(sent), Shape::Strings(known));
+    if let Some(text) = misfit(&sent, &known, Sender::Action, Text::new().and(place)) {
+        panic!("{}", text.as_str());
     }
 }
 
