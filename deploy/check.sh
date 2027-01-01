@@ -7,6 +7,10 @@ cd "$(dirname "$0")/.."
 NAME=inertia-rsc-check
 fail() { echo "FAIL  $1" >&2; exit 1; }
 
+# The browser checks run here, and use the packages of two examples.
+node scripts/example-packages.mjs
+[ -d examples/gallery/node_modules ] || (cd examples/gallery && npm ci --no-audit --no-fund)
+
 docker build -f deploy/Dockerfile --build-arg APP=examples/gallery --build-arg BIN=gallery -t "$NAME" .
 docker image inspect -f 'The image has {{.Size}} bytes.' "$NAME"
 
